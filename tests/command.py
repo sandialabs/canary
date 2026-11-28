@@ -586,6 +586,41 @@ if __name__ == '__main__':
     assert calls == [("case.a=2", "FAILED")]
 
 
+def test_runhook_finish_saves_what_the_hook_measured_to_the_database(tmp_path):
+    from _canary.app.runhook import RunHookOptions
+    from _canary.app.runhook import run_finish_hook
+
+    with working_dir(tmp_path), canary.config.override():
+        (tmp_path / "case.pyt").write_text(
+            """\
+import canary
+def test():
+    pass
+if __name__ == '__main__':
+    test()
+"""
+        )
+
+        workspace = Workspace.create(tmp_path)
+        specs = Engine(workspace).collect({str(tmp_path): []})
+        session = Engine(workspace).run(specs, only="all")
+
+        class Measure:
+            @canary.hookimpl
+            def canary_runtest_finish(self, case):
+                case.add_measurement("replayed", 42)
+
+        config_mod.pluginmanager.register(Measure(), name="test.runhook.measure")
+        try:
+            assert run_finish_hook(RunHookOptions()) == 0
+        finally:
+            config_mod.pluginmanager.unregister(name="test.runhook.measure")
+
+        (row,) = Workspace.load().db.get_results_for_session(session.name)
+
+    assert row["measurements"].data["replayed"] == 42
+
+
 def test_runhook_finish_replays_latest_session_by_default_tag(tmp_path):
     from _canary.app.pathspec import TagRequest
     from _canary.app.runhook import RunHookOptions
