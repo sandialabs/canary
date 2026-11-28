@@ -11,7 +11,6 @@ runs it; its data is ``{"exit_code": N}`` (:func:`exit_code`).  ``canary_hpc``'s
 
 import argparse
 import contextlib
-import dataclasses
 import functools
 import os
 from typing import Any
@@ -41,8 +40,6 @@ from _canary.persistence.database import NotASelection
 from _canary.util import logging
 from _canary.workspace.session import Session
 
-from .argv import defaults
-from .argv import to_options
 from .dispatch import Context
 from .dispatch import EndpointRegistry
 from .dispatch import RequestError
@@ -65,31 +62,53 @@ def parser() -> Parser:
 
 
 def options_for(request: Any, *command: str) -> argparse.Namespace:
-    """Fill the options object for ``canary COMMAND`` from *request*, and install it.
+    """Fill the options object for ``canary COMMAND`` from the options dataclass *request*.
 
     The namespace starts from every option's default (plugins' too) and takes the
-    request's fields: an options dataclass's as they are, a model's through their parser
-    actions (see :func:`~.argv.to_options`).  It then goes through what ``canary`` does
-    after parsing: the ``canary_cmdline_modifyargs`` hook, ``config.set_main_options`` and
-    loading the session's plugins (the request's ``canaryhooks.py``).
-    ``config.getoption`` then answers as it would for the equivalent command line.  A
-    value an action refuses is the caller's mistake (``400``).
+    request's fields, then goes through what ``canary`` does after parsing: the
+    ``canary_cmdline_modifyargs`` hook, ``config.set_main_options`` and loading the
+    session's plugins (the request's ``canaryhooks.py``).  ``config.getoption`` then
+    answers as it would for the equivalent command line.
     """
     p = parser()
     ns = defaults(p, *command)
-    if dataclasses.is_dataclass(request):
-        vars(ns).update(vars(request))
-    else:
-        try:
-            to_options(request, p.get_subparser("::".join(command)), ns)
-        except ValueError as exc:  # an action refused a value (to_options names the field)
-            raise RequestError(400, str(exc)) from None
+    vars(ns).update(vars(request))
     config.pluginmanager.hook.canary_cmdline_modifyargs(parser=p, args=ns)
     config.set_main_options(ns)
     # As canary's start-up does: load the request's ``canaryhooks.py`` (its cwd) here, so
     # its session hooks run and an import error fails the request instead of being skipped.
     for spec in config.session_plugins:
         config.pluginmanager.consider_plugin_spec(spec)
+    return ns
+
+
+def defaults(parser: argparse.ArgumentParser, *command: str) -> argparse.Namespace:
+    """The namespace ``canary COMMAND`` parses to with no further arguments.
+
+    Every option's default, the main parser's and each subcommand's (the subcommand's
+    win, as in argparse), with the subcommand dests (``command``, ...) set -- without a
+    command line and without running any action.
+    """
+    ns = argparse.Namespace()
+    current = parser
+    chain = [parser]
+    for name in command:
+        sub = next(a for a in current._actions if isinstance(a, argparse._SubParsersAction))
+        setattr(ns, sub.dest, name)
+        current = sub.choices[name]
+        chain.append(current)
+    for p in chain:
+        for action in p._actions:
+            if isinstance(action, argparse._SubParsersAction) or action.dest == argparse.SUPPRESS:
+                continue
+            if action.default is argparse.SUPPRESS:
+                continue
+            value = action.default
+            if isinstance(value, str):
+                value = p._get_value(action, value)  # as argparse converts string defaults
+            setattr(ns, action.dest, value)
+        for key, value in p._defaults.items():
+            setattr(ns, key, value)
     return ns
 
 

@@ -13,6 +13,8 @@ from typing import Any
 import hpc_connect
 
 import canary
+from _canary.app.options import add_arguments
+from _canary.app.options import from_namespace
 from _canary.cli.run import Run
 from _canary.plugins.user_execspace import add_exec_prefix_option
 from _canary.util.query_data import load_query_data
@@ -23,6 +25,7 @@ from .argparsing import CANARY_HPC_ALLOW_HYPERTHREADING_ENV
 from .argparsing import CanaryHPCBatchSpec
 from .argparsing import env_flag
 from .conductor import CanaryHPCConductor
+from .conductor import LegacyParserAdapter
 from .executor import CanaryHPCExecutor
 
 if TYPE_CHECKING:
@@ -63,13 +66,6 @@ def canary_cmdline_modifyargs(parser: "canary.Parser", args: argparse.Namespace)
         # Run with the HPC conductor.
         args.command, args.hpc_cmd = "hpc", "run"
 
-        raw_batchspec = getattr(args, "hpc_batchspec", None)
-
-        if raw_batchspec is None:
-            raw_batchspec = CanaryHPCBatchSpec.defaults()
-
-        args.hpc_batchspec = CanaryHPCBatchSpec.validate_and_set_defaults(raw_batchspec)
-
 
 @canary.hookimpl
 def canary_addoption(parser: "canary.Parser") -> None:
@@ -93,7 +89,7 @@ def canary_addoption(parser: "canary.Parser") -> None:
             "[alias: -b name=TEMPLATE]"
         ),
     )
-    CanaryHPCConductor.setup_legacy_parser(parser)
+    add_arguments(LegacyParserAdapter(parser), app.HPCOptions)
     # ``canary hpc run`` builds its own parser, so core run options added by
     # plugins are not inherited; offer the execution prefix explicitly.  The
     # conductor forwards it to ``canary hpc exec``, where the jobs execute.
@@ -219,8 +215,7 @@ Slurm timeout types:\n\n
 • type={bold("queue")}, maximum time to wait in the slurm queue before treating it as timed out.
 """,
         )
-        group = p.add_argument_group(title="Batched execution options")
-        CanaryHPCConductor.setup_parser(group)
+        add_arguments(p.add_argument_group(title="Batched execution options"), app.HPCOptions)
 
         p = subparsers.add_parser("exec", help="Execute (run) the batch")
         CanaryHPCExecutor.setup_parser(p)
@@ -241,7 +236,7 @@ Slurm timeout types:\n\n
 
     def execute(self, args: argparse.Namespace) -> int:
         if args.hpc_cmd == "run":
-            return app.run(args)
+            return app.run(from_namespace(app.HPCRunOptions, args))
         elif args.hpc_cmd == "info":
             backend: hpc_connect.Backend = hpc_connect.get_backend(
                 args.hpc_backend, **backend_options()

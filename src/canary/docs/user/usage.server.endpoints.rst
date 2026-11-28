@@ -34,12 +34,13 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    so rerunning tests that passed runs nothing (exit code 7): pass ``only: "all"``.
 
 ``/canary/hpc/run``
-   Run tests through a scheduler, as ``canary hpc run`` does.  ``pathspec``, ``keyword``,
-   ``owner``, ``parameter``, ``regex``, ``only``, ``on_options``, ``workers``, ``timeout``
-   (e.g. ``"session=10m"``), ``fail_fast``, ``view`` (e.g. ``"mode=symlink"``), plus ``backend`` (required, e.g. ``"slurm"``), ``batch_spec``, ``batch_workers``,
-   ``submit_args``, ``allow_hyperthreading``, ``batch_exact_estimate``.  Requests cannot
-   choose an execution prefix: the server's ``CANARY_EXEC_PREFIX``, if set when it
-   started, applies to every run.
+   Run tests through a scheduler, as ``canary hpc run`` does; the fields are its options.
+   The ``/canary/run`` fields, plus ``hpc_backend`` (required unless the server has
+   ``CANARY_HPC_BACKEND``, e.g. ``"slurm"``), ``hpc_submit_args`` (a list),
+   ``hpc_batchspec`` (e.g. ``{"count": 4}`` or ``{"duration": 1800}``; see ``canary hpc
+   help --spec``), ``hpc_batch_workers``, ``hpc_allow_hyperthreading``,
+   ``hpc_batch_exact_estimate``.  Requests cannot choose an execution prefix: the server's
+   ``CANARY_EXEC_PREFIX``, if set when it started, applies to every run.
 
 ``/canary/collect``
    Find and generate the test cases under ``pathspec`` (filesystem paths, as for

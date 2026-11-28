@@ -53,7 +53,7 @@ class CanaryHPCSchedulerArgs(argparse.Action):
 
     @staticmethod
     def parse(arg: str) -> list[str]:
-        return csvsplit(arg)
+        return csvsplit(strip_quotes(arg))
 
 
 class CanaryHPCBatchExec(argparse.Action):
@@ -121,7 +121,7 @@ class CanaryHPCBatchSpec(argparse.Action):
     def parse(value: str) -> dict[str, Any]:
         spec: dict[str, Any] = {}
 
-        for arg in csvsplit(value):
+        for arg in csvsplit(strip_quotes(value)):
             lowered = arg.lower()
 
             if match := re.search(r"^nodes[:=](any|same)$", lowered):

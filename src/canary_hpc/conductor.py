@@ -20,9 +20,6 @@ from typing import TypedDict
 import hpc_connect
 
 import canary
-from _canary.app.options import from_namespace
-from _canary.app.run import RunOptions
-from _canary.app.run import run as app_run
 from _canary.core.execspace import ExecutionSpace
 from _canary.execution.runtest import Runner
 from _canary.history import HistoryStore
@@ -30,11 +27,7 @@ from _canary.resource_pool import ResourcePool
 from _canary.util import cpu_count
 from _canary.util.multiprocessing import SimpleQueue
 
-from .argparsing import CanaryHPCBatchSpec
 from .argparsing import CanaryHPCResourceSetter
-from .argparsing import CanaryHPCSchedulerArgs
-from .argparsing import DeprecatedArg
-from .argparsing import _allow_hyperthreading_default
 from .batching import BatchingSpec
 from .batching import CountTarget
 from .batching import allocate_partition_counts
@@ -367,29 +360,6 @@ class CanaryHPCConductor:
             os.environ[CANARY_HPC_ALLOW_HYPERTHREADING_ENV] = "1"
         return backend_options()
 
-    def run(self, args: argparse.Namespace) -> int:
-        if getattr(args, "hpc_batch_workers", None) is not None:
-            n = int(args.hpc_batch_workers)
-            if n > cpu_count():
-                logger.warning(f"--hpc-batch-workers={n} > cpu_count={cpu_count()}")
-        raw_batchspec = getattr(args, "hpc_batchspec", None)
-        batchspec = CanaryHPCBatchSpec.validate_and_set_defaults(raw_batchspec)
-        args.hpc_batchspec = batchspec
-        setattr(canary.config.options, "hpc_batchspec", batchspec)
-        console_style = canary.config.getoption("console_style") or {}
-        if "live_columns" not in console_style:
-            console_style["live_columns"] = "Job,ID,Status,Queued,Running,Elapsed,Rank"
-        setattr(canary.config.options, "console_style", console_style)
-        # Jobs execute in each batch's ``canary hpc exec`` process, not here:
-        # forward the execution prefix to the batches (see
-        # HPCConnectBatchRunner.canary_invocation) and disable it locally.
-        exec_prefix = getattr(args, "exec_prefix", None)
-        args.hpc_exec_prefix = exec_prefix
-        args.exec_prefix = None
-        setattr(canary.config.options, "hpc_exec_prefix", exec_prefix)
-        setattr(canary.config.options, "exec_prefix", None)
-        return app_run(from_namespace(RunOptions, args))
-
     def backend_count_per_node(self, rtype: str) -> int:
         """Return homogeneous backend resource count per node.
 
@@ -587,77 +557,10 @@ class CanaryHPCConductor:
 
         return listener
 
-    @staticmethod
-    def setup_parser(
-        parser: "canary.Parser | LegacyParserAdapter | argparse._ArgumentGroup",
-    ) -> None:
-        """Exists to accommodate ``canary hpc run`` and ``canary run -b ...``"""
-        parser.add_argument(
-            "--backend",
-            "--scheduler",
-            dest="hpc_backend",
-            default=os.getenv("CANARY_HPC_BACKEND") or argparse.SUPPRESS,
-            metavar="BACKEND",
-            help="Submit batches to this HPC scheduler [alias: -b backend=BACKEND] [default: None]",
-        )
-        parser.add_argument(
-            "--submit-arg",
-            "--scheduler-args",
-            dest="hpc_submit_args",
-            metavar="ARGS",
-            action=CanaryHPCSchedulerArgs,
-            help="Comma separated list of options to pass directly "
-            "to the scheduler [alias: -b options=ARGS]",
-        )
-        parser.add_argument(
-            "--batch-spec",
-            dest="hpc_batchspec",
-            metavar="SPEC",
-            action=CanaryHPCBatchSpec,
-            help="Comma separated list of options to partition jobs into batches. "
-            "See canary batch help --spec for help on batch specification syntax "
-            "[alias: -b spec=SPEC]",
-        )
-        parser.add_argument(
-            "--batch-workers",
-            dest="hpc_batch_workers",
-            metavar="WORKERS",
-            type=int,
-            help="Run jobs in batches using WORKERS workers [alias: -b workers=WORKERS]",
-        )
-        parser.add_argument(
-            "--allow-hyperthreading",
-            dest="hpc_allow_hyperthreading",
-            action="store_true",
-            default=_allow_hyperthreading_default(),
-            help="Count hardware threads as schedulable CPUs on the HPC backend "
-            "[alias: -b allow_hyperthreading]",
-        )
-        parser.add_argument(
-            "--batch-timeout-strategy",
-            dest="hpc_batch_timeout_strategy",
-            action=DeprecatedArg,
-            help=argparse.SUPPRESS,
-        )
-        parser.add_argument(
-            "--batch-exact-estimate",
-            dest="hpc_batch_exact_estimate",
-            action="store_true",
-            default=False,
-            help=(
-                "After forming batches with cheap schedule estimates, run an exact "
-                "scalar scheduler simulation once per final batch to refine the "
-                "stored runtime estimate.  This is slower for very large suites."
-            ),
-        )
-
-    @staticmethod
-    def setup_legacy_parser(parser: canary.Parser) -> None:
-        p = LegacyParserAdapter(parser)
-        CanaryHPCConductor.setup_parser(p)
-
 
 class LegacyParserAdapter:
+    """Adds ``canary hpc run``'s options to ``canary run``, as ``--hpc-*`` and ``-b``."""
+
     def __init__(self, parser: "canary.Parser") -> None:
         self.parser = parser
         self.parser.add_argument(

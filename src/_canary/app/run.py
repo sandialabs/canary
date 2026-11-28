@@ -17,6 +17,7 @@ from typing import Any
 
 from .. import config
 from .. import rerun
+from ..core.jobspec import Mask
 from ..engine.engine import Engine
 from ..rerun import StrategyType
 from ..util import logging
@@ -282,3 +283,20 @@ def run(options: RunOptions) -> int:
     inplace = request.kind == "viewpaths"
     session = Engine(workspace).run(specs, inplace=inplace, only=only, view_t=options.view)
     return session.returncode
+
+
+def run_batch(spec_ids: list[str], session: str, workspace: Workspace) -> int:
+    """Run exactly the specs *spec_ids* in *workspace*'s existing *session*.
+
+    What ``canary hpc exec`` runs for one batch of a session.  The specs' upstreams load
+    (they are in the session) but are masked: they ran, or run, elsewhere.  Every spec
+    runs (``only="all"``).  Returns the session's exit code.
+    """
+    batch = set(spec_ids)
+    specs = workspace.db.load_specs(ids=spec_ids, include_upstreams=True)
+    for spec in specs:
+        if spec.id not in batch:
+            spec.mask = Mask(True, reason="Job not in this batch")
+    view_cfg = config.get("workspace:view")
+    view = ViewSettings(**view_cfg) if view_cfg else ViewSettings.default()
+    return Engine(workspace).run(specs, session=session, view_t=view, only="all").returncode

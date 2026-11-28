@@ -53,7 +53,7 @@ def test_a_run_outside_the_workspace_is_refused(root, outside):
         _forbidden(wait_result(root, "select"))
         hpc = {
             "path": "/canary/hpc/run",
-            "request": {"pathspec": [str(outside)], "backend": "local"},
+            "request": {"pathspec": [str(outside)], "hpc_backend": "local"},
         }
         drop(root, "hpc", hpc)
         _forbidden(wait_result(root, "hpc"))

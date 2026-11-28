@@ -210,13 +210,15 @@ def test_plain_commands_never_load_the_api_models():
 def test_hpc_run_goes_through_canary_hpcs_application_layer(root, serving):
     """/canary/hpc/run calls canary_hpc.app.run, as `canary hpc run` does (local backend)."""
     drop(
-        root, "h1", {"path": "/canary/hpc/run", "request": {"pathspec": ["ok"], "backend": "local"}}
+        root,
+        "h1",
+        {"path": "/canary/hpc/run", "request": {"pathspec": ["ok"], "hpc_backend": "local"}},
     )
     result = wait_result(root, "h1")
     assert (result["state"], result["data"]) == ("done", {"exit_code": 0}), result
     drop(
         root,
         "h2",
-        {"path": "/canary/hpc/run", "request": {"pathspec": ["failing"], "backend": "local"}},
+        {"path": "/canary/hpc/run", "request": {"pathspec": ["failing"], "hpc_backend": "local"}},
     )
     assert wait_result(root, "h2")["data"]["exit_code"] not in (0, 7)

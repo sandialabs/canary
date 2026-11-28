@@ -11,8 +11,9 @@ and :func:`request_model` the API's pydantic model from that one declaration; bo
 interfaces end with an instance of the dataclass (:func:`from_namespace`,
 :func:`from_request`) and pass it to the app.
 
-A field's type decides its CLI shape: ``bool`` is a flag, ``list[X]`` repeats, ``dict``
-(or a dataclass) merges what each use parses to, and ``Literal[...]`` gives the choices.  ``parse`` turns
+A field's type decides its CLI shape: ``bool`` is a flag, ``list[X]`` repeats (and with
+``parse``, extends by the list each use parses to), ``dict`` (or a dataclass) merges what
+each use parses to, and ``Literal[...]`` gives the choices.  ``parse`` turns
 a CLI string into the field's value (``--timeout session=10m``); the API takes the
 value itself, as JSON.
 """
@@ -97,10 +98,11 @@ def _converter(parse: Callable[[str], Any]) -> Callable[[str], Any]:
 
 
 class _Merge(argparse.Action):
-    """Merge the dict each use of the option parses to into the option's value.
+    """Merge what each use of the option parses to into the option's value.
 
-    The first use merges into ``start()``: the field's default dict, or a default
-    instance of the field's dataclass, whose fields the dict then replaces.
+    The first use merges into ``start()``: the field's default (a dict or a list), or a
+    default instance of the field's dataclass, whose fields the parsed dict replaces.
+    A list is extended.
     """
 
     def __init__(self, *args: Any, start: Callable[[], Any], **kwargs: Any) -> None:
@@ -113,6 +115,8 @@ class _Merge(argparse.Action):
             current = self.start()
         if dataclasses.is_dataclass(current):
             merged = dataclasses.replace(current, **values)  # ty: ignore[invalid-argument-type]
+        elif isinstance(current, list):
+            merged = [*current, *values]  # ty: ignore[not-iterable]
         else:
             merged = {**current, **values}  # ty: ignore[invalid-argument-type]
         setattr(namespace, self.dest, merged)
@@ -126,32 +130,41 @@ def _argument(f: dataclasses.Field, hint: Any, meta: Meta) -> dict[str, Any]:
     origin = typing.get_origin(hint)
     if hint is bool:
         kwargs["action"] = "store_true"
-        kwargs["default"] = False
+        kwargs["default"] = _default(f)
         return kwargs
-    if origin is Literal:
-        kwargs["choices"] = tuple(typing.get_args(hint))
-    elif origin is list:
-        kwargs["action"] = "append"
-        (item,) = typing.get_args(hint)
-        hint = item
-    elif origin is dict or hint is dict or dataclasses.is_dataclass(hint):
+    mergeable = origin is dict or hint is dict or dataclasses.is_dataclass(hint)
+    if mergeable or (origin is list and meta.parse is not None):
         if meta.parse is None:
             raise TypeError(f"{f.name}: a dict or dataclass option needs parse")
         kwargs["action"] = _Merge
         kwargs["start"] = hint if dataclasses.is_dataclass(hint) else f.default_factory
         kwargs["type"] = _converter(meta.parse)
         return kwargs
+    if origin is Literal:
+        kwargs["choices"] = tuple(typing.get_args(hint))
+    elif origin is list:
+        kwargs["action"] = "append"
+        (hint,) = typing.get_args(hint)
     if meta.parse is not None:
         kwargs["type"] = _converter(meta.parse)
     elif hint in (int, float):
         kwargs["type"] = hint
-    if f.default is not dataclasses.MISSING and origin is not list:
-        kwargs["default"] = f.default
+    if origin is not list:
+        kwargs["default"] = _default(f)
     return kwargs
 
 
-def add_arguments(parser: argparse.ArgumentParser, cls: Any) -> None:
-    """Add the options of the dataclass *cls* that have flags to *parser*."""
+def _default(f: dataclasses.Field) -> Any:
+    if f.default_factory is not dataclasses.MISSING:
+        return f.default_factory()
+    return None if f.default is dataclasses.MISSING else f.default
+
+
+def add_arguments(parser: Any, cls: Any) -> None:
+    """Add the options of the dataclass *cls* that have flags to *parser*.
+
+    *parser* is anything with argparse's ``add_argument``: a parser, a group, ...
+    """
     hints = typing.get_type_hints(cls)
     for f in dataclasses.fields(cls):
         meta = _meta(f)
