@@ -11,7 +11,9 @@ commands do through ``canary_addcommand``)::
         registry.register("/canary/status", status)
         registry.register("/canary/select", select, lane="work")
 
-The request model comes from the handler's ``request`` annotation.  A route may hold
+The request model comes from the handler's ``request`` annotation: a pydantic model, or
+an app options dataclass, whose model :func:`~_canary.app.options.request_model` derives
+(the handler then gets the dataclass).  A route may hold
 parameters, as FastAPI routes do: ``{name}`` matches one segment and ``{name:path}`` (last)
 the rest of the path.  Each fills the model's field of that name, so
 ``/canary/query/job/{job_id}`` takes ``job_id`` from the route and nothing from the body.  A *read* handler runs
@@ -43,6 +45,8 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import ValidationError
 
+from ..app.options import from_request
+from ..app.options import request_model
 from ..util import logging
 from ..util.filesystem import atomic_write
 from . import requests
@@ -135,6 +139,17 @@ class Endpoint:
     func: Callable[[Any, Context], Any]
     #: Matches the routes of a path with parameters; ``None`` for a fixed path.
     pattern: "re.Pattern[str] | None" = dataclasses.field(default=None, compare=False)
+    #: The options dataclass the handler takes, built from the validated body.
+    options: type | None = None
+
+    def __call__(self, body: BaseModel, ctx: "Context") -> Any:
+        if self.options is None:
+            return self.func(body, ctx)
+        try:
+            request = from_request(self.options, body)
+        except ValueError as exc:
+            raise RequestError(400, str(exc)) from None
+        return self.func(request, ctx)
 
 
 #: A route parameter: ``{name}`` (one segment) or ``{name:path}`` (the rest).
@@ -168,8 +183,13 @@ class EndpointRegistry:
     def register(self, path: str, func: Callable, *, lane: Lane = "read") -> None:
         """Route *path* to *func*; its ``request`` annotation is the body's model."""
         model = typing.get_type_hints(func).get("request")
+        options = None
+        if isinstance(model, type) and dataclasses.is_dataclass(model):
+            options, model = model, request_model(model)
         if not (isinstance(model, type) and issubclass(model, BaseModel)):
-            raise TypeError(f"{func!r}: 'request' must be annotated with a pydantic model")
+            raise TypeError(
+                f"{func!r}: 'request' must be annotated with a pydantic model or a dataclass"
+            )
         if lane not in LANES:
             raise ValueError(f"{path}: lane must be one of {', '.join(LANES)}, not {lane!r}")
         if (other := self._endpoints.get(path)) is not None:
@@ -177,7 +197,8 @@ class EndpointRegistry:
                 f"endpoint {path} is already registered "
                 f"(by {other.func.__module__}; again by {func.__module__})"
             )
-        self._endpoints[path] = Endpoint(path, lane, model, func, _route_pattern(path, model))
+        pattern = _route_pattern(path, model)
+        self._endpoints[path] = Endpoint(path, lane, model, func, pattern, options)
 
     def get(self, path: str) -> Endpoint | None:
         """The endpoint registered as *path* (a route with parameters stays unfilled)."""
@@ -337,7 +358,7 @@ def execute(endpoint: Endpoint, body: BaseModel, ctx: Context) -> Result:
     data: Any = None
     error: str | None = None
     try:
-        data = endpoint.func(body, ctx)
+        data = endpoint(body, ctx)
         status_code, state = 200, "done"
     except RequestError as exc:
         status_code, state, error = exc.status_code, "rejected", str(exc)

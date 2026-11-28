@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         atomic_write(directory / ".outcome.json", json.dumps(outcome))
 
     try:
-        data = endpoint.func(body, ctx)
+        data = endpoint(body, ctx)
     except RequestError as exc:
         sys.stderr.write(f"{endpoint.path}: {exc}\n")
         report(status_code=exc.status_code, error=str(exc))
