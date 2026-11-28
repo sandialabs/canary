@@ -298,20 +298,3 @@ def only_help() -> str:
     lines = ["Which previously-known tests to run after selection\n"]
     lines.extend(f"  {STRATEGIES[name].name:<{width}} - {STRATEGIES[name].help}" for name in order)
     return "\n\n".join(lines)
-
-
-def setup_parser(parser) -> None:
-    """Add the ``--only`` argument for choosing a rerun strategy to *parser*.
-
-    The default is left as ``None`` so callers can distinguish an explicit
-    ``--only`` from the unset case; ``run`` resolves the effective default
-    (``not_pass`` in general, ``all`` when re-running specific tests by ID or
-    view path).
-    """
-    parser.add_argument(
-        "--only",
-        dest="only",
-        choices=sorted(STRATEGIES.keys()),
-        default=None,
-        help=only_help() + "\n\n  [default: not_pass]",
-    )

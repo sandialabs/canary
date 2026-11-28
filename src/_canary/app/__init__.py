@@ -23,13 +23,15 @@ from .queries import job_history
 from .queries import job_log
 from .queries import list_jobs
 from .queries import workspace_summary
+from .rebaseline import RebaselineOptions
 from .rebaseline import rebaseline
 from .run import RunOptions
 from .run import run
 from .run_subprocess import RunHandle
 from .run_subprocess import run_in_subprocess
 from .runhook import RunHookOptions
-from .runhook import run_hook
+from .runhook import run_finish_hook
+from .runhook import run_sessionfinish_hook
 from .selection import SelectionExists
 from .selection import SelectionFilters
 from .selection import SelectOptions
@@ -40,11 +42,13 @@ from .selection import select
 __all__ = [
     "run",
     "RunOptions",
-    "run_hook",
+    "run_finish_hook",
+    "run_sessionfinish_hook",
     "RunHookOptions",
     "run_in_subprocess",
     "RunHandle",
     "rebaseline",
+    "RebaselineOptions",
     "exec_job",
     "classify_pathspec",
     "resolve_pathspec",

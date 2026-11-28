@@ -6,14 +6,15 @@
 
 Resolve the jobs implied by one or more targets (results directories or job
 ids/names), optionally filter them by keyword, and invoke the
-``canary_runtest_rebaseline`` hook for each.  The ``rebaseline``
-CLI subcommand is a thin adapter over :func:`rebaseline`.
+``canary_runtest_rebaseline`` hook for each.  ``canary rebaseline``, ``/canary/rebaseline``
+and the TUI build a :class:`RebaselineOptions` and call :func:`rebaseline`.
 """
 
 from __future__ import annotations
 
 import os
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -24,6 +25,7 @@ from ..core.rules import KeywordRule
 from ..util import logging
 from ..workspace import inuse
 from ..workspace.workspace import Workspace
+from .options import field
 
 if TYPE_CHECKING:
     from ..core.job import Job
@@ -31,36 +33,42 @@ if TYPE_CHECKING:
 logger = logging.get_logger(__name__)
 
 
-def rebaseline(
-    target: str | Sequence[str] = ".",
-    keyword_exprs: list[str] | None = None,
-    start: Path | str | None = None,
-) -> int:
-    """Rebaseline the jobs selected by *target*, filtered by *keyword_exprs*.
+@dataclass
+class RebaselineOptions:
+    """Which jobs to rebaseline: those *targets* select, filtered by *keywords*."""
 
-    Opens the current workspace, resolves every target into jobs, applies the
-    keyword filter, and runs the ``canary_runtest_rebaseline`` hook for each
-    selected job.  All targets are resolved before any baseline is touched, so
-    an unresolvable target aborts the operation without partial updates.  A job
-    selected by more than one target is rebaselined once.
+    targets: list[str] = field(
+        default_factory=lambda: ["."],
+        help="Results directories or job ids/names.  Directories select the jobs whose "
+        "results lie at or below them.  Jobs selected by more than one target are "
+        "rebaselined once",
+    )
+    keywords: list[str] = field(
+        default_factory=list,
+        flags=("-k",),
+        metavar="expression",
+        help="Restrict rebaseline to jobs matching keyword expression",
+    )
 
-    Args:
-        target: A results directory (or ``testcase.lock`` file) or a job
-            id/name, or a sequence of them.  An empty sequence selects nothing.
-        keyword_exprs: Optional keyword expressions restricting which jobs are
-            rebaselined.
-        start: Optional workspace root or start path for workspace search
+
+def rebaseline(options: RebaselineOptions, workspace: Workspace | None = None) -> int:
+    """Rebaseline the jobs *options* selects, in *workspace* (the current one).
+
+    Resolves every target into jobs, applies the keyword filter, and runs the
+    ``canary_runtest_rebaseline`` hook for each selected job.  All targets are resolved
+    before any baseline is touched, so an unresolvable target aborts the operation
+    without partial updates.  A job selected by more than one target is rebaselined
+    once; no targets select nothing.
 
     Returns:
         The number of jobs rebaselined.
     """
-    targets = [target] if isinstance(target, str) else list(target)
-    if not targets:
-        # An explicitly empty selection means "nothing", never "everything".
+    if not options.targets:
         logger.warning("No jobs selected for rebaseline")
         return 0
-    workspace = Workspace.load(start) if start else Workspace.load()
-    jobs = resolve_rebaseline_targets(workspace, targets, keyword_exprs=keyword_exprs)
+    workspace = workspace or Workspace.load()
+    keywords = options.keywords or None
+    jobs = resolve_rebaseline_targets(workspace, options.targets, keyword_exprs=keywords)
 
     if not jobs:
         logger.warning("No jobs selected for rebaseline")

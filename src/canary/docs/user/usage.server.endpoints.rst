@@ -61,8 +61,9 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    ``409``.
 
 ``/canary/rebaseline``
-   Accept the latest results of ``targets`` (required: job ids or names, or results
-   directories), filtered by ``keyword``, as the new baselines: ``{"rebaselined": N}``.
+   Accept the latest results of ``targets`` (job ids or names, or results directories;
+   default ``["."]``, the request's cwd), filtered by ``keywords`` (a list), as the new
+   baselines, as ``canary rebaseline`` does: ``{"rebaselined": N}``.
 
 Reads
 -----

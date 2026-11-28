@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Replay selected per-job hooks against stored Canary results."""
+"""Replay hooks against stored Canary results: ``canary runhook``."""
 
 from __future__ import annotations
 
@@ -12,50 +12,68 @@ from dataclasses import dataclass
 from typing import Any
 
 from .. import config
+from .. import rerun
 from ..core.job import Measurements
 from ..core.rules import RerunRule
+from ..rerun import StrategyType
 from ..select import RuntimeSelector
 from ..util import logging
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
+from .options import field
+from .pathspec import RequestNode
+from .pathspec import ScanPathsRequest
+from .pathspec import TagRequest
+from .pathspec import resolve_pathspec
 from .query_helpers import resolve_session_dir
 from .rebaseline import _jobs_from_result_rows
 from .rebaseline import filter_jobs_by_keywords
 
 logger = logging.get_logger(__name__)
 
+FINISH = "canary_runtest_finish"
+SESSIONFINISH = "canary_sessionfinish"
+
 
 @dataclass
 class RunHookOptions:
-    keyword_exprs: list[str] | None = None
-    only: str | None = None
-    session: str = "latest"
-    work_tree: str | None = None
+    """Which stored results to replay ``canary_runtest_finish`` against."""
+
+    items: list[str] = field(
+        default_factory=list,
+        help="Spec ids, view paths, or a tag (default: the run tag's jobs in *session*)",
+    )
+    keywords: list[str] = field(
+        default_factory=list,
+        flags=("-k",),
+        metavar="expression",
+        help="Restrict hook replay to stored jobs matching keyword expression",
+    )
+    only: StrategyType | None = field(
+        default=None, flags=("--only",), help=rerun.only_help() + "\n\n  [default: all]"
+    )
+    session: str = field(
+        default="latest",
+        flags=("--session",),
+        help='Session name, prefix, or "latest" used when defaulting to stored session results',
+    )
 
 
-def run_hook(hook_name: str, request: Any, options: RunHookOptions | None = None) -> int:
-    options = options or RunHookOptions()
-    workspace = Workspace.load(start=options.work_tree)
+def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None) -> int:
+    """Run ``canary_runtest_finish`` on the stored jobs *options* selects.
 
-    if hook_name == "canary_runtest_finish":
-        return _run_runtest_finish(workspace, hook_name, request, options)
-    if hook_name == "canary_sessionfinish":
-        return _run_session_finish(workspace, hook_name, options)
-    raise ValueError(f"Unsupported runhook hook: {hook_name!r}")
-
-
-def _run_runtest_finish(
-    workspace: Workspace, hook_name: str, request: Any, options: RunHookOptions
-) -> int:
-    jobs = _resolve_hook_jobs(workspace, request, options)
+    Returns the number of jobs whose hook raised.
+    """
+    workspace = workspace or Workspace.load()
+    jobs = _resolve_hook_jobs(workspace, _request(options.items), options)
     if not jobs:
-        logger.warning(f"No jobs selected for {hook_name}")
+        logger.warning(f"No jobs selected for {FINISH}")
         return 0
 
     failures = 0
     for job in jobs:
         logger.info(
-            f"[bold]Running hook[/] {hook_name} on {job.display_name(style='rich', resolve=True)}"
+            f"[bold]Running hook[/] {FINISH} on {job.display_name(style='rich', resolve=True)}"
         )
         try:
             with job.workspace.enter():
@@ -63,27 +81,41 @@ def _run_runtest_finish(
             job.save()
         except Exception:
             failures += 1
-            logger.exception("%s failed for %s", hook_name, job.id[:7])
+            logger.exception("%s failed for %s", FINISH, job.id[:7])
 
-    logger.info(f"[bold]Ran hook[/] {hook_name} for {len(jobs)} job(s)")
+    logger.info(f"[bold]Ran hook[/] {FINISH} for {len(jobs)} job(s)")
     return failures
 
 
-def _run_session_finish(workspace: Workspace, hook_name: str, options: RunHookOptions) -> int:
-    session = _load_stored_session(workspace, options.session)
-    logger.info(f"[bold]Running hook[/] {hook_name} on session {session.name}")
+def run_sessionfinish_hook(session: str = "latest", workspace: Workspace | None = None) -> int:
+    """Run ``canary_sessionfinish`` on the stored *session*; 1 if the hook raised."""
+    workspace = workspace or Workspace.load()
+    stored = _load_stored_session(workspace, session)
+    logger.info(f"[bold]Running hook[/] {SESSIONFINISH} on session {stored.name}")
     try:
-        config.pluginmanager.hook.canary_sessionfinish(session=session)
-        session.save()
+        config.pluginmanager.hook.canary_sessionfinish(session=stored)
+        stored.save()
     except Exception:
-        logger.exception("%s failed for session %s", hook_name, session.name)
+        logger.exception("%s failed for session %s", SESSIONFINISH, stored.name)
         return 1
 
-    logger.info(f"[bold]Ran hook[/] {hook_name} for session {session.name}")
+    logger.info(f"[bold]Ran hook[/] {SESSIONFINISH} for session {stored.name}")
     return 0
 
 
-def _resolve_hook_jobs(workspace: Workspace, request: Any, options: RunHookOptions) -> list[Any]:
+def _request(items: list[str]) -> RequestNode:
+    """The stored jobs *items* names: spec ids, view paths or a tag (the run tag if none)."""
+    request = resolve_pathspec(items)
+    if request is None:
+        return TagRequest(value=config.get("run:default_tag"))
+    if isinstance(request, ScanPathsRequest):
+        raise ValueError("runhook does not accept scan path requests")
+    return request
+
+
+def _resolve_hook_jobs(
+    workspace: Workspace, request: RequestNode, options: RunHookOptions
+) -> list[Any]:
     rows = _result_rows_for_request(workspace, request, session=options.session)
     jobs = _jobs_from_result_rows(workspace, rows)
     saved = {
@@ -101,11 +133,11 @@ def _resolve_hook_jobs(workspace: Workspace, request: Any, options: RunHookOptio
     for job in jobs:
         job.status, job.timekeeper, job.measurements, job.state = saved[job.id]
     selected = [job for job in jobs if not job.mask]
-    return filter_jobs_by_keywords(selected, options.keyword_exprs)
+    return filter_jobs_by_keywords(selected, options.keywords or None)
 
 
 def _result_rows_for_request(
-    workspace: Workspace, request: Any, *, session: str
+    workspace: Workspace, request: RequestNode, *, session: str
 ) -> list[dict[str, Any]]:
     if request.kind == "tag":
         tag = request.value

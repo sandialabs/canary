@@ -333,7 +333,9 @@ def test_rebaseline_applies_keyword_filter_before_loading_jobs(monkeypatch, tmp_
         SimpleNamespace(hook=SimpleNamespace(canary_runtest_rebaseline=lambda case: None)),
     )
 
-    count = rebaseline_mod.rebaseline(str(target), keyword_exprs=["fast"])
+    count = rebaseline_mod.rebaseline(
+        rebaseline_mod.RebaselineOptions(targets=[str(target)], keywords=["fast"])
+    )
 
     assert count == 1
     assert workspace._loaded_jobs == ["id-a"]
@@ -432,7 +434,7 @@ def test_rebaseline_accepts_multiple_targets(monkeypatch, tmp_path):
     workspace = _FakeWorkspace(tmp_path)
     calls = _patch_rebaseline_app(monkeypatch, workspace)
 
-    n = rebaseline_mod.rebaseline(["job-a", "job-b"])
+    n = rebaseline_mod.rebaseline(rebaseline_mod.RebaselineOptions(targets=["job-a", "job-b"]))
 
     assert n == 2
     assert calls == ["id-a", "id-b"]
@@ -442,7 +444,7 @@ def test_rebaseline_single_string_target_still_supported(monkeypatch, tmp_path):
     workspace = _FakeWorkspace(tmp_path)
     calls = _patch_rebaseline_app(monkeypatch, workspace)
 
-    assert rebaseline_mod.rebaseline("job-b") == 1
+    assert rebaseline_mod.rebaseline(rebaseline_mod.RebaselineOptions(targets=["job-b"])) == 1
     assert calls == ["id-b"]
 
 
@@ -458,7 +460,9 @@ def test_rebaseline_unknown_target_aborts_before_any_rebaseline(monkeypatch, tmp
     monkeypatch.setattr(workspace, "find", find)
 
     with pytest.raises(ValueError, match="nope"):
-        rebaseline_mod.rebaseline(["job-a", "nope", "job-b"])
+        rebaseline_mod.rebaseline(
+            rebaseline_mod.RebaselineOptions(targets=["job-a", "nope", "job-b"])
+        )
     assert calls == []
 
 
@@ -471,11 +475,12 @@ def test_rebaseline_empty_target_list_selects_nothing(monkeypatch, tmp_path):
 
     monkeypatch.setattr(rebaseline_mod, "resolve_rebaseline_jobs", fail)
 
-    assert rebaseline_mod.rebaseline([]) == 0
+    assert rebaseline_mod.rebaseline(rebaseline_mod.RebaselineOptions(targets=[])) == 0
     assert calls == []
 
 
 def test_rebaseline_cli_accepts_multiple_targets_and_defaults_to_cwd(monkeypatch):
+    from _canary.api.work import parser
     from _canary.cli import rebaseline as cli_rebaseline
 
     seen: list = []
@@ -483,11 +488,13 @@ def test_rebaseline_cli_accepts_multiple_targets_and_defaults_to_cwd(monkeypatch
     # target ("_canary.app.rebaseline") is resolved via the ``_canary.app``
     # package attribute, which earlier tests can leave pointing at a stale copy
     # of the module that differs from sys.modules["_canary.app"].
-    monkeypatch.setattr(
-        cli_rebaseline.app, "rebaseline", lambda targets, keyword_exprs=None: seen.append(targets)
-    )
+    monkeypatch.setattr(cli_rebaseline.app, "rebaseline", lambda options: seen.append(options))
     cmd = cli_rebaseline.Rebaseline()
-    cmd.execute(SimpleNamespace(targets=["a", "b"], keyword_exprs=None))
-    cmd.execute(SimpleNamespace(targets=[], keyword_exprs=None))
+    cmd.execute(parser().parse_args(["rebaseline", "-k", "fast", "a", "b"]))
+    cmd.execute(parser().parse_args(["rebaseline"]))
 
-    assert seen == [["a", "b"], ["."]]
+    RebaselineOptions = rebaseline_mod.RebaselineOptions
+    assert seen == [
+        RebaselineOptions(targets=["a", "b"], keywords=["fast"]),
+        RebaselineOptions(targets=["."]),
+    ]

@@ -546,9 +546,8 @@ def test_analyze(setup):
 
 
 def test_runhook_finish_replays_latest_session_jobs_with_only_filter(tmp_path):
-    from _canary.app.pathspec import TagRequest
     from _canary.app.runhook import RunHookOptions
-    from _canary.app.runhook import run_hook
+    from _canary.app.runhook import run_finish_hook
 
     with working_dir(tmp_path), canary.config.override():
         (tmp_path / "case.pyt").write_text(
@@ -579,11 +578,7 @@ if __name__ == '__main__':
 
         config_mod.pluginmanager.register(Recorder(), name="test.runhook.recorder")
         try:
-            count = run_hook(
-                "canary_runtest_finish",
-                TagRequest(value=config_mod.get("run:default_tag")),
-                RunHookOptions(only="failed", work_tree=str(tmp_path)),
-            )
+            count = run_finish_hook(RunHookOptions(only="failed"))
         finally:
             config_mod.pluginmanager.unregister(name="test.runhook.recorder")
 
@@ -612,18 +607,15 @@ if __name__ == '__main__':
         Engine(workspace).run(specs, only="all")
 
         jobs = _resolve_hook_jobs(
-            workspace,
-            TagRequest(value=config_mod.get("run:default_tag")),
-            RunHookOptions(work_tree=str(tmp_path)),
+            workspace, TagRequest(value=config_mod.get("run:default_tag")), RunHookOptions()
         )
 
     assert [job.name for job in jobs] == ["case"]
 
 
 def test_runhook_finish_honors_keyword_filter(tmp_path):
-    from _canary.app.pathspec import TagRequest
     from _canary.app.runhook import RunHookOptions
-    from _canary.app.runhook import run_hook
+    from _canary.app.runhook import run_finish_hook
 
     with working_dir(tmp_path), canary.config.override():
         (tmp_path / "case_fast.pyt").write_text(
@@ -662,11 +654,7 @@ if __name__ == '__main__':
 
         config_mod.pluginmanager.register(Recorder(), name="test.runhook.keyword")
         try:
-            rc = run_hook(
-                "canary_runtest_finish",
-                TagRequest(value=config_mod.get("run:default_tag")),
-                RunHookOptions(keyword_exprs=["fast"], work_tree=str(tmp_path)),
-            )
+            rc = run_finish_hook(RunHookOptions(keywords=["fast"]))
         finally:
             config_mod.pluginmanager.unregister(name="test.runhook.keyword")
 
@@ -675,8 +663,7 @@ if __name__ == '__main__':
 
 
 def test_runhook_sessionfinish_replays_latest_session(tmp_path):
-    from _canary.app.runhook import RunHookOptions
-    from _canary.app.runhook import run_hook
+    from _canary.app.runhook import run_sessionfinish_hook
 
     with working_dir(tmp_path), canary.config.override():
         (tmp_path / "case.pyt").write_text(
@@ -711,11 +698,7 @@ if __name__ == '__main__':
 
         config_mod.pluginmanager.register(Recorder(), name="test.runhook.sessionfinish")
         try:
-            rc = run_hook(
-                "canary_sessionfinish",
-                None,
-                RunHookOptions(session="latest", work_tree=str(tmp_path)),
-            )
+            rc = run_sessionfinish_hook("latest")
         finally:
             config_mod.pluginmanager.unregister(name="test.runhook.sessionfinish")
 

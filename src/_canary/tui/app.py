@@ -211,9 +211,10 @@ class ExplorerModel:
 
     def _rebaseline_many(self, spec_ids: list[str]) -> int:
         """Rebaseline each selected spec id and return the total job count."""
+        from ..app.rebaseline import RebaselineOptions
         from ..app.rebaseline import rebaseline
 
-        return rebaseline(target=spec_ids)
+        return rebaseline(RebaselineOptions(targets=spec_ids))
 
     def load(self, paths: list[str]) -> tuple[bool, str]:
         """Collect the tests under *paths* into the workspace without running them.

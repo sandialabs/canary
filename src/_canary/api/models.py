@@ -19,7 +19,8 @@ from pydantic import field_validator
 # ==============================================================================
 # Work Endpoint Request Models (worker child, via _canary.app)
 #
-# /canary/run, /canary/collect and /canary/select take their app options dataclass.
+# /canary/run, /canary/collect, /canary/select and /canary/rebaseline take their app
+# options dataclass.
 # Paths are relative to the request's cwd.
 # ==============================================================================
 
@@ -39,17 +40,6 @@ class RenameSelectionRequest(BaseModel):
 
     old: str = Field(..., min_length=1, description="The selection to rename")
     new: str = Field(..., min_length=1, description="Its new name, which must not exist")
-
-
-class RebaselineRequest(BaseModel):
-    """Request for /canary/rebaseline: accept the latest results of *targets* as baselines."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    targets: list[str] = Field(
-        ..., description="Job ids or names, or results directories", min_length=1
-    )
-    keyword: str | None = Field(default=None, description="Keyword expression to filter targets")
 
 
 # ==============================================================================

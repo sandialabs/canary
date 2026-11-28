@@ -23,6 +23,7 @@ from _canary.app.collect import collect as app_collect
 from _canary.app.pathspec import ScanPathsRequest
 from _canary.app.pathspec import resolve_pathspec
 from _canary.app.pathspec import resolve_scanpaths
+from _canary.app.rebaseline import RebaselineOptions
 from _canary.app.rebaseline import rebaseline as app_rebaseline
 from _canary.app.run import RunOptions
 from _canary.app.run import run as app_run
@@ -44,7 +45,6 @@ from .dispatch import Context
 from .dispatch import EndpointRegistry
 from .dispatch import RequestError
 from .models import DeleteSelectionRequest
-from .models import RebaselineRequest
 from .models import RenameSelectionRequest
 from .roots import check_paths
 from .roots import scanned_paths
@@ -171,10 +171,6 @@ def run(request: RunOptions, ctx: Context) -> dict[str, Any]:
     return run_result(ctx, lambda: app_run(request))
 
 
-def _listed(value: str | None) -> list[str] | None:
-    return None if value is None else [value]
-
-
 def collect(request: CollectOptions, ctx: Context) -> dict[str, Any]:
     """Collect the test cases under *pathspec* (relative to the request's cwd)."""
     try:
@@ -224,13 +220,10 @@ def selection_errors() -> Generator[None]:
         raise RequestError(409, str(exc)) from None
 
 
-def rebaseline(request: RebaselineRequest, ctx: Context) -> dict[str, Any]:
+def rebaseline(request: RebaselineOptions, ctx: Context) -> dict[str, Any]:
     """Rebaseline *targets* (job ids or names, or results directories)."""
     check_paths([t for t in request.targets if os.path.exists(t)], ctx)  # results dirs
-    count = app_rebaseline(
-        request.targets, keyword_exprs=_listed(request.keyword), start=ctx.workspace_root
-    )
-    return {"rebaselined": count}
+    return {"rebaselined": app_rebaseline(request, ctx.workspace)}
 
 
 def register(registry: EndpointRegistry) -> None:
