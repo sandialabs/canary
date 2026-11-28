@@ -10,16 +10,13 @@ generator patterns. Once discovered, these files are processed in parallel using
 instantiate AbstractTestGenerator objects.
 
 Usage patterns:
-    1. Integration with the CLI: The `Collector.setup_parser` method adds arguments to allow users
-       to specify scan paths via `-r` or a configuration file via `-f`.
-    2. Programmatic usage: Use `find_generators_in_path(path)` for a simple way to retrieve all
+    1. Programmatic usage: Use `find_generators_in_path(path)` for a simple way to retrieve all
        generators within a specific directory.
-    3. Plugin-based extension: The module uses hooks (e.g., `canary_collectstart`) to allow plugins
+    2. Plugin-based extension: The module uses hooks (e.g., `canary_collectstart`) to allow plugins
        to modify the collection behavior or exclude specific directories.
 
 """
 
-import argparse
 import fnmatch
 import os
 import subprocess
@@ -34,13 +31,9 @@ from typing import Literal
 from typing import Type
 
 from .. import config
-from ..config.argparsing import Parser
 from ..core.jobspec import Mask
 from ..core.jobspec_ir import JobSpecIR
 from ..plugins.hookspec import hookimpl
-from ..scanpaths import TestPathsFileError
-from ..scanpaths import read_testpaths_file
-from ..scanpaths import scanpath_from_item
 from ..scanpaths import split_case_selector
 from ..util import logging
 from ..util.filesystem import working_dir
@@ -49,53 +42,6 @@ from .generator import AbstractTestGenerator
 logger = logging.get_logger(__name__)
 
 vc_prefixes = ("git@", "repo@")
-
-
-def recursedirs_type(arg: str) -> dict[str, list[str]]:
-    """Parses a path string into a root directory and optional file list.
-
-    Args:
-        arg: Path string, potentially in 'root:path' format.
-
-    Returns:
-        A dictionary mapping the root directory to a list of relative paths.
-    """
-    try:
-        if scanpaths := scanpath_from_item(arg):
-            return scanpaths
-    except ValueError as e:
-        raise ValueError(str(e)) from e
-    raise ValueError(f"{arg}: no such file or directory")
-
-
-def read_recursedirs(file: str) -> dict[str, list[str]]:
-    """Reads test paths from a JSON or YAML file.
-
-    Args:
-        file: Path to the configuration file.
-
-    Returns:
-        A dictionary mapping root directories to lists of relative paths.
-
-    Raises:
-        argparse.ArgumentTypeError: If the file is unreadable or malformed, or
-            names a root or path that does not exist.  argparse shows this
-            message verbatim, unlike a plain ``ValueError``.
-    """
-    try:
-        return read_testpaths_file(file)
-    except TestPathsFileError as e:
-        raise argparse.ArgumentTypeError(str(e)) from e
-
-
-class update_action(argparse.Action):
-    """Action to update a dictionary in the argparse namespace."""
-
-    def __call__(self, parser, namespace, values, option_string=None) -> None:
-        assert isinstance(values, dict)
-        value = getattr(namespace, self.dest, None) or {}
-        value.update(values)
-        setattr(namespace, self.dest, value)
 
 
 class Collector:
@@ -108,26 +54,6 @@ class Collector:
         self.generators: list["AbstractTestGenerator"] = []
         self.types: set[Type["AbstractTestGenerator"]] = set()
         self.parsing_policy: Literal["pedantic", "permissive"] = "pedantic"
-
-    @staticmethod
-    def setup_parser(parser: "Parser") -> None:
-        parser.add_argument(
-            "-f",
-            dest="scanpaths",
-            metavar="file",
-            action=update_action,
-            type=read_recursedirs,
-            help="Read test paths from a json or yaml file. "
-            "See 'canary help --pathfile' for help on the file schema",
-        )
-        parser.add_argument(
-            "-r",
-            dest="scanpaths",
-            metavar="PATH",
-            action=update_action,
-            type=recursedirs_type,
-            help="Recursively search PATH for test generators",
-        )
 
     def run(self) -> list["AbstractTestGenerator"]:
         """Executes the collection process.

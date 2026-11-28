@@ -15,6 +15,8 @@ if it decides or combines something; plain reads go straight to ``Workspace``.
 from .collect import CollectOptions
 from .collect import collect
 from .exec_ import exec_job
+from .find import FindOptions
+from .find import find
 from .pathspec import classify_pathspec
 from .pathspec import resolve_pathspec
 from .queries import JobRecord
@@ -50,6 +52,8 @@ __all__ = [
     "rebaseline",
     "RebaselineOptions",
     "exec_job",
+    "find",
+    "FindOptions",
     "classify_pathspec",
     "resolve_pathspec",
     "collect",

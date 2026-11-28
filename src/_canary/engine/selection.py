@@ -109,7 +109,7 @@ class SpecSelector:
             The filtered list of JobSpecs.
         """
         selector = select.Selector(resolved, self.root)
-        for rule in _filter_rules(keyword_exprs, parameter_expr, owners, regex):
+        for rule in filter_rules(keyword_exprs, parameter_expr, owners, regex):
             selector.add_rule(rule)
         if prefixes:
             selector.add_rule(rules.PrefixRule(prefixes=prefixes))
@@ -237,7 +237,7 @@ class SpecSelector:
             ids: Filter by specific IDs.
         """
         selector = select.Selector(specs, self.root)
-        for rule in _filter_rules(keyword_exprs, parameter_expr, owners, regex):
+        for rule in filter_rules(keyword_exprs, parameter_expr, owners, regex):
             selector.add_rule(rule)
         if ids:
             selector.add_rule(rules.IDsRule(ids))
@@ -245,7 +245,7 @@ class SpecSelector:
             selector.run()
 
 
-def _filter_rules(
+def filter_rules(
     keyword_exprs: list[str] | None,
     parameter_expr: str | None,
     owners: list[str] | None,

@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-import argparse
 import json
 import os
 
@@ -10,16 +9,15 @@ import pytest
 
 import canary
 from _canary import app
-from _canary.cli.run import PathSpec
-from _canary.cli.run import ReadPathsFromFile
+from _canary.app.pathspec import resolve_pathspec
 from _canary.engine.engine import Engine
-from _canary.generation.collect import recursedirs_type
+from _canary.scanpaths import scanpath_from_item
 from _canary.util.filesystem import touchp
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
 
 
-def test_pathspec_parse_new(tmpdir):
+def test_pathspec_resolves_items_and_a_testpaths_file(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         touchp("./baz/f.pyt")
         touchp("./spam/f.pyt")
@@ -29,21 +27,17 @@ def test_pathspec_parse_new(tmpdir):
         with open("foo.json", "w") as fh:
             f = {"testpaths": [{"root": os.getcwd(), "paths": ["bacon"]}]}
             json.dump(f, fh)
-        values = ["./baz", "./spam", "./eggs:f.pyt", "./ham/f.pyt", "--", "--foo", "--bar"]
-        p = ReadPathsFromFile("", "f_pathspec")
-        args = argparse.Namespace()
-        p(None, args, "foo.json", option_string="-f")
-        p = PathSpec("", "pathspec")
-        p(None, args, values)
+        values = ["./baz", "./spam", "./eggs:f.pyt", "./ham/f.pyt"]
+        request = resolve_pathspec(values, paths_file="foo.json")
         d = os.getcwd()
-        assert args.request.value == {
+        assert request is not None
+        assert request.value == {
             os.getcwd(): ["bacon"],
             f"{d}/baz": [],
             f"{d}/spam": [],
             f"{d}/eggs": ["f.pyt"],
             f"{os.getcwd()}/ham": ["f.pyt"],
         }
-        assert args.script_args == ["--foo", "--bar"]
 
 
 def test_run_from_file(tmp_path):
@@ -100,11 +94,11 @@ if __name__ == "__main__":
     assert len(specs) == 5
 
 
-def test_recursedirs_type_expands_globbed_files_with_shared_root(tmp_path):
+def test_scanpath_from_item_expands_globbed_files_with_shared_root(tmp_path):
     touchp(tmp_path / "some" / "baz" / "foo" / "test.pyt")
     touchp(tmp_path / "some" / "spam" / "foo" / "test.pyt")
 
-    scanpaths = recursedirs_type(str(tmp_path / "some" / "**" / "foo" / "*.pyt"))
+    scanpaths = scanpath_from_item(str(tmp_path / "some" / "**" / "foo" / "*.pyt"))
 
     assert scanpaths == {str(tmp_path / "some"): ["baz/foo/test.pyt", "spam/foo/test.pyt"]}
 
@@ -135,20 +129,20 @@ if __name__ == "__main__":
     assert {str(spec.file_path) for spec in specs} == {"baz/foo/alpha.pyt", "spam/foo/beta.pyt"}
 
 
-def test_recursedirs_type_keeps_explicit_root_with_globbed_relative_path(tmp_path):
+def test_scanpath_from_item_keeps_explicit_root_with_globbed_relative_path(tmp_path):
     touchp(tmp_path / "some" / "dir" / "foo" / "a" / "spam" / "test.pyt")
     touchp(tmp_path / "some" / "dir" / "foo" / "b" / "spam" / "test.pyt")
 
-    scanpaths = recursedirs_type(f"{tmp_path / 'some' / 'dir'}:foo/**/spam")
+    scanpaths = scanpath_from_item(f"{tmp_path / 'some' / 'dir'}:foo/**/spam")
 
     assert scanpaths == {str(tmp_path / "some" / "dir"): ["foo/a/spam", "foo/b/spam"]}
 
 
-def test_recursedirs_type_rejects_colon_after_first_globbed_component(tmp_path):
+def test_scanpath_from_item_rejects_colon_after_first_globbed_component(tmp_path):
     touchp(tmp_path / "some" / "dir" / "a" / "spam" / "test.pyt")
 
     try:
-        recursedirs_type(f"{tmp_path / 'some' / 'dir'}/**/spam:baz")
+        scanpath_from_item(f"{tmp_path / 'some' / 'dir'}/**/spam:baz")
     except ValueError as e:
         assert (
             str(e)
@@ -232,25 +226,13 @@ def test_testpaths_file_reports_unreadable_file(tmp_path):
         read_testpaths_file(str(tmp_path / "missing.json"))
 
 
-def test_run_dash_f_rejects_missing_paths_with_message(tmp_path):
-    """``canary run -f`` surfaces the missing entries as an argparse error."""
+def test_dash_f_rejects_missing_paths_with_message(tmp_path):
+    """``-f`` (run, collect, select, find) reports the missing entries by name."""
     file = _write_testpaths(
         tmp_path / "x_testpaths.json", {"testpaths": [{"root": ".", "paths": ["gone.pyt"]}]}
     )
-    action = ReadPathsFromFile(["-f"], "f_pathspec")
-    with pytest.raises(argparse.ArgumentError, match="gone.pyt: no such file or directory"):
-        action(None, argparse.Namespace(), file, option_string="-f")
-
-
-def test_collect_dash_f_rejects_missing_paths_with_message(tmp_path):
-    """``canary find/collect -f`` shows the message instead of 'invalid ... value'."""
-    from _canary.generation.collect import read_recursedirs
-
-    file = _write_testpaths(
-        tmp_path / "x_testpaths.json", {"testpaths": [{"root": ".", "paths": ["gone.pyt"]}]}
-    )
-    with pytest.raises(argparse.ArgumentTypeError, match="gone.pyt: no such file or directory"):
-        read_recursedirs(file)
+    with pytest.raises(ValueError, match="gone.pyt: no such file or directory"):
+        resolve_pathspec([], paths_file=file)
 
 
 def test_collector_reports_once_per_root_and_does_not_search_listed_files(tmp_path, monkeypatch):

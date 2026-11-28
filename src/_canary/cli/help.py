@@ -47,12 +47,12 @@ class Help(CanarySubcommand):
 
     @staticmethod
     def print_pathspec_help(args: argparse.Namespace) -> None:
-        from .run import PathSpec
+        from .run import pathspec_help
 
-        print(PathSpec.canary_help())
+        print(pathspec_help())
 
     @staticmethod
     def print_pathfile_help(args: argparse.Namespace) -> None:
-        from .run import ReadPathsFromFile
+        from .run import pathfile_help
 
-        print(ReadPathsFromFile.canary_help())
+        print(pathfile_help())

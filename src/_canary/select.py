@@ -223,43 +223,6 @@ class Selector:
             self.rules.append(rule)
         return self
 
-    @staticmethod
-    def setup_parser(parser: "Parser", tagged: str = "required") -> None:
-        group = parser.get_group("test spec selection")
-        group.add_argument(
-            "-k",
-            dest="keyword_exprs",
-            metavar="expression",
-            action="append",
-            help="Restrict selection to tests matching expression. "
-            "For example: `-k 'key1 and not key2'`.  The keyword ``:all:`` matches all tests",
-        )
-        group.add_argument(
-            "--owner",
-            dest="owners",
-            action="append",
-            help="Restrict selection to tests owned by 'owner'",
-        )
-        group.add_argument(
-            "-p",
-            dest="parameter_expr",
-            metavar="expression",
-            help="Restrict selection to tests matching the parameter expression. "
-            "For example: '-p cpus=8' or '-p cpus<8'",
-        )
-        group.add_argument(
-            "--regex",
-            dest="regex_filter",
-            metavar="regex",
-            help="Restrict selection to tests containing the regular expression regex in at "
-            "least 1 of its file assets.  regex is a python regular expression, see "
-            "https://docs.python.org/3/library/re.html",
-        )
-        if tagged == "required":
-            group.add_argument("tag", help="Name this selection 'tag'")
-        elif tagged == "optional":
-            group.add_argument("--tag", help="Name this selection 'tag'")
-
 
 class RuntimeSelector:
     """Apply rule-based masking to a set of test jobs."""

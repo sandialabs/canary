@@ -4,14 +4,12 @@
 
 """``path/to/test.ext::family.p1=v1.p2=v2`` test case selectors."""
 
-import argparse
 import json
 
 import pytest
 
 import canary
 from _canary import app
-from _canary.cli.run import ReadPathsFromFile
 from _canary.core.rules import parse_case_selector
 from _canary.engine.engine import Engine
 from _canary.scanpaths import case_selectors
@@ -146,14 +144,14 @@ def test_selector_on_missing_file_is_an_error(suite):
 def test_testpaths_file_selectors(suite):
     data = {"testpaths": [{"root": "t", "paths": ["foo.pyt::foo.a=5.b=6", "bar.pyt::bar.x=1.5"]}]}
     (suite / "tp.json").write_text(json.dumps(data))
-    args = argparse.Namespace()
-    ReadPathsFromFile("", "f_pathspec")(None, args, str(suite / "tp.json"), option_string="-f")
-    assert args.request.value == {str(suite / "t"): ["bar.pyt::bar.x=1.5", "foo.pyt::foo.a=5.b=6"]}
-    assert select(suite, args.request.value) == ["bar.x=1.5", "foo.a=5.b=6"]
+    request = app.resolve_pathspec([], paths_file=str(suite / "tp.json"))
+    assert request is not None
+    assert request.value == {str(suite / "t"): ["bar.pyt::bar.x=1.5", "foo.pyt::foo.a=5.b=6"]}
+    assert select(suite, request.value) == ["bar.x=1.5", "foo.a=5.b=6"]
 
 
 def test_testpaths_file_reports_bad_selector(suite):
     data = {"testpaths": [{"root": "t", "paths": ["nope.pyt::foo"]}]}
     (suite / "tp.json").write_text(json.dumps(data))
-    with pytest.raises(argparse.ArgumentError, match="nope.pyt::foo"):
-        ReadPathsFromFile("", "f_pathspec")(None, argparse.Namespace(), str(suite / "tp.json"))
+    with pytest.raises(ValueError, match="nope.pyt::foo"):
+        app.resolve_pathspec([], paths_file=str(suite / "tp.json"))

@@ -1,0 +1,39 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+"""Find: the specs a pathspec generates and the filters select, without a workspace."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from ..engine.selection import filter_rules
+from ..generation.collect import Collector
+from ..generation.generate import Generator
+from ..select import Selector
+from .collect import CollectOptions
+from .pathspec import resolve_scanpaths
+from .selection import SelectionFilters
+
+if TYPE_CHECKING:
+    from ..core.jobspec import JobSpec
+
+
+@dataclass
+class FindOptions(SelectionFilters, CollectOptions):
+    """Which test files to search (the current directory if none), and which specs to keep."""
+
+
+def find(options: FindOptions) -> list["JobSpec"]:
+    """The specs *options* finds, by name: collected, generated and selected, not stored."""
+    collector = Collector()
+    collector.parsing_policy = options.parsing_policy
+    collector.add_scanpaths(resolve_scanpaths(options.pathspec or ["."], options.paths_file))
+    generator = Generator(collector.run(), workspace=Path.cwd(), on_options=options.on_options)
+    specs = generator.run()
+    selector = Selector(specs, Path.cwd())
+    for rule in filter_rules(**options.engine_filters()):
+        selector.add_rule(rule)
+    selector.run()
+    return sorted((spec for spec in specs if not spec.mask), key=lambda spec: spec.name)

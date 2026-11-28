@@ -51,7 +51,6 @@ from ..util.multiprocessing import starmap
 from ..util.string import pluralize
 
 if TYPE_CHECKING:
-    from ..config.argparsing import Parser
     from ..core.jobspec import JobSpec
     from ..core.jobspec_ir import JobSpecIR
     from .generator import AbstractTestGenerator
@@ -137,18 +136,6 @@ class Generator:
                     )
             raise ValueError("Duplicate test exec paths in test suite")
         return specs
-
-    @staticmethod
-    def setup_parser(parser: "Parser") -> None:
-        group = parser.add_argument_group("test spec generation")
-        group.add_argument(
-            "-o",
-            dest="on_options",
-            default=None,
-            metavar="option",
-            action="append",
-            help="Turn option(s) on, such as '-o dbg' or '-o intel'",
-        )
 
 
 @hookimpl

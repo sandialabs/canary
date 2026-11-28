@@ -8,8 +8,9 @@ import os
 import pytest
 
 from _canary.app.collect import CollectOptions
+from _canary.app.find import FindOptions
 from _canary.app.options import from_namespace
-from _canary.app.pathspec import ScanPathsRequest
+from _canary.app.run import RunOptions
 from _canary.app.selection import SelectOptions
 from _canary.config import Config
 from _canary.config.argparsing import HelpFormatter
@@ -317,14 +318,12 @@ def test_quiet_flag_clamps_to_most_quiet_log_level():
     assert config.get("log_level") == "CRITICAL"
 
 
-def test_find_uses_run_style_positional_scanpaths(tmp_path):
-
+def test_run_splits_script_args_from_the_pathspec(tmp_path):
     parser = make_cli_parser()
-    args = parser.parse_args(["find", str(tmp_path)])
-
-    assert isinstance(args.request, ScanPathsRequest)
-    assert args.request.value == {str(tmp_path): []}
-    assert args.scanpaths == {str(tmp_path): []}
+    args = parser.parse_args(["run", "-k", "fast", str(tmp_path), "--", "--foo", "bar"])
+    options = from_namespace(RunOptions, args)
+    assert (options.pathspec, options.script_args) == ([str(tmp_path)], ["--foo", "bar"])
+    assert options.keywords == ["fast"]
 
 
 def test_collect_parses_to_collect_options(tmp_path):
@@ -346,18 +345,12 @@ def test_select_parses_to_select_options(tmp_path):
     assert from_namespace(SelectOptions, args).pathspec == [str(tmp_path)]
 
 
-def test_find_rejects_non_scanpath_positional_request(monkeypatch):
+def test_find_parses_to_find_options(tmp_path):
     parser = make_cli_parser()
-
-    def fake_classify(items, builder=None):
-        assert builder is not None
-        builder.require_kind("tag", "tag")
-        return builder
-
-    monkeypatch.setattr("_canary.cli.run.classify_pathspec", fake_classify)
-
-    with pytest.raises(SystemExit):
-        parser.parse_args(["find", "mytag"])
+    args = parser.parse_args(["find", "-k", "fast", "--owner", "me", str(tmp_path)])
+    assert from_namespace(FindOptions, args) == FindOptions(
+        pathspec=[str(tmp_path)], keywords=["fast"], owners=["me"]
+    )
 
 
 def _usage_has_short_flag(usage: str, flag: str) -> bool:

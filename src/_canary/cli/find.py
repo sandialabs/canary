@@ -15,19 +15,16 @@ import rich.console
 from rich.columns import Columns
 from rich.rule import Rule
 
+from .. import app
 from .. import config
-from ..core import rules
+from ..app.options import add_arguments
+from ..app.options import from_namespace
 from ..error import StopExecution
-from ..generation.collect import Collector
-from ..generation.generate import Generator
 from ..plugins.hookspec import hookimpl
-from ..select import Selector
 from ..util import json_helper as json
 from ..util import logging
 from ..util.serialize import serialize
 from .base import CanarySubcommand
-from .common import add_resource_arguments
-from .run import ScanPathSpec
 
 if TYPE_CHECKING:
     from ..config.argparsing import Parser
@@ -53,53 +50,26 @@ class Find(CanarySubcommand):
     epilog = "See canary help --pathspec for help on the path specification"
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register output-mode flags, scan-path, generator, selector, and resource arguments."""
+        """Register output-mode flags and :class:`~_canary.app.find.FindOptions`' arguments."""
         group = parser.add_mutually_exclusive_group()
         add_group_argument(group, "paths", "Print file paths, grouped by root", False)
         add_group_argument(group, "files", "Print file paths", False)
         add_group_argument(group, "graph", "Print DAG of test specs")
         add_group_argument(group, "lock", "Dump test specs to lock file")
         add_group_argument(group, "keywords", "Print keywords by root", False)
-        Collector.setup_parser(parser)
-        Generator.setup_parser(parser)
-        Selector.setup_parser(parser, tagged="none")
-        add_resource_arguments(parser)
+        add_arguments(parser, app.FindOptions)
         parser.add_argument(
-            "runpaths",
-            action=ScanPathSpec,
-            nargs=argparse.REMAINDER,
-            metavar="pathspec [--] [user args...]",
-            help="Filesystem paths to search, using the same pathspec syntax as canary run",
+            "pathspec",
+            nargs="*",
+            help="Filesystem paths to search, using the same pathspec syntax as canary run "
+            "[default: the current directory]",
         )
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Collect, generate, filter, and display specs according to the requested output mode."""
-        collector = Collector()
-        if getattr(args, "request", None) is not None:
-            args.scanpaths = args.request.value
-        if not args.scanpaths:
-            args.scanpaths = {str(Path.cwd()): []}
-        collector.add_scanpaths(args.scanpaths)
-        generators = collector.run()
-
-        generator = Generator(generators, workspace=Path.cwd(), on_options=args.on_options or [])
-        resolved = generator.run()
-
-        selector = Selector(resolved, Path.cwd())
-        if args.keyword_exprs:
-            selector.add_rule(rules.KeywordRule(args.keyword_exprs))
-        if args.parameter_expr:
-            selector.add_rule(rules.ParameterRule(args.parameter_expr))
-        if args.owners:
-            selector.add_rule(rules.OwnersRule(args.owners))
-        if args.regex_filter:
-            selector.add_rule(rules.RegexRule(args.regex_filter))
-        selector.run()
-
-        final = [spec for spec in resolved if not spec.mask]
+        """Find the specs (``app.find``) and display them in the requested output mode."""
+        final = app.find(from_namespace(app.FindOptions, args))
         if not final:
             raise StopExecution("No tests to run", 7)
-        final.sort(key=lambda x: x.name)
         if args.print_paths:
             pprint_paths(final)
         elif args.print_files:
