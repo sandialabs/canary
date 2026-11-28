@@ -7,49 +7,39 @@
 Creating and managing tagged selections
 =======================================
 
-Canary now has two related selection workflows:
-
-- ``canary selection create`` discovers specs from filesystem pathspecs and saves them under a tag.
-- ``canary select`` filters specs that are already collected in the workspace and saves the filtered result under a tag.
-
-In practice, ``canary selection create`` is the newer discovery-oriented entry point,
-while ``canary select`` remains useful when you want to build a tag from specs that
-already exist in the workspace.
+``canary select TAG`` saves a filtered set of specs under a tag.  Given a pathspec, it
+first discovers and generates the specs under those paths; without one, it selects
+from the specs already collected in the workspace (or, with ``--from``, from another
+selection's).
 
 Use this page for the main workflows. For the complete command reference, see
-:ref:`canary select <canary-select>` and ``canary selection create -h``.
+:ref:`canary select <canary-select>`.
 
 When to use ``select``
 ----------------------
 
-Use these commands when you want to:
+Use it when you want to:
 
 - save a filtered subset of specs under a stable name
 - rerun the same subset repeatedly with ``canary run TAG``
 - create one selection from another using additional filters
 - rename or delete an existing selection
 
-``canary selection create`` works directly from filesystem pathspecs. A common
-flow is:
-
-1. create a selection from one or more pathspecs with ``canary selection create``
-2. optionally refine an existing workspace selection with ``canary select``
-3. run it with ``canary run TAG``
-
 Create a selection from pathspecs
 ---------------------------------
 
-``canary selection create`` accepts the same pathspec syntax as ``canary run``,
+After the tag, ``canary select`` accepts the same pathspec syntax as ``canary run``,
 ``canary find``, and ``canary collect``:
 
 .. code-block:: console
 
-   canary selection create basic ./basic
-   canary selection create smoke ./tests/smoke
-   canary selection create focused .:basic/first/first.pyt
+   canary select basic ./basic
+   canary select smoke ./tests/smoke
+   canary select focused .:basic/first/first.pyt
 
-This command discovers specs from the given paths, applies any requested
-filters, and stores the result in the workspace under the given tag.
+This discovers specs from the given paths, applies any requested filters, and stores
+the result in the workspace under the given tag.  ``-f FILE`` reads the paths from a
+testpaths file instead (see ``canary help --pathfile``).
 
 Create a basic selection from collected specs
 ---------------------------------------------
@@ -70,14 +60,11 @@ Then run it later with:
 Create a filtered selection
 ---------------------------
 
-Both ``canary selection create`` and ``canary select`` use the same core
-selection filters as ``canary run`` and ``canary find``:
+``canary select`` uses the same selection filters as ``canary run`` and ``canary find``:
 
 .. code-block:: console
 
-   canary selection create fast ./tests -k fast
-   canary selection create gpu-tests ./tests -p gpus>0
-
+   canary select fast-new ./tests -k fast
    canary select fast -k fast
    canary select nightly --owner team-a
    canary select gpu-tests -p gpus>0
@@ -89,7 +76,7 @@ spec set.
 Restrict by source root
 -----------------------
 
-Use ``--from-root`` with ``canary select`` when the workspace contains collected specs from multiple
+Use ``--from-root`` when the workspace contains collected specs from multiple
 source trees and you want a tag built only from one or more roots:
 
 .. code-block:: console
@@ -120,12 +107,11 @@ Selections can be renamed or removed directly:
    canary select renamed-tag --move old-tag
    canary select obsolete-tag --delete
 
-How ``selection create`` and ``select`` differ from ``find`` and ``run``
-------------------------------------------------------------------------
+How ``select`` differs from ``find`` and ``run``
+-----------------------------------------------
 
 - Use ``canary find`` to inspect what Canary would discover and how filters affect the result.
-- Use ``canary selection create`` to save a reusable tag directly from filesystem pathspecs.
-- Use ``canary select`` to save a reusable tag from specs that are already collected in the workspace.
+- Use ``canary select`` to save a reusable tag, from pathspecs or from specs already collected.
 - Use ``canary run`` to execute a selection immediately.
 
 See also

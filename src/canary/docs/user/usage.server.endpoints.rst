@@ -44,11 +44,17 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    ``data``: ``{"collected": N}``.  A path that does not exist: ``400``.
 
 ``/canary/select``
-   Create the selection ``tag`` (required) from all tests, or from ``from_tag``'s, filtered
-   by ``from_root`` (paths), ``keyword``, ``owner``, ``parameter``, ``regex``:
-   ``{"selected": N}``.  With ``rename_from``, rename that selection to ``tag``; with
-   ``delete``, delete ``tag`` (neither takes filters).  An existing ``tag``: ``409``; a
-   missing one: ``404``.  Run a selection with ``/canary/run`` and ``pathspec: [tag]``.
+   Create the selection ``tag`` (required), as ``canary select`` does: from the tests
+   collected from ``pathspec`` (with ``on_options``, ``parsing_policy``), from
+   ``from_tag``'s, or from all tests, filtered by ``from_root`` (paths, not with
+   ``pathspec``), ``keywords``, ``owners`` (lists), ``parameter``, ``regex``:
+   ``{"tag": T, "selected": N}``.  An existing ``tag``: ``409``; a missing ``from_tag``:
+   ``404``.  Run a selection with ``/canary/run`` and ``pathspec: [tag]``.
+
+``/canary/selection/delete``, ``/canary/selection/rename``
+   Delete the selection ``tag``, or rename ``old`` to ``new``: ``{"deleted": T}``,
+   ``{"renamed": OLD, "to": NEW}``.  A missing selection: ``404``; an existing ``new``:
+   ``409``.
 
 ``/canary/rebaseline``
    Accept the latest results of ``targets`` (required: job ids or names, or results

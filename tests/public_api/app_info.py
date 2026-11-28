@@ -44,7 +44,7 @@ def test_tag_info_returns_metadata_and_unmasked_specs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with canary.config.override():
         _seed_workspace(tmp_path)
-        app.select("everything")
+        app.select(app.SelectOptions(tag="everything"))
 
         info = Workspace.load().tag_info("everything")
 

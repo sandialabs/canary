@@ -10,10 +10,12 @@ runs it; its data is ``{"exit_code": N}`` (:func:`exit_code`).  ``canary_hpc``'s
 """
 
 import argparse
+import contextlib
 import functools
 import os
 from typing import Any
 from typing import Callable
+from typing import Generator
 
 from pydantic import BaseModel
 
@@ -24,12 +26,17 @@ from _canary.app.pathspec import ScanPathsRequest
 from _canary.app.pathspec import resolve_scanpaths
 from _canary.app.rebaseline import rebaseline as app_rebaseline
 from _canary.app.run import run_from_options
+from _canary.app.selection import SelectionExists
+from _canary.app.selection import SelectOptions
+from _canary.app.selection import delete_selection as app_delete_selection
+from _canary.app.selection import rename_selection as app_rename_selection
 from _canary.app.selection import select as app_select
 from _canary.config import ConfigError
 from _canary.config.argparsing import Parser
 from _canary.config.argparsing import make_argument_parser
 from _canary.error import SessionTerminated
 from _canary.error import StopExecution
+from _canary.persistence.database import NotASelection
 from _canary.util import logging
 from _canary.workspace.session import Session
 
@@ -38,9 +45,10 @@ from .argv import to_options
 from .dispatch import Context
 from .dispatch import EndpointRegistry
 from .dispatch import RequestError
+from .models import DeleteSelectionRequest
 from .models import RebaselineRequest
+from .models import RenameSelectionRequest
 from .models import RunRequest
-from .models import SelectRequest
 from .roots import check_paths
 from .roots import scanned_paths
 
@@ -150,36 +158,43 @@ def collect(request: CollectOptions, ctx: Context) -> dict[str, Any]:
     return {"collected": len(app_collect(request, ctx.workspace))}
 
 
-def select(request: SelectRequest, ctx: Context) -> dict[str, Any]:
-    """Create the selection *tag* (from all tests, or *from_tag*'s), rename or delete it."""
-    workspace = ctx.workspace
-    if request.delete:
-        if not workspace.is_tag(request.tag):
-            raise RequestError(404, f"no selection {request.tag!r}")
-        workspace.db.delete_selection(request.tag)
-        return {"deleted": request.tag}
-    if request.rename_from is not None:
-        if not workspace.is_tag(request.rename_from):
-            raise RequestError(404, f"no selection {request.rename_from!r}")
-        if workspace.is_tag(request.tag):
-            raise RequestError(409, f"selection {request.tag!r} already exists")
-        workspace.db.rename_selection(request.rename_from, request.tag)
-        return {"renamed": request.rename_from, "to": request.tag}
+def select(request: SelectOptions, ctx: Context) -> dict[str, Any]:
+    """Create the selection *tag*: from *pathspec*'s tests, *from_tag*'s, or all tests."""
+    if request.pathspec:
+        try:
+            scanpaths = resolve_scanpaths(request.pathspec)
+        except ValueError as exc:
+            raise RequestError(400, str(exc)) from None
+        check_paths(scanned_paths(scanpaths), ctx)
     check_paths([os.path.abspath(p) for p in request.from_root], ctx)
-    if request.from_tag is not None and not workspace.is_tag(request.from_tag):
-        raise RequestError(404, f"no selection {request.from_tag!r}")
-    if request.from_tag is None and workspace.is_tag(request.tag):
-        raise RequestError(409, f"selection {request.tag!r} already exists")
-    specs = app_select(
-        request.tag,
-        from_tag=request.from_tag,
-        prefixes=request.from_root or None,
-        keyword_exprs=_listed(request.keyword),
-        parameter_expr=request.parameter,
-        owners=_listed(request.owner),
-        regex=request.regex,
-    )
+    with selection_errors():
+        specs = app_select(request, ctx.workspace)
     return {"tag": request.tag, "selected": len(specs)}
+
+
+def delete_selection(request: DeleteSelectionRequest, ctx: Context) -> dict[str, Any]:
+    """Delete the selection *tag*."""
+    with selection_errors():
+        app_delete_selection(request.tag, ctx.workspace)
+    return {"deleted": request.tag}
+
+
+def rename_selection(request: RenameSelectionRequest, ctx: Context) -> dict[str, Any]:
+    """Rename the selection *old* to *new*."""
+    with selection_errors():
+        app_rename_selection(request.old, request.new, ctx.workspace)
+    return {"renamed": request.old, "to": request.new}
+
+
+@contextlib.contextmanager
+def selection_errors() -> Generator[None]:
+    """A missing selection is ``404``; one that exists where it may not, ``409``."""
+    try:
+        yield
+    except NotASelection as exc:
+        raise RequestError(404, str(exc)) from None
+    except SelectionExists as exc:
+        raise RequestError(409, str(exc)) from None
 
 
 def rebaseline(request: RebaselineRequest, ctx: Context) -> dict[str, Any]:
@@ -195,4 +210,6 @@ def register(registry: EndpointRegistry) -> None:
     registry.register("/canary/run", run, lane="work")
     registry.register("/canary/collect", collect, lane="work")
     registry.register("/canary/select", select, lane="work")
+    registry.register("/canary/selection/delete", delete_selection, lane="work")
+    registry.register("/canary/selection/rename", rename_selection, lane="work")
     registry.register("/canary/rebaseline", rebaseline, lane="work")

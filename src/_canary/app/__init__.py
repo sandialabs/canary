@@ -30,7 +30,11 @@ from .run_subprocess import RunHandle
 from .run_subprocess import run_in_subprocess
 from .runhook import RunHookOptions
 from .runhook import run_hook
-from .selection import create_selection
+from .selection import SelectionExists
+from .selection import SelectionFilters
+from .selection import SelectOptions
+from .selection import delete_selection
+from .selection import rename_selection
 from .selection import select
 
 __all__ = [
@@ -47,7 +51,11 @@ __all__ = [
     "collect",
     "CollectOptions",
     "select",
-    "create_selection",
+    "SelectOptions",
+    "SelectionFilters",
+    "SelectionExists",
+    "delete_selection",
+    "rename_selection",
     "list_jobs",
     "job_history",
     "job_log",

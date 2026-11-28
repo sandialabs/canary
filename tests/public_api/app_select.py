@@ -2,17 +2,18 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Selection lifecycle: ``app.select`` plus the Workspace selection queries.
+"""Selection lifecycle: ``app.select``, ``app.rename_selection``, ``app.delete_selection``.
 
-``canary select`` and ``canary selection`` create selections through
-:func:`_canary.app.select` (from all specs or from another tag) and check,
-rename and delete them through the workspace (``is_tag``, ``db``).  These tests
-pin that lifecycle.
+``canary select`` and ``/canary/select`` create selections through :func:`_canary.app.select`
+(from a pathspec, all specs, or another tag), and rename and delete them through the app's
+selection functions.  These tests pin that lifecycle.
 """
+
+import pytest
 
 import canary
 from _canary import app
-from _canary.engine.engine import Engine
+from _canary.persistence.database import NotASelection
 from _canary.workspace.workspace import Workspace
 
 PYT_BODY = """\
@@ -28,7 +29,11 @@ def _seed_workspace(tmp_path):
     (tmp_path / "a.pyt").write_text(PYT_BODY)
     (tmp_path / "b.pyt").write_text(PYT_BODY)
     Workspace.create(tmp_path)
-    Engine(Workspace.load()).collect({str(tmp_path): []})
+    app.collect(app.CollectOptions(pathspec=["."]))
+
+
+def select(tag, **kwargs):
+    return app.select(app.SelectOptions(tag=tag, **kwargs))
 
 
 def test_select_creates_tag_from_all_specs(tmp_path, monkeypatch):
@@ -36,7 +41,7 @@ def test_select_creates_tag_from_all_specs(tmp_path, monkeypatch):
     with canary.config.override():
         _seed_workspace(tmp_path)
 
-        specs = app.select("everything")
+        specs = select("everything")
 
         assert {s.family for s in specs} == {"a", "b"}
         assert Workspace.load().is_tag("everything")
@@ -46,9 +51,9 @@ def test_select_from_tag_filters_source_selection(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with canary.config.override():
         _seed_workspace(tmp_path)
-        app.select("everything")
+        select("everything")
 
-        subset = app.select("just_a", from_tag="everything", keyword_exprs=["a"])
+        subset = select("just_a", from_tag="everything", keywords=["a"])
 
         assert {s.family for s in subset} == {"a"}
         assert Workspace.load().is_tag("just_a")
@@ -58,9 +63,9 @@ def test_rename_selection_moves_tag(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with canary.config.override():
         _seed_workspace(tmp_path)
-        app.select("old")
+        select("old")
 
-        Workspace.load().db.rename_selection("old", "new")
+        app.rename_selection("old", "new")
 
         assert Workspace.load().is_tag("new")
         assert not Workspace.load().is_tag("old")
@@ -70,9 +75,9 @@ def test_delete_selection_removes_tag(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with canary.config.override():
         _seed_workspace(tmp_path)
-        app.select("temp")
+        select("temp")
 
-        Workspace.load().db.delete_selection("temp")
+        app.delete_selection("temp")
 
         assert not Workspace.load().is_tag("temp")
 
@@ -86,11 +91,45 @@ def test_select_from_root_accepts_paths_relative_to_the_cwd(tmp_path, monkeypatc
         (tmp_path / "x" / "a.pyt").write_text(PYT_BODY)
         (tmp_path / "y" / "b.pyt").write_text(PYT_BODY)
         Workspace.create(tmp_path)
-        Engine(Workspace.load()).collect({str(tmp_path): []})
+        app.collect(app.CollectOptions(pathspec=["."]))
 
-        relative = app.select("rel", prefixes=["x"])
-        absolute = app.select("abs", prefixes=[str(tmp_path / "x")])
+        relative = select("rel", from_root=["x"])
+        absolute = select("abs", from_root=[str(tmp_path / "x")])
 
         assert {s.family for s in relative} == {s.family for s in absolute} == {"a"}
         monkeypatch.chdir(tmp_path / "x")
-        assert {s.family for s in app.select("here", prefixes=["."])} == {"a"}
+        assert {s.family for s in select("here", from_root=["."])} == {"a"}
+
+
+def test_select_refuses_an_existing_tag_and_a_missing_source(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with canary.config.override():
+        _seed_workspace(tmp_path)
+        select("mine")
+        with pytest.raises(app.SelectionExists):
+            select("mine")
+        with pytest.raises(NotASelection):
+            select("other", from_tag="nowhere")
+        select("other")
+        with pytest.raises(app.SelectionExists):
+            app.rename_selection("other", "mine")
+        with pytest.raises(NotASelection):
+            app.delete_selection("nowhere")
+
+
+def test_select_from_a_pathspec_collects_it(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with canary.config.override():
+        (tmp_path / "x").mkdir()
+        (tmp_path / "x" / "a.pyt").write_text(PYT_BODY)
+        (tmp_path / "b.pyt").write_text(PYT_BODY)
+        Workspace.create(tmp_path)
+        specs = select("xs", pathspec=["x"])
+        assert {s.family for s in specs} == {"a"}
+
+
+def test_select_takes_one_source():
+    with pytest.raises(ValueError, match="not both"):
+        app.SelectOptions(tag="t", pathspec=["x"], from_tag="all")
+    with pytest.raises(ValueError, match="needs a tag"):
+        app.SelectOptions(tag="")

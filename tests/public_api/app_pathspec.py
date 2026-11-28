@@ -71,7 +71,7 @@ def test_existing_tag_classifies_as_tag(tmp_path, monkeypatch):
 
     with canary.config.override():
         app.run(_scanpaths_request(tmp_path))
-        app.select("mytag")
+        app.select(app.SelectOptions(tag="mytag"))
         builder = app.classify_pathspec(["mytag"])
 
     assert builder.kind == "tag"
@@ -85,7 +85,7 @@ def test_mixing_scanpaths_and_tag_reports_conflict(tmp_path, monkeypatch):
 
     with canary.config.override():
         app.run(_scanpaths_request(tmp_path))
-        app.select("mytag")
+        app.select(app.SelectOptions(tag="mytag"))
         builder = app.classify_pathspec(["mytag", str(tmp_path)])
 
     assert any("Cannot mix" in e for e in builder.errors)

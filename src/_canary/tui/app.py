@@ -35,6 +35,7 @@ from rich.live import Live
 
 from ..app import queries
 from ..events import get_event_bus
+from ..util.string import pluralize
 from . import views
 from .progress import RunProgress
 from .render import TABLE_FRAME_ROWS
@@ -227,42 +228,21 @@ class ExplorerModel:
 
         return rebaseline(target=spec_ids)
 
-    def load_request(self, request: Any) -> tuple[bool, str]:
-        """Load/discover specs for *request* without executing them.
+    def load(self, paths: list[str]) -> tuple[bool, str]:
+        """Collect the tests under *paths* into the workspace without running them.
 
-        For a scanpaths request, this collects/generates specs into the current
-        workspace and creates a selection, then refreshes the TUI.  Other request
-        kinds already refer to specs/selections in an existing workspace, so
-        they only need a refresh.
+        The workspace is created in the current directory if there is none.
         """
-        if request is None:
-            return False, "nothing to load"
-
-        kind = getattr(request, "kind", None)
+        from ..app.collect import CollectOptions
+        from ..app.collect import collect
+        from ..app.run import open_workspace
 
         try:
-            if kind == "scanpaths":
-                from ..app.selection import create_selection
-
-                specs = create_selection(None, request.value, create_workspace=True)
-                self.refresh()
-                n = len(specs)
-                msg = f"loaded {n} job"
-                if n > 1:
-                    msg += "s"
-                return True, msg
-
-            if kind in ("specids", "viewpaths", "tag"):
-                # These are already workspace-backed references.  There is
-                # nothing to discover; just refresh so the TUI shows the current
-                # workspace contents.
-                self.refresh()
-                return True, ""
-
-            return False, f"cannot load request kind {kind!r}"
-
+            specs = collect(CollectOptions(pathspec=paths), open_workspace(os.getcwd()))
         except Exception as exc:
             return False, f"load failed: {exc}"
+        self.refresh()
+        return True, f"loaded {len(specs)} {pluralize('job', len(specs))}"
 
     def begin_run_from_input(self, text: str) -> tuple[bool, str]:
         """Classify a typed run line and launch it, like ``canary run <text>``.
@@ -490,7 +470,7 @@ def run(
     console: Console | None = None,
     refresh_interval: float = 2.0,
     once: bool = False,
-    load_request: Any = None,
+    load: list[str] | None = None,
 ) -> int:
     """Launch the explorer TUI over the current workspace.
 
@@ -499,10 +479,9 @@ def run(
         refresh_interval: Seconds between automatic data refreshes.
         once: Render a single frame and return (used for non-interactive
             environments and tests).
-        load_request: An optional initial load request, usually a ``scanpaths``
-            request from ``canary tui <path>``.  When given, the TUI discovers/loads
-            tests into the workspace without executing them.  The user can then mark
-            rows with ``x`` and press ``r`` to run selected tests.
+        load: Paths (``canary tui PATH ...``) whose tests are collected into the
+            workspace, without running them, before the explorer starts.  The user can
+            then mark rows with ``x`` and press ``r`` to run selected tests.
 
     Returns:
         Process exit code (``0``).
@@ -511,8 +490,8 @@ def run(
     model = ExplorerModel()
     model.subscribe(get_event_bus())
 
-    if load_request is not None:
-        loaded, message = model.load_request(load_request)
+    if load:
+        loaded, message = model.load(load)
         if message:
             model.state.notice = message
         if not loaded:

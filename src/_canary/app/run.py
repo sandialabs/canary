@@ -113,6 +113,11 @@ def _open_or_create_workspace(work_tree: str, wipe: bool, kind: str) -> Workspac
                 )
         Workspace.detach(work_tree)
         return Workspace.create(path=work_tree)
+    return open_workspace(work_tree)
+
+
+def open_workspace(work_tree: str) -> Workspace:
+    """The workspace at or enclosing *work_tree*, or a new one at *work_tree*."""
     try:
         return Workspace.load(start=work_tree)
     except NotAWorkspaceError:

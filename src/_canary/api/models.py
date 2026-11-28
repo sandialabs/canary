@@ -16,7 +16,6 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import field_validator
-from pydantic import model_validator
 
 from .argv import Dest
 
@@ -77,38 +76,21 @@ class RunRequest(BaseModel):
 # ==============================================================================
 
 
-class SelectRequest(BaseModel):
-    """Request for /canary/select: create, rename or delete the selection *tag*."""
+class DeleteSelectionRequest(BaseModel):
+    """Request for /canary/selection/delete."""
 
     model_config = ConfigDict(extra="forbid")
 
-    tag: str = Field(..., min_length=1, description="The selection to create, rename to, or delete")
-    delete: bool = Field(default=False, description="Delete the selection")
-    rename_from: str | None = Field(default=None, description="Rename this selection to tag")
-    from_tag: str | None = Field(default=None, description="Select from this selection's tests")
-    from_root: list[str] = Field(
-        default_factory=list, description="Only tests whose files are under these paths"
-    )
-    keyword: str | None = Field(default=None, description="Keyword expression")
-    owner: str | None = Field(default=None, description="Filter by test owner")
-    parameter: str | None = Field(default=None, description="Parameter expression")
-    regex: str | None = Field(default=None, description="Regular expression match in test files")
+    tag: str = Field(..., min_length=1, description="The selection to delete")
 
-    @model_validator(mode="after")
-    def _one_operation(self) -> "SelectRequest":
-        filters = (
-            self.from_tag,
-            self.from_root,
-            self.keyword,
-            self.owner,
-            self.parameter,
-            self.regex,
-        )
-        if (self.delete or self.rename_from) and any(filters):
-            raise ValueError("delete and rename_from take no selection filters")
-        if self.delete and self.rename_from:
-            raise ValueError("give delete or rename_from, not both")
-        return self
+
+class RenameSelectionRequest(BaseModel):
+    """Request for /canary/selection/rename."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    old: str = Field(..., min_length=1, description="The selection to rename")
+    new: str = Field(..., min_length=1, description="Its new name, which must not exist")
 
 
 class RebaselineRequest(BaseModel):

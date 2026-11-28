@@ -2,14 +2,16 @@
 #
 # SPDX-License-Identifier: MIT
 
+"""Implements ``canary select``: create, rename or delete a tagged selection of tests."""
+
 import argparse
 from typing import TYPE_CHECKING
 
 from .. import app
+from ..app.options import add_arguments
+from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
-from ..select import Selector
 from ..util import logging
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -28,51 +30,28 @@ class Select(CanarySubcommand):
     description = "Create tagged selection of tests"
 
     def setup_parser(self, parser: "Parser") -> None:
-        group = parser.get_group("test spec selection")
-        group.add_argument(
-            "-r",
-            "--from-root",
-            dest="from_root",
-            metavar="root",
-            action="append",
-            help="Restrict selection to tests whose source files are located under root",
-        )
+        add_arguments(parser, app.SelectOptions)
+        group = parser.get_group(app.selection.GROUP)
         group.add_argument(
             "-d", "--delete", dest="delete_tag", action="store_true", help="Delete tag"
         )
         group.add_argument(
             "-m", "--move", dest="move_tag", metavar="oldtag", help="Move/rename oldtag to tag"
         )
-        group.add_argument(
-            "-f", "--from", dest="from_tag", metavar="tag", help="Create selection from tag"
+        parser.add_argument("tag", help="Name this selection 'tag'")
+        parser.add_argument(
+            "pathspec",
+            nargs="*",
+            help="Collect the tests under these filesystem paths (pathspec syntax, as for "
+            "canary run) and select from them [default: the workspace's collected tests]",
         )
-        Selector.setup_parser(parser)
 
     def execute(self, args: "argparse.Namespace") -> int:
         if args.delete_tag:
-            Workspace.load().db.delete_selection(args.tag)
+            app.delete_selection(args.tag)
         elif args.move_tag:
-            Workspace.load().db.rename_selection(args.move_tag, args.tag)
-        elif args.from_tag:
-            app.select(
-                args.tag,
-                from_tag=args.from_tag,
-                prefixes=args.from_root,
-                keyword_exprs=args.keyword_exprs,
-                parameter_expr=args.parameter_expr,
-                owners=args.owners,
-                regex=args.regex_filter,
-            )
+            app.rename_selection(args.move_tag, args.tag)
         else:
-            if Workspace.load().is_tag(args.tag):
-                raise ValueError(logging.colorize(f"Selection {args.tag!r} already exists"))
-            app.select(
-                args.tag,
-                prefixes=args.from_root,
-                keyword_exprs=args.keyword_exprs,
-                parameter_expr=args.parameter_expr,
-                owners=args.owners,
-                regex=args.regex_filter,
-            )
+            app.select(from_namespace(app.SelectOptions, args))
             logger.info(f"To run this selection execute '[bold]canary run {args.tag}[/]'")
         return 0

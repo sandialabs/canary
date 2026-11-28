@@ -334,7 +334,7 @@ def canary_addoption(parser: "Parser") -> None:
     parser.add_argument(
         "--show-excluded-tests",
         group="console reporting",
-        command=("run", "find", "selection"),
+        command=("run", "find", "select"),
         action="store_true",
         default=False,
         help="Show names of tests that are excluded from the test session %(default)s",

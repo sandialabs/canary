@@ -2,89 +2,146 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Selection use case: save a filtered set of specs under a tag."""
-
-from __future__ import annotations
+"""Selections: save a filtered set of specs under a tag; rename and delete them."""
 
 import os
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from typing import Any
 
 from ..engine.engine import Engine
-from ..workspace.workspace import NotAWorkspaceError
+from ..persistence.database import NotASelection
 from ..workspace.workspace import Workspace
+from .collect import CollectOptions
+from .options import field
+from .pathspec import resolve_scanpaths
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
 
+GROUP = "test spec selection"
 
-def select(
-    tag: str,
-    *,
-    from_tag: str | None = None,
-    prefixes: list[str] | None = None,
-    keyword_exprs: list[str] | None = None,
-    parameter_expr: str | None = None,
-    owners: list[str] | None = None,
-    regex: str | None = None,
-) -> list["JobSpec"]:
-    """Create a named selection *tag* from filtered specs.
 
-    Draws candidate specs from every spec in the workspace, or from the specs of
-    *from_tag* when given, applies the filters, stores the result under *tag*,
-    and returns the selected specs.  Callers that must reject an existing *tag*
-    should check :func:`is_selection` first.  *prefixes* are paths, relative to
-    the current directory or absolute (spec files are recorded absolute).
+class SelectionExists(ValueError):
+    """The selection to create, or to rename to, already exists."""
+
+
+@dataclass
+class SelectionFilters:
+    """Which specs a selection keeps: those matching every filter given."""
+
+    keywords: list[str] = field(
+        default_factory=list,
+        flags=("-k",),
+        metavar="expression",
+        group=GROUP,
+        help="Restrict selection to tests matching expression. "
+        "For example: `-k 'key1 and not key2'`.  The keyword ``:all:`` matches all tests",
+    )
+    owners: list[str] = field(
+        default_factory=list,
+        flags=("--owner",),
+        metavar="owner",
+        group=GROUP,
+        help="Restrict selection to tests owned by 'owner'",
+    )
+    parameter: str | None = field(
+        default=None,
+        flags=("-p",),
+        metavar="expression",
+        group=GROUP,
+        help="Restrict selection to tests matching the parameter expression. "
+        "For example: '-p cpus=8' or '-p cpus<8'",
+    )
+    regex: str | None = field(
+        default=None,
+        flags=("--regex",),
+        metavar="regex",
+        group=GROUP,
+        help="Restrict selection to tests containing the regular expression regex in at "
+        "least 1 of its file assets.  regex is a python regular expression, see "
+        "https://docs.python.org/3/library/re.html",
+    )
+
+    def engine_filters(self) -> dict[str, Any]:
+        """The filters as the engine's selection methods take them."""
+        return dict(
+            keyword_exprs=self.keywords or None,
+            parameter_expr=self.parameter,
+            owners=self.owners or None,
+            regex=self.regex,
+        )
+
+
+@dataclass(kw_only=True)
+class SelectOptions(SelectionFilters, CollectOptions):
+    """The selection *tag*: specs collected from *pathspec*, or already in the workspace."""
+
+    tag: str = field(help="Name this selection 'tag'")
+    from_tag: str | None = field(
+        default=None,
+        flags=("--from",),
+        metavar="tag",
+        group=GROUP,
+        help="Select from this selection's tests",
+    )
+    from_root: list[str] = field(
+        default_factory=list,
+        flags=("-r", "--from-root"),
+        metavar="root",
+        group=GROUP,
+        help="Restrict selection to tests whose source files are located under root",
+    )
+
+    def __post_init__(self) -> None:
+        if not self.tag:
+            raise ValueError("a selection needs a tag")
+        if (self.pathspec or self.paths_file) and (self.from_tag or self.from_root):
+            raise ValueError("select from a pathspec, or with --from/--from-root, not both")
+
+
+def select(options: SelectOptions, workspace: Workspace | None = None) -> list["JobSpec"]:
+    """Save the specs *options* selects as the new selection ``options.tag``.
+
+    The candidates are the specs collected from ``options.pathspec`` if given, else the
+    specs of ``options.from_tag``, else every spec in the workspace.  ``from_root`` paths
+    are relative to the current directory or absolute.
 
     Raises:
-        ~_canary.workspace.workspace.NotAWorkspaceError: If no workspace exists.
+        SelectionExists: If ``options.tag`` exists.
+        ~_canary.persistence.database.NotASelection: If ``options.from_tag`` does not.
     """
-    engine = Engine(Workspace.load())
-    filters: dict = dict(
-        prefixes=[os.path.abspath(p) for p in prefixes] if prefixes else prefixes,
-        keyword_exprs=keyword_exprs,
-        parameter_expr=parameter_expr,
-        owners=owners,
-        regex=regex,
-    )
-    if from_tag is not None:
-        return engine.select_from_tag(tag, from_tag, **filters)
-    return engine.select(tag, **filters)
+    workspace = workspace or Workspace.load()
+    if workspace.is_tag(options.tag):
+        raise SelectionExists(f"selection {options.tag!r} already exists")
+    engine = Engine(workspace)
+    filters = options.engine_filters()
+    if options.pathspec or options.paths_file:
+        scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
+        return engine.create_selection(
+            options.tag, scanpaths, options.on_options, options.parsing_policy, **filters
+        )
+    prefixes = [os.path.abspath(p) for p in options.from_root] or None
+    if options.from_tag is None:
+        return engine.select(options.tag, prefixes, **filters)
+    if not workspace.is_tag(options.from_tag):
+        raise NotASelection(f"no selection {options.from_tag!r}")
+    return engine.select_from_tag(options.tag, options.from_tag, prefixes, **filters)
 
 
-def create_selection(
-    tag: str | None,
-    scanpaths: dict[str, list[str]],
-    *,
-    create_workspace: bool = False,
-    on_options: list[str] | None = None,
-    keyword_exprs: list[str] | None = None,
-    parameter_expr: str | None = None,
-    owners: list[str] | None = None,
-    regex: str | None = None,
-) -> list["JobSpec"]:
-    """Collect *scanpaths* into the current workspace and save the filtered specs as *tag*.
+def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
+    """Delete the selection *tag* (``NotASelection`` if there is none)."""
+    workspace = workspace or Workspace.load()
+    if not workspace.is_tag(tag):
+        raise NotASelection(f"no selection {tag!r}")
+    workspace.db.delete_selection(tag)
 
-    Args:
-        tag: Selection name (random if ``None``).
-        scanpaths: Paths to scan for generators.
-        create_workspace: Create a workspace in the current directory if none exists.
 
-    Raises:
-        ~_canary.workspace.workspace.NotAWorkspaceError: If no workspace exists and
-            *create_workspace* is false.
-    """
-    try:
-        workspace = Workspace.load()
-    except NotAWorkspaceError:
-        if not create_workspace:
-            raise
-        workspace = Workspace.create()
-    return Engine(workspace).create_selection(
-        tag,
-        scanpaths,
-        on_options=on_options,
-        keyword_exprs=keyword_exprs,
-        parameter_expr=parameter_expr,
-        owners=owners,
-        regex=regex,
-    )
+def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> None:
+    """Rename the selection *old* to *new*, which must not exist."""
+    workspace = workspace or Workspace.load()
+    if not workspace.is_tag(old):
+        raise NotASelection(f"no selection {old!r}")
+    if workspace.is_tag(new):
+        raise SelectionExists(f"selection {new!r} already exists")
+    workspace.db.rename_selection(old, new)

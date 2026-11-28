@@ -83,6 +83,6 @@ def test_collect_accepts_only_filesystem_paths(tmp_path, monkeypatch):
     with canary.config.override():
         Workspace.create(tmp_path)
         app.collect(app.CollectOptions(pathspec=["."]))
-        app.select("mine")
+        app.select(app.SelectOptions(tag="mine"))
         with pytest.raises(ValueError, match="only filesystem paths"):
             app.collect(app.CollectOptions(pathspec=["mine"]))

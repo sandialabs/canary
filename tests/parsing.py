@@ -10,6 +10,7 @@ import pytest
 from _canary.app.collect import CollectOptions
 from _canary.app.options import from_namespace
 from _canary.app.pathspec import ScanPathsRequest
+from _canary.app.selection import SelectOptions
 from _canary.config import Config
 from _canary.config.argparsing import HelpFormatter
 from _canary.config.argparsing import Parser
@@ -335,14 +336,14 @@ def test_collect_parses_to_collect_options(tmp_path):
     )
 
 
-def test_selection_create_uses_run_style_positional_scanpaths(tmp_path):
-
+def test_select_parses_to_select_options(tmp_path):
     parser = make_cli_parser()
-    args = parser.parse_args(["selection", "create", "mytag", str(tmp_path)])
-
-    assert isinstance(args.request, ScanPathsRequest)
-    assert args.request.value == {str(tmp_path): []}
-    assert args.scanpaths == {str(tmp_path): []}
+    args = parser.parse_args(["select", "-k", "fast", "--from", "all", "mytag"])
+    assert from_namespace(SelectOptions, args) == SelectOptions(
+        tag="mytag", keywords=["fast"], from_tag="all"
+    )
+    args = parser.parse_args(["select", "mytag", str(tmp_path)])
+    assert from_namespace(SelectOptions, args).pathspec == [str(tmp_path)]
 
 
 def test_find_rejects_non_scanpath_positional_request(monkeypatch):
@@ -357,13 +358,6 @@ def test_find_rejects_non_scanpath_positional_request(monkeypatch):
 
     with pytest.raises(SystemExit):
         parser.parse_args(["find", "mytag"])
-
-
-def test_selection_requires_subcommand():
-    parser = make_cli_parser()
-
-    with pytest.raises(SystemExit):
-        parser.parse_args(["selection"])
 
 
 def _usage_has_short_flag(usage: str, flag: str) -> bool:

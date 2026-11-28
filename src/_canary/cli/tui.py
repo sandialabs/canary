@@ -31,7 +31,7 @@ class Tui(CanarySubcommand):
             "paths",
             nargs="*",
             metavar="PATH",
-            help="Optional test paths to discover and load on launch, then explore. ",
+            help="Collect the tests under these paths into the workspace on launch, then explore",
         )
         parser.add_argument(
             "--refresh",
@@ -49,21 +49,10 @@ class Tui(CanarySubcommand):
 
     def execute(self, args: "argparse.Namespace") -> int:
         from .. import tui
-        from ..app.pathspec import classify_pathspec
         from ..error import StopExecution
         from ..workspace.workspace import NotAWorkspaceError
 
-        load_request = None
-        if getattr(args, "paths", None):
-            # Turn the positional paths into a run request (the same classifier
-            # 'canary run' uses), so 'canary tui examples' discovers and runs the
-            # tests under 'examples' and then drops into the live explorer.
-            builder = classify_pathspec(list(args.paths))
-            if builder.errors:
-                raise StopExecution("; ".join(str(e) for e in builder.errors), 1)
-            load_request = builder.finalize()
-
         try:
-            return tui.run(refresh_interval=args.refresh, once=args.once, load_request=load_request)
+            return tui.run(refresh_interval=args.refresh, once=args.once, load=args.paths)
         except NotAWorkspaceError:
             raise StopExecution("canary tui must be run inside a workspace", 1) from None

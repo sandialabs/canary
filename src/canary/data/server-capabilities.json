@@ -22,7 +22,7 @@
       "id": "Not a key: the file name is the id (^(?:[a-z][A-Za-z0-9-]*~)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$). A caller who is not an admin must start it with their namespace u<uid>~ (403 in rejected/ otherwise; carl adds it). user is the file's owner (see behavior.access); times are the server's."
     },
     "routes": {
-      "work": "/canary/run, /canary/hpc/run, /canary/collect, /canary/select, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
+      "work": "/canary/run, /canary/hpc/run, /canary/collect, /canary/select, /canary/selection/{delete,rename}, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
       "read": "/canary/status, /canary/query/{sessions,session,jobs,job,failures,db}, /canary/help, /canary/schema: concurrently (server:read_workers), limited to server:read_timeout s",
       "control": "/requests/{id} (a read: the result, or status.json while unfinished), /requests/{id}/cancel and /server/stop: the first two for the request's owner or an admin, stop for an admin; cancel and stop answer at once and are POST only"
     },

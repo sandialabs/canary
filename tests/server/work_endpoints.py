@@ -47,14 +47,19 @@ def test_select_creates_renames_and_deletes_a_selection(root, serving):
     ran = wait_result(root, "r")
     assert ran["state"] == "done" and ran["data"]["exit_code"] == 0  # only ok/ ran
 
-    renamed = _do(root, "s3", "/canary/select", tag="yours", rename_from="mine")
+    renamed = _do(root, "s3", "/canary/selection/rename", old="mine", new="yours")
     assert renamed["data"]["renamed"] == "mine"
-    assert _do(root, "s4", "/canary/select", tag="mine", delete=True)["status_code"] == 404
-    assert _do(root, "s5", "/canary/select", tag="yours", delete=True)["state"] == "done"
+    assert _do(root, "s4", "/canary/selection/delete", tag="mine")["status_code"] == 404
+    assert _do(root, "s5", "/canary/selection/delete", tag="yours")["state"] == "done"
 
 
-def test_select_refuses_mixed_operations_before_queueing(root, serving):
-    result = _do(root, "s", "/canary/select", tag="t", delete=True, keyword="fast")
+def test_select_from_a_pathspec_collects_it(root, serving):
+    made = _do(root, "s", "/canary/select", tag="fresh", pathspec=["ok"])
+    assert (made["state"], made["data"]["selected"]) == ("done", 1)
+
+
+def test_select_refuses_mixed_sources_before_queueing(root, serving):
+    result = _do(root, "s", "/canary/select", tag="t", pathspec=["ok"], from_tag="all")
     assert (result["state"], result["status_code"]) == ("rejected", 400)
     assert result["started"] is None  # never reached the worker
 

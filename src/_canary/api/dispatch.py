@@ -142,14 +142,20 @@ class Endpoint:
     #: The options dataclass the handler takes, built from the validated body.
     options: type | None = None
 
+    def validate(self, data: dict[str, Any]) -> BaseModel:
+        """The request body *data* validated; the options dataclass's own checks run too."""
+        body = self.model.model_validate(data)
+        if self.options is not None:
+            try:
+                from_request(self.options, body)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from None
+        return body
+
     def __call__(self, body: BaseModel, ctx: "Context") -> Any:
         if self.options is None:
             return self.func(body, ctx)
-        try:
-            request = from_request(self.options, body)
-        except ValueError as exc:
-            raise RequestError(400, str(exc)) from None
-        return self.func(request, ctx)
+        return self.func(from_request(self.options, body), ctx)
 
 
 #: A route parameter: ``{name}`` (one segment) or ``{name:path}`` (the rest).
@@ -316,7 +322,7 @@ def accept(
         return reject(400, f"{env.path}: {', '.join(given)} is given by the route, not the body")
     try:
         ctx.cwd = _check_cwd(env.cwd, ctx.anchor)
-        body = endpoint.model.model_validate({**env.request, **params})
+        body = endpoint.validate({**env.request, **params})
     except RequestError as exc:
         return reject(exc.status_code, str(exc))
     except ValidationError as exc:

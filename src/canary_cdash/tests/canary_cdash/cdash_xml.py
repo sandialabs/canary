@@ -34,9 +34,7 @@ def test_report_cdash(tmpdir):
     with working_dir(tmpdir.strpath):
         root = str(importlib.resources.files("canary"))
         run_canary("init", ".")
-        run_canary(
-            "selection", "create", "-r", os.path.join(root, "docs/examples/basic"), "default"
-        )
+        run_canary("select", "default", os.path.join(root, "docs/examples/basic"))
         run_canary("run", "default")
         run_canary("report", "cdash", "create")
         assert os.path.exists("TestResults/CDASH")
@@ -46,9 +44,7 @@ def test_report_cdash_missing_log_payload_is_valid_cdash_base64(tmpdir):
     with working_dir(tmpdir.strpath):
         root = str(importlib.resources.files("canary"))
         run_canary("init", ".")
-        run_canary(
-            "selection", "create", "-r", os.path.join(root, "docs/examples/basic"), "default"
-        )
+        run_canary("select", "default", os.path.join(root, "docs/examples/basic"))
         run_canary("run", "default")
 
         # Remove one stdout file so CDash must serialize the fallback "Log not found" payload.
@@ -92,9 +88,7 @@ def test_report_cdash_skipped_log_payload_is_valid_cdash_base64(tmpdir):
     with working_dir(tmpdir.strpath):
         root = str(importlib.resources.files("canary"))
         run_canary("init", ".")
-        run_canary(
-            "selection", "create", "-r", os.path.join(root, "docs/examples/basic"), "default"
-        )
+        run_canary("select", "default", os.path.join(root, "docs/examples/basic"))
         run_canary("run", "default")
 
         workspace = canary.Workspace.load()
@@ -147,9 +141,7 @@ def test_report_cdash_all_log_payloads_are_zlib(tmpdir):
     with working_dir(tmpdir.strpath):
         root = str(importlib.resources.files("canary"))
         run_canary("init", ".")
-        run_canary(
-            "selection", "create", "-r", os.path.join(root, "docs/examples/basic"), "default"
-        )
+        run_canary("select", "default", os.path.join(root, "docs/examples/basic"))
         run_canary("run", "default")
         run_canary("report", "cdash", "create")
 

@@ -35,7 +35,6 @@ from . import rm
 from . import run
 from . import runhook
 from . import select
-from . import selection
 from . import server
 from . import status
 from . import tree
@@ -66,7 +65,6 @@ plugins = [
     run,
     runhook,
     select,
-    selection,
     server,
     status,
     tree,
