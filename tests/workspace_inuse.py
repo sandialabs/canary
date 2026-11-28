@@ -83,8 +83,7 @@ def test_run_w_refuses_while_the_workspace_is_in_use(tmp_path, monkeypatch):
     holder = _holder(root)
     try:
         with canary.config.override(), pytest.raises(inuse.WorkspaceInUseError):
-            request = app.pathspec.ScanPathsRequest(value={str(tmp_path / "ok"): []})
-            app.run(request, app.RunOptions(wipe_workspace=True, work_tree=str(tmp_path)))
+            app.run(app.RunOptions(pathspec=[str(tmp_path / "ok")], wipe=True))
         assert root.exists()
     finally:
         holder.kill()

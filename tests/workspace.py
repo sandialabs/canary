@@ -806,29 +806,29 @@ def test_create_force_in_subdir_keeps_ancestor(chdir_tmp):
 
 
 def test_run_wipe_refuses_enclosing_workspace(chdir_tmp):
-    from _canary.app.run import _open_or_create_workspace
+    from _canary.app.run import wipe_workspace
 
     parent = Workspace.create(chdir_tmp)
     sub = chdir_tmp / "sub"
     sub.mkdir()
     with pytest.raises(ValueError, match="will not be wiped"):
-        _open_or_create_workspace(str(sub), True, "scanpaths")
+        wipe_workspace(str(sub))
     assert parent.root.exists()
 
 
 def test_run_wipe_recreates_workspace_at_path(chdir_tmp):
-    from _canary.app.run import _open_or_create_workspace
+    from _canary.app.run import wipe_workspace
 
     ws = Workspace.create(chdir_tmp)
     marker = ws.root / "marker"
     marker.write_text("x")
-    new = _open_or_create_workspace(str(chdir_tmp), True, "scanpaths")
+    new = wipe_workspace(str(chdir_tmp))
     assert new.root == ws.root
     assert not marker.exists()
 
 
 def test_run_wipe_detaches_untagged_workspace_occupant(chdir_tmp, monkeypatch):
-    from _canary.app.run import _open_or_create_workspace
+    from _canary.app.run import wipe_workspace
 
     canary_dir = chdir_tmp / ".canary"
     (canary_dir / "sessions").mkdir(parents=True)
@@ -841,7 +841,7 @@ def test_run_wipe_detaches_untagged_workspace_occupant(chdir_tmp, monkeypatch):
 
     monkeypatch.setattr(_workspace_module, "async_rmtree", fake_async_rmtree)
 
-    new = _open_or_create_workspace(str(chdir_tmp), True, "scanpaths")
+    new = wipe_workspace(str(chdir_tmp))
 
     assert new.root == canary_dir
     assert (new.root / "WORKSPACE.TAG").exists()
@@ -849,7 +849,7 @@ def test_run_wipe_detaches_untagged_workspace_occupant(chdir_tmp, monkeypatch):
 
 
 def test_run_wipe_detaches_owned_view(chdir_tmp, monkeypatch):
-    from _canary.app.run import _open_or_create_workspace
+    from _canary.app.run import wipe_workspace
 
     ws = Workspace.create(chdir_tmp)
     view = ResultsView(root=chdir_tmp, settings=ViewSettings(name="TestResults"))
@@ -864,7 +864,7 @@ def test_run_wipe_detaches_owned_view(chdir_tmp, monkeypatch):
 
     monkeypatch.setattr(_workspace_module, "async_rmtree", fake_async_rmtree)
 
-    new = _open_or_create_workspace(str(chdir_tmp), True, "scanpaths")
+    new = wipe_workspace(str(chdir_tmp))
 
     assert new.root == ws.root
     assert not (chdir_tmp / "TestResults").exists()

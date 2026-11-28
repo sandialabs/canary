@@ -14,8 +14,8 @@ import argparse
 from pydantic import BaseModel
 
 #: Dests a request may never set: they would wipe the workspace, read paths from a file
-#: on the server, or move the work tree.
-DENIED = frozenset({"wipe_workspace", "f_pathspec", "work_tree"})
+#: on the server, or are the server's terminal's or command line's alone.
+DENIED = frozenset({"wipe", "paths_file", "console_style", "script_args"})
 
 
 def denied(action: argparse.Action) -> bool:
@@ -98,4 +98,6 @@ def _apply(action: argparse.Action, parser: argparse.ArgumentParser, ns, value) 
         action(parser, ns, None, flag)
         return
     for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, str):
+            item = parser._get_value(action, item)
         action(parser, ns, item, flag)

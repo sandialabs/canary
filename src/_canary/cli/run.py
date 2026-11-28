@@ -10,19 +10,17 @@ from typing import Any
 from typing import Optional
 from typing import Sequence
 
-from .. import rerun
+from .. import app
+from ..app.options import add_arguments
+from ..app.options import from_namespace
 from ..app.pathspec import RequestBuilder
 from ..app.pathspec import ScanPathsRequest
 from ..app.pathspec import classify_pathspec
-from ..app.run import run_from_options
-from ..generation.generate import Generator
 from ..plugins.hookspec import hookimpl
 from ..scanpaths import TestPathsFileError
 from ..scanpaths import read_testpaths_file
-from ..select import Selector
 from ..util.rich import bold
 from .base import CanarySubcommand
-from .common import add_resource_arguments
 
 if TYPE_CHECKING:
     from ..config.argparsing import Parser
@@ -36,8 +34,9 @@ def canary_addcommand(parser: "Parser") -> None:
 class Run(CanarySubcommand):
     """Find tests from a path specification, create a workspace if needed, and execute them.
 
-    Supports scan-path, tag, spec-ID, and view-path request modes.  All filter,
-    resource, and display-style options are also available.
+    Its arguments are :class:`~_canary.app.run.RunOptions`'.  Plugin commands that run
+    tests (``canary hpc run``, ...) add the same arguments with :meth:`setup_parser` and
+    run with :func:`_canary.app.run.run`.
     """
 
     name = "run"
@@ -45,94 +44,29 @@ class Run(CanarySubcommand):
     epilog = "See canary help --pathspec for help on the path specification"
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register all run arguments: paths, wipe, generator/selector options, style, view, etc."""
         parser.set_defaults(banner_default=True)
+        add_arguments(parser, app.RunOptions)
         parser.add_argument(
-            "-w",
-            dest="wipe_workspace",
-            nargs=0,
-            action=WipeAction,
-            help="Remove test execution directory, if it exists [default: %(default)s]",
-        )
-        parser.add_argument(
-            "-d",
-            "--work-tree",
-            action=DeprecatedStoreAction,
-            dest="work_tree",
-            help=argparse.SUPPRESS,
-        )
-        parser.add_argument(
-            "-f",
-            action=ReadPathsFromFile,
-            dest="f_pathspec",
-            metavar="file",
-            help="Read test paths from a json or yaml file. "
-            "See 'canary help --pathfile' for help on the file schema",
-        )
-        Generator.setup_parser(parser)
-        Selector.setup_parser(parser, tagged="optional")
-        rerun.setup_parser(parser)
-        parser.add_argument(
-            "--fail-fast",
-            default=None,
-            action="store_true",
-            help="Stop after first failed test [default: %(default)s]",
-        )
-        parser.add_argument(
-            "-P",
-            "--parsing-policy",
-            dest="parsing_policy",
-            choices=("permissive", "pedantic"),
-            help="If pedantic (default), stop if file parsing errors occur, else ignore parsing errors",
-        )
-        parser.add_argument(
-            "--copy-all-resources",
-            default=None,
-            action="store_true",
-            help="Do not link resources to the test directory, only copy [default: %(default)s]",
-        )
-        parser.add_argument(
-            "--empty-ok",
-            action="store_true",
-            default=False,
-            help="Exit normally when the test set is empty.  "
-            "By default, an empty test set is an error (exit code 7)",
-        )
-
-        parser.add_argument(
-            "-s",
-            "--style",
-            dest="console_style",
-            action=StyleAction,
-            default={"name": "short", "live": True},
-            help="Configure live console display style.  Given as key=value pairs:\n\n"
-            "live={yes,no}[yes]: live console updating\n\n"
-            "name={short,long}[short]: print short (default) names or long\n\n",
-        )
-        parser.add_argument(
-            "--view",
-            default=None,
-            action=ViewAction,
-            metavar=ViewAction.metavar,
-            help=ViewAction.help_page(),
-        )
-        group = parser.add_argument_group("console reporting")
-        group.add_argument("-e", action=DeprecatedStoreAction, help=argparse.SUPPRESS)
-        group.add_argument("--capture", action=DeprecatedStoreAction, help=argparse.SUPPRESS)
-        group.add_argument("--format", action=DeprecatedStoreAction, help=argparse.SUPPRESS)
-        add_resource_arguments(parser)
-        parser.add_argument(
-            "runpaths",
-            action=PathSpec,
+            "pathspec",
+            action=PathspecAndScriptArgs,
             nargs=argparse.REMAINDER,
             metavar="pathspec [--] [user args...]",
-            help="Test file[s] or directories to search. "
+            help="Test file[s] or directories to search, a selection tag, or test ids. "
             "See 'canary help --pathspec' for help on the path specification",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
-        """Build the run request and options from *args* and delegate to ``app.run``."""
-        return run_from_options(args)
+        return app.run(from_namespace(app.RunOptions, args))
+
+
+class PathspecAndScriptArgs(argparse.Action):
+    """Store the pathspec, and the script arguments that follow ``--`` in it."""
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        values = list(values or [])  # ty: ignore[invalid-argument-type]
+        end = values.index("--") if "--" in values else len(values)
+        setattr(namespace, self.dest, values[:end])
+        namespace.script_args = values[end + 1 :]
 
 
 def setdefault(obj, attr, default):
@@ -142,71 +76,6 @@ def setdefault(obj, attr, default):
     elif getattr(obj, attr) is None:
         setattr(obj, attr, default)
     return getattr(obj, attr)
-
-
-class StyleAction(argparse.Action):
-    """Parse ``--style key=value`` pairs into a console-style configuration dict."""
-
-    style_choices = {"name": ("long", "short"), "live": ("yes", "no")}
-
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: str | Sequence[Any] | None,
-        option_string: str | None = None,
-    ) -> None:
-        style = getattr(namespace, self.dest, None) or {}
-        key, sep, value = values.strip().partition("=")  # type: ignore
-        if sep != "=":
-            parser.error(f"Invalid format for {option_string}: {values!r}, expected key=value")
-        if choices := self.style_choices.get(key):
-            if value not in choices:
-                parser.error(f"Invalid choice {value!r} for style config {key}")
-        else:
-            parser.error(f"Invalid style config {key!r}")
-        if value in ("yes", "no"):
-            style[key] = {"yes": True, "no": False}[value]
-        else:
-            style[key] = value
-        setattr(namespace, self.dest, style)
-
-
-class DeprecatedStoreAction(argparse.Action):
-    """Emit a deprecation warning then store the value, for removed flags kept for compatibility."""
-
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: str | Sequence[Any] | None,
-        option_string: str | None = None,
-    ) -> None:
-        import warnings
-
-        warnings.warn(
-            f"{option_string} is deprecated and will be removed in a future release",
-            category=UserWarning,
-            stacklevel=2,
-        )
-        setattr(namespace, self.dest, values)
-
-
-class WipeAction(argparse.Action):
-    """Record that the workspace should be wiped before running (``-w``).
-
-    The wipe itself is performed by :func:`_canary.app.run.run` when it opens
-    the workspace, so no filesystem access happens during argument parsing.
-    """
-
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: str | Sequence[Any] | None,
-        option_string: str | None = None,
-    ) -> None:
-        setattr(namespace, self.dest, True)
 
 
 class PathSpec(argparse.Action):
@@ -326,62 +195,6 @@ class ScanPathSpec(PathSpec):
             raise argparse.ArgumentError(
                 self, "This command only accepts filesystem scan pathspecs"
             )
-
-
-class ViewAction(argparse.Action):
-    """Parse ``--view key=value,...`` into a view-settings dict."""
-
-    default_value = {"mode": "symlink", "only": "all", "when": "always"}
-    metavar = "key=value"
-
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: str | Sequence[Any] | None,
-        option_string: Optional[str] = None,
-    ) -> None:
-        assert isinstance(values, str)
-        choices = {
-            "mode": {"symlink", "hardlink", "copy", "none"},
-            "only": {"all", "failed", "not_pass", "passed"},
-            "when": {"on_success", "on_failure", "always", "never"},
-            "name": set(),
-        }
-        view = getattr(namespace, self.dest, None) or {
-            "mode": "symlink",
-            "only": "all",
-            "when": "always",
-            "name": "TestResults",
-        }
-        for value in values.split(","):
-            if not value.split():
-                continue
-            section, _, arg = value.partition("=")
-            if not arg:
-                err = f"Expected {option_string} <section>=<value>, got {value}"
-                raise argparse.ArgumentError(self, err)
-            if section not in list(choices.keys()):
-                s = ", ".join(choices.keys())
-                raise argparse.ArgumentError(
-                    self, f"Unknown view section {section!r}.  Choose from {s}"
-                )
-            if section != "name" and arg not in choices[section]:
-                s = ", ".join(choices[section])
-                raise argparse.ArgumentError(
-                    self, f"Unknown view {section} {arg!r}.  Choose from {s}"
-                )
-            view[section] = arg
-        setattr(namespace, self.dest, view)
-        return
-
-    @staticmethod
-    def help_page() -> str:
-        """Return the multi-line help text for the ``--view`` option."""
-        return """Configure the results view. Given as comma separated key=value pairs:\n
-• mode={symlink,hardlink,copy,none}[symlink]: how to create the view\n
-• only={all,failed,not_pass,passed}[all]: which tests to include\n
-• when={on_success,on_failure,always,never}[always]: when to create the view\n"""
 
 
 class ReadPathsFromFile(argparse.Action):

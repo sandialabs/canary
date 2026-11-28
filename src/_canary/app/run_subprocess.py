@@ -44,12 +44,7 @@ if TYPE_CHECKING:
     from .run import RunOptions
 
 
-def _child_main(
-    spool_dir: str,
-    config_snapshot: dict[str, Any],
-    request_dict: dict[str, Any],
-    options: "RunOptions | None",
-) -> None:
+def _child_main(spool_dir: str, config_snapshot: dict[str, Any], options: "RunOptions") -> None:
     """Entry point in the child process: reconstruct state, run, spool events.
 
     Must be a module-level function so it is importable by a ``spawn`` start
@@ -62,7 +57,6 @@ def _child_main(
     import sys
 
     from .. import config
-    from ..app.pathspec import RequestNode
     from ..app.run import run as run_session
 
     # The parent interface renders from events and the database, so the child's
@@ -86,8 +80,7 @@ def _child_main(
         # spool the parent is draining.
         get_event_bus().subscribe(SpoolBus(spool_dir).forward)
 
-        request = RequestNode(kind=request_dict["kind"], value=request_dict["value"])
-        return_code = run_session(request, options)
+        return_code = run_session(options)
     except BaseException:
         return_code = 1
     sys.exit(int(return_code) if return_code is not None else 0)
@@ -151,13 +144,10 @@ class RunHandle:
         self._finish()
 
 
-def run_in_subprocess(request: Any, options: "RunOptions | None" = None) -> RunHandle:
-    """Run *request* in a child process and stream its events to the app bus.
+def run_in_subprocess(options: "RunOptions") -> RunHandle:
+    """Run :func:`_canary.app.run.run` on *options* in a child process.
 
-    Args:
-        request: A run request (see :func:`_canary.app.run.run`); must expose
-            ``kind`` and ``value`` and be picklable.
-        options: Run filters/settings; must be picklable.
+    The child's events stream to the app bus.
 
     Returns:
         A :class:`RunHandle` for awaiting completion and observing progress.
@@ -171,7 +161,6 @@ def run_in_subprocess(request: Any, options: "RunOptions | None" = None) -> RunH
     spool_dir = Path(tempfile.mkdtemp(prefix="canary-events-"))
 
     snapshot = config.snapshot()
-    request_dict = {"kind": request.kind, "value": request.value}
 
     listener = SpoolListener(spool_dir, get_event_bus())
     listener.start()
@@ -179,7 +168,7 @@ def run_in_subprocess(request: Any, options: "RunOptions | None" = None) -> RunH
     ctx = mp.get_context("spawn")
     process = ctx.Process(
         target=_child_main,
-        args=(str(spool_dir), snapshot, request_dict, options),
+        args=(str(spool_dir), snapshot, options),
         name="canary-run",
         daemon=False,
     )

@@ -17,10 +17,10 @@ from pydantic import Field
 
 from _canary.api.argv import Dest
 from _canary.api.dispatch import Context
-from _canary.api.models import Only
 from _canary.api.work import check_run_paths
 from _canary.api.work import options_for
 from _canary.api.work import run_result
+from _canary.rerun import StrategyType
 
 from . import app
 
@@ -30,26 +30,26 @@ class HPCRunRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    pathspec: Annotated[list[str], Dest("runpaths")] = Field(
+    pathspec: Annotated[list[str], Dest("pathspec")] = Field(
         default_factory=list,
         description="Paths, spec ids or a selection tag (none: the workspace's tests)",
     )
     backend: Annotated[str, Dest("hpc_backend")] = Field(
         ..., description="HPC scheduler backend (slurm, pbs, lsf)"
     )
-    keyword: Annotated[str | None, Dest("keyword_exprs")] = Field(
+    keyword: Annotated[str | None, Dest("keywords")] = Field(
         default=None, description="Keyword expression"
     )
     owner: Annotated[str | None, Dest("owners")] = Field(
         default=None, description="Filter by test owner"
     )
-    parameter: Annotated[str | None, Dest("parameter_expr")] = Field(
+    parameter: Annotated[str | None, Dest("parameter")] = Field(
         default=None, description="Parameter expression"
     )
-    regex: Annotated[str | None, Dest("regex_filter")] = Field(
+    regex: Annotated[str | None, Dest("regex")] = Field(
         default=None, description="Regular expression match"
     )
-    only: Annotated[Only | None, Dest("only")] = Field(
+    only: Annotated[StrategyType | None, Dest("only")] = Field(
         default=None, description="Which tests to run"
     )
     on_options: Annotated[list[str], Dest("on_options")] = Field(
@@ -88,5 +88,5 @@ def hpc_run(request: HPCRunRequest, ctx: Context) -> dict[str, Any]:
     ``session_error`` is there too if canary crashed in the session (see ``run_result``).
     """
     options = options_for(request, "hpc", "run")
-    check_run_paths(options, ctx)
+    check_run_paths(options.pathspec, ctx)
     return run_result(ctx, lambda: app.run(options))

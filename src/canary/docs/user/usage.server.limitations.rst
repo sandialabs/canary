@@ -20,5 +20,5 @@ Limitations
   its thread until it returns.
 * **No live progress table.**  Work output is the text a terminal would show, in
   ``requests/<id>/stdout``.
-* **Not through the server:** in-process Python runs (``_canary.app.run_request.run``) and local
+* **Not through the server:** in-process Python runs (``_canary.app.run``) and local
   ``canary`` commands; they work on the workspace directly.

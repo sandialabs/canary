@@ -8,7 +8,6 @@ All endpoints use structured request schemas with Pydantic validation.
 
 import fnmatch
 import re
-from typing import Annotated
 from typing import Any
 from typing import Literal
 
@@ -17,61 +16,10 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import field_validator
 
-from .argv import Dest
-
-#: The choices of ``canary run --only``.
-Only = Literal["all", "changed", "failed", "not_pass", "not_run"]
-
-# ==============================================================================
-# Work Endpoint Request Models (subprocess, via work lane)
-# ==============================================================================
-
-
-class RunRequest(BaseModel):
-    """Request for /canary/run endpoint (subprocess, async)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    pathspec: Annotated[list[str], Dest("runpaths")] = Field(
-        default_factory=list,
-        description="Paths, spec ids or a selection tag (none: the workspace's tests)",
-    )
-    keyword: Annotated[str | None, Dest("keyword_exprs")] = Field(
-        default=None, description="Keyword expression like 'fast and not slow'"
-    )
-    owner: Annotated[str | None, Dest("owners")] = Field(
-        default=None, description="Filter by test owner"
-    )
-    parameter: Annotated[str | None, Dest("parameter_expr")] = Field(
-        default=None, description="Parameter expression like 'cpus<8'"
-    )
-    regex: Annotated[str | None, Dest("regex_filter")] = Field(
-        default=None, description="Regular expression match in test assets"
-    )
-    only: Annotated[Only | None, Dest("only")] = Field(
-        default=None, description="Which tests to run (failed, not_pass, changed, etc.)"
-    )
-    on_options: Annotated[list[str], Dest("on_options")] = Field(
-        default_factory=list, description="Generation options like ['dbg', 'opt']"
-    )
-    workers: Annotated[int | None, Dest("workers")] = Field(
-        default=None, description="Number of parallel workers"
-    )
-    timeout: Annotated[str | None, Dest("timeout")] = Field(
-        default=None, description="Timeout spec like 'session=10m' or 'test=5m'"
-    )
-    fail_fast: Annotated[bool, Dest("fail_fast")] = Field(
-        default=False, description="Stop after first failure"
-    )
-    view: Annotated[str | None, Dest("view")] = Field(
-        default=None, description="View spec like 'mode=symlink,only=failed'"
-    )
-
-
 # ==============================================================================
 # Work Endpoint Request Models (worker child, via _canary.app)
 #
-# Fields are the application functions' parameters (friendly names allowed).
+# /canary/run, /canary/collect and /canary/select take their app options dataclass.
 # Paths are relative to the request's cwd.
 # ==============================================================================
 

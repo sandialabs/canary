@@ -11,21 +11,22 @@ runs it; its data is ``{"exit_code": N}`` (:func:`exit_code`).  ``canary_hpc``'s
 
 import argparse
 import contextlib
+import dataclasses
 import functools
 import os
 from typing import Any
 from typing import Callable
 from typing import Generator
 
-from pydantic import BaseModel
-
 from _canary import config
 from _canary.app.collect import CollectOptions
 from _canary.app.collect import collect as app_collect
 from _canary.app.pathspec import ScanPathsRequest
+from _canary.app.pathspec import resolve_pathspec
 from _canary.app.pathspec import resolve_scanpaths
 from _canary.app.rebaseline import rebaseline as app_rebaseline
-from _canary.app.run import run_from_options
+from _canary.app.run import RunOptions
+from _canary.app.run import run as app_run
 from _canary.app.selection import SelectionExists
 from _canary.app.selection import SelectOptions
 from _canary.app.selection import delete_selection as app_delete_selection
@@ -48,7 +49,6 @@ from .dispatch import RequestError
 from .models import DeleteSelectionRequest
 from .models import RebaselineRequest
 from .models import RenameSelectionRequest
-from .models import RunRequest
 from .roots import check_paths
 from .roots import scanned_paths
 
@@ -64,22 +64,26 @@ def parser() -> Parser:
     return parser
 
 
-def options_for(request: BaseModel, *command: str) -> argparse.Namespace:
+def options_for(request: Any, *command: str) -> argparse.Namespace:
     """Fill the options object for ``canary COMMAND`` from *request*, and install it.
 
-    The namespace starts from every option's default (plugins' too), takes the request's
-    fields through their parser actions, then goes through what ``canary`` does after
-    parsing: the ``canary_cmdline_modifyargs`` hook, ``config.set_main_options`` and loading
-    the session's plugins (the request's ``canaryhooks.py``).
+    The namespace starts from every option's default (plugins' too) and takes the
+    request's fields: an options dataclass's as they are, a model's through their parser
+    actions (see :func:`~.argv.to_options`).  It then goes through what ``canary`` does
+    after parsing: the ``canary_cmdline_modifyargs`` hook, ``config.set_main_options`` and
+    loading the session's plugins (the request's ``canaryhooks.py``).
     ``config.getoption`` then answers as it would for the equivalent command line.  A
     value an action refuses is the caller's mistake (``400``).
     """
     p = parser()
     ns = defaults(p, *command)
-    try:
-        to_options(request, p.get_subparser("::".join(command)), ns)
-    except ValueError as exc:  # an action refused a value (to_options names the field)
-        raise RequestError(400, str(exc)) from None
+    if dataclasses.is_dataclass(request):
+        vars(ns).update(vars(request))
+    else:
+        try:
+            to_options(request, p.get_subparser("::".join(command)), ns)
+        except ValueError as exc:  # an action refused a value (to_options names the field)
+            raise RequestError(400, str(exc)) from None
     config.pluginmanager.hook.canary_cmdline_modifyargs(parser=p, args=ns)
     config.set_main_options(ns)
     # As canary's start-up does: load the request's ``canaryhooks.py`` (its cwd) here, so
@@ -130,18 +134,22 @@ def run_result(ctx: Context, session: Callable[[], int]) -> dict[str, Any]:
     return data
 
 
-def check_run_paths(options: argparse.Namespace, ctx: Context) -> None:
-    """Refuse a run whose pathspec scans outside the workspace and the allowed roots."""
-    request = getattr(options, "request", None)
+def check_run_paths(pathspec: list[str], ctx: Context) -> None:
+    """Refuse a run whose pathspec does not resolve (``400``), or scans outside the
+    workspace and the allowed roots (``403``)."""
+    try:
+        request = resolve_pathspec(pathspec)
+    except ValueError as exc:
+        raise RequestError(400, str(exc)) from None
     if isinstance(request, ScanPathsRequest):
         check_paths(scanned_paths(request.value), ctx)
 
 
-def run(request: RunRequest, ctx: Context) -> dict[str, Any]:
+def run(request: RunOptions, ctx: Context) -> dict[str, Any]:
     """Run tests, as ``canary run`` does: ``{"exit_code": N}`` (see :func:`run_result`)."""
-    options = options_for(request, "run")
-    check_run_paths(options, ctx)
-    return run_result(ctx, lambda: run_from_options(options))
+    options_for(request, "run")
+    check_run_paths(request.pathspec, ctx)
+    return run_result(ctx, lambda: app_run(request))
 
 
 def _listed(value: str | None) -> list[str] | None:

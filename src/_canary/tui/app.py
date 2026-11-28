@@ -50,6 +50,7 @@ from .state import ExplorerState
 
 if TYPE_CHECKING:
     from ..app.queries import WorkspaceSummary
+    from ..app.run import RunOptions
     from ..app.run_subprocess import RunHandle
     from ..events import Event
     from ..events import EventBus
@@ -157,39 +158,25 @@ class ExplorerModel:
     def counts(self) -> dict[str, int]:
         return views.status_counts(self.state.jobs)
 
-    def start_rerun(self, spec_ids: list[str]) -> "RunHandle":
-        """Start an in-place rerun of *spec_ids* in a child process.
+    def _launch(self, options: "RunOptions") -> "RunHandle":
+        """Run *options* in a child process, streaming events to this model's bus.
 
-        Uses :func:`_canary.app.run_in_subprocess`, which runs the same
-        ``app.run`` path as ``canary run <spec_id> ...`` (it computes the rerun
-        closure itself) but in a separate process so the TUI keeps its live
-        display, the terminal, and signal handling.  The child streams its
-        job-lifecycle events back onto the application event bus this model is
-        already subscribed to, so progress appears live without a console
-        handoff.  Returns a :class:`~_canary.app.run_subprocess.RunHandle` the
-        runner polls for completion.
+        The child runs :func:`_canary.app.run.run`, as ``canary run`` does, so the TUI
+        keeps its live display, the terminal and signal handling.
         """
-        from ..app.pathspec import SpecIdsRequest
-
-        return self._launch(SpecIdsRequest(value=list(spec_ids)))
-
-    def _launch(self, request: Any, options: Any = None) -> "RunHandle":
-        """Run *request* in a child process, streaming events to this model's bus."""
         from ..app.run_subprocess import run_in_subprocess
 
-        return run_in_subprocess(request, options)
+        return run_in_subprocess(options)
 
     @property
     def run_active(self) -> bool:
         """Whether a run (rerun or an initial discover-and-run) is executing."""
         return self._run is not None
 
-    def begin_run(self, request: Any, options: Any = None, *, total_hint: int = 0) -> bool:
-        """Start an in-place run of *request*, unless one is already running.
+    def begin_run(self, options: "RunOptions", *, total_hint: int = 0) -> bool:
+        """Start an in-place run of *options*, unless one is already running.
 
-        Generalizes :meth:`begin_rerun` to any run request (a ``scanpaths``
-        request to discover and run tests under a path, a ``tag``/``specids``
-        request, etc.).  Returns ``True`` if a run was started.  The child
+        Returns ``True`` if a run was started.  The child
         streams events onto the bus this model subscribes to, so the runner's
         live loop repaints as progress arrives; the runner calls
         :meth:`poll_run` to detect completion.
@@ -200,7 +187,7 @@ class ExplorerModel:
         # arrive immediately) are counted.  For discovery runs the total is
         # unknown up front; it is refined from event qsize as the run proceeds.
         self.progress.begin(total=total_hint)
-        self._run = self._launch(request, options)
+        self._run = self._launch(options)
         self.state.running = True
         return True
 
@@ -208,9 +195,9 @@ class ExplorerModel:
         """Start an in-place rerun of *spec_ids* (convenience over :meth:`begin_run`)."""
         if not spec_ids:
             return False
-        from ..app.pathspec import SpecIdsRequest
+        from ..app.run import RunOptions
 
-        return self.begin_run(SpecIdsRequest(value=list(spec_ids)), total_hint=len(spec_ids))
+        return self.begin_run(RunOptions(pathspec=list(spec_ids)), total_hint=len(spec_ids))
 
     def begin_rebaseline(self, spec_ids: list[str]) -> bool:
         """Start an in-place rebaseline of *spec_ids* in the background."""
@@ -245,12 +232,12 @@ class ExplorerModel:
         return True, f"loaded {len(specs)} {pluralize('job', len(specs))}"
 
     def begin_run_from_input(self, text: str) -> tuple[bool, str]:
-        """Classify a typed run line and launch it, like ``canary run <text>``.
+        """Launch the typed run line *text*, like ``canary run <text>``.
 
-        The line is tokenized on whitespace and classified with the same
-        :func:`~_canary.app.pathspec.classify_pathspec` the ``canary run`` /
-        ``canary tui PATH`` CLI uses, so a directory, a test file, a tag, a view
-        path, or a spec id all work and are validated identically.  Returns
+        The line is split on whitespace and resolved with the same
+        :func:`~_canary.app.pathspec.resolve_pathspec` ``canary run`` uses, so a
+        directory, a test file, a tag, a view path, or a spec id all work and are
+        validated identically.  Returns
         ``(started, message)``: on a classification error (or an empty/ambiguous
         request) ``started`` is ``False`` and *message* explains why; otherwise
         the run is launched in place (a child process streaming events) and
@@ -258,15 +245,16 @@ class ExplorerModel:
         """
         if self._run is not None or self._rebaseline is not None:
             return False, "an operation is already in flight"
-        from ..app.pathspec import classify_pathspec
+        from ..app.pathspec import resolve_pathspec
+        from ..app.run import RunOptions
 
-        builder = classify_pathspec(text.split())
-        if builder.errors:
-            return False, "; ".join(str(e) for e in builder.errors)
-        request = builder.finalize()
+        try:
+            request = resolve_pathspec(text.split())
+        except ValueError as exc:
+            return False, str(exc).replace("\n", "; ")
         if request is None:
             return False, f"nothing to run for {text!r}"
-        started = self.begin_run(request)
+        started = self.begin_run(RunOptions(pathspec=text.split()))
         return (started, "" if started else "could not start the run")
 
     def poll_run(self) -> bool:
@@ -498,8 +486,6 @@ def run(
             model.unsubscribe()
             raise RuntimeError(message)
 
-    # A workspace may not exist yet when an initial discovery run was requested
-    # (the run creates it); tolerate that and let the run populate the model.
     try:
         model.refresh()
     except Exception:
@@ -508,19 +494,15 @@ def run(
 
     interactive = (not once) and sys.stdin.isatty() and console.is_terminal
     if not interactive:
-        # Non-interactive: run the requested tests (if any) to completion, then
-        # render a single frame of the resulting workspace.
         console.print(model.frame())
         model.unsubscribe()
         return 0
 
     # Interactive session: a live display that stays up across an in-place run
     # (the run executes in a child process and streams events back), and pauses
-    # only to hand the terminal to an external editor.  An initial request is
-    # loaded on first entry to the live display.
+    # only to hand the terminal to an external editor.
     while True:
         action, payload = _live_session(console, model, refresh_interval)
-        request = None  # only launch the initial request once
         if action == "edit":
             # vim is full-screen: the live display and raw-mode reader are
             # already torn down by _live_session before it returned.  Edit, then

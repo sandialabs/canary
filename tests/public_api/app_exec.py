@@ -11,9 +11,6 @@ readiness, run it, and persist the result -- lives in
 tests pin that contract and the observer seam the CLI depends on.
 """
 
-from dataclasses import dataclass
-from typing import Any
-
 import pytest
 
 import canary
@@ -29,17 +26,11 @@ if __name__ == "__main__":
 """
 
 
-@dataclass
-class _Request:
-    kind: str
-    value: Any
-
-
 def _seed_workspace_with_one_spec(tmp_path):
     """Create a workspace with a single collected+run spec; return its id."""
     (tmp_path / "a.pyt").write_text(PYT_BODY)
     with canary.config.override():
-        assert app.run(_Request(kind="scanpaths", value={str(tmp_path): []})) == 0
+        assert app.run(app.RunOptions(pathspec=[str(tmp_path)])) == 0
         (spec_id,) = Workspace.load().db.get_results().keys()
     return spec_id
 

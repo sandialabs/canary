@@ -106,3 +106,32 @@ def test_endpoint_may_take_an_options_dataclass():
     body = endpoint.model.model_validate({"workers": 2})
     ctx: Any = None
     assert endpoint(body, ctx) == {"workers": 2}
+
+
+@dataclasses.dataclass
+class Point:
+    x: int = 0
+    y: int = 0
+
+
+def coords(value: str) -> dict[str, int]:
+    key, _, num = value.partition("=")
+    return {key: int(num)}
+
+
+@dataclasses.dataclass
+class Merged:
+    style: dict[str, str] = field(
+        default_factory=lambda: {"name": "short"}, flags=("--style",), parse=seconds, help="Style"
+    )
+    point: Point | None = field(default=None, flags=("--point",), parse=coords, help="Point")
+
+
+def test_repeated_dict_and_dataclass_options_merge_into_their_defaults():
+    parser = argparse.ArgumentParser()
+    add_arguments(parser, Merged)
+    assert from_namespace(Merged, parser.parse_args([])) == Merged()
+    ns = parser.parse_args(["--style", "live=1", "--point", "y=2", "--point", "x=1"])
+    assert from_namespace(Merged, ns) == Merged(
+        style={"name": "short", "live": 1.0}, point=Point(x=1, y=2)
+    )

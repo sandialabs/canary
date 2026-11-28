@@ -23,17 +23,20 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
 ``data.pass_with_errors``, their number: they pass, so the exit code omits them.
 
 ``/canary/run``
-   Run tests, as ``canary run`` does.  ``pathspec`` (paths, spec ids or a selection tag;
-   none: the workspace's tests), ``keyword``, ``owner``, ``parameter``, ``regex``,
-   ``only`` (``all``, ``changed``, ``failed``, ``not_pass``, ``not_run``), ``on_options``,
-   ``workers``, ``timeout`` (e.g. ``"session=10m"``), ``fail_fast``, ``view`` (e.g.
-   ``"mode=symlink"``).  Runs always use the server's workspace; ``only: "failed"`` with no
+   Run tests, as ``canary run`` does; the fields are its options.  ``pathspec`` (paths,
+   spec ids or a selection tag; none: the workspace's tests), ``keywords``, ``owners``
+   (lists), ``parameter``, ``regex``, ``only`` (``all``, ``not_pass``, ``failed``,
+   ``not_run``, ``changed``), ``on_options``, ``parsing_policy``, ``tag``, ``workers``,
+   ``timeout`` (seconds by type, e.g. ``{"session": 600}``), ``fail_fast``, ``empty_ok``,
+   ``copy_all_resources``, ``view`` (e.g. ``{"mode": "copy"}``).  Runs always use the
+   server's workspace; ``only: "failed"`` with no
    ``pathspec`` reruns its failures.  A path in ``pathspec`` defaults to ``only: not_pass``,
    so rerunning tests that passed runs nothing (exit code 7): pass ``only: "all"``.
 
 ``/canary/hpc/run``
-   Run tests through a scheduler, as ``canary hpc run`` does.  The ``/canary/run`` fields,
-   plus ``backend`` (required, e.g. ``"slurm"``), ``batch_spec``, ``batch_workers``,
+   Run tests through a scheduler, as ``canary hpc run`` does.  ``pathspec``, ``keyword``,
+   ``owner``, ``parameter``, ``regex``, ``only``, ``on_options``, ``workers``, ``timeout``
+   (e.g. ``"session=10m"``), ``fail_fast``, ``view`` (e.g. ``"mode=symlink"``), plus ``backend`` (required, e.g. ``"slurm"``), ``batch_spec``, ``batch_workers``,
    ``submit_args``, ``allow_hyperthreading``, ``batch_exact_estimate``.  Requests cannot
    choose an execution prefix: the server's ``CANARY_EXEC_PREFIX``, if set when it
    started, applies to every run.

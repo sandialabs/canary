@@ -104,7 +104,6 @@ class FluxRun:
         )
         parser.update_argument(
             "--timeout",
-            type=str,
             help=f"""%(orig)s\n\n\n
 Flux timeout types:\n\n
 • type={bold("queue")}, maximum time to wait for the Flux allocation or submitted Flux job to

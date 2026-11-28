@@ -59,7 +59,7 @@ def test_unknown_spec_id_in_workspace_is_reported(tmp_path, monkeypatch):
     (tmp_path / "a.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
-        app.run(_scanpaths_request(tmp_path))
+        app.run(app.RunOptions(pathspec=[str(tmp_path)]))
         builder = app.classify_pathspec(["deadbeef"])
 
     assert any("not a valid test identifier" in e for e in builder.errors)
@@ -70,7 +70,7 @@ def test_existing_tag_classifies_as_tag(tmp_path, monkeypatch):
     (tmp_path / "a.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
-        app.run(_scanpaths_request(tmp_path))
+        app.run(app.RunOptions(pathspec=[str(tmp_path)]))
         app.select(app.SelectOptions(tag="mytag"))
         builder = app.classify_pathspec(["mytag"])
 
@@ -84,7 +84,7 @@ def test_mixing_scanpaths_and_tag_reports_conflict(tmp_path, monkeypatch):
     (tmp_path / "a.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
-        app.run(_scanpaths_request(tmp_path))
+        app.run(app.RunOptions(pathspec=[str(tmp_path)]))
         app.select(app.SelectOptions(tag="mytag"))
         builder = app.classify_pathspec(["mytag", str(tmp_path)])
 
@@ -166,17 +166,6 @@ def test_colon_after_first_globbed_component_is_rejected(tmp_path, monkeypatch):
     ]
 
 
-class _Request:
-    kind = "scanpaths"
-
-    def __init__(self, value):
-        self.value = value
-
-
-def _scanpaths_request(tmp_path):
-    return _Request({str(tmp_path): []})
-
-
 def test_missing_absolute_path_is_reported_as_a_path(tmp_path, monkeypatch):
     # "/" starts no test id: a missing absolute path (e.g. the client's view of a
     # workspace the server mounts elsewhere) is a missing path, not an unknown id.
@@ -184,7 +173,7 @@ def test_missing_absolute_path_is_reported_as_a_path(tmp_path, monkeypatch):
     (tmp_path / "a.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
-        app.run(_scanpaths_request(tmp_path))
+        app.run(app.RunOptions(pathspec=[str(tmp_path)]))
         missing = str(tmp_path / "elsewhere" / "tests")
         builder = app.classify_pathspec([missing])
 

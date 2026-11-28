@@ -1,10 +1,10 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""The models of the endpoints that still become command lines, against canary's parser.
+"""Work requests against canary's parser: the API fills the options the CLI would.
 
-``/canary/run`` and ``/canary/hpc/run`` (plan D2); the other work endpoints call
-``_canary.app`` (D6) and are tested in work_endpoints.py.
+``/canary/run`` takes :class:`~_canary.app.run.RunOptions`, as ``canary run`` parses to;
+``/canary/hpc/run``'s model still maps its fields onto the parser's actions (``Dest``).
 """
 
 import argparse
@@ -20,6 +20,9 @@ from _canary.api.argv import to_options
 from _canary.api.dispatch import build_registry
 from _canary.api.work import options_for
 from _canary.api.work import parser
+from _canary.app.options import from_namespace
+from _canary.app.options import from_request
+from _canary.app.run import RunOptions
 from _canary.workspace.workspace import Workspace
 
 
@@ -110,23 +113,10 @@ def command_line(request, *command: str) -> list[str]:
     return [*command, *to_argv(request, parser().get_subparser("::".join(command)))]
 
 
-WORK = [e for e in build_registry() if e.path in ("/canary/run", "/canary/hpc/run")]
+WORK = [e for e in build_registry() if e.path == "/canary/hpc/run"]
 
 #: Every field of every work model set, as a caller would.
 FULL = {
-    "/canary/run": {
-        "pathspec": ["tests"],
-        "keyword": "fast",
-        "owner": "alice",
-        "parameter": "cpus<8",
-        "regex": "foo",
-        "only": "failed",
-        "on_options": ["dbg", "opt"],
-        "workers": 2,
-        "timeout": "session=10m",
-        "fail_fast": True,
-        "view": "mode=symlink",
-    },
     "/canary/hpc/run": {
         "pathspec": ["tests"],
         "backend": "slurm",
@@ -145,7 +135,7 @@ FULL = {
         "submit_args": ["--partition=debug"],
         "allow_hyperthreading": True,
         "batch_exact_estimate": True,
-    },
+    }
 }
 SEPARATE: dict[str, list[dict]] = {}
 
@@ -210,13 +200,7 @@ def test_a_full_request_parses_with_the_real_parser(endpoint, tmp_path, monkeypa
 
 @pytest.mark.parametrize(
     "path, body",
-    [
-        ("/canary/run", FULL["/canary/run"]),
-        ("/canary/run", {}),
-        ("/canary/run", {"pathspec": ["tests"]}),
-        ("/canary/hpc/run", FULL["/canary/hpc/run"]),
-        ("/canary/hpc/run", {"backend": "local"}),
-    ],
+    [("/canary/hpc/run", FULL["/canary/hpc/run"]), ("/canary/hpc/run", {"backend": "local"})],
 )
 def test_work_fills_the_options_the_command_line_would(path, body, tmp_path, monkeypatch):
     """The API's options object equals what `canary ...` parses to, key for key."""
@@ -236,7 +220,59 @@ def test_denied_dests_are_refused():
     from pydantic import BaseModel
 
     class Wipe(BaseModel):
-        wipe: typing.Annotated[bool, Dest("wipe_workspace")] = True
+        wipe: typing.Annotated[bool, Dest("wipe")] = True
 
     with pytest.raises(ValueError, match="denied"):
         to_options(Wipe(), parser().get_subparser("run"), defaults(parser(), "run"))
+
+
+#: A /canary/run body, and the command line that says the same.
+RUN = [
+    ({}, []),
+    ({"pathspec": ["tests"]}, ["tests"]),
+    (
+        {
+            "pathspec": ["tests"],
+            "keywords": ["fast", "not slow"],
+            "owners": ["alice"],
+            "parameter": "cpus<8",
+            "regex": "foo",
+            "only": "failed",
+            "on_options": ["dbg", "opt"],
+            "parsing_policy": "permissive",
+            "tag": "mine",
+            "workers": 2,
+            "timeout": {"session": 600, "fast": 2},
+            "fail_fast": True,
+            "empty_ok": True,
+            "copy_all_resources": True,
+            "view": {"mode": "copy", "when": "never"},
+        },
+        [
+            "-k", "fast", "-k", "not slow", "--owner", "alice", "-p", "cpus<8",
+            "--regex", "foo", "--only", "failed", "-o", "dbg", "-o", "opt",
+            "-P", "permissive", "--tag", "mine", "--workers", "2",
+            "--timeout", "session=10m", "--timeout", "fast=2", "--fail-fast",
+            "--empty-ok", "--copy-all-resources", "--view", "mode=copy,when=never", "tests",
+        ],
+    ),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("body, argv", RUN)
+def test_a_run_request_is_what_the_command_line_parses_to(body, argv, tmp_path, monkeypatch):
+    """The API's options object equals what `canary run ...` parses to, key for key."""
+    Workspace.create(tmp_path)
+    (tmp_path / "tests").mkdir()
+    monkeypatch.chdir(tmp_path)
+    endpoint = build_registry().get("/canary/run")
+    assert endpoint is not None
+    options = from_request(RunOptions, endpoint.model.model_validate(body))
+    cli = parser().parse_args(["run", *argv])
+    assert from_namespace(RunOptions, cli) == options
+    canary.config.pluginmanager.hook.canary_cmdline_modifyargs(parser=parser(), args=cli)
+    api = options_for(options, "run")
+    fields = set(vars(options))
+    assert {k: v for k, v in vars(api).items() if k not in fields} == {
+        k: v for k, v in vars(cli).items() if k not in fields
+    }

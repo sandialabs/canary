@@ -12,7 +12,7 @@ interfaces end with an instance of the dataclass (:func:`from_namespace`,
 :func:`from_request`) and pass it to the app.
 
 A field's type decides its CLI shape: ``bool`` is a flag, ``list[X]`` repeats, ``dict``
-merges what each use parses to, and ``Literal[...]`` gives the choices.  ``parse`` turns
+(or a dataclass) merges what each use parses to, and ``Literal[...]`` gives the choices.  ``parse`` turns
 a CLI string into the field's value (``--timeout session=10m``); the API takes the
 value itself, as JSON.
 """
@@ -26,6 +26,8 @@ from typing import Any
 from typing import Callable
 from typing import Literal
 from typing import TypeVar
+
+from .. import config
 
 if TYPE_CHECKING:
     import pydantic
@@ -95,11 +97,24 @@ def _converter(parse: Callable[[str], Any]) -> Callable[[str], Any]:
 
 
 class _Merge(argparse.Action):
-    """Merge the dict each use of the option parses to into the option's value."""
+    """Merge the dict each use of the option parses to into the option's value.
+
+    The first use merges into ``start()``: the field's default dict, or a default
+    instance of the field's dataclass, whose fields the dict then replaces.
+    """
+
+    def __init__(self, *args: Any, start: Callable[[], Any], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.start = start
 
     def __call__(self, parser, namespace, values, option_string=None):
-        merged = dict(getattr(namespace, self.dest, None) or {})
-        merged.update(values)  # ty: ignore[no-matching-overload]
+        current = getattr(namespace, self.dest, None)
+        if current is None:
+            current = self.start()
+        if dataclasses.is_dataclass(current):
+            merged = dataclasses.replace(current, **values)  # ty: ignore[invalid-argument-type]
+        else:
+            merged = {**current, **values}  # ty: ignore[invalid-argument-type]
         setattr(namespace, self.dest, merged)
 
 
@@ -119,15 +134,18 @@ def _argument(f: dataclasses.Field, hint: Any, meta: Meta) -> dict[str, Any]:
         kwargs["action"] = "append"
         (item,) = typing.get_args(hint)
         hint = item
-    elif origin is dict or hint is dict:
+    elif origin is dict or hint is dict or dataclasses.is_dataclass(hint):
         if meta.parse is None:
-            raise TypeError(f"{f.name}: a dict option needs parse")
+            raise TypeError(f"{f.name}: a dict or dataclass option needs parse")
         kwargs["action"] = _Merge
+        kwargs["start"] = hint if dataclasses.is_dataclass(hint) else f.default_factory
+        kwargs["type"] = _converter(meta.parse)
+        return kwargs
     if meta.parse is not None:
         kwargs["type"] = _converter(meta.parse)
     elif hint in (int, float):
         kwargs["type"] = hint
-    if f.default is not dataclasses.MISSING and origin not in (list, dict):
+    if f.default is not dataclasses.MISSING and origin is not list:
         kwargs["default"] = f.default
     return kwargs
 
@@ -143,6 +161,12 @@ def add_arguments(parser: argparse.ArgumentParser, cls: Any) -> None:
         if meta.group is not None:
             target = parser.get_group(meta.group)  # ty: ignore[missing-attribute]
         target.add_argument(*meta.flags, **_argument(f, hints[f.name], meta))
+
+
+def install(options: Any) -> None:
+    """Make the fields of the dataclass *options* what ``config.getoption`` answers."""
+    for f in dataclasses.fields(options):
+        setattr(config.options, f.name, getattr(options, f.name))
 
 
 def from_namespace(cls: type[T], ns: argparse.Namespace) -> T:

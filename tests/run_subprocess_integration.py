@@ -13,9 +13,9 @@ to update live without a console handoff.
 """
 
 import canary
+from _canary.app import RunOptions
 from _canary.app import list_jobs
 from _canary.app import run_in_subprocess
-from _canary.app.pathspec import SpecIdsRequest
 from _canary.events import get_event_bus
 from _canary.util.filesystem import working_dir
 from _canary.util.testing import CanaryCommand
@@ -51,7 +51,7 @@ def test_run_in_subprocess_reruns_and_streams_events(tmp_path):
         seen: list[str] = []
         get_event_bus().subscribe(lambda e: seen.append(e.name))
 
-        handle = run_in_subprocess(SpecIdsRequest(value=ids))
+        handle = run_in_subprocess(RunOptions(pathspec=ids))
         rc = handle.wait(timeout=120)
 
         assert rc == 0
@@ -69,7 +69,7 @@ def test_run_handle_poll_before_and_after_completion(tmp_path):
     _make_workspace(tmp_path)
     with working_dir(str(tmp_path)), canary.config.override():
         ids = [j["id"] for j in list_jobs()]
-        handle = run_in_subprocess(SpecIdsRequest(value=ids))
+        handle = run_in_subprocess(RunOptions(pathspec=ids))
         rc = handle.wait(timeout=120)
     assert rc == 0
     # poll after completion is idempotent and returns the same code.

@@ -4,15 +4,14 @@
 
 """The ``app.run`` application operation.
 
-``canary run`` builds a request plus :class:`_canary.app.run.RunOptions` and
-delegates the whole orchestration -- open/create the workspace, resolve the
-request into a spec set, apply filters, pick the rerun strategy, execute -- to
+``canary run``, ``/canary/run`` and the TUI build a :class:`_canary.app.run.RunOptions`
+and delegate the whole orchestration -- open/create the workspace, resolve the
+pathspec into a spec set, apply filters, pick the rerun strategy, execute -- to
 :func:`_canary.app.run.run`.  These tests pin that contract so a future edit
-cannot quietly move orchestration back into the CLI.
+cannot quietly move orchestration back into an interface.
 """
 
-from dataclasses import dataclass
-from typing import Any
+import pytest
 
 import canary
 from _canary import app
@@ -28,21 +27,12 @@ if __name__ == "__main__":
 """
 
 
-@dataclass
-class _Request:
-    """Minimal structural stand-in for a run request (kind + value)."""
-
-    kind: str
-    value: Any
-
-
 def test_run_scanpaths_creates_workspace_and_executes(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
-        request = _Request(kind="scanpaths", value={str(tmp_path): []})
-        rc = app.run(request, RunOptions(work_tree=str(tmp_path)))
+        rc = app.run(RunOptions(pathspec=["."]))
 
     assert rc == 0
     # The run must have created the workspace and persisted the spec it ran.
@@ -51,15 +41,25 @@ def test_run_scanpaths_creates_workspace_and_executes(tmp_path, monkeypatch):
         assert {s.family for s in reopened.db.load_specs()} == {"a"}
 
 
-def test_run_defaults_options_when_omitted(tmp_path, monkeypatch):
-    """`app.run` accepts a bare request and supplies default RunOptions."""
+def test_run_reports_every_unresolved_item(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with canary.config.override():
+        Workspace.create(tmp_path)
+        with pytest.raises(ValueError, match="(?s)nowhere.*elsewhere"):
+            app.run(RunOptions(pathspec=["nowhere", "elsewhere"]))
+
+
+def test_run_makes_its_options_what_getoption_answers(tmp_path, monkeypatch):
+    """Plugins and the engine read run options with ``config.getoption``."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
-        rc = app.run(_Request(kind="scanpaths", value={str(tmp_path): []}))
-
-    assert rc == 0
+        options = RunOptions(pathspec=["."], workers=1, timeout={"session": 600.0})
+        assert app.run(options) == 0
+        assert canary.config.getoption("workers") == 1
+        assert canary.config.getoption("timeout") == {"session": 600.0}
+        assert canary.config.get("run:timeout:session") == 600.0
 
 
 def test_wipe_requires_scanpaths(tmp_path, monkeypatch):
@@ -67,12 +67,11 @@ def test_wipe_requires_scanpaths(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     with canary.config.override():
-        try:
-            app.run(_Request(kind="tag", value="smoke"), RunOptions(wipe_workspace=True))
-        except RuntimeError:
-            pass
-        else:
-            raise AssertionError("wipe with a non-scanpaths request must raise")
+        Workspace.create(tmp_path)
+        (tmp_path / "a.pyt").write_text(PYT_BODY)
+        app.select(app.SelectOptions(tag="smoke", pathspec=["."]))
+        with pytest.raises(ValueError, match="-w"):
+            app.run(RunOptions(pathspec=["smoke"], wipe=True))
 
 
 def test_results_are_readable_through_the_workspace_after_a_run(tmp_path, monkeypatch):
@@ -84,7 +83,7 @@ def test_results_are_readable_through_the_workspace_after_a_run(tmp_path, monkey
     (tmp_path / "a.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
-        rc = app.run(_Request(kind="scanpaths", value={str(tmp_path): []}))
+        rc = app.run(RunOptions(pathspec=["."]))
         assert rc == 0
 
         results = Workspace.load().db.get_results()
