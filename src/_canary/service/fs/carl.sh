@@ -54,6 +54,7 @@ options:
   -m, --max-time SECONDS   stop waiting after SECONDS (exit 28; the request goes on)
       --cwd DIR            working directory, relative to the workspace (default: .)
       --env NAME=VALUE     set a variable for the request (repeatable)
+                           (PATH, HOME, LD_*, PYTHON*, CANARY_*, ... are refused: 400)
   -h, --help               this message
 
 the result: {"state": done|rejected|cancelled|failed, "status_code": 200|4xx|499|500,

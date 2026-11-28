@@ -289,6 +289,7 @@ class Server:
 
     def _start_next(self) -> None:
         from ...api import requests
+        from ...api.models import env_refusal
 
         queue = requests.work_queue(self.workspace_root)
         claimed = queue.claim(limit=1)
@@ -314,8 +315,15 @@ class Server:
             )
             queue.ack(path)
             return
+        # Checked again here: a request queued by an older server, or before the
+        # configuration changed, was accepted under other rules.
+        extra = request.get("env") or {}
+        if refused := [r for k, v in extra.items() if (r := env_refusal(str(k), str(v)))]:
+            requests.finish(directory, "failed", reason="; ".join(refused))
+            queue.ack(path)
+            return
         env = dict(os.environ)
-        env.update(request.get("env") or {})
+        env.update(extra)
         env["PWD"] = cwd  # the server's own $PWD is where it started, not the request's cwd
         env["CANARY_LEVEL"] = "0"
         env["CANARY_SERVER_REQUEST"] = request["id"]
@@ -323,15 +331,20 @@ class Server:
         cmd = [sys.executable, "-m", "_canary.service.fs.worker", str(self.workspace_root)]
         cmd.append(request["id"])
         shown = request["path"]
-        proc = subprocess.Popen(  # nosec B603
-            cmd,
-            cwd=cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            stdin=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        try:
+            proc = subprocess.Popen(  # nosec B603
+                cmd,
+                cwd=cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except (OSError, ValueError) as exc:  # never let one request stop the server
+            requests.finish(directory, "failed", reason=f"cannot start the request: {exc}")
+            queue.ack(path)
+            return
         requests.write_status(directory, state="running", started=time.time())
         logger.info(f"[bold]Running[/] request {request['id']}: {shown}")
         assert proc.stdout is not None and proc.stderr is not None

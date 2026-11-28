@@ -6,6 +6,8 @@
 All endpoints use structured request schemas with Pydantic validation.
 """
 
+import fnmatch
+import re
 from typing import Annotated
 from typing import Any
 from typing import Literal
@@ -13,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import field_validator
 from pydantic import model_validator
 
 from .argv import Dest
@@ -275,6 +278,43 @@ class LearnRequest(BaseModel):
 # ==============================================================================
 
 
+#: Variables no request may set (``fnmatch`` patterns, case-sensitive): they change how the
+#: worker, canary or a shell starts, or override the server's own.  A denylist is
+#: hardening, not a boundary -- work runs tests, which are code -- so it stops a caller
+#: from steering the server's processes, not from running code.  ``server:env_deny`` adds
+#: patterns; ``server:env_allow`` re-admits names (it is checked first).
+ENV_DENIED = (
+    # loader and interpreter injection
+    "LD_*", "DYLD_*", "GCONV_PATH", "PYTHON*", "PERL5LIB", "PERL5OPT", "PERLLIB",
+    "RUBYOPT", "RUBYLIB", "NODE_OPTIONS", "NODE_PATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
+    # shell start-up and parsing
+    "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND", "IFS", "BASH_FUNC_*",
+    # search paths and home
+    "PATH", "HOME", "TMPDIR", "XDG_CONFIG_HOME",
+    # canary's own: plugins, workspace, configuration, the server's variables
+    "CANARY_*",
+)  # fmt: skip
+
+#: A variable name a request may set at all (a POSIX shell name).
+ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def env_refusal(name: str, value: str) -> str | None:
+    """Why a request may not set *name* to *value*, or ``None`` if it may."""
+    from .. import config
+
+    if not ENV_NAME.match(name):
+        return f"{name!r} is not a variable name"
+    if "\0" in value:
+        return f"{name}: the value holds a NUL character"
+    if any(fnmatch.fnmatchcase(name, p) for p in config.get("server:env_allow") or []):
+        return None
+    denied = [*ENV_DENIED, *(config.get("server:env_deny") or [])]
+    if pattern := next((p for p in denied if fnmatch.fnmatchcase(name, p)), None):
+        return f"{name} may not be set by a request (matches {pattern})"
+    return None
+
+
 class Envelope(BaseModel):
     """What a caller submits: the route, its body, and where to run it."""
 
@@ -288,8 +328,18 @@ class Envelope(BaseModel):
     request: dict[str, Any] = Field(default_factory=dict, description="The endpoint's body")
     cwd: str = Field(default=".", description="Working directory, relative to the anchor")
     env: dict[str, str] = Field(
-        default_factory=dict, description="Variables set on top of the server's environment"
+        default_factory=dict,
+        description="Variables set on top of the server's environment; names that change "
+        "how a process starts (PATH, LD_*, PYTHON*, CANARY_*, ...) are refused",
     )
+
+    @field_validator("env")
+    @classmethod
+    def _allowed_env(cls, env: dict[str, str]) -> dict[str, str]:
+        refused = [r for name, value in env.items() if (r := env_refusal(name, value))]
+        if refused:
+            raise ValueError("; ".join(refused))
+        return env
 
 
 State = Literal["done", "rejected", "cancelled", "failed"]

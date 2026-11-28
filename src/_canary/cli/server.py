@@ -97,6 +97,8 @@ def canary_addconfig(config: "Config") -> None:
                 Optional("read_workers"): positive_int,
                 Optional("read_timeout"): positive_int,
                 Optional("allowed_roots"): {str: str},
+                Optional("env_deny"): [str],
+                Optional("env_allow"): [str],
             }
         ),
     )
