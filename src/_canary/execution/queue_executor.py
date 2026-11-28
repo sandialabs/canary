@@ -714,6 +714,12 @@ class ResourceQueueExecutor:
                     self._check_for_leaks()
                     raise StopExecution("canary.kill found", signal.SIGTERM) from None
 
+                except FailFast as e:
+                    self._terminate_all(signal.SIGINT, reason="Stopped by --fail-fast")
+                    self._check_for_leaks()
+                    code = compute_returncode(self.queue.jobs()) or 1
+                    raise StopExecution(f"fail_fast: {e.job} did not pass", code) from None
+
                 except KeyboardInterrupt as e:
                     reason = None
                     if isinstance(e, SessionTerminated):
@@ -867,6 +873,7 @@ class ResourceQueueExecutor:
                     self.busy_workers.pop(wid, None)
                     self.idle_workers.append(wid)
                     self.notify_listeners(ExecutionEvent(name=event, slot=slot))
+                self._stop_if_failing_fast(slot)
                 return
 
             if event == "job_timeout":
@@ -884,6 +891,7 @@ class ResourceQueueExecutor:
                 self.busy_workers.pop(wid, None)
                 self.idle_workers.append(wid)
                 self.notify_listeners(ExecutionEvent(name="job_finished", slot=slot))
+                self._stop_if_failing_fast(slot)
                 return
 
             if event == "job_died":
@@ -908,9 +916,15 @@ class ResourceQueueExecutor:
                 self.busy_workers.pop(wid, None)
                 self.idle_workers.append(wid)
                 self.notify_listeners(ExecutionEvent(name="job_finished", slot=slot))
+                self._stop_if_failing_fast(slot)
                 return
 
             logger.warning(f"Unexpected worker payload for {job_id[:7]}: {payload}")
+
+    def _stop_if_failing_fast(self, slot: ExecutionSlot) -> None:
+        """Raise :class:`FailFast` if ``--fail-fast`` is on and *slot*'s job did not pass."""
+        if config.getoption("fail_fast") and compute_returncode([slot.job], permissive=True):
+            raise FailFast(slot.job)
 
     def _finish_abnormal_slot(
         self, slot: ExecutionSlot, *, outcome: str, reason: str, code: int = -1
@@ -1147,6 +1161,14 @@ def terminate_proc(proc) -> None:
 
 class CanaryKill(Exception):
     pass
+
+
+class FailFast(Exception):
+    """A job did not pass and ``--fail-fast`` is on."""
+
+    def __init__(self, job: BaseJob) -> None:
+        super().__init__(str(job))
+        self.job = job
 
 
 class StuckQueueError(Exception):
