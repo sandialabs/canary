@@ -35,9 +35,9 @@ from ...api import requests
 from ...api.auth import Principal
 from ...api.auth import peer_principal
 from ...api.dispatch import REQUEST_ID
-from ...api.dispatch import UNCLAIMED
 from ...api.dispatch import EndpointRegistry
 from ...api.dispatch import ReadLane
+from ...api.dispatch import Unclaimed
 from ...api.dispatch import accept
 from ...api.requests import server_dir
 
@@ -45,9 +45,11 @@ logger = logging.get_logger(__name__)
 
 #: Modes of the server's directory, ``inbox/`` and ``rejected/``: for its user alone, and
 #: when ``server:principals`` admits others (then a caller's group needs them).
-PRIVATE_MODES = {".": 0o700, "inbox": 0o700, "rejected": 0o700}
+PRIVATE_MODES = {".": 0o700, "inbox": 0o700, "rejected": 0o700, "requests": 0o700}
 #: The shared inbox is sticky: a caller cannot rename or delete another's file in it.
-SHARED_MODES = {".": 0o750, "inbox": 0o1770, "rejected": 0o750}
+#: Set-group-id: what the server creates belongs to the group of its directory, which the
+#: operator chooses (``chgrp``): every member reads every request's status and result.
+SHARED_MODES = {".": 0o2750, "inbox": 0o1770, "rejected": 0o2750, "requests": 0o2750}
 #: The largest envelope the server reads; a larger file is rejected unread.
 MAX_ENVELOPE_BYTES = 1 << 20
 
@@ -252,17 +254,18 @@ def _accept_claimed(
 ) -> None:
     sdir = server_dir(workspace_root)
     request_id = claimed.name.removesuffix(".json")
-    result = accept(
-        request_id,
-        body,
-        principal=principal,
-        workspace_root=workspace_root,
-        registry=registry,
-        reads=reads,
-        stop_server=stop_server,
-    )
-    if result is not None and result.status_code in UNCLAIMED:
-        _reject(sdir, claimed, result.error or "rejected", status_code=result.status_code)
+    try:
+        result = accept(
+            request_id,
+            body,
+            principal=principal,
+            workspace_root=workspace_root,
+            registry=registry,
+            reads=reads,
+            stop_server=stop_server,
+        )
+    except Unclaimed as exc:
+        _reject(sdir, claimed, str(exc), status_code=exc.status_code)
         return
     claimed.unlink(missing_ok=True)
     if result is None:

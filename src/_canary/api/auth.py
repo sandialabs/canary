@@ -9,8 +9,8 @@ authenticates by the uid owning the inbox file (:func:`peer_principal`; the kern
 vouches for it); an HTTP binding will authenticate a bearer token into the same type.
 
 Scopes: ``read`` (read routes), ``work`` (work routes: running tests, which are code, so
-``work`` is the right to run code as the server's user) and ``admin`` (everything,
-including what the server's operator does).  The server's own user has every scope;
+``work`` is the right to run code as the server's user; it includes ``read``) and
+``admin`` (everything, including what the server's operator does).  The server's own user has every scope;
 anyone else has the scopes ``server:principals`` grants them::
 
     server:
@@ -20,13 +20,15 @@ anyone else has the scopes ``server:principals`` grants them::
         "@team": [read]         # every member of a group
 
 A caller with no scope is not admitted (``401``); one lacking the route's scope gets
-``403``.
+``403``.  A caller who is not an admin names their requests in their own
+:attr:`Principal.namespace` (``u1002~nightly-1``), so no caller can take another's ids.
 """
 
 import dataclasses
 import grp
 import os
 import pwd
+import re
 from typing import Literal
 
 Scope = Literal["read", "work", "admin"]
@@ -46,12 +48,21 @@ class Principal:
     method: Literal["peer-uid", "token"] = "peer-uid"
 
     def may(self, scope: str) -> bool:
-        """True if the principal holds *scope* (``admin`` holds them all)."""
-        return scope in self.scopes or "admin" in self.scopes
+        """True if the principal holds *scope* (``admin`` holds them all, ``work`` ``read``)."""
+        if scope in self.scopes or "admin" in self.scopes:
+            return True
+        return scope == "read" and "work" in self.scopes
 
     @property
     def admitted(self) -> bool:
         return bool(self.scopes)
+
+    @property
+    def namespace(self) -> str:
+        """The prefix (before ``~``) of this caller's request ids, unless they are an admin."""
+        if self.uid is not None:
+            return f"u{self.uid}"
+        return "p" + re.sub(r"[^A-Za-z0-9-]", "-", self.name)
 
     @property
     def key(self) -> str:
@@ -97,7 +108,7 @@ def still_may(stored: dict | None, scope: str) -> bool:
     """True if the current policy still grants *scope* to a principal stored with a request.
 
     A request may wait in the queue while the policy changes: a uid is looked up again.
-    A request stored without a principal (by an older server) may not.
+    A request stored without a principal may not.
     """
     if not stored:
         return False

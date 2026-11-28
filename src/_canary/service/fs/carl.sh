@@ -42,6 +42,7 @@ methods and URLs:
   GET      .../canary/ROUTE        the same, for reads only (work routes refuse GET: 405)
   POST|PUT .../                    submit a whole envelope given with -d
   GET      .../requests/ID         print a request's result, or its status if unfinished
+                                  (yours; carl adds your u<uid>~ namespace to IDs)
   GET      .../server              print server.json
   POST     .../requests/ID/cancel  cancel a request (yours; anyone's as an admin)
   POST     .../server/stop         stop the server (admin)
@@ -122,6 +123,13 @@ until [ -d "$anchor/.canary" ]; do
 done
 S="$anchor/.canary/var/server"
 
+# A caller other than the server's user names requests in their namespace (u<uid>~ID).
+me=$(id -u)
+owner=$(ls -ldn "$S" 2>/dev/null | awk '{print $3}')
+ns=""
+[ -n "$owner" ] && [ "$me" != "$owner" ] && ns="u$me~"
+qualify() { case $1 in *~*) printf '%s' "$1" ;; *) printf '%s%s' "$ns" "$1" ;; esac; }
+
 [ -f "$S/server.json" ] || fail 7 "no canary server is running for $anchor (canary server start)"
 
 emit() {  # FILE: the response
@@ -133,11 +141,12 @@ case $method:$route in
     GET:/server) emit "$S/server.json"; exit 0 ;;
     GET:/requests/*/*|GET:/requests/) fail 2 "GET /requests/ID wants just an id" ;;
     GET:/requests/*)
-        rid=${route#/requests/}; d="$S/requests/$rid"
-        if [ -f "$d/result.json" ]; then emit "$d/result.json"
-        elif [ -f "$d/status.json" ]; then emit "$d/status.json"
-        else fail 22 "no request $rid"; fi
-        exit 0 ;;
+        rid=$(qualify "${route#/requests/}"); d="$S/requests/$rid"
+        if [ -r "$d/result.json" ]; then emit "$d/result.json"; exit 0; fi
+        if [ -r "$d/status.json" ] && [ ! -e "$d/result.json" ]; then emit "$d/status.json"; exit 0; fi
+        route="/requests/$rid" ;;  # not readable here: the server answers (404 if unknown)
+    POST:/requests/*/cancel|PUT:/requests/*/cancel)
+        rid=${route#/requests/}; route="/requests/$(qualify "${rid%/cancel}")/cancel" ;;
     GET:/canary/*) ;;  # a read, submitted like POST; the server refuses GET on work (405)
     GET:*) fail 2 "GET works on /canary/ROUTE (reads), /server and /requests/ID" ;;
 esac
@@ -163,7 +172,9 @@ else
 fi
 
 [ -n "$id" ] || id="carl-$(date +%Y%m%dT%H%M%S)-$$"
-printf '%s' "$id" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$' || fail 2 "invalid request id: $id"
+id=$(qualify "$id")
+printf '%s' "$id" | grep -Eq '^([a-z][A-Za-z0-9-]*~)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$' \
+    || fail 2 "invalid request id: $id"
 [ ! -e "$S/requests/$id" ] || fail 2 "request $id already exists"
 reason="$S/rejected/$id.json.reason"
 [ ! -e "$reason" ] || fail 2 "request $id was rejected before ($reason); use another id"

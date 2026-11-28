@@ -59,13 +59,9 @@ logger = logging.get_logger(__name__)
 Lane = Literal["work", "read", "control"]
 LANES = ("work", "read", "control")
 
-#: A request id: chosen by the caller, safe as a file name.
-REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-
-#: Status codes of a rejection that never claimed the id, so has no ``result.json``: a
-#: caller who is not admitted (``401``) and a duplicate id (``409``).  The transport
-#: reports them itself (the file binding in ``rejected/``).
-UNCLAIMED = (401, 409)
+#: A request id: chosen by the caller, safe as a file name.  A caller who is not an
+#: admin must start it with their namespace and ``~`` (:attr:`.auth.Principal.namespace`).
+REQUEST_ID = re.compile(r"^(?:[a-z][A-Za-z0-9-]*~)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 class RequestError(Exception):
@@ -74,6 +70,15 @@ class RequestError(Exception):
     def __init__(self, status_code: int, message: str) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+class Unclaimed(RequestError):
+    """Raised by :func:`accept` for a rejection that never claimed the id, so has no result.
+
+    A caller who is not admitted (``401``), an id outside the caller's namespace
+    (``403``), a duplicate id (``409``: the directory is the earlier request's).  The
+    transport answers it itself: the file binding in ``rejected/``.
+    """
 
 
 @dataclasses.dataclass
@@ -224,10 +229,9 @@ def accept(
 
     Returns the result if the request is finished (rejected, or a read run here), or
     ``None`` if it was queued: work for the server's child, a read on *reads*.  A
-    finished request's ``result.json`` is written, except for the :data:`UNCLAIMED`
-    rejections: a caller who is not admitted (``401``) never claims an id, and a
-    duplicate id's (``409``) directory belongs to the earlier request.  Raises
-    ``ValueError`` if *request_id* is not a valid id (there is nowhere to answer).
+    finished request's ``result.json`` is written.  Raises :class:`Unclaimed` for a
+    rejection that claims no id, and ``ValueError`` if *request_id* is not a valid id
+    (there is nowhere to answer).
     """
     if not isinstance(request_id, str) or not REQUEST_ID.match(request_id):
         raise ValueError(f"invalid request id {request_id!r}")
@@ -248,20 +252,21 @@ def accept(
     ctx.path = path
 
     if not principal.admitted:
-        return _rejected(
-            ctx,
-            path,
+        raise Unclaimed(
             401,
             f"{principal.name} is not admitted to this server; "
             "its operator can add it to server:principals",
         )
+    if not principal.may("admin") and not request_id.startswith(principal.namespace + "~"):
+        raise Unclaimed(403, f"{principal.name}'s request ids start with {principal.namespace}~")
 
     directory = requests.request_dir(workspace_root, request_id)
     directory.parent.mkdir(parents=True, exist_ok=True)
     try:
         directory.mkdir()  # claims the id: exclusive, so a request never runs twice
     except FileExistsError:
-        return _rejected(ctx, path, 409, f"request {request_id} already exists")
+        raise Unclaimed(409, f"request {request_id} already exists") from None
+    os.chmod(directory, requests.dir_mode())
     requests.write_status(directory, owner=principal.key)  # who may cancel it
 
     def reject(status_code: int, message: str) -> Result:

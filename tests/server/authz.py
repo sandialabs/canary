@@ -18,6 +18,7 @@ from _canary.api.auth import ALL_SCOPES
 from _canary.api.auth import Principal
 from _canary.api.auth import peer_principal
 from _canary.api.auth import still_may
+from _canary.api.dispatch import Unclaimed
 from _canary.api.dispatch import accept
 from _canary.service.fs import inbox
 from _canary.service.fs.testing import Serving
@@ -92,9 +93,9 @@ def test_admin_holds_every_scope():
 
 
 def test_a_caller_who_is_not_admitted_gets_401_and_claims_no_id(root):
-    result = _accept(root, "nobody", STATUS, Principal("mallory"))
-    assert result is not None and (result.status_code, result.state) == (401, "rejected")
-    assert "server:principals" in result.error
+    with pytest.raises(Unclaimed, match="server:principals") as refused:
+        _accept(root, "nobody", STATUS, Principal("mallory"))
+    assert refused.value.status_code == 401
     assert not requests.request_dir(root, "nobody").exists()
     # the id is still free for its real owner
     assert _accept(root, "nobody", STATUS, Principal("me", ALL_SCOPES)).status_code == 200
@@ -102,18 +103,18 @@ def test_a_caller_who_is_not_admitted_gets_401_and_claims_no_id(root):
 
 def test_a_reader_may_read_but_not_work(root):
     reader = Principal("reader", frozenset({"read"}))
-    assert _accept(root, "r", STATUS, reader).status_code == 200
-    result = _accept(root, "w", run(["ok"]), reader)
+    assert _accept(root, "preader~r", STATUS, reader).status_code == 200
+    result = _accept(root, "preader~w", run(["ok"]), reader)
     assert result is not None and (result.status_code, result.state) == (403, "rejected")
     assert "'work' scope" in result.error
-    assert read_json(request_dir(root, "w") / "result.json")["status_code"] == 403
-    assert not (request_dir(root, "w") / "request.json").exists()
+    assert read_json(request_dir(root, "preader~w") / "result.json")["status_code"] == 403
+    assert not (request_dir(root, "preader~w") / "request.json").exists()
 
 
 def test_a_work_request_stores_its_principal(root):
     worker = Principal("w", frozenset({"work"}), uid=4321)
-    assert _accept(root, "stored", run(["ok"]), worker) is None
-    record = requests.read_request(requests.request_dir(root, "stored"))
+    assert _accept(root, "u4321~stored", run(["ok"]), worker) is None
+    record = requests.read_request(requests.request_dir(root, "u4321~stored"))
     assert record["user"] == "w"
     assert Principal.from_dict(record["principal"]) == worker
 
@@ -123,7 +124,7 @@ def test_still_may_looks_a_uid_up_again(policy, outsider):
     assert not still_may(stored, "work")
     policy[str(ME)] = ["work"]
     assert still_may(stored, "work")
-    assert not still_may(None, "work")  # stored by an older server
+    assert not still_may(None, "work")
 
 
 # ---------------------------------------------------------------- the file binding
@@ -151,15 +152,16 @@ def test_every_reason_starts_with_its_status_code(root):
 def test_the_servers_directories_are_private_by_default(root):
     inbox.make_dirs(root)
     sdir = server_dir(root)
-    for name in (".", "inbox", "rejected", "accepting"):
+    for name in (".", "inbox", "rejected", "accepting", "requests"):
         assert stat.S_IMODE(os.stat(sdir / name).st_mode) == 0o700, name
 
 
 def test_admitting_others_opens_the_inbox_to_their_group(root):
     inbox.make_dirs(root, shared=True)
     sdir = server_dir(root)
-    modes = {n: stat.S_IMODE(os.stat(sdir / n).st_mode) for n in (".", "inbox", "rejected")}
-    assert modes == {".": 0o750, "inbox": 0o1770, "rejected": 0o750}
+    names = (".", "inbox", "rejected", "requests")
+    modes = {n: stat.S_IMODE(os.stat(sdir / n).st_mode) for n in names}
+    assert modes == {".": 0o2750, "inbox": 0o1770, "rejected": 0o2750, "requests": 0o2750}
     assert stat.S_IMODE(os.stat(sdir / "accepting").st_mode) == 0o700
 
 
@@ -180,18 +182,19 @@ def test_a_started_server_applies_the_modes(root, policy):
 def test_queued_work_whose_caller_lost_the_work_scope_never_runs(root, policy, monkeypatch):
     policy[str(ME)] = ["work"]
     monkeypatch.setattr(auth, "server_uid", lambda: ME + 1)
-    assert _accept(root, "revoked", run(["ok"]), peer_principal(ME)) is None
+    rid = f"u{ME}~revoked"
+    assert _accept(root, rid, run(["ok"]), peer_principal(ME)) is None
     policy.clear()  # revoked while it waited
     serving = Serving(root).start()
     try:
-        result = wait_result(root, "revoked")
+        result = wait_result(root, rid)
     finally:
         serving.stop()
     assert result["state"] == "failed" and "may no longer run work" in result["error"]
-    assert not (request_dir(root, "revoked") / "stdout").exists()
+    assert not (request_dir(root, rid) / "stdout").exists()
 
 
-def test_queued_work_from_an_older_server_never_runs(root):
+def test_queued_work_without_a_stored_principal_never_runs(root):
     assert _accept(root, "old", run(["ok"]), Principal("me", ALL_SCOPES, ME)) is None
     path = request_dir(root, "old") / "request.json"
     record = json.loads(path.read_text())

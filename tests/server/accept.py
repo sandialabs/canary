@@ -19,6 +19,7 @@ from _canary.api.auth import Principal
 from _canary.api.dispatch import Context
 from _canary.api.dispatch import EndpointRegistry
 from _canary.api.dispatch import RequestError
+from _canary.api.dispatch import Unclaimed
 from _canary.api.dispatch import accept
 from _canary.api.models import Result
 from _canary.api.requests import write_result
@@ -208,10 +209,9 @@ def test_a_cwd_that_leads_outside_the_anchor_through_a_symlink_is_rejected(
 
 def test_a_duplicate_id_gets_409_and_leaves_the_first_alone(root, registry):
     first = _accept(root, "dup", {"path": "/test/echo", "request": {"value": 1}}, registry=registry)
-    second = _accept(
-        root, "dup", {"path": "/test/echo", "request": {"value": 2}}, registry=registry
-    )
-    assert second.status_code == 409 and second.state == "rejected"
+    with pytest.raises(Unclaimed, match="already exists") as second:
+        _accept(root, "dup", {"path": "/test/echo", "request": {"value": 2}}, registry=registry)
+    assert second.value.status_code == 409
     assert _result(root, "dup") == json.loads(first.model_dump_json())
 
 

@@ -46,6 +46,20 @@ def work_queue(workspace_root: Path) -> FSQueue:
     return FSQueue(server_dir(workspace_root) / "queue", file_mode=0o600, dir_mode=0o700)
 
 
+def dir_mode() -> int:
+    """Mode of a request's directory: its server's user alone, or their group when shared."""
+    from .auth import shared
+
+    return 0o2750 if shared() else 0o700
+
+
+def file_mode() -> int:
+    """Mode of the files a caller reads (status, result, output); ``request.json`` is 0600."""
+    from .auth import shared
+
+    return 0o640 if shared() else 0o600
+
+
 def request_dir(workspace_root: Path, request_id: str) -> Path:
     if not request_id or "/" in request_id or request_id.startswith("."):
         raise ValueError(f"invalid request id {request_id!r}")
@@ -69,6 +83,7 @@ def write_result(directory: Path, result: "Result") -> None:
     if file.exists():
         raise RuntimeError(f"request {result.id} already has a result")
     atomic_write(file, result.model_dump_json(indent=2) + "\n")
+    os.chmod(file, file_mode())
     logger.info(access_line(result))
 
 
@@ -137,6 +152,7 @@ def write_status(directory: Path, **fields: Any) -> dict[str, Any]:
     status = read_status(directory)
     status.update(fields)
     atomic_write(directory / "status.json", json.dumps(status, indent=2))
+    os.chmod(directory / "status.json", file_mode())
     return status
 
 

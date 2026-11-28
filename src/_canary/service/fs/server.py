@@ -314,8 +314,8 @@ class Server:
             )
             queue.ack(path)
             return
-        # Checked again here: a request queued by an older server, or before the
-        # configuration changed, was accepted under other rules.
+        # Checked again here: a request queued before the configuration changed was
+        # accepted under other rules.
         if not still_may(request.get("principal"), "work"):
             who = request.get("user") or "the caller"
             reason = f"{who} may no longer run work on this server"
@@ -481,8 +481,11 @@ def _copy(pipe: IO[bytes], path: Path) -> threading.Thread:
 
     def copy() -> None:
         with pipe:
+            from ...api.requests import file_mode
+
             try:
-                out: IO[bytes] | None = open(path, "ab")
+                flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
+                out: IO[bytes] | None = os.fdopen(os.open(path, flags, file_mode()), "ab")
             except OSError:
                 out = None
             try:

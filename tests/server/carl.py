@@ -81,8 +81,10 @@ def test_reads_and_gets(root, carl):
     assert code == 0 and json.loads(out)["id"] == "s1"
     code, out, _ = carl("GET", _url(root, "/server"))
     assert code == 0 and json.loads(out)["state"] == "running"
-    code, _, err = carl("GET", _url(root, "/requests/nope"))
-    assert code == 22 and "no request nope" in err
+    code, out, err = carl("GET", _url(root, "/requests/nope"), "-s", "-f")
+    assert code == 22, err
+    missing = json.loads(out)
+    assert missing["status_code"] == 404 and "no request 'nope'" in missing["error"]
 
 
 def test_get_submits_reads_and_work_refuses_it(root, carl):

@@ -31,9 +31,13 @@ from _canary.service.fs.testing import wait_result
 OWNER = Principal("owner", frozenset({"read", "work"}), uid=5001)
 OTHER = Principal("other", frozenset({"read", "work"}), uid=5002)
 ADMIN = Principal("admin", ALL_SCOPES, uid=5003)
+MINE, DONE = "u5001~mine", "u5001~done"
 
 
 def _accept(root, request_id, envelope, principal, **kwargs):
+    """Submit as *principal*, naming the request in their namespace as carl does."""
+    if not principal.may("admin"):
+        request_id = f"{principal.namespace}~{request_id}"
     return accept(request_id, envelope, principal=principal, workspace_root=root, **kwargs)
 
 
@@ -46,28 +50,28 @@ def _cancel(root, target, principal, request_id="c"):
 
 def test_the_owner_may_cancel_their_request(root):
     assert _accept(root, "mine", run(["ok"]), OWNER) is None
-    result = _cancel(root, "mine", OWNER)
-    assert (result.status_code, result.data) == (200, {"id": "mine", "state": "cancelling"})
-    assert (requests.request_dir(root, "mine") / "cancel").exists()
+    result = _cancel(root, MINE, OWNER)
+    assert (result.status_code, result.data) == (200, {"id": MINE, "state": "cancelling"})
+    assert (requests.request_dir(root, MINE) / "cancel").exists()
 
 
 def test_someone_else_may_not_cancel_it_but_an_admin_may(root):
     assert _accept(root, "mine", run(["ok"]), OWNER) is None
-    refused = _cancel(root, "mine", OTHER, "c1")
+    refused = _cancel(root, MINE, OTHER, "c1")
     assert refused.status_code == 403 and "not theirs" in refused.error
-    assert not (requests.request_dir(root, "mine") / "cancel").exists()
-    assert _cancel(root, "mine", ADMIN, "c2").status_code == 200
+    assert not (requests.request_dir(root, MINE) / "cancel").exists()
+    assert _cancel(root, MINE, ADMIN, "c2").status_code == 200
 
 
 def test_cancelling_a_finished_request_changes_nothing(root):
     done = _accept(root, "done", {"path": "/canary/help"}, OWNER)
     assert done.status_code == 200
-    result = _cancel(root, "done", OWNER)
-    assert result.data == {"id": "done", "state": "done"}
-    assert not (requests.request_dir(root, "done") / "cancel").exists()
+    result = _cancel(root, DONE, OWNER)
+    assert result.data == {"id": DONE, "state": "done"}
+    assert not (requests.request_dir(root, DONE) / "cancel").exists()
 
 
-@pytest.mark.parametrize("target", ["missing", "c"])
+@pytest.mark.parametrize("target", ["missing", "u5001~c"])
 def test_cancelling_an_unknown_request_or_itself_is_404(root, target):
     result = _cancel(root, target, OWNER)
     assert result.status_code == 404
@@ -75,7 +79,7 @@ def test_cancelling_an_unknown_request_or_itself_is_404(root, target):
 
 def test_cancel_is_post_only(root):
     assert _accept(root, "mine", run(["ok"]), OWNER) is None
-    envelope = {"method": "GET", "path": "/requests/mine/cancel"}
+    envelope = {"method": "GET", "path": f"/requests/{MINE}/cancel"}
     assert _accept(root, "c", envelope, OWNER).status_code == 405
 
 
@@ -85,7 +89,7 @@ def test_cancel_answers_at_once_even_with_a_read_lane(root):
             raise AssertionError("a control request was queued as a read")
 
     assert _accept(root, "mine", run(["ok"]), OWNER) is None
-    result = _accept(root, "c", {"path": "/requests/mine/cancel"}, OWNER, reads=NoReads())
+    result = _accept(root, "c", {"path": f"/requests/{MINE}/cancel"}, OWNER, reads=NoReads())
     assert result is not None and result.status_code == 200
 
 

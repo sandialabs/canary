@@ -19,17 +19,17 @@
       "request": "The route's body; unknown fields -> 400. See /canary/help (or /canary/schema).",
       "cwd": "Relative to the anchor (dir holding .canary), no '..', must exist; default '.'. Paths in the body are relative to it.",
       "env": "Variables (strings) set on top of the server's environment. Names that change how a process starts are refused with 400: PATH, HOME, TMPDIR, LD_*, DYLD_*, PYTHON*, CANARY_*, shell start-up variables (BASH_ENV, ENV, IFS, ...) and other interpreters' option variables; an operator adds patterns with server:env_deny and re-admits names with server:env_allow.",
-      "id": "Not a key: the file name is the id (^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$). user is the file's owner (see behavior.access); times are the server's."
+      "id": "Not a key: the file name is the id (^(?:[a-z][A-Za-z0-9-]*~)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$). A caller who is not an admin must start it with their namespace u<uid>~ (403 in rejected/ otherwise; carl adds it). user is the file's owner (see behavior.access); times are the server's."
     },
     "routes": {
       "work": "/canary/run, /canary/hpc/run, /canary/collect, /canary/select, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
       "read": "/canary/status, /canary/query/{sessions,session,jobs,job,failures,db}, /canary/help, /canary/schema: concurrently (server:read_workers), limited to server:read_timeout s",
-      "control": "/requests/{id}/cancel (the request's owner or an admin; {\"id\", \"state\": \"cancelling\"} or its final state) and /server/stop (admin): answered at once, POST only"
+      "control": "/requests/{id} (a read: the result, or status.json while unfinished), /requests/{id}/cancel and /server/stop: the first two for the request's owner or an admin, stop for an admin; cancel and stop answer at once and are POST only"
     },
     "files": {
       "server.json": "public: version, state, started, heartbeat, beat, canary_version, build (a hash of canary's source files: changes with any edit), running, queued. Alive if beat changes between reads (clocks are never compared).",
       "inbox/": "submit here; *.tmp is ignored. Mode 0700 (the server's user alone) unless server:principals admits others (then 0770, and the server directory 0750). A file must be a regular file of the caller's own (no symbolic or hard link), at most 1 MiB.",
-      "requests/<id>/": "status.json (queued/running/final, owner), stdout, stderr, result.json; written by the server alone (cancel with POST /requests/<id>/cancel)",
+      "requests/<id>/": "status.json (queued/running/final, owner), stdout, stderr, result.json; written by the server alone. Mode 0700 (files 0600) unless shared: 2750 (files 0640, request.json 0600), so every member of the server directory's group reads every result. GET /requests/<id> reads it through the server (yours, or any as admin); cancel with POST /requests/<id>/cancel",
       "rejected/": "inbox files refused before they had a result (a bad name or file 400, not admitted 401, a taken id 409), each with <name>.reason: the status code, a space, the reason. carl prints them as a rejected result.",
       "share/carl": "the curl-like client, rewritten at every server start"
     },
@@ -40,7 +40,7 @@
       "recovery": "On restart, work a dead server was running ends failed; queued work and inbox files dropped while it was down run in order.",
       "retention": "At start, finished requests and rejected/ entries older than server:retain_days (7) are removed.",
       "allowed_roots": "Paths in a request body (pathspec, roots, from_root, rebaseline targets) must resolve inside the workspace or under server:allowed_roots (name -> path), else 403. Results show the absolute record paths (file_root, exec_dir) relative to the workspace, as name:path under an allowed root, or as …/name; file_path and exec_path are relative and shown as they are.",
-      "access": "Callers are identified by the uid owning their inbox file. The server's own user may do everything; anyone else only what server:principals grants (keys: a user name, a uid, or @group; values: read, work, admin). Not admitted: 401 in rejected/, no id claimed. Admitted without the route's scope (read for reads, work for work): 403 result. Work runs tests and canaryhooks.py as the server's user, so granting work grants running code as that user. A queued request is authorized again when it starts."
+      "access": "Callers are identified by the uid owning their inbox file. The server's own user may do everything; anyone else only what server:principals grants (keys: a user name, a uid, or @group; values: read, work, admin). Not admitted: 401 in rejected/, no id claimed. Admitted without the route's scope (read for reads, work for work): 403 result. Work runs tests and canaryhooks.py as the server's user, so granting work grants running code as that user. A queued request is authorized again when it starts. In shared mode, chgrp the server directory to a group holding exactly the admitted callers: its members read every result."
     },
     "limitations": [
       "One work request at a time: hpc run holds the lane while its batches wait on the scheduler.",
