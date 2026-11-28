@@ -15,6 +15,8 @@ import time
 import pytest
 
 from _canary.api import requests
+from _canary.api.auth import ALL_SCOPES
+from _canary.api.auth import Principal
 from _canary.api.dispatch import accept
 from _canary.service.fs import server
 from _canary.service.fs.testing import drop
@@ -40,7 +42,7 @@ def _stdout(root, request_id):
 
 def test_restart_fails_a_request_left_running_and_requeues_the_rest(root):
     for request_id in ("left-running", "left-claimed"):
-        accept(request_id, run(["ok"]), user="u", workspace_root=root)
+        accept(request_id, run(["ok"]), principal=Principal("u", ALL_SCOPES), workspace_root=root)
     requests.work_queue(root).claim(limit=2)  # a dead server had claimed both, and started one
     requests.write_status(request_dir(root, "left-running"), state="running")
 

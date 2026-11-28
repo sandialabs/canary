@@ -9,6 +9,8 @@ import pytest
 
 from _canary import config
 from _canary.api import requests
+from _canary.api.auth import ALL_SCOPES
+from _canary.api.auth import Principal
 from _canary.api.dispatch import accept
 from _canary.api.models import ENV_DENIED
 from _canary.api.models import env_refusal
@@ -18,7 +20,9 @@ from _canary.service.fs.testing import wait_result
 
 def _accept(root, request_id, env):
     envelope = {"path": "/canary/run", "request": {"pathspec": ["ok"]}, "env": env}
-    return accept(request_id, envelope, user="alice", workspace_root=root)
+    return accept(
+        request_id, envelope, principal=Principal("alice", ALL_SCOPES), workspace_root=root
+    )
 
 
 @pytest.fixture

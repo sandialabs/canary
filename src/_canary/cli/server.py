@@ -84,9 +84,12 @@ class ServerCommand(CanarySubcommand):
 
 @hookimpl
 def canary_addconfig(config: "Config") -> None:
+    from schema import And
     from schema import Optional
+    from schema import Or
     from schema import Schema
 
+    from ..api.auth import SCOPES
     from ..config.schemas import positive_int
 
     config.add_section(
@@ -99,6 +102,7 @@ def canary_addconfig(config: "Config") -> None:
                 Optional("allowed_roots"): {str: str},
                 Optional("env_deny"): [str],
                 Optional("env_allow"): [str],
+                Optional("principals"): {Or(str, int): [And(str, lambda s: s in SCOPES)]},
             }
         ),
     )

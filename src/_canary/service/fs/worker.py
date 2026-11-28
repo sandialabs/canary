@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     from _canary.workspace.workspace import set_workspace_dir
 
     from ...api import requests
+    from ...api.auth import Principal
     from ...api.dispatch import Context
     from ...api.dispatch import RequestError
     from ...api.dispatch import build_registry
@@ -54,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     ctx = Context(
         workspace_root,
         request_id,
-        record["user"],
+        Principal.from_dict(record["principal"]),
         record["cwd"],
         record["submitted"],
         registry,

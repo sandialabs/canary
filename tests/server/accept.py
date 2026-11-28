@@ -14,6 +14,8 @@ from pydantic import ConfigDict
 
 import canary
 from _canary.api import requests
+from _canary.api.auth import ALL_SCOPES
+from _canary.api.auth import Principal
 from _canary.api.dispatch import Context
 from _canary.api.dispatch import EndpointRegistry
 from _canary.api.dispatch import RequestError
@@ -24,6 +26,7 @@ from _canary.plugins.hookspec import hookimpl
 from _canary.service.fs import server
 from _canary.workspace.workspace import Workspace
 
+ALICE = Principal("alice", ALL_SCOPES)
 PASSING = 'import sys\nif __name__ == "__main__":\n    sys.exit(0)\n'
 FAILING = 'import sys\nif __name__ == "__main__":\n    sys.exit(1)\n'
 
@@ -38,7 +41,7 @@ def root(tmp_path):
 
 
 def _accept(root, request_id, envelope, **kwargs):
-    return accept(request_id, envelope, user="alice", workspace_root=root, **kwargs)
+    return accept(request_id, envelope, principal=ALICE, workspace_root=root, **kwargs)
 
 
 def _result(root, request_id):

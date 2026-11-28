@@ -4,7 +4,7 @@
 """A request's files, in ``<server dir>/requests/<id>/`` (the server is their only writer).
 
 * ``request.json`` -- the accepted request: route, validated body, cwd (relative to the
-  anchor), env, user and submission time.
+  anchor), env, user (and the whole ``principal``) and submission time.
 * ``status.json`` -- ``state`` (queued, running, done, rejected, cancelled, failed),
   ``returncode``, ``reason``, and ``submitted``/``started``/``finished`` times.
 * ``stdout`` / ``stderr`` -- a work request's output, appended while it runs.
@@ -43,7 +43,7 @@ def server_dir(workspace_root: Path) -> Path:
 
 def work_queue(workspace_root: Path) -> FSQueue:
     """The server's private queue of accepted work requests, in arrival order."""
-    return FSQueue(server_dir(workspace_root) / "queue")
+    return FSQueue(server_dir(workspace_root) / "queue", file_mode=0o600, dir_mode=0o700)
 
 
 def request_dir(workspace_root: Path, request_id: str) -> Path:

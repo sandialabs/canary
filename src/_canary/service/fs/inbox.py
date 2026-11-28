@@ -12,13 +12,16 @@ file of at most :data:`MAX_ENVELOPE_BYTES` with a single link: so a caller canno
 another user (a symbolic or hard link to their file, or a swap mid-accept) or stall the
 server (a FIFO, a device, an endless file).  If the server dies between the rename and
 the delete, :func:`recover` settles the leftover at the next start.  A file refused for
-any of these reasons, or whose name is not a valid id, or whose id is taken, moves to
-``rejected/<name>`` with ``rejected/<name>.reason`` next to it.
+any of these reasons, or whose name is not a valid id, or whose id is taken, or whose
+owner is not admitted (:mod:`~_canary.api.auth`), moves to ``rejected/<name>`` with
+``rejected/<name>.reason`` next to it: the status code, a space and the reason.
+
+The server's directory is its user's alone (``0700``) unless ``server:principals``
+admits others: then callers may traverse it, write ``inbox/`` and read ``rejected/``.
 """
 
 import errno
 import os
-import pwd
 import shutil
 import stat
 import time
@@ -28,7 +31,10 @@ from _canary.util import logging
 from _canary.util.filesystem import atomic_write
 
 from ...api import requests
+from ...api.auth import Principal
+from ...api.auth import peer_principal
 from ...api.dispatch import REQUEST_ID
+from ...api.dispatch import UNCLAIMED
 from ...api.dispatch import EndpointRegistry
 from ...api.dispatch import ReadLane
 from ...api.dispatch import accept
@@ -36,8 +42,10 @@ from ...api.requests import server_dir
 
 logger = logging.get_logger(__name__)
 
-#: Mode of the directories callers write to (``inbox/``) or read (``rejected/``).
-SHARED_MODE = 0o775
+#: Modes of the server's directory, ``inbox/`` and ``rejected/``: for its user alone, and
+#: when ``server:principals`` admits others (then a caller's group needs them).
+PRIVATE_MODES = {".": 0o700, "inbox": 0o700, "rejected": 0o700}
+SHARED_MODES = {".": 0o750, "inbox": 0o770, "rejected": 0o750}
 #: The largest envelope the server reads; a larger file is rejected unread.
 MAX_ENVELOPE_BYTES = 1 << 20
 
@@ -46,13 +54,18 @@ class Refused(Exception):
     """An inbox file the server will not read (see the module's docstring)."""
 
 
-def make_dirs(workspace_root: Path) -> None:
-    """Create ``inbox/``, ``rejected/`` and ``accepting/``."""
+def make_dirs(workspace_root: Path, *, shared: bool = False) -> None:
+    """Create ``inbox/``, ``rejected/`` and ``accepting/``, and set the modes callers see.
+
+    *shared*: ``server:principals`` admits users besides the server's own
+    (:data:`SHARED_MODES`); otherwise only the server's user may enter (:data:`PRIVATE_MODES`).
+    """
     sdir = server_dir(workspace_root)
-    for name in ("inbox", "rejected"):
+    for name, mode in (SHARED_MODES if shared else PRIVATE_MODES).items():
         (sdir / name).mkdir(parents=True, exist_ok=True)
-        os.chmod(sdir / name, SHARED_MODE)  # mkdir's mode is masked by the umask
-    (sdir / "accepting").mkdir(exist_ok=True)
+        os.chmod(sdir / name, mode)  # mkdir's mode is masked by the umask
+    (sdir / "accepting").mkdir(mode=0o700, exist_ok=True)
+    os.chmod(sdir / "accepting", 0o700)
 
 
 def accept_inbox(
@@ -114,10 +127,10 @@ def take(
         except Refused as exc:
             _reject(sdir, claimed, str(exc))
             return
-        user = _owner(fd)
+        principal = _principal(fd)
     finally:
         os.close(fd)
-    _accept_claimed(workspace_root, claimed, body, user, reads, registry)
+    _accept_claimed(workspace_root, claimed, body, principal, reads, registry)
 
 
 def recover(
@@ -146,13 +159,13 @@ def recover(
             continue
         try:
             body = read_envelope(fd)
-            user = _owner(fd)
+            principal = _principal(fd)
         except Refused as exc:
             _reject(server_dir(workspace_root), claimed, str(exc))
             continue
         finally:
             os.close(fd)
-        _accept_claimed(workspace_root, claimed, body, user, reads, registry)
+        _accept_claimed(workspace_root, claimed, body, principal, reads, registry)
 
 
 def prune(workspace_root: Path, retain_days: float) -> None:
@@ -222,38 +235,42 @@ def _accept_claimed(
     workspace_root: Path,
     claimed: Path,
     body: bytes,
-    user: str,
+    principal: Principal,
     reads: ReadLane | None,
     registry: EndpointRegistry | None = None,
 ) -> None:
     sdir = server_dir(workspace_root)
     request_id = claimed.name.removesuffix(".json")
     result = accept(
-        request_id, body, user=user, workspace_root=workspace_root, registry=registry, reads=reads
+        request_id,
+        body,
+        principal=principal,
+        workspace_root=workspace_root,
+        registry=registry,
+        reads=reads,
     )
-    if result is not None and result.status_code == 409:
-        _reject(sdir, claimed, result.error or "duplicate id")
+    if result is not None and result.status_code in UNCLAIMED:
+        _reject(sdir, claimed, result.error or "rejected", status_code=result.status_code)
         return
     claimed.unlink(missing_ok=True)
     if result is None:
-        logger.info(f"[bold]Queued[/] request {request_id} from {user}")
+        logger.info(f"[bold]Queued[/] request {request_id} from {principal.name}")
 
 
-def _reject(sdir: Path, file: Path, reason: str) -> None:
-    logger.warning(f"Rejected {file.name}: {reason}")
+def _reject(sdir: Path, file: Path, reason: str, *, status_code: int = 400) -> None:
+    """Move *file* to ``rejected/`` and write why next to it (``CODE reason``)."""
+    logger.warning(f"Rejected {file.name}: {status_code} {reason}")
     rejected = sdir / "rejected"
     try:
         os.replace(file, rejected / file.name)
     except FileNotFoundError:
         return
     # Replaced, never written through: a planted symbolic link is not followed.
-    atomic_write(rejected / f"{file.name}.reason", reason + "\n")
+    reason_file = rejected / f"{file.name}.reason"
+    atomic_write(reason_file, f"{status_code} {reason}\n")
+    os.chmod(reason_file, 0o640)  # a caller admitted to rejected/ reads it (shared mode)
 
 
-def _owner(fd: int) -> str:
-    """The name of the user owning the file open on *fd* (its uid if it has no name)."""
-    uid = os.fstat(fd).st_uid
-    try:
-        return pwd.getpwuid(uid).pw_name
-    except KeyError:
-        return str(uid)
+def _principal(fd: int) -> Principal:
+    """The principal owning the file open on *fd* (the kernel vouches for its uid)."""
+    return peer_principal(os.fstat(fd).st_uid)

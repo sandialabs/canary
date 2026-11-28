@@ -176,6 +176,7 @@ class Server:
         """Serve until asked to stop."""
         from _canary import config
 
+        from ...api import auth
         from ...api.dispatch import ReadLane
         from ...api.dispatch import build_registry
         from . import inbox
@@ -190,7 +191,7 @@ class Server:
             logger.info(
                 f"[bold]Canary server[/] running for {self.dir.parent.parent} (pid {os.getpid()})"
             )
-            inbox.make_dirs(self.workspace_root)
+            inbox.make_dirs(self.workspace_root, shared=auth.shared())
             self._write_config()
             install_carl(self.workspace_root)
             inbox.prune(self.workspace_root, config.get("server:retain_days", RETAIN_DAYS))
@@ -289,6 +290,7 @@ class Server:
 
     def _start_next(self) -> None:
         from ...api import requests
+        from ...api.auth import still_may
         from ...api.models import env_refusal
 
         queue = requests.work_queue(self.workspace_root)
@@ -317,6 +319,12 @@ class Server:
             return
         # Checked again here: a request queued by an older server, or before the
         # configuration changed, was accepted under other rules.
+        if not still_may(request.get("principal"), "work"):
+            who = request.get("user") or "the caller"
+            reason = f"{who} may no longer run work on this server"
+            requests.finish(directory, "failed", reason=reason)
+            queue.ack(path)
+            return
         extra = request.get("env") or {}
         if refused := [r for k, v in extra.items() if (r := env_refusal(str(k), str(v)))]:
             requests.finish(directory, "failed", reason="; ".join(refused))

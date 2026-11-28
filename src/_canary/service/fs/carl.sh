@@ -59,7 +59,9 @@ options:
 
 the result: {"state": done|rejected|cancelled|failed, "status_code": 200|4xx|499|500,
 "data": ..., "error": ...}.  Work (run, collect, ...) runs one request at a time; read
-data.exit_code, not only state: a run whose tests fail is still "done".  A running
+data.exit_code, not only state: a run whose tests fail is still "done".  A request the
+server refused before it had a result (401 not admitted, 409 id taken, 400 a bad
+inbox file) is printed the same way, from .canary/var/server/rejected/ID.json.reason.  A running
 request's output is in .canary/var/server/requests/ID/stdout (tail -f it).
 
 Ctrl-C while waiting cancels the request.  Exit codes follow curl: 0 a result arrived,
@@ -168,6 +170,8 @@ fi
 [ -n "$id" ] || id="carl-$(date +%Y%m%dT%H%M%S)-$$"
 printf '%s' "$id" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$' || fail 2 "invalid request id: $id"
 [ ! -e "$S/requests/$id" ] || fail 2 "request $id already exists"
+reason="$S/rejected/$id.json.reason"
+[ ! -e "$reason" ] || fail 2 "request $id was rejected before ($reason); use another id"
 
 printf '%s\n' "$envelope" > "$S/inbox/$id.json.tmp" && mv "$S/inbox/$id.json.tmp" "$S/inbox/$id.json" \
     || fail 7 "cannot write to $S/inbox"
@@ -188,6 +192,14 @@ trap on_interrupt INT
 start=$(date +%s)
 result="$S/requests/$id/result.json"
 until [ -f "$result" ]; do
+    if [ -f "$reason" ]; then  # refused before it had a result: not admitted, a taken id, ...
+        line=$(head -n 1 "$reason"); code=${line%% *}; msg=${line#* }
+        case $code in ''|*[!0-9]*) code=400 msg=$line ;; esac
+        doc="{\"version\": 1, \"id\": $(json_str "$id"), \"state\": \"rejected\", \"status_code\": $code, \"error\": $(json_str "$msg")}"
+        if [ -n "$output" ]; then printf '%s\n' "$doc" > "$output"; else printf '%s\n' "$doc"; fi
+        [ "$failon" = 1 ] && exit 22
+        exit 0
+    fi
     if [ ! -f "$S/server.json" ]; then
         fail 7 "the server stopped; $id waits for the next one (carl GET .../requests/$id)"
     fi

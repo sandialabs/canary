@@ -45,6 +45,7 @@ from pydantic import ValidationError
 from ..util import logging
 from ..util.filesystem import atomic_write
 from . import requests
+from .auth import Principal
 from .models import Envelope
 from .models import Result
 from .models import State
@@ -58,6 +59,11 @@ Lane = Literal["work", "read"]
 
 #: A request id: chosen by the caller, safe as a file name.
 REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+#: Status codes of a rejection that never claimed the id, so has no ``result.json``: a
+#: caller who is not admitted (``401``) and a duplicate id (``409``).  The transport
+#: reports them itself (the file binding in ``rejected/``).
+UNCLAIMED = (401, 409)
 
 
 class RequestError(Exception):
@@ -74,7 +80,7 @@ class Context:
 
     workspace_root: Path
     id: str
-    user: str
+    principal: Principal
     #: Working directory, relative to the anchor.
     cwd: str
     submitted: float
@@ -82,6 +88,11 @@ class Context:
     registry: "EndpointRegistry | None" = None
     #: The route requested (an endpoint's path with its parameters filled in).
     path: str = ""
+
+    @property
+    def user(self) -> str:
+        """How results name the caller."""
+        return self.principal.name
 
     @property
     def anchor(self) -> Path:
@@ -195,18 +206,21 @@ def accept(
     request_id: str,
     envelope: Any,
     *,
-    user: str,
+    principal: Principal,
     workspace_root: Path,
     registry: EndpointRegistry | None = None,
     reads: "ReadLane | None" = None,
 ) -> Result | None:
-    """Take request *request_id*: queue it (work) or execute it (read).
+    """Take request *request_id* from *principal*: queue it (work) or execute it (read).
 
-    *envelope* is the parsed envelope, or its JSON text.
+    *envelope* is the parsed envelope, or its JSON text.  *principal* is the caller, as
+    the transport authenticated it; this is where it is authorized.
 
     Returns the result if the request is finished (rejected, or a read run here), or
-    ``None`` if it was queued: work for the server's child, a read on *reads*.  A finished request's ``result.json`` is written, except for a
-    duplicate id (``409``): that directory belongs to the earlier request.  Raises
+    ``None`` if it was queued: work for the server's child, a read on *reads*.  A
+    finished request's ``result.json`` is written, except for the :data:`UNCLAIMED`
+    rejections: a caller who is not admitted (``401``) never claims an id, and a
+    duplicate id's (``409``) directory belongs to the earlier request.  Raises
     ``ValueError`` if *request_id* is not a valid id (there is nowhere to answer).
     """
     if not isinstance(request_id, str) or not REQUEST_ID.match(request_id):
@@ -214,7 +228,7 @@ def accept(
     registry = build_registry() if registry is None else registry
     workspace_root = Path(workspace_root)
     submitted = time.time()
-    ctx = Context(workspace_root, request_id, user, ".", submitted, registry)
+    ctx = Context(workspace_root, request_id, principal, ".", submitted, registry)
     bad_json: str | None = None
     if isinstance(envelope, (str, bytes)):
         try:
@@ -224,6 +238,15 @@ def accept(
     path = envelope.get("path", "") if isinstance(envelope, dict) else ""
     path = path if isinstance(path, str) else ""
     ctx.path = path
+
+    if not principal.admitted:
+        return _rejected(
+            ctx,
+            path,
+            401,
+            f"{principal.name} is not admitted to this server; "
+            "its operator can add it to server:principals",
+        )
 
     directory = requests.request_dir(workspace_root, request_id)
     directory.parent.mkdir(parents=True, exist_ok=True)
@@ -247,6 +270,11 @@ def accept(
     if found is None:
         return reject(404, f"no endpoint {env.path} (/canary/help lists every route)")
     endpoint, params = found
+    if not principal.may(endpoint.lane):
+        return reject(
+            403,
+            f"{principal.name} may not {endpoint.lane} on this server (no {endpoint.lane!r} scope)",
+        )
     if env.method == "GET" and endpoint.lane == "work":
         return reject(405, f"{env.path} is work: submit it with POST")
     if given := sorted(set(params) & set(env.request)):
@@ -279,7 +307,8 @@ def accept(
         "request": body.model_dump(mode="json"),
         "cwd": ctx.cwd,
         "env": env.env,
-        "user": user,
+        "user": principal.name,
+        "principal": principal.to_dict(),
         "submitted": submitted,
     }
     atomic_write(directory / "request.json", json.dumps(record, indent=2))

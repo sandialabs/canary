@@ -10,6 +10,8 @@ import uuid
 
 import pytest
 
+from _canary.api.auth import ALL_SCOPES
+from _canary.api.auth import Principal
 from _canary.api.dispatch import accept
 
 PASSING = 'import sys\nif __name__ == "__main__":\n    sys.exit(0)\n'
@@ -37,7 +39,10 @@ def root(tmp_path_factory):
 def get(root):
     def get(path, **body):
         result = accept(
-            f"q{uuid.uuid4().hex}", {"path": path, "request": body}, user="u", workspace_root=root
+            f"q{uuid.uuid4().hex}",
+            {"path": path, "request": body},
+            principal=Principal("u", ALL_SCOPES),
+            workspace_root=root,
         )
         assert result is not None
         return result
