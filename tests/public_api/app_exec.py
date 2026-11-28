@@ -79,3 +79,16 @@ def test_exec_job_unknown_spec_raises(tmp_path, monkeypatch):
     with canary.config.override():
         with pytest.raises(ValueError, match="no matching spec"):
             app.exec_job("deadbeef")
+
+
+def test_exec_job_prepares_a_ready_job_before_running_it(tmp_path, monkeypatch):
+    """``prepare`` (canary flux exec assigns the allocation's resources) sees the job first."""
+    monkeypatch.chdir(tmp_path)
+    spec_id = _seed_workspace_with_one_spec(tmp_path)
+    prepared = []
+
+    with canary.config.override():
+        job = app.exec_job(spec_id, prepare=lambda job: prepared.append(job.status.outcome.name))
+
+    assert len(prepared) == 1 and prepared[0] != "SUCCESS"  # before it ran
+    assert job.status.outcome.name == "SUCCESS"

@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import canary
+from _canary.app.options import add_arguments
+from _canary.app.options import from_namespace
 from _canary.plugins.hookspec import hookimpl
 from _canary.util.rich import bold
 from _canary.util.time import time_in_seconds
@@ -19,6 +21,8 @@ if TYPE_CHECKING:
     from _canary.config.config import Config as CanaryConfig
     from _canary.execution.runtest import Runner
 
+
+from . import app
 
 logger = canary.get_logger(__name__)
 
@@ -68,31 +72,7 @@ class FluxRun:
     @staticmethod
     def setup_parser(parser: "Parser") -> None:
         parser.set_defaults(flux_direct_run=True)
-        group = parser.add_argument_group("flux options")
-        group.add_argument(
-            "--nodes",
-            dest="flux_nodes",
-            type=int,
-            default=None,
-            metavar="N",
-            help="Minimum number of nodes to request for the Flux allocation [default: auto]",
-        )
-        group.add_argument(
-            "--submit-arg",
-            dest="flux_submit_args",
-            action="append",
-            default=None,
-            metavar="ARG",
-            help="Additional argument passed to inner Flux/hpc_connect job submission; may be repeated",
-        )
-        group.add_argument(
-            "--alloc-arg",
-            dest="flux_alloc_args",
-            action="append",
-            default=None,
-            metavar="ARG",
-            help="Additional argument passed to Flux/hpc_connect allocation request; may be repeated",
-        )
+        add_arguments(parser.add_argument_group("flux options"), app.FluxOptions)
 
         from _canary.cli.run import Run
 
@@ -113,15 +93,7 @@ Flux timeout types:\n\n
         )
 
     def execute(self, args: argparse.Namespace) -> int:
-        from _canary.cli.run import Run
-
-        logger.info(
-            "[bold]Flux run requested[/]: nodes=%s, queue_timeout=%ss, time_limit=%ss",
-            args.flux_nodes if args.flux_nodes is not None else "auto",
-            allocation_queue_timeout(),
-            allocation_time_limit(),
-        )
-        return Run().execute(args)
+        return app.run(from_namespace(app.FluxRunOptions, args))
 
 
 class FluxExec:
@@ -139,7 +111,7 @@ class FluxExec:
         parser.add_argument("spec", help="Run this spec ID")
 
     def execute(self, args: argparse.Namespace) -> int:
-        return flux_exec(args)
+        return app.exec_job(args.spec, args.session)
 
 
 @hookimpl(tryfirst=True)
@@ -325,35 +297,6 @@ def _resource_specs(count: int, *, rtype: str) -> list[dict[str, Any]]:
             spec["properties"] = {"vendor": "UNKNOWN"}
         specs.append(spec)
     return specs
-
-
-def flux_exec(args: argparse.Namespace) -> int:
-    """
-    Execute one Canary job inside the active Flux allocation.
-
-    This is ``canary exec`` with Flux resources: the Engine builds the job, runs it
-    through the normal job lifecycle, and, because this process is nested below
-    the parent scheduler, spools the result for the parent's listener instead of
-    writing SQLite.
-    """
-    from _canary.engine.engine import Engine
-    from _canary.workspace.workspace import Workspace
-
-    engine = Engine(Workspace.load())
-    job = engine.job_for(args.spec, session=args.session)
-
-    # The parent scheduler only submits ready jobs, but keep the guard: a job an
-    # upstream outcome blocks is recorded as BLOCKED without running.
-    if not job.is_ready():
-        engine.exec_job(job)
-        return 0
-
-    # Fill Canary's view of resources from Flux environment before setup/run.
-    assign_flux_resources(job)
-    engine.exec_job(job)
-
-    # Return a useful process code. Canary Status already encodes outcome.
-    return int(job.status.code if job.status.code is not None else 0)
 
 
 def assign_flux_resources(job: "canary.Job") -> None:

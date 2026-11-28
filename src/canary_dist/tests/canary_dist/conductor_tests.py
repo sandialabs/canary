@@ -4,11 +4,10 @@
 
 """Tests for canary_dist.conductor — pure functions only."""
 
-import argparse
-
 import pytest
 
-from canary_dist.conductor import DistributedPoolConductor
+from canary_dist.app import DistOptions
+from canary_dist.app import DistRunOptions
 from canary_dist.conductor import export_splitter
 
 # ---------------------------------------------------------------------------
@@ -66,59 +65,57 @@ def test_export_splitter_value_with_equals():
 
 
 # ---------------------------------------------------------------------------
-# validate_and_set_defaults
+# DistOptions checks
 # ---------------------------------------------------------------------------
 
 
-def _ns(**kwargs) -> argparse.Namespace:
-    return argparse.Namespace(**kwargs)
-
-
-def test_validate_raises_when_no_server():
+def test_validate_raises_when_no_server(monkeypatch):
+    monkeypatch.delenv("CANARY_DIST_SERVER_URL", raising=False)
     with pytest.raises(ValueError, match="missing required argument"):
-        DistributedPoolConductor.validate_and_set_defaults(_ns())
+        DistOptions().server_url()
 
 
 def test_validate_passes_with_server_url():
-    # Should not raise
-    DistributedPoolConductor.validate_and_set_defaults(_ns(dist_server_url="http://host:1234"))
+    assert DistOptions(dist_server_url="http://host:1234").server_url() == "http://host:1234"
 
 
 def test_validate_raises_count_and_duration_mutually_exclusive():
     with pytest.raises(ValueError, match="mutually exclusive"):
-        DistributedPoolConductor.validate_and_set_defaults(
-            _ns(dist_server_url="http://h", dist_batch_count=5, dist_batch_duration=120)
-        )
+        DistOptions(dist_server_url="http://h", dist_batch_count=5, dist_batch_duration=120)
 
 
 def test_validate_raises_count_zero():
     with pytest.raises(ValueError, match="must be > 0"):
-        DistributedPoolConductor.validate_and_set_defaults(
-            _ns(dist_server_url="http://h", dist_batch_count=0, dist_batch_duration=None)
-        )
+        DistOptions(dist_server_url="http://h", dist_batch_count=0, dist_batch_duration=None)
 
 
 def test_validate_raises_count_negative():
     with pytest.raises(ValueError, match="must be > 0"):
-        DistributedPoolConductor.validate_and_set_defaults(
-            _ns(dist_server_url="http://h", dist_batch_count=-1, dist_batch_duration=None)
-        )
+        DistOptions(dist_server_url="http://h", dist_batch_count=-1, dist_batch_duration=None)
 
 
 def test_validate_raises_duration_zero():
     with pytest.raises(ValueError, match="must be > 0"):
-        DistributedPoolConductor.validate_and_set_defaults(
-            _ns(dist_server_url="http://h", dist_batch_count=None, dist_batch_duration=0.0)
-        )
+        DistOptions(dist_server_url="http://h", dist_batch_count=None, dist_batch_duration=0.0)
 
 
 def test_validate_passes_count_only():
-    DistributedPoolConductor.validate_and_set_defaults(
-        _ns(dist_server_url="http://h", dist_batch_count=3, dist_batch_duration=None)
-    )
+    DistOptions(dist_server_url="http://h", dist_batch_count=3, dist_batch_duration=None)
 
 
 def test_validate_passes_duration_only():
-    DistributedPoolConductor.validate_and_set_defaults(
-        _ns(dist_server_url="http://h", dist_batch_count=None, dist_batch_duration=60.0)
-    )
+    DistOptions(dist_server_url="http://h", dist_batch_count=None, dist_batch_duration=60.0)
+
+
+def test_dist_run_parses_to_dist_run_options():
+    from _canary.api.work import parser
+    from _canary.app.options import from_namespace
+
+    argv = ["dist", "run", "--server-url", "http://h", "--tags", "a, b", "--tags", "c"]
+    argv += ["--batch-duration", "2m", "-E", "SPAM=eggs", "-k", "fast", "tests"]
+    options = from_namespace(DistRunOptions, parser().parse_args(argv))
+    assert options.dist_server_url == "http://h"
+    assert options.dist_tags == ["a", "b", "c"]
+    assert options.dist_batch_duration == 120.0
+    assert options.dist_export == {"SPAM": "eggs"}
+    assert (options.keywords, options.pathspec) == (["fast"], ["tests"])

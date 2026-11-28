@@ -1,30 +1,24 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-import argparse
 import json
 import os
 from pathlib import Path
 from typing import Any
 
 import canary
+from _canary.app.options import add_arguments
+from _canary.app.options import from_namespace
+from _canary.cli.run import Run
 from _canary.util.query_data import load_query_data
 
+from . import app
 from .batchexec import HPCConnectDistRunner
 from .conductor import DistributedPoolConductor
 from .executor import DistributedPoolExecutor
 from .status import print_resource_pool_status
 
 logger = canary.get_logger(__name__)
-
-
-@canary.hookimpl
-def canary_cmdline_modifyargs(parser: "canary.Parser", args: argparse.Namespace) -> None:
-    """Do some post configuration checks"""
-    command = getattr(args, "command", None)
-    subcommand = getattr(args, "dist_cmd", None)
-    if command == "dist" and subcommand in ("run", "status"):
-        DistributedPoolConductor.validate_and_set_defaults(args)
 
 
 class Distributed(canary.CanarySubcommand):
@@ -35,28 +29,28 @@ class Distributed(canary.CanarySubcommand):
         subparsers = parser.add_subparsers(metavar="", dest="dist_cmd", title="subcommands")
 
         p = subparsers.add_parser("status", help="Show the status of machines in pool")
-        DistributedPoolConductor.add_server_argument(p)
+        add_arguments(p, app.DistServerOptions)
 
-        p = subparsers.add_parser("run", help="Run test cases across the distributed pool")
-        DistributedPoolConductor.setup_parser(p)
+        p = subparsers.add_parser(
+            "run",
+            help="Run test cases across the distributed pool",
+            description="Batch jobs and run batches remotely across a distributed pool of "
+            "machines.",
+        )
+        Run().setup_parser(p)
+        add_arguments(p.add_argument_group("distributed pool execution"), app.DistOptions)
 
         p = subparsers.add_parser("exec", help="Execute batch on remote machine")
         DistributedPoolExecutor.setup_parser(p)
 
     def execute(self, args):
         if args.dist_cmd == "status":
-            server = getattr(args, "dist_server_url", None)
-            assert server is not None
-            conductor = DistributedPoolConductor(server_url=server)
-            state = conductor.pool_state()
+            server = from_namespace(app.DistServerOptions, args).server_url()
+            state = DistributedPoolConductor(server_url=server).pool_state()
             print_resource_pool_status(state["database"])
             return 0
         elif args.dist_cmd == "run":
-            server = getattr(args, "dist_server_url", None)
-            assert server is not None
-            conductor = DistributedPoolConductor(server_url=server)
-            conductor.register(canary.config.pluginmanager)
-            return conductor.run(args)
+            return app.run(from_namespace(app.DistRunOptions, args))
         elif args.dist_cmd == "exec":
             executor = DistributedPoolExecutor(workspace=args.dist_workspace)
             return executor.run(args)

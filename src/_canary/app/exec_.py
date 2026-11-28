@@ -13,6 +13,7 @@ live-status rendering through an *observer*.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from typing import Callable
 
 from ..engine.engine import Engine
 from ..engine.engine import JobEventObserver
@@ -23,7 +24,11 @@ if TYPE_CHECKING:
 
 
 def exec_job(
-    spec_id: str, *, session: str | None = None, observer: JobEventObserver | None = None
+    spec_id: str,
+    *,
+    session: str | None = None,
+    observer: JobEventObserver | None = None,
+    prepare: Callable[["Job"], None] | None = None,
 ) -> "Job":
     """Execute the single job identified by *spec_id* and return the run job.
 
@@ -38,6 +43,8 @@ def exec_job(
         observer: Optional callback invoked with each executor event (the raw
             ``{"event", "timestamp"}`` dict plus the running ``Job`` under
             ``"job"``) as the job progresses, for live status rendering.
+        prepare: Optional callback given the job before it runs, if it is ready to
+            (e.g. to assign it a scheduler allocation's resources).
 
     Returns:
         The executed :class:`~_canary.core.job.Job`, carrying its final status
@@ -47,4 +54,7 @@ def exec_job(
         RuntimeError: If an upstream dependency has not finished yet.
     """
     engine = Engine(Workspace.load())
-    return engine.exec_job(engine.job_for(spec_id, session=session), observer=observer)
+    job = engine.job_for(spec_id, session=session)
+    if prepare is not None and job.is_ready():
+        prepare(job)
+    return engine.exec_job(job, observer=observer)

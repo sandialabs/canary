@@ -2,9 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-import argparse
 import logging
-import os
 import threading
 from graphlib import TopologicalSorter
 from pathlib import Path
@@ -14,7 +12,6 @@ from typing import cast
 import hpc_connect
 
 import canary
-from _canary.cli.run import Run
 from _canary.core.execspace import ExecutionSpace
 from _canary.execution.queue_executor import ResourceQueueExecutor
 from _canary.execution.runtest import Runner
@@ -46,9 +43,6 @@ class DistributedPoolConductor:
 
     def register(self, pluginmanager: canary.CanaryPluginManager) -> None:
         pluginmanager.register(self, "canary_dist_conductor")
-
-    def run(self, args: argparse.Namespace) -> int:
-        return Run().execute(args)
 
     def pool_state(self) -> dict[str, Any]:
         """determine if the resources for this test are available"""
@@ -140,106 +134,6 @@ class DistributedPoolConductor:
             ex.run(backend=self.backend.name)
 
         return True
-
-    @staticmethod
-    def add_server_argument(parser: canary.Parser | argparse._ArgumentGroup) -> None:
-        parser.add_argument(
-            "--server-url",
-            dest="dist_server_url",
-            metavar="URL",
-            default=os.getenv("CANARY_DIST_SERVER_URL") or argparse.SUPPRESS,
-            help="Distributed pool server location (URL). "
-            "Defaults to CANARY_DIST_SERVER_URL environment variable, if defined.",
-        )
-
-    @staticmethod
-    def setup_parser(parser: canary.Parser) -> None:
-        Run().setup_parser(parser)
-        parser.description = (
-            "Batch jobs and run batches remotely across a distributed pool of machines."
-        )
-        group = super(canary.Parser, parser).add_argument_group("distributed pool execution")
-        DistributedPoolConductor.add_server_argument(group)
-        group.add_argument(
-            "--tags",
-            dest="dist_tags",
-            metavar="TAGS",
-            type=lambda arg: [_.strip() for _ in arg.split(",") if _.strip()],
-            help="Only run on machines matching all tags (comma separated list of tags)",
-        )
-        group.add_argument(
-            "--batch-width",
-            dest="dist_batch_width",
-            metavar="N",
-            default=8,
-            type=int,
-            help="Width of job batches (in CPUs) [default: %(default)s]",
-        )
-        group.add_argument(
-            "--batch-count",
-            dest="dist_batch_count",
-            metavar="N",
-            default=None,
-            type=int,
-            help="Number of job batches [default: auto]",
-        )
-        group.add_argument(
-            "--batch-duration",
-            dest="dist_batch_duration",
-            default=None,
-            metavar="T",
-            type=canary.time.time_in_seconds,
-            help="Approximate test batch duration in seconds [default: 10m]",
-        )
-        group.add_argument(
-            "--batch-exact-estimate",
-            dest="dist_batch_exact_estimate",
-            action="store_true",
-            default=False,
-            help=(
-                "After forming distributed batches with cheap schedule estimates, "
-                "run an exact scalar scheduler simulation once per final batch to "
-                "refine the stored runtime estimate.  This is slower for very "
-                "large suites."
-            ),
-        )
-        group.add_argument(
-            "-E",
-            "--export",
-            metavar="<variables>|ALL",
-            dest="dist_export",
-            type=export_splitter,
-            help="Identify which environment variables from the submission environment are "
-            "propagated to the remote host.  By default, no variables are propagated.\n\n"
-            "--export=ALL: All environment variables will be propagated.\n\n"
-            "--export=<variables>: Comma separated list of variables to propagate. "
-            "Environment variable names may be specified to propagate the current value "
-            "(e.g. '--export=SPAM') or specific values may be exported "
-            "(e.g. '--export=SPAM=eggs').  If the variable LOADEDMODULES is exported, the "
-            "the modules will be explicitly loaded on the remote host.",
-        )
-
-    @staticmethod
-    def validate_and_set_defaults(args: argparse.Namespace) -> None:
-        server = getattr(args, "dist_server_url", None)
-        if server is None:
-            raise ValueError(
-                "canary dist: missing required argument --server-url or CANARY_DIST_SERVER_URL"
-            )
-
-        count = getattr(args, "dist_batch_count", None)
-        duration = getattr(args, "dist_batch_duration", None)
-
-        if count is not None and duration is not None:
-            raise ValueError(
-                "canary dist: --batch-count and --batch-duration are mutually exclusive"
-            )
-
-        if count is not None and int(count) <= 0:
-            raise ValueError("canary dist: --batch-count must be > 0")
-
-        if duration is not None and float(duration) <= 0:
-            raise ValueError("canary dist: --batch-duration must be > 0")
 
 
 def export_splitter(arg: str) -> dict[str, Any]:
