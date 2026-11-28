@@ -21,12 +21,14 @@ import argparse
 import dataclasses
 import types
 import typing
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 from typing import Literal
 from typing import TypeVar
 
-import pydantic
+if TYPE_CHECKING:
+    import pydantic
 
 T = TypeVar("T")
 
@@ -153,8 +155,10 @@ def from_namespace(cls: type[T], ns: argparse.Namespace) -> T:
     return cls(**values)
 
 
-def request_model(cls: Any, name: str | None = None) -> type[pydantic.BaseModel]:
+def request_model(cls: Any, name: str | None = None) -> "type[pydantic.BaseModel]":
     """The pydantic model of a request for the dataclass *cls*: its API fields, no others."""
+    import pydantic  # only the API needs it, and it is slow to import
+
     hints = typing.get_type_hints(cls)
     fields: dict[str, Any] = {}
     for f in dataclasses.fields(cls):
@@ -175,6 +179,6 @@ def request_model(cls: Any, name: str | None = None) -> type[pydantic.BaseModel]
     )
 
 
-def from_request(cls: type[T], request: pydantic.BaseModel) -> T:
+def from_request(cls: type[T], request: "pydantic.BaseModel") -> T:
     """The *cls* a validated *request* (of :func:`request_model`'s model) asks for."""
     return cls(**{name: getattr(request, name) for name in type(request).model_fields})

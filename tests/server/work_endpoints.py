@@ -23,21 +23,21 @@ def _names(root, request_id):
 
 
 def test_collect_finds_tests_relative_to_the_requests_cwd(root, serving):
-    result = _do(root, "c1", "/canary/collect", roots=["ok", "failing"])
+    result = _do(root, "c1", "/canary/collect", pathspec=["ok", "failing"])
     assert (result["state"], result["data"]) == ("done", {"collected": 2, "exit_code": 0})
     assert _names(root, "s1") == ["failing", "ok"]
-    in_ok = _do(root, "c2", "/canary/collect", cwd="ok", roots=["."])
+    in_ok = _do(root, "c2", "/canary/collect", cwd="ok", pathspec=["."])
     assert in_ok["data"]["collected"] == 1
 
 
 def test_collect_of_a_missing_path_is_rejected_by_the_worker(root, serving):
-    result = _do(root, "c", "/canary/collect", roots=["nowhere"])
+    result = _do(root, "c", "/canary/collect", pathspec=["nowhere"])
     assert (result["state"], result["status_code"]) == ("rejected", 400)
     assert "nowhere" in result["error"] and result["data"] == {"exit_code": 2}
 
 
 def test_select_creates_renames_and_deletes_a_selection(root, serving):
-    _do(root, "c", "/canary/collect", roots=["ok", "failing", "slow"])
+    _do(root, "c", "/canary/collect", pathspec=["ok", "failing", "slow"])
     made = _do(root, "s1", "/canary/select", tag="mine", from_root=["ok"])
     assert (made["state"], made["data"]["selected"]) == ("done", 1)
     again = _do(root, "s2", "/canary/select", tag="mine")
@@ -86,7 +86,7 @@ def test_the_worker_starts_up_as_the_server_did(root, tmp_path_factory, monkeypa
     monkeypatch.setenv("PYTHONPATH", str(plugins))
     srv = start_server_process(root.parent, options=["-p", "marker_plugin"])
     try:
-        result = _do(root, "c", "/canary/collect", roots=["ok"])
+        result = _do(root, "c", "/canary/collect", pathspec=["ok"])
         assert result["state"] == "done", result
     finally:
         stop = [sys.executable, "-m", "canary", "server", "stop"]

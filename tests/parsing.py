@@ -7,6 +7,8 @@ import os
 
 import pytest
 
+from _canary.app.collect import CollectOptions
+from _canary.app.options import from_namespace
 from _canary.app.pathspec import ScanPathsRequest
 from _canary.config import Config
 from _canary.config.argparsing import HelpFormatter
@@ -324,14 +326,13 @@ def test_find_uses_run_style_positional_scanpaths(tmp_path):
     assert args.scanpaths == {str(tmp_path): []}
 
 
-def test_collect_uses_run_style_positional_scanpaths(tmp_path):
-
+def test_collect_parses_to_collect_options(tmp_path):
     parser = make_cli_parser()
-    args = parser.parse_args(["collect", str(tmp_path)])
+    args = parser.parse_args(["collect", "-o", "dbg", "-P", "permissive", str(tmp_path)])
 
-    assert isinstance(args.request, ScanPathsRequest)
-    assert args.request.value == {str(tmp_path): []}
-    assert args.scanpaths == {str(tmp_path): []}
+    assert from_namespace(CollectOptions, args) == CollectOptions(
+        pathspec=[str(tmp_path)], on_options=["dbg"], parsing_policy="permissive"
+    )
 
 
 def test_selection_create_uses_run_style_positional_scanpaths(tmp_path):

@@ -46,7 +46,7 @@ def test_a_run_outside_the_workspace_is_refused(root, outside):
         os.symlink(outside, root.parent / "link")  # inside by name, outside in fact
         drop(root, "link", run(["link"]))
         _forbidden(wait_result(root, "link"))
-        drop(root, "collect", {"path": "/canary/collect", "request": {"roots": [str(outside)]}})
+        drop(root, "collect", {"path": "/canary/collect", "request": {"pathspec": [str(outside)]}})
         _forbidden(wait_result(root, "collect"))
         select = {"path": "/canary/select", "request": {"tag": "t", "from_root": [str(outside)]}}
         drop(root, "select", select)

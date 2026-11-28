@@ -7,19 +7,14 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from ..engine.engine import Engine
-from ..generation.collect import Collector
-from ..generation.generate import Generator
+from .. import app
+from ..app.options import add_arguments
+from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
-from ..util import logging
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
-from .run import ScanPathSpec
 
 if TYPE_CHECKING:
     from ..config.argparsing import Parser
-
-logger = logging.get_logger(__name__)
 
 
 @hookimpl
@@ -34,20 +29,14 @@ class Collect(CanarySubcommand):
     description = "Find and generate test cases"
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register scan-path and generator option arguments."""
-        Collector.setup_parser(parser)
-        Generator.setup_parser(parser)
+        add_arguments(parser, app.CollectOptions)
         parser.add_argument(
-            "runpaths",
-            action=ScanPathSpec,
-            nargs=argparse.REMAINDER,
-            metavar="pathspec [--] [user args...]",
+            "pathspec",
+            nargs="*",
+            metavar="pathspec",
             help="Filesystem paths to collect, using the same pathspec syntax as canary run",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
-        """Collect test cases from ``args.scanpaths`` into the current workspace."""
-        if getattr(args, "request", None) is not None:
-            args.scanpaths = args.request.value
-        Engine(Workspace.load()).collect(args.scanpaths, on_options=args.on_options)
+        app.collect(from_namespace(app.CollectOptions, args))
         return 0

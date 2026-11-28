@@ -12,8 +12,11 @@ drive the :class:`~_canary.engine.engine.Engine` or read the
 if it decides or combines something; plain reads go straight to ``Workspace``.
 """
 
+from .collect import CollectOptions
+from .collect import collect
 from .exec_ import exec_job
 from .pathspec import classify_pathspec
+from .pathspec import resolve_pathspec
 from .queries import JobRecord
 from .queries import WorkspaceSummary
 from .queries import job_history
@@ -40,6 +43,9 @@ __all__ = [
     "rebaseline",
     "exec_job",
     "classify_pathspec",
+    "resolve_pathspec",
+    "collect",
+    "CollectOptions",
     "select",
     "create_selection",
     "list_jobs",

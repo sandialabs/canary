@@ -43,12 +43,12 @@ At this point, the workspace is empty.  Tests are added to the workspace by coll
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}]
-   :script: [{"args": "canary collect -r ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
+   :script: [{"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
 
 Running ``canary info`` now reports the addition of this tag:
 
 .. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect -r ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
    :script: [{"args": "canary info", "cwd": "examples"}]
 
 Running tests
@@ -58,7 +58,7 @@ A tagged selection is run by ``canary run TAGNAME``.  To run the previously tagg
 
 
 .. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect -r ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
    :script: [{"args": "canary run basic", "cwd": "examples"}]
 
 

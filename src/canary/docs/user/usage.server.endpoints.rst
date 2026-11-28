@@ -39,8 +39,9 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    started, applies to every run.
 
 ``/canary/collect``
-   Find and generate the test cases under ``roots`` (required) with ``on_options``.
-   ``data``: ``{"collected": N}``.  A root that does not exist: ``400``.
+   Find and generate the test cases under ``pathspec`` (filesystem paths, as for
+   ``canary collect``; required) with ``on_options`` and ``parsing_policy``.
+   ``data``: ``{"collected": N}``.  A path that does not exist: ``400``.
 
 ``/canary/select``
    Create the selection ``tag`` (required) from all tests, or from ``from_tag``'s, filtered

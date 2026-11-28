@@ -77,17 +77,6 @@ class RunRequest(BaseModel):
 # ==============================================================================
 
 
-class CollectRequest(BaseModel):
-    """Request for /canary/collect: find and generate test cases under *roots*."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    roots: list[str] = Field(..., description="Paths to search for tests", min_length=1)
-    on_options: list[str] = Field(
-        default_factory=list, description="Generation options like ['dbg', 'opt']"
-    )
-
-
 class SelectRequest(BaseModel):
     """Request for /canary/select: create, rename or delete the selection *tag*."""
 

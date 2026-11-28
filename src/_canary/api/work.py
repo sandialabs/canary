@@ -18,18 +18,18 @@ from typing import Callable
 from pydantic import BaseModel
 
 from _canary import config
+from _canary.app.collect import CollectOptions
+from _canary.app.collect import collect as app_collect
 from _canary.app.pathspec import ScanPathsRequest
+from _canary.app.pathspec import resolve_scanpaths
 from _canary.app.rebaseline import rebaseline as app_rebaseline
 from _canary.app.run import run_from_options
 from _canary.app.selection import select as app_select
 from _canary.config import ConfigError
 from _canary.config.argparsing import Parser
 from _canary.config.argparsing import make_argument_parser
-from _canary.engine.engine import Engine
 from _canary.error import SessionTerminated
 from _canary.error import StopExecution
-from _canary.scanpaths import merge_scanpaths
-from _canary.scanpaths import scanpath_from_item
 from _canary.util import logging
 from _canary.workspace.session import Session
 
@@ -38,7 +38,6 @@ from .argv import to_options
 from .dispatch import Context
 from .dispatch import EndpointRegistry
 from .dispatch import RequestError
-from .models import CollectRequest
 from .models import RebaselineRequest
 from .models import RunRequest
 from .models import SelectRequest
@@ -141,17 +140,14 @@ def _listed(value: str | None) -> list[str] | None:
     return None if value is None else [value]
 
 
-def collect(request: CollectRequest, ctx: Context) -> dict[str, Any]:
-    """Collect the test cases under *roots* (relative to the request's cwd)."""
-    scanpaths: dict[str, list[str]] = {}
-    for root in request.roots:
-        found = scanpath_from_item(root)
-        if found is None:
-            raise RequestError(400, f"{root}: no such file or directory")
-        merge_scanpaths(scanpaths, found)
+def collect(request: CollectOptions, ctx: Context) -> dict[str, Any]:
+    """Collect the test cases under *pathspec* (relative to the request's cwd)."""
+    try:
+        scanpaths = resolve_scanpaths(request.pathspec)
+    except ValueError as exc:
+        raise RequestError(400, str(exc)) from None
     check_paths(scanned_paths(scanpaths), ctx)
-    specs = Engine(ctx.workspace).collect(scanpaths, on_options=request.on_options or None)
-    return {"collected": len(specs)}
+    return {"collected": len(app_collect(request, ctx.workspace))}
 
 
 def select(request: SelectRequest, ctx: Context) -> dict[str, Any]:

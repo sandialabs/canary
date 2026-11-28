@@ -31,6 +31,7 @@ from typing import Optional
 
 from ..generation.collect import vc_prefixes
 from ..scanpaths import merge_scanpaths
+from ..scanpaths import read_testpaths_file
 from ..scanpaths import scanpath_from_item
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
@@ -164,6 +165,31 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
 
     _classify_possible_specs(possible_specs, workspace, builder)
     return builder
+
+
+def resolve_pathspec(items: list[str], paths_file: str | None = None) -> RequestNode | None:
+    """The request *items* (and the testpaths file *paths_file*) name, ``None`` for none.
+
+    Raises ``ValueError`` listing every item that does not resolve, or that mixes kinds.
+    """
+    builder = RequestBuilder()
+    if paths_file is not None:
+        builder.require_kind("scanpaths", f"file {paths_file}")
+        builder.scanpaths.update(read_testpaths_file(paths_file))
+    classify_pathspec(items, builder=builder)
+    if builder.errors:
+        raise ValueError("\n".join(builder.errors))
+    return builder.finalize()
+
+
+def resolve_scanpaths(items: list[str], paths_file: str | None = None) -> ScanPathPayload:
+    """The filesystem paths *items* (and *paths_file*) name; ``ValueError`` for anything else."""
+    request = resolve_pathspec(items, paths_file)
+    if request is None:
+        raise ValueError("no paths given")
+    if not isinstance(request, ScanPathsRequest):
+        raise ValueError(f"only filesystem paths are accepted here, not a {request.kind} request")
+    return request.value
 
 
 def _load_workspace_or_none() -> Workspace | None:

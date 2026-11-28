@@ -65,7 +65,7 @@ In any canary configuration file (see :doc:`/user/configuration`):
        src: /projects/app/src
 
 The server reads them when it starts.  A request may name filesystem paths (a run's
-``pathspec``, ``/canary/collect``'s ``roots``, ...) only inside the workspace or under an
+``pathspec``, ``/canary/collect``'s ``pathspec``, ...) only inside the workspace or under an
 ``allowed_roots`` entry, symbolic links resolved; anything else is refused with ``403``.
 Results show a job's absolute paths (``file_root``, ``exec_dir``) relative to the
 workspace, as ``name:relative/path`` under an allowed root, and anywhere else only by their
