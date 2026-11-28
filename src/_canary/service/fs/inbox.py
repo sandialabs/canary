@@ -26,6 +26,7 @@ import shutil
 import stat
 import time
 from pathlib import Path
+from typing import Callable
 
 from _canary.util import logging
 from _canary.util.filesystem import atomic_write
@@ -45,7 +46,8 @@ logger = logging.get_logger(__name__)
 #: Modes of the server's directory, ``inbox/`` and ``rejected/``: for its user alone, and
 #: when ``server:principals`` admits others (then a caller's group needs them).
 PRIVATE_MODES = {".": 0o700, "inbox": 0o700, "rejected": 0o700}
-SHARED_MODES = {".": 0o750, "inbox": 0o770, "rejected": 0o750}
+#: The shared inbox is sticky: a caller cannot rename or delete another's file in it.
+SHARED_MODES = {".": 0o750, "inbox": 0o1770, "rejected": 0o750}
 #: The largest envelope the server reads; a larger file is rejected unread.
 MAX_ENVELOPE_BYTES = 1 << 20
 
@@ -69,9 +71,15 @@ def make_dirs(workspace_root: Path, *, shared: bool = False) -> None:
 
 
 def accept_inbox(
-    workspace_root: Path, reads: ReadLane | None = None, registry: EndpointRegistry | None = None
+    workspace_root: Path,
+    reads: ReadLane | None = None,
+    registry: EndpointRegistry | None = None,
+    stop_server: Callable[[], None] | None = None,
 ) -> int:
-    """Accept every ``inbox/*.json``, oldest first; return how many were taken."""
+    """Accept every ``inbox/*.json``, oldest first; return how many were taken.
+
+    *stop_server* is how a ``/server/stop`` request stops the server.
+    """
     inbox = server_dir(workspace_root) / "inbox"
     found: list[tuple[int, str]] = []
     try:
@@ -85,7 +93,7 @@ def accept_inbox(
             except FileNotFoundError:
                 continue
     for _, name in sorted(found):
-        take(workspace_root, inbox / name, reads, registry)
+        take(workspace_root, inbox / name, reads, registry, stop_server)
     return len(found)
 
 
@@ -94,6 +102,7 @@ def take(
     file: Path,
     reads: ReadLane | None = None,
     registry: EndpointRegistry | None = None,
+    stop_server: Callable[[], None] | None = None,
 ) -> None:
     """Accept one inbox file."""
     sdir = server_dir(workspace_root)
@@ -130,7 +139,7 @@ def take(
         principal = _principal(fd)
     finally:
         os.close(fd)
-    _accept_claimed(workspace_root, claimed, body, principal, reads, registry)
+    _accept_claimed(workspace_root, claimed, body, principal, reads, registry, stop_server)
 
 
 def recover(
@@ -139,7 +148,8 @@ def recover(
     """Settle files a dead server left in ``accepting/``.
 
     If the request's directory exists, ``accept`` had claimed it, so the file is a
-    leftover and is deleted.  Otherwise it never got that far and is accepted now.
+    leftover and is deleted.  Otherwise it never got that far and is accepted now --
+    except that a ``/server/stop`` meant for the dead server does not stop this one.
     """
     accepting = server_dir(workspace_root) / "accepting"
     if not accepting.is_dir():
@@ -238,6 +248,7 @@ def _accept_claimed(
     principal: Principal,
     reads: ReadLane | None,
     registry: EndpointRegistry | None = None,
+    stop_server: Callable[[], None] | None = None,
 ) -> None:
     sdir = server_dir(workspace_root)
     request_id = claimed.name.removesuffix(".json")
@@ -248,6 +259,7 @@ def _accept_claimed(
         workspace_root=workspace_root,
         registry=registry,
         reads=reads,
+        stop_server=stop_server,
     )
     if result is not None and result.status_code in UNCLAIMED:
         _reject(sdir, claimed, result.error or "rejected", status_code=result.status_code)

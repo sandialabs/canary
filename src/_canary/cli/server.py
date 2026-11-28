@@ -74,7 +74,12 @@ class ServerCommand(CanarySubcommand):
         if args.server_cmd == "stop":
             from ..workspace.workspace import Workspace
 
-            if server.stop(Workspace.load().root):
+            try:
+                stopped = server.stop(Workspace.load().root)
+            except PermissionError as exc:
+                logger.error(f"The server refused to stop: {exc}")
+                return 1
+            if stopped:
                 logger.info("[bold]Stopped[/] canary server")
             else:
                 logger.info("No canary server is running for this workspace")

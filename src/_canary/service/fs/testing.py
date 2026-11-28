@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from . import server
@@ -64,8 +65,11 @@ def wait_result(root, request_id: str, timeout: float = 120.0) -> dict:
     return wait_for(lambda: read_json(request_dir(root, request_id) / "result.json"), timeout)
 
 
-def cancel(root, request_id: str) -> None:
-    (request_dir(root, request_id) / "cancel").touch()
+def cancel(root, request_id: str) -> str:
+    """Submit ``/requests/<id>/cancel`` (without waiting); return the cancel request's id."""
+    cancel_id = f"{request_id}.cancel-{uuid.uuid4().hex[:8]}"
+    drop(root, cancel_id, {"path": f"/requests/{request_id}/cancel"})
+    return cancel_id
 
 
 def run(pathspec, **body) -> dict:

@@ -11,7 +11,6 @@ The server's files live in ``<workspace root>/var/server/``:
   version and how many requests are running and queued, rewritten every
   ``HEARTBEAT_INTERVAL`` seconds.  See :func:`live_server` for how a reader decides the
   server is alive (without comparing clocks across hosts).
-* ``stop`` -- sentinel: any process that sees the workspace asks the server to stop.
 * ``config.json`` -- private: the server's configuration snapshot (see :data:`CONFIG_ENV`).
 * ``inbox/``, ``rejected/``, ``requests/`` -- the request protocol (:mod:`.inbox`).
 
@@ -151,8 +150,8 @@ class Server:
 
     :meth:`run` owns the workspace's server files until it returns: it takes the
     lock, writes the heartbeat, runs requests one at a time (each in a child
-    ``canary`` process), and stops on SIGTERM/SIGINT/SIGHUP, on the ``stop`` sentinel, or
-    on :meth:`request_stop`.  Stopping interrupts the running request; queued requests
+    ``canary`` process), and stops on SIGTERM/SIGINT/SIGHUP, on a ``/server/stop``
+    request (:mod:`~_canary.api.control`), or on :meth:`request_stop`.  Stopping interrupts the running request; queued requests
     stay queued for the next server.  If the workspace itself disappears (``canary rm``,
     ``run -w`` or a manual delete), the server kills the running child and exits without
     writing anything, so it never recreates the workspace's directories.
@@ -163,7 +162,6 @@ class Server:
         self.dir = server_dir(workspace_root)
         self.lock = self.dir / "server.lock"
         self.info_file = self.dir / "server.json"
-        self.stop_file = self.dir / "stop"
         self.config_file = self.dir / "config.json"
         self._stop = threading.Event()
         self.info: ServerInfo | None = None
@@ -203,7 +201,7 @@ class Server:
             self._recover()
             inbox.recover(self.workspace_root, reads, registry)
             last_heartbeat = 0.0
-            while not self._stop.is_set() and not self.stop_file.exists():
+            while not self._stop.is_set():
                 if not self._workspace_exists():
                     self._workspace_gone()
                     return
@@ -216,7 +214,7 @@ class Server:
                     last_heartbeat = time.time()
                     self._cancel_queued()
                 try:
-                    inbox.accept_inbox(self.workspace_root, reads, registry)
+                    inbox.accept_inbox(self.workspace_root, reads, registry, self.request_stop)
                     reads.check()
                 except Exception:
                     logger.exception("Error accepting the inbox")
@@ -260,7 +258,6 @@ class Server:
             break
         else:
             raise ServerRunningError(f"could not take the server lock {self.lock}")
-        self.stop_file.unlink(missing_ok=True)
         now = time.time()
         self.info = ServerInfo(
             os.getpid(), socket.gethostname(), now, now, version.__version__, build=source_build()
@@ -445,7 +442,7 @@ class Server:
         os.chmod(self.config_file, 0o600)
 
     def _release(self) -> None:
-        for path in (self.info_file, self.config_file, self.stop_file, self.lock):
+        for path in (self.info_file, self.config_file, self.lock):
             path.unlink(missing_ok=True)
 
     def _install_signal_handlers(self) -> dict[int, Any]:
@@ -540,19 +537,38 @@ def install_carl(workspace_root: Path) -> Path:
 
 
 def stop(workspace_root: Path, *, timeout: float = 3 * INTERRUPT_GRACE + 15.0) -> bool:
-    """Ask the workspace's server to stop and wait for it; return False if none was running."""
+    """Ask the workspace's server to stop (``/server/stop``) and wait for it.
+
+    Returns False if none was running (and clears what a dead one left).  Raises
+    ``PermissionError`` if the server refuses (only an ``admin`` may stop it) and
+    ``RuntimeError`` if it does not stop within *timeout* seconds.
+    """
+    from ...api.requests import request_dir
+
     info = live_server(workspace_root)
     directory = server_dir(workspace_root)
     if info is None:
         if (directory / "server.lock").exists() and read_info(workspace_root) is not None:
-            for name in ("server.json", "config.json", "server.lock", "stop"):
+            for name in ("server.json", "config.json", "server.lock"):
                 (directory / name).unlink(missing_ok=True)
         return False
-    (directory / "stop").touch()
+    request_id = f"stop-{time.strftime('%Y%m%dT%H%M%S')}-{os.getpid()}"
+    inbox = directory / "inbox"
+    tmp = inbox / f"{request_id}.json.tmp"
+    tmp.write_text(json.dumps({"path": "/server/stop"}))
+    os.rename(tmp, inbox / f"{request_id}.json")
+    reason = directory / "rejected" / f"{request_id}.json.reason"
+    result_file = request_dir(workspace_root, request_id) / "result.json"
     deadline = time.time() + timeout
     while time.time() < deadline:
         if not (directory / "server.lock").exists():
             return True
+        if reason.exists():
+            raise PermissionError(reason.read_text().strip())
+        if result_file.exists():
+            result = json.loads(result_file.read_text())
+            if result.get("status_code") != 200:
+                raise PermissionError(f"{result.get('status_code')} {result.get('error')}")
         time.sleep(0.1)
     raise RuntimeError(f"server (pid {info.pid} on {info.host}) did not stop within {timeout} s")
 

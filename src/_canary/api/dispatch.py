@@ -16,7 +16,8 @@ parameters, as FastAPI routes do: ``{name}`` matches one segment and ``{name:pat
 the rest of the path.  Each fills the model's field of that name, so
 ``/canary/query/job/{job_id}`` takes ``job_id`` from the route and nothing from the body.  A *read* handler runs
 in the server (:class:`ReadLane`); a *work* handler runs in a worker child, one at a time
-(:mod:`_canary.service.fs.worker`).  Either returns the result's ``data``.  Handlers are
+(:mod:`_canary.service.fs.worker`); a *control* handler (cancel, stop: :mod:`.control`)
+runs in the server at once, and authorizes the caller itself.  Either returns the result's ``data``.  Handlers are
 plain synchronous functions of a validated model and a :class:`Context`, and never know
 which server (files now, HTTP later) received the request.
 
@@ -55,7 +56,8 @@ if typing.TYPE_CHECKING:
 
 logger = logging.get_logger(__name__)
 
-Lane = Literal["work", "read"]
+Lane = Literal["work", "read", "control"]
+LANES = ("work", "read", "control")
 
 #: A request id: chosen by the caller, safe as a file name.
 REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -88,6 +90,8 @@ class Context:
     registry: "EndpointRegistry | None" = None
     #: The route requested (an endpoint's path with its parameters filled in).
     path: str = ""
+    #: Asks the server that received the request to stop (``None``: it cannot be).
+    stop_server: Callable[[], None] | None = None
 
     @property
     def user(self) -> str:
@@ -161,8 +165,8 @@ class EndpointRegistry:
         model = typing.get_type_hints(func).get("request")
         if not (isinstance(model, type) and issubclass(model, BaseModel)):
             raise TypeError(f"{func!r}: 'request' must be annotated with a pydantic model")
-        if lane not in ("read", "work"):
-            raise ValueError(f"{path}: lane must be 'read' or 'work', not {lane!r}")
+        if lane not in LANES:
+            raise ValueError(f"{path}: lane must be one of {', '.join(LANES)}, not {lane!r}")
         if (other := self._endpoints.get(path)) is not None:
             raise ValueError(
                 f"endpoint {path} is already registered "
@@ -210,11 +214,13 @@ def accept(
     workspace_root: Path,
     registry: EndpointRegistry | None = None,
     reads: "ReadLane | None" = None,
+    stop_server: Callable[[], None] | None = None,
 ) -> Result | None:
-    """Take request *request_id* from *principal*: queue it (work) or execute it (read).
+    """Take request *request_id* from *principal*: queue it (work) or execute it (read, control).
 
     *envelope* is the parsed envelope, or its JSON text.  *principal* is the caller, as
-    the transport authenticated it; this is where it is authorized.
+    the transport authenticated it; this is where it is authorized (a control handler
+    authorizes it itself).  *stop_server* is how ``/server/stop`` stops the server.
 
     Returns the result if the request is finished (rejected, or a read run here), or
     ``None`` if it was queued: work for the server's child, a read on *reads*.  A
@@ -228,7 +234,9 @@ def accept(
     registry = build_registry() if registry is None else registry
     workspace_root = Path(workspace_root)
     submitted = time.time()
-    ctx = Context(workspace_root, request_id, principal, ".", submitted, registry)
+    ctx = Context(
+        workspace_root, request_id, principal, ".", submitted, registry, stop_server=stop_server
+    )
     bad_json: str | None = None
     if isinstance(envelope, (str, bytes)):
         try:
@@ -254,6 +262,7 @@ def accept(
         directory.mkdir()  # claims the id: exclusive, so a request never runs twice
     except FileExistsError:
         return _rejected(ctx, path, 409, f"request {request_id} already exists")
+    requests.write_status(directory, owner=principal.key)  # who may cancel it
 
     def reject(status_code: int, message: str) -> Result:
         result = _rejected(ctx, path, status_code, message)
@@ -270,13 +279,13 @@ def accept(
     if found is None:
         return reject(404, f"no endpoint {env.path} (/canary/help lists every route)")
     endpoint, params = found
-    if not principal.may(endpoint.lane):
+    if endpoint.lane != "control" and not principal.may(endpoint.lane):
         return reject(
             403,
             f"{principal.name} may not {endpoint.lane} on this server (no {endpoint.lane!r} scope)",
         )
-    if env.method == "GET" and endpoint.lane == "work":
-        return reject(405, f"{env.path} is work: submit it with POST")
+    if env.method == "GET" and endpoint.lane != "read":
+        return reject(405, f"{env.path} is {endpoint.lane}: submit it with POST")
     if given := sorted(set(params) & set(env.request)):
         return reject(400, f"{env.path}: {', '.join(given)} is given by the route, not the body")
     try:
@@ -287,8 +296,8 @@ def accept(
     except ValidationError as exc:
         return reject(400, f"invalid request for {env.path}: {_errors(exc)}")
 
-    if endpoint.lane == "read":
-        if reads is not None:
+    if endpoint.lane in ("read", "control"):
+        if reads is not None and endpoint.lane == "read":
             requests.write_status(directory, state="queued", submitted=submitted)
             reads.submit(endpoint, body, ctx, directory)
             return None

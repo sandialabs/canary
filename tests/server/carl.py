@@ -11,6 +11,7 @@ import subprocess
 import pytest
 
 from _canary.service.fs.testing import Serving
+from _canary.service.fs.testing import cancel
 from _canary.service.fs.testing import request_dir
 from _canary.service.fs.testing import server_dir
 from _canary.service.fs.testing import status
@@ -167,7 +168,7 @@ def test_max_time_stops_waiting_and_the_request_goes_on(root, carl):
     )
     assert code == 28 and "timed out" in err
     assert status(root, "slow3")["state"] in ("queued", "running")
-    (request_dir(root, "slow3") / "cancel").touch()
+    cancel(root, "slow3")
 
 
 @pytest.mark.parametrize(

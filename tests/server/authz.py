@@ -120,7 +120,7 @@ def test_a_work_request_stores_its_principal(root):
 
 def test_still_may_looks_a_uid_up_again(policy, outsider):
     stored = Principal("me", frozenset({"work"}), uid=ME).to_dict()
-    assert not still_may(stored, "work")  # the policy no longer grants it
+    assert not still_may(stored, "work")
     policy[str(ME)] = ["work"]
     assert still_may(stored, "work")
     assert not still_may(None, "work")  # stored by an older server
@@ -159,7 +159,7 @@ def test_admitting_others_opens_the_inbox_to_their_group(root):
     inbox.make_dirs(root, shared=True)
     sdir = server_dir(root)
     modes = {n: stat.S_IMODE(os.stat(sdir / n).st_mode) for n in (".", "inbox", "rejected")}
-    assert modes == {".": 0o750, "inbox": 0o770, "rejected": 0o750}
+    assert modes == {".": 0o750, "inbox": 0o1770, "rejected": 0o750}
     assert stat.S_IMODE(os.stat(sdir / "accepting").st_mode) == 0o700
 
 
@@ -172,7 +172,7 @@ def test_a_started_server_applies_the_modes(root, policy):
     policy["someone"] = ["read"]
     serving = Serving(root).start()
     try:
-        assert stat.S_IMODE(os.stat(server_dir(root) / "inbox").st_mode) == 0o770
+        assert stat.S_IMODE(os.stat(server_dir(root) / "inbox").st_mode) == 0o1770
     finally:
         serving.stop()
 

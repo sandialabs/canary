@@ -101,7 +101,7 @@ def test_the_operator_can_deny_more_and_readmit_names(root, server_config):
     server_config["server:env_allow"] = ["CANARY_TEST_*"]
     assert "SECRET_*" in (env_refusal("SECRET_TOKEN", "x") or "")
     assert env_refusal("CANARY_TEST_MODE", "x") is None
-    assert env_refusal("CANARY_PLUGINS", "x") is not None  # still denied
+    assert env_refusal("CANARY_PLUGINS", "x") is not None
     assert "CANARY_*" in ENV_DENIED
 
 

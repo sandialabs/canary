@@ -62,7 +62,7 @@ echo "$r" | grep -q '"state": "rejected"' || fail "unknown route state: $r"
 
 submit sh-slow '{"path": "/canary/run", "request": {"pathspec": ["slow"]}}'
 wait_for "$S/requests/sh-slow/status.json" '"state": "running"'
-touch "$S/requests/sh-slow/cancel"
+submit sh-slow-cancel '{"path": "/requests/sh-slow/cancel"}'
 r=$(result sh-slow)
 echo "$r" | grep -q '"state": "cancelled"' || fail "cancel: $r"
 echo "$r" | grep -q '"status_code": 499' || fail "cancel status code: $r"
@@ -71,7 +71,7 @@ echo CONFORMS
 """
 
 #: What a request may change, under the server directory.
-PUBLIC = ("inbox", "requests/sh-")
+PUBLIC = ("inbox", "requests/sh-", "requests/stop-")
 #: The server's own files there.
 PRIVATE = ("server.json", "server.lock", "queue", "accepting")
 
@@ -99,7 +99,7 @@ def test_a_posix_shell_caller_needs_nothing_else(root, tmp_path_factory):
     assert proc.returncode == 0 and "CONFORMS" in proc.stdout, proc.stdout + proc.stderr
     assert stopped.returncode == 0
 
-    # find -newer: everything the four requests changed under the server directory
+    # find -newer: everything the requests changed under the server directory
     changed = [
         p.relative_to(sdir).as_posix()
         for p in Path(sdir).rglob("*")

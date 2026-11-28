@@ -43,7 +43,6 @@ class Principal:
     scopes: frozenset[str] = frozenset()
     #: The caller's uid, when the transport knows it (the file binding).
     uid: int | None = None
-    #: How the caller was authenticated.
     method: Literal["peer-uid", "token"] = "peer-uid"
 
     def may(self, scope: str) -> bool:
@@ -53,6 +52,11 @@ class Principal:
     @property
     def admitted(self) -> bool:
         return bool(self.scopes)
+
+    @property
+    def key(self) -> str:
+        """Identifies the caller across requests (who submitted a request it may cancel)."""
+        return f"uid:{self.uid}" if self.uid is not None else f"{self.method}:{self.name}"
 
     def to_dict(self) -> dict:
         return {

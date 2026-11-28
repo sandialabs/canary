@@ -43,7 +43,8 @@ methods and URLs:
   POST|PUT .../                    submit a whole envelope given with -d
   GET      .../requests/ID         print a request's result, or its status if unfinished
   GET      .../server              print server.json
-  POST     .../requests/ID/cancel  cancel a request
+  POST     .../requests/ID/cancel  cancel a request (yours; anyone's as an admin)
+  POST     .../server/stop         stop the server (admin)
 
 options:
   -d, --data DATA          request body (JSON object); @FILE reads FILE, @- reads stdin
@@ -137,12 +138,6 @@ case $method:$route in
         elif [ -f "$d/status.json" ]; then emit "$d/status.json"
         else fail 22 "no request $rid"; fi
         exit 0 ;;
-    POST:/requests/*/cancel|PUT:/requests/*/cancel)
-        rid=${route#/requests/}; rid=${rid%/cancel}; d="$S/requests/$rid"
-        [ -d "$d" ] || fail 22 "no request $rid"
-        touch "$d/cancel"; note "asked to cancel $rid"
-        [ -f "$d/status.json" ] && emit "$d/status.json"
-        exit 0 ;;
     GET:/canary/*) ;;  # a read, submitted like POST; the server refuses GET on work (405)
     GET:*) fail 2 "GET works on /canary/ROUTE (reads), /server and /requests/ID" ;;
 esac
@@ -182,7 +177,10 @@ on_interrupt() {
     if [ "$cancelled" = 1 ]; then exit 130; fi
     cancelled=1
     if [ -d "$S/requests/$id" ]; then
-        touch "$S/requests/$id/cancel"; note "cancelling $id (Ctrl-C again to stop waiting)"
+        c="$id.cancel-$$"
+        printf '{"path": "/requests/%s/cancel"}\n' "$id" > "$S/inbox/$c.json.tmp" \
+            && mv "$S/inbox/$c.json.tmp" "$S/inbox/$c.json"
+        note "cancelling $id (Ctrl-C again to stop waiting)"
     elif rm -f "$S/inbox/$id.json" 2>/dev/null && [ ! -e "$S/requests/$id" ]; then
         note "withdrew $id"; exit 130
     fi
