@@ -67,7 +67,9 @@ from typing import Any
 
 import canary
 
-from ..app.failure_analysis import collect_failure_groups
+from ..app.queries import failure_groups
+from ..app.queries import job_history
+from ..app.queries import session_summaries
 from ..app.query_helpers import apply_with_fields
 from ..app.query_helpers import build_compare_row
 from ..app.query_helpers import clean
@@ -81,7 +83,6 @@ from ..app.query_helpers import parse_where
 from ..app.query_helpers import resolve_session_dir as _resolve_session_dir
 from ..app.query_helpers import row_to_job_entry
 from ..app.query_helpers import rows_for_named_session
-from ..app.query_helpers import session_summary
 from ..core.job import unnest_measurements
 from ..plugins.hookspec import hookimpl
 from ..util.query_data import list_json_object_paths
@@ -630,17 +631,11 @@ def _exec_job(args: argparse.Namespace) -> int:
         return 0
 
     if getattr(args, "all_runs", False):
-        job = workspace.find_job(args.jobid)
-        workspace.db.connect()
-        try:
-            history = workspace.db.get_result_history(job.id)
-        finally:
-            workspace.db.close()
+        history = job_history(args.jobid)
         if not history:
             sys.stderr.write(f"No run history found for job {args.jobid!r}\n")
             return 1
-        out: list[dict[str, Any]] = [row_to_job_entry(workspace, row) for row in history]
-        print_json(out, terse=args.terse)
+        print_json(history, terse=args.terse)
         return 0
 
     if args.cache:
@@ -765,17 +760,8 @@ def _exec_session_expand(workspace: Workspace, session_dir: Path, args: argparse
 
 def _exec_sessions(args: argparse.Namespace) -> int:
     """List all sessions with per-outcome job counts as a JSON array."""
-    workspace = Workspace.load()
-    sessions_dir = workspace.sessions_dir
     predicate = parse_where(args.where) if args.where else None
-
-    out: list[dict[str, Any]] = []
-    for session_dir in sorted(sessions_dir.iterdir()):
-        entry = session_summary(workspace, session_dir)
-        if entry is None or (predicate and not predicate(entry)):
-            continue
-        out.append(entry)
-
+    out = [entry for entry in session_summaries() if not predicate or predicate(entry)]
     print_json(out, terse=args.terse)
     return 0
 
@@ -898,15 +884,9 @@ def _exec_jobs(args: argparse.Namespace) -> int:
 
 
 def _exec_failures(args: argparse.Namespace) -> int:
-    workspace = Workspace.load()
-    session_dir = _resolve_session_dir(workspace, args.session)
-    rows = db_results_for_session(workspace, session_dir.name)
-    predicate = parse_where(args.where) if args.where else None
-    if predicate is not None:
-        rows = [row for row in rows if predicate(row_to_job_entry(workspace, row))]
-    groups = collect_failure_groups(
-        workspace,
-        rows,
+    groups = failure_groups(
+        session=args.session,
+        where=args.where,
         group_by=args.group_by,
         frame_filter=args.frame_filter,
         include_pass_with_errors=getattr(args, "include_pass_with_errors", False),

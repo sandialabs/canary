@@ -16,6 +16,7 @@ from rich.console import Console
 from rich.table import Table
 
 from ..app.failure_analysis import collect_failure_groups
+from ..app.query_helpers import row_to_job_entry
 from ..core.job import JobState
 from ..core.status import Status as _Status
 from ..plugins.hookspec import hookimpl
@@ -216,58 +217,13 @@ class Status(CanarySubcommand):
         return 0
 
     def print_json(self, results: dict[str, Any], args: "argparse.Namespace") -> None:
-        """Emit all matching results as a JSON array."""
-        rows = sorted(results.values(), key=sortkey)
-        rows = filter_by_status(rows, args.report_chars)
-
-        out = []
-        for row in rows:
-            tk = row["timekeeper"]
-            submitted = (
-                tk.get("_submitted", -1) if isinstance(tk, dict) else getattr(tk, "_submitted", -1)
-            )
-            staged = tk.get("_staged", -1) if isinstance(tk, dict) else getattr(tk, "_staged", -1)
-            started = (
-                tk.get("_started", -1) if isinstance(tk, dict) else getattr(tk, "_started", -1)
-            )
-            stopped = (
-                tk.get("_stopped", -1) if isinstance(tk, dict) else getattr(tk, "_stopped", -1)
-            )
-            finished = (
-                tk.get("_finished", -1) if isinstance(tk, dict) else getattr(tk, "_finished", -1)
-            )
-
-            def elapsed(a: float, b: float) -> float:
-                return round(b - a, 6) if a > 0 and b > 0 else -1.0
-
-            sid = row["id"] if getattr(args, "full_ids", False) else row["id"][:7]
-            status: _Status = row["status"]
-            state: JobState = row["state"]
-            out.append(
-                {
-                    "id": sid,
-                    "name": row["spec_name"],
-                    "fullname": row["spec_fullname"],
-                    "file_path": row.get("file_path", ""),
-                    "session": row["session"],
-                    "exit_code": status.code,
-                    "phase": state.phase.value,
-                    "running": state.is_running(),
-                    "status": {
-                        "category": status.category.value,
-                        "outcome": status.outcome.name,
-                        "reason": status.reason,
-                    },
-                    "timings": {
-                        "pending": elapsed(submitted, staged),
-                        "setup": elapsed(staged, started),
-                        "running": elapsed(started, stopped),
-                        "teardown": elapsed(stopped, finished),
-                        "total": elapsed(submitted, finished),
-                    },
-                }
-            )
-
+        """Emit the matching jobs' records (see ``row_to_job_entry``) as a JSON array."""
+        rows = filter_by_status(sorted(results.values(), key=sortkey), args.report_chars)
+        workspace = Workspace.load()
+        out = [row_to_job_entry(workspace, row, details=False) for row in rows]
+        if not getattr(args, "full_ids", False):
+            for record in out:
+                record["id"] = record["id"][:7]
         json.dump(out, sys.stdout, indent=2)
         sys.stdout.write("\n")
 
@@ -443,37 +399,6 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
     elif attr == "status_reason":
         return row["status"].reason or ""
     raise AttributeError(attr)
-
-
-def _group_failures(rows: list[dict]) -> list[tuple[str, str | None, list[dict]]]:
-    """Group non-pass rows by ``(outcome_name, reason)`` for the failure summary.
-
-    Returns a list of ``(outcome_label, reason, matching_rows)`` tuples sorted
-    by descending group size.  BLOCKED rows are handled specially: their reason
-    is replaced with a human-readable "upstream dependency failed" message that
-    names the upstream job when the reason string contains one.
-    """
-    from ..core.status import Outcome
-
-    groups: dict[tuple[str, str | None], list[dict]] = {}
-    for row in rows:
-        status: _Status = row["status"]
-        outcome_name = status.outcome.name if status.outcome is not None else "UNKNOWN"
-        reason: str | None = status.reason or None
-
-        # Normalise BLOCKED reason: the raw reason can be a long internal string;
-        # extract the upstream name if present, otherwise use a generic label.
-        if status.outcome == Outcome.BLOCKED:
-            if reason and ("failed" in reason.lower() or "blocked" in reason.lower()):
-                # Keep it but trim to a reasonable length
-                reason = reason[:120] if reason and len(reason) > 120 else reason
-            else:
-                reason = "upstream dependency failed"
-
-        key = (outcome_name, reason)
-        groups.setdefault(key, []).append(row)
-
-    return sorted(((k[0], k[1], v) for k, v in groups.items()), key=lambda kv: -len(kv[2]))
 
 
 def _build_failure_summary(rows: list[dict]) -> str:

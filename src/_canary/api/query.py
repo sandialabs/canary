@@ -17,6 +17,8 @@ from _canary.app.queries import session_document
 from _canary.app.queries import session_jobs
 from _canary.app.queries import session_summaries
 from _canary.app.query_helpers import clean
+from _canary.app.query_helpers import resolve_job_id as app_resolve_job_id
+from _canary.app.query_helpers import resolve_session_dir
 from _canary.core.job import unnest_measurements
 from _canary.core.status import Category
 
@@ -51,15 +53,13 @@ def needs_attention(record: JobRecord) -> bool:
 
 
 def _session(session_id: str, ctx: Context) -> str:
-    """*session_id*, with ``latest`` resolved; 404 if there is no such session."""
-    if session_id == "latest":
-        latest = ctx.workspace.latest_session()
-        if not latest:
-            raise RequestError(404, "the workspace has no sessions")
-        return latest
-    if not (ctx.workspace.sessions_dir / session_id).is_dir():
-        raise RequestError(404, f"no session {session_id!r}")
-    return session_id
+    """*session_id* (a name, a unique prefix, or ``latest``) resolved; 404 if it names none."""
+    try:
+        return resolve_session_dir(ctx.workspace, session_id).name
+    except FileNotFoundError:
+        raise RequestError(404, "the workspace has no sessions") from None
+    except ValueError as exc:
+        raise RequestError(404, str(exc)) from None
 
 
 def resolve_job_id(job_id: str, ctx: Context) -> str:
@@ -68,10 +68,8 @@ def resolve_job_id(job_id: str, ctx: Context) -> str:
         spec_id = ctx.workspace.db.resolve_spec_id(job_id)
     except ValueError as exc:
         raise RequestError(400, str(exc)) from None
-    if spec_id is not None:
-        return spec_id
     try:
-        return ctx.workspace.find_jobspec(job_id).id
+        return spec_id or app_resolve_job_id(ctx.workspace, job_id)
     except ValueError as exc:
         raise RequestError(404, str(exc)) from None
 

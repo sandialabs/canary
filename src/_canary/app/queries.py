@@ -20,7 +20,12 @@ from typing import Any
 from typing import TypedDict
 
 from ..workspace.workspace import Workspace
+from .failure_analysis import collect_failure_groups
 from .query_helpers import clean
+from .query_helpers import db_results_for_session
+from .query_helpers import parse_where
+from .query_helpers import resolve_job_id
+from .query_helpers import resolve_session_dir
 from .query_helpers import row_to_job_entry
 from .query_helpers import session_summary
 from .query_helpers import spec_to_job_entry
@@ -62,7 +67,7 @@ def job_history(spec_id: str, start: Path | str | None = None) -> list[JobRecord
         ValueError: If *spec_id* matches no spec or is an ambiguous prefix.
     """
     ws = Workspace.load(start) if start else Workspace.load()
-    spec_id = ws.find_jobspec(spec_id).id
+    spec_id = resolve_job_id(ws, spec_id)
     cache: dict = {}
     return [row_to_job_entry(ws, r, cache) for r in ws.db.get_result_history(spec_id)]
 
@@ -76,7 +81,8 @@ def job_document(
 ) -> dict[str, Any]:
     """Everything recorded about one run of *spec_id*: its record and its lock's sections.
 
-    The run is the job's latest, or its run in *session*.  To the :data:`JobRecord` it adds
+    The run is the job's latest, or its run in *session* (a name, a unique prefix, or
+    ``latest``).  To the :data:`JobRecord` it adds
     :data:`JOB_LOCK_SECTIONS` from the run's ``testcase.lock``, without ``__type__``
     wrappers, and with *env* the run's environment (``env.json``) as ``env``.
 
@@ -85,9 +91,10 @@ def job_document(
         LookupError: If the job has no result (in *session*).
     """
     ws = Workspace.load(start) if start else Workspace.load()
-    spec_id = ws.find_jobspec(spec_id).id
+    spec_id = resolve_job_id(ws, spec_id)
     rows = ws.db.get_result_history(spec_id)
     if session is not None:
+        session = resolve_session_dir(ws, session).name
         rows = [r for r in rows if r["session"] == session]
     if not rows:
         where = f" in session {session}" if session is not None else ""
@@ -104,13 +111,15 @@ def job_document(
 
 
 def session_document(session: str, start: Path | str | None = None) -> dict[str, Any]:
-    """Everything recorded about *session*: its outcome counts, its lock and its jobs' records.
+    """Everything recorded about *session* (a name, a unique prefix, or ``latest``): its
+    outcome counts, its lock and its jobs' records.
 
     ``session_id``, ``result_count`` and ``outcome_counts``, then the ``session.lock``'s
     fields (``started_on``, ``finished_on``, ``returncode``, ``argv``, ``config``, ...)
     without ``__type__`` wrappers, then ``jobs``: every job's :data:`JobRecord`, by name.
     """
     ws = Workspace.load(start) if start else Workspace.load()
+    session = resolve_session_dir(ws, session).name
     cache: dict = {}
     jobs = [row_to_job_entry(ws, r, cache) for r in ws.db.get_results_for_session(session)]
     document: dict[str, Any] = {
@@ -166,10 +175,11 @@ def session_jobs(session: str, start: Path | str | None = None) -> list[JobRecor
     """Every result recorded in *session*, ordered by name.
 
     Args:
-        session: The session's name
+        session: The session's name, a unique prefix of it, or ``latest``
         start: Optional workspace root or start path for workspace search
     """
     ws = Workspace.load(start) if start else Workspace.load()
+    session = resolve_session_dir(ws, session).name
     cache: dict = {}
     return [row_to_job_entry(ws, r, cache) for r in ws.db.get_results_for_session(session)]
 
@@ -255,4 +265,35 @@ def workspace_summary() -> WorkspaceSummary:
         spec_count=int(info.get("spec_count", 0)),
         tags=list(info.get("tags", []) or []),
         version=str(info.get("version", "")),
+    )
+
+
+def failure_groups(
+    *,
+    session: str = "latest",
+    where: str | None = None,
+    group_by: str = "signature",
+    frame_filter: str | None = None,
+    include_pass_with_errors: bool = False,
+    log_names: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """The failures of *session*'s jobs (``canary query failures``), grouped by signature.
+
+    *where* filters the jobs first (see :func:`~.query_helpers.parse_where`); *group_by*,
+    *frame_filter*, *include_pass_with_errors* and *log_names* go to
+    :func:`~.failure_analysis.collect_failure_groups`.
+    """
+    workspace = Workspace.load()
+    session_dir = resolve_session_dir(workspace, session)
+    rows = db_results_for_session(workspace, session_dir.name)
+    predicate = parse_where(where) if where else None
+    if predicate is not None:
+        rows = [row for row in rows if predicate(row_to_job_entry(workspace, row))]
+    return collect_failure_groups(
+        workspace,
+        rows,
+        group_by=group_by,
+        frame_filter=frame_filter,
+        include_pass_with_errors=include_pass_with_errors,
+        log_names=log_names,
     )

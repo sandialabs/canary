@@ -194,22 +194,21 @@ Across jobs, with SQL against the results table:
 Using Measurements for Agents
 -----------------------------
 
-Agents read measurements through the Python query API (plain dicts and lists, for
+Agents read measurements through the Python read API (plain dicts and lists, for
 the workspace in the current directory):
 
 .. code-block:: python
 
-   from _canary.app import query
+   from _canary.app import queries
 
-   for row in query.measurement_table(key="accuracy"):  # latest session; session=None for all
-       if row["value"] > 0.95:
-           mark_as_success(row["id"])
+   for job in queries.session_jobs("latest"):  # every job's record, with its measurements
+       if job["measurements"].get("accuracy", 0) > 0.95:
+           mark_as_success(job["id"])
        else:
-           schedule_for_review(row["id"])
+           schedule_for_review(job["id"])
 
-   query.measurement("JOB_ID", "loss")       # one value
-   query.measurements("JOB_ID")              # every measurement of one job
-   query.raw_session_value("latest", "measurements.campaign")
+   queries.job_document("JOB_ID")["measurements"]["loss"]           # one job's value
+   queries.session_document("latest")["measurements"]["campaign"]   # the session's own
 
 Measurement Best Practices
 --------------------------
