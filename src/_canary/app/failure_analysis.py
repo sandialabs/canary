@@ -83,14 +83,17 @@ def collect_failure_groups(
     include_pass_with_errors: bool = False,
     log_names: list[str] | None = None,
 ) -> list[dict[str, Any]]:
+    from .query_helpers import row_exec_dir
+
     matcher = re.compile(frame_filter) if frame_filter else _DEFAULT_FRAME_FILTER
     groups: dict[str, dict[str, Any]] = {}
+    memo: dict[str, Any] = {}
 
     for row in rows:
         outcome = row["status"].outcome.name
         is_pass = row["status"].category.value == "PASS"
         if outcome == Outcome.BLOCKED.name:
-            blocker = blocked_root_signature(workspace, row)
+            blocker = blocked_root_signature(workspace, row, memo)
             if blocker is not None:
                 key = blocker["signature_normalized"]
                 bucket = groups.setdefault(
@@ -112,7 +115,7 @@ def collect_failure_groups(
                     {
                         "id": row["id"],
                         "name": row["spec_name"],
-                        "exec_dir": str(workspace.sessions_dir / row["session"] / row["workspace"]),
+                        "exec_dir": str(row_exec_dir(workspace, row)),
                         "log": "dependency",
                         "log_line": None,
                     }
@@ -193,8 +196,14 @@ def failure_signature_for_row(
     )
 
 
-def blocked_root_signature(workspace: Workspace, row: dict[str, Any]) -> dict[str, Any] | None:
-    graph = workspace.db.get_dependency_graph()
+def blocked_root_signature(
+    workspace: Workspace, row: dict[str, Any], memo: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """The most common failure signature among the failed upstreams of blocked *row*.
+
+    *memo* (kept for one listing) saves re-analyzing an upstream shared by many jobs.
+    """
+    memo = {} if memo is None else memo
     upstream_ids = workspace.db.get_upstream_ids({row["id"]})
     if not upstream_ids:
         return None
@@ -204,7 +213,10 @@ def blocked_root_signature(workspace: Workspace, row: dict[str, Any]) -> dict[st
     failing = [result for result in rows.values() if result["status"].category.value == "FAIL"]
     if not failing:
         return None
-    signatures = [failure_signature_for_row(workspace, result) for result in failing]
+    for result in failing:
+        if result["id"] not in memo:
+            memo[result["id"]] = failure_signature_for_row(workspace, result)
+    signatures = [memo[result["id"]] for result in failing]
     signatures = [item for item in signatures if item is not None]
     if not signatures:
         return None
@@ -217,21 +229,17 @@ def blocked_root_signature(workspace: Workspace, row: dict[str, Any]) -> dict[st
     return best
 
 
-def job_from_result_row(workspace: Workspace, row: dict[str, Any]) -> Any:
-    if not hasattr(workspace, "db") or not hasattr(workspace.db, "load_specs"):
-        return workspace.find_job(row["id"])
-    specs = workspace.db.load_specs([row["id"]])
-    if not specs:
-        return workspace.find_job(row["id"])
-    spec = specs[0]
+def job_from_result_row(workspace: Workspace, row: dict[str, Any]) -> JobLogView:
+    """Where the job of result *row* wrote its output, from the row (no spec is loaded)."""
+    from .query_helpers import row_exec_dir
+
+    exec_dir = row_exec_dir(workspace, row)
     return JobLogView(
         id=row["id"],
-        name=row.get("spec_name") or spec.name,
-        stdout=getattr(spec, "stdout", "canary-out.txt"),
+        name=row.get("spec_name") or "",
+        stdout=workspace.db.spec_stdout(row["id"]) or "canary-out.txt",
         workspace=ExecutionSpace(
-            root=workspace.sessions_dir / row["session"],
-            path=Path(row["workspace"]),
-            session=row["session"],
+            root=exec_dir.parent, path=Path(exec_dir.name), session=row["session"]
         ),
     )
 

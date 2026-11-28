@@ -310,8 +310,9 @@ class Status(CanarySubcommand):
         table = Table(expand=False, box=box.SQUARE)
         for col in ["Name", "ID", "Session", "Exit Code", "Duration", "Status", "Details"]:
             table.add_column(col)
+        db = Workspace.load().db
         for id in ids:
-            results = Workspace.load().db.get_result_history(id)
+            results = db.get_result_history(id)
             for entry in results:
                 row: list[str] = []
                 row.append(entry["spec_name"])

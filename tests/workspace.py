@@ -207,7 +207,8 @@ def test_info_contains_expected_fields(chdir_tmp):
     assert "session_count" in info
     assert "latest_session" in info
     assert "tags" in info
-    assert "specs" in info
+    assert info["spec_count"] == 0
+    assert info["test_roots"] == []
     assert "version" in info
     assert "workspace_version" in info
     assert info["root"] == str(ws.root)

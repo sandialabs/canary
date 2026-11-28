@@ -534,14 +534,16 @@ class Workspace:
         """Returns summary information about the workspace.
 
         Returns:
-            A dictionary containing root, session count, latest session, and version.
+            A dictionary containing root, session count, latest session, spec count, test
+            roots, tags, and version.  It comes from the database without loading a spec.
         """
         info = {
             "root": str(self.root),
             "session_count": len([p for p in self.sessions_dir.glob("*") if p.is_dir()]),
             "latest_session": self.latest_session(),
             "tags": self.db.tags,
-            "specs": self.db.load_specs(),
+            "spec_count": self.db.count_specs(),
+            "test_roots": self.db.spec_roots(),
             "version": version.__version__,
             "workspace_version": (self.root / "VERSION").read_text().strip(),
         }

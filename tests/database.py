@@ -189,6 +189,25 @@ def test_put_and_get_results(db: WorkspaceDatabase, make_session):
         assert result["measurements"] is not None
 
 
+def test_listing_reads_answer_from_sql(db: WorkspaceDatabase, make_session):
+    """The reads ``canary status``/``info`` list from, without rebuilding the specs."""
+    session = make_session(db.path.parent, count=4)
+    db.put_specs([job.spec for job in session.jobs])
+    specs = db.load_specs()
+    ran, never = session.jobs[:-1], session.jobs[-1]
+    db.put_results(*ran)
+    ran_ids = {job.id for job in ran}
+
+    assert db.count_specs() == len(specs)
+    assert {s.id for s in db.specs_without_results()} == {s.id for s in specs} - ran_ids
+    assert never.id in {s.id for s in db.specs_without_results([never.id])}
+    assert db.specs_without_results([ran[0].id]) == []
+    assert db.spec_roots() == sorted({str(s.file_root) for s in specs})
+    assert db.spec_stdout(never.id) == never.spec.stdout
+    assert db.spec_id_for_name(ran[1].name) == ran[1].id
+    assert db.spec_id_for_name(never.name) is None  # it never ran
+
+
 def test_result_history(db: WorkspaceDatabase, make_session):
     session = make_session(db.path.parent)
     for job in session.jobs:

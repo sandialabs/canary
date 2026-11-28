@@ -24,6 +24,9 @@ class FakeDB:
         self.stats = {"result_count": 0}
         self.selected = [{"x": 1}]
 
+    def spec_stdout(self, spec_id):
+        return "execute.log"
+
     def connect(self):
         self.connected = True
 

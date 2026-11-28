@@ -196,16 +196,14 @@ def list_jobs(
     """
     ws = Workspace.load(start) if start else Workspace.load()
     db = ws.db
-    specs = db.load_specs(ids, include_upstreams=include_upstreams)
     results = db.get_results(ids, include_upstreams=include_upstreams)
+    if ids and include_upstreams:
+        ids = [*ids, *db.get_upstream_ids(ids)]
     cache: dict = {}
-    records: list[JobRecord] = []
-    for spec in specs:
-        result = results.get(spec.id)
-        if result is not None:
-            records.append(row_to_job_entry(ws, result, cache, details=details))
-        else:
-            records.append(spec_to_job_entry(ws, spec))
+    records: list[JobRecord] = [
+        row_to_job_entry(ws, result, cache, details=details) for result in results.values()
+    ]
+    records.extend(spec_to_job_entry(ws, spec) for spec in db.specs_without_results(ids))
     records.sort(key=lambda r: (r["name"], r["id"]))
     return records
 
@@ -254,7 +252,7 @@ def workspace_summary() -> WorkspaceSummary:
         root=str(info.get("root", "")),
         session_count=int(info.get("session_count", 0)),
         latest_session=str(info.get("latest_session") or ""),
-        spec_count=len(info.get("specs", []) or []),
+        spec_count=int(info.get("spec_count", 0)),
         tags=list(info.get("tags", []) or []),
         version=str(info.get("version", "")),
     )

@@ -742,7 +742,7 @@ def _exec_session_expand(workspace: Workspace, session_dir: Path, args: argparse
         out: list[dict[str, Any]] = []
         for row in rows:
             entry = row_to_job_entry(workspace, row)
-            apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None) or ["logs"])
+            apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
             if predicate and not predicate(entry):
                 continue
             out.append(entry)
@@ -876,7 +876,7 @@ def _exec_jobs(args: argparse.Namespace) -> int:
         out: list[dict[str, Any]] = []
         for row in rows:
             entry = row_to_job_entry(workspace, row)
-            apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None) or ["logs"])
+            apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
             if predicate and not predicate(entry):
                 continue
             out.append(entry)

@@ -445,6 +445,45 @@ class WorkspaceDatabase:
             return specs
         return [spec for spec in specs if spec.id in ids]
 
+    def specs_without_results(self, ids: list[str] | None = None) -> list[JobSpec]:
+        """The specs (of *ids*, or all) that have no result yet, collected but never run.
+
+        Their dependency links are not rehydrated: the specs are for listing, not running.
+        """
+        sql = "SELECT * FROM specs WHERE spec_id NOT IN (SELECT spec_id FROM results)"
+        if not ids:
+            rows = self.connection.execute(sql).fetchall()
+        else:
+            with self._temp_ids(ids):
+                sql += " AND spec_id IN (SELECT id FROM _ids)"
+                rows = self.connection.execute(sql).fetchall()
+        return [json.loads(row[-1]) for row in rows]
+
+    def count_specs(self) -> int:
+        """The number of collected specs."""
+        return self.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
+
+    def spec_roots(self) -> list[str]:
+        """The distinct generator roots of the collected specs, sorted."""
+        sql = "SELECT DISTINCT json_extract(data, '$.file_root') FROM specs"
+        return sorted(row[0] for row in self.connection.execute(sql).fetchall() if row[0])
+
+    def spec_stdout(self, spec_id: str) -> str | None:
+        """The name of the file spec *spec_id* writes its output to, without loading it."""
+        row = self.connection.execute(
+            "SELECT json_extract(data, '$.stdout') FROM specs WHERE spec_id = ?", (spec_id,)
+        ).fetchone()
+        return None if row is None else row[0]
+
+    def spec_id_for_name(self, name: str) -> str | None:
+        """The id of the job last run under the name or full name *name*, if any."""
+        row = self.connection.execute(
+            "SELECT spec_id FROM results WHERE spec_name = ? OR spec_fullname = ? "
+            "ORDER BY rowid DESC LIMIT 1",
+            (name, name),
+        ).fetchone()
+        return None if row is None else row[0]
+
     def load_specs_by_tagname(self, tag: str) -> list["JobSpec"]:
         """Load specs that belong to the named selection *tag*.
 

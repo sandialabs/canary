@@ -46,21 +46,50 @@ def resolve_session_dir(workspace: Workspace, session: str) -> Path:
     return matches[0]
 
 
+def row_exec_dir(workspace: Workspace, row: dict[str, Any]) -> Path:
+    """The directory the job of the result *row* ran in, from the row alone."""
+    session_dir = workspace.sessions_dir / row["session"]
+    anchor = workspace.root.parent
+    if Path(row["workspace"]).is_absolute():
+        # Recorded absolute: remap it from the root the session was created under.
+        try:
+            root_at_creation = Session.load_lock_data(session_dir).get("root_at_creation")
+        except FileNotFoundError:
+            root_at_creation = None
+        return Path(
+            remap_path(row["workspace"], root_at_creation=root_at_creation, current_root=anchor)
+        )
+    # the usual case: relative to the session directory, under the current root
+    return session_dir / row["workspace"]
+
+
+def resolve_job_id(workspace: Workspace, arg: str) -> str:
+    """The id of the job *arg* names: an id prefix or a job's name (from the database), or,
+    failing those, the first spec *arg* matches as a pattern (which loads every spec)."""
+    if job_id := workspace.db.resolve_spec_id(arg):
+        return job_id
+    if job_id := workspace.db.spec_id_for_name(arg):
+        return job_id
+    return workspace.find_jobspec(arg).id
+
+
 def job_lockfile(workspace: Workspace, jobid: str, session: str | None = None) -> Path:
     """Resolve *jobid* to its ``testcase.lock`` path, raising if not found.
 
     With *session* (a name, prefix, or ``latest``), return the lock file written
     by that session's run of the job rather than the job's latest run.
     """
-    job = workspace.find_job(jobid)
+    job_id = resolve_job_id(workspace, jobid)
     if session is None:
-        lockfile = job.lockfile
+        row = workspace.db.get_results([job_id]).get(job_id)
+        if row is None:
+            raise ValueError(f"{jobid}: no matching test job found in {workspace.root}")
     else:
         session_dir = resolve_session_dir(workspace, session)
-        row = job_row_in_session(workspace, job.id, session_dir.name)
+        row = job_row_in_session(workspace, job_id, session_dir.name)
         if row is None:
             raise ValueError(f"job {jobid!r} has no result in session {session_dir.name!r}")
-        lockfile = session_dir / row["workspace"] / "testcase.lock"
+    lockfile = row_exec_dir(workspace, row) / "testcase.lock"
     if not lockfile.exists():
         raise FileNotFoundError(lockfile)
     return lockfile
@@ -499,19 +528,7 @@ def row_to_job_entry(
         else None
     )
 
-    session_dir = workspace.sessions_dir / row["session"]
-    anchor = workspace.root.parent
-    if Path(row["workspace"]).is_absolute():
-        # Recorded absolute: remap it from the root the session was created under.
-        try:
-            root_at_creation = Session.load_lock_data(session_dir).get("root_at_creation")
-        except FileNotFoundError:
-            root_at_creation = None
-        exec_dir = remap_path(
-            row["workspace"], root_at_creation=root_at_creation, current_root=anchor
-        )
-    else:  # the usual case: relative to the session directory, under the current root
-        exec_dir = str(session_dir / row["workspace"])
+    exec_dir = str(row_exec_dir(workspace, row))
     return {
         "id": row["id"],
         "name": row["spec_name"],

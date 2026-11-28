@@ -99,12 +99,11 @@ class Info(CanarySubcommand):
     def print_workspace_info_json(self) -> None:
         """Emit JSON with root, version, spec count, test roots, sessions, and tags to stdout."""
         info = Workspace.load().info()
-        unique_test_roots = sorted({spec.file_root.as_posix() for spec in info["specs"]})
         out = {
             "root": info["root"],
             "version": info["version"],
-            "spec_count": len(info["specs"]),
-            "test_roots": unique_test_roots,
+            "spec_count": info["spec_count"],
+            "test_roots": info["test_roots"],
             "session_count": info["session_count"],
             "latest_session": info["latest_session"],
             "tags": info["tags"],
@@ -115,12 +114,11 @@ class Info(CanarySubcommand):
     def print_workspace_info(self) -> None:
         """Print a rich summary table of the current workspace."""
         info = Workspace.load().info()
-        unique_test_roots = {spec.file_root.as_posix() for spec in info["specs"]}
         table = rich.table.Table(show_header=False)
         table.add_row("Workspace", info["root"])
         table.add_row("Version", info["version"])
-        table.add_row("Specs", str(len(info["specs"])))
-        table.add_row("Test roots", ", ".join(unique_test_roots))
+        table.add_row("Specs", str(info["spec_count"]))
+        table.add_row("Test roots", ", ".join(info["test_roots"]))
         table.add_row("Sessions", str(info["session_count"]))
         table.add_row("Latest", info["latest_session"])
         table.add_row("Tags", ", ".join(info["tags"]))

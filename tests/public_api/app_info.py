@@ -37,7 +37,8 @@ def test_workspace_info_reports_specs_and_roots(tmp_path, monkeypatch):
         info = Workspace.load().info()
 
         assert str(tmp_path) in info["root"]
-        assert len(info["specs"]) == 2
+        assert info["spec_count"] == 2
+        assert info["test_roots"] == [str(tmp_path)]
 
 
 def test_tag_info_returns_metadata_and_unmasked_specs(tmp_path, monkeypatch):
