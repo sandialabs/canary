@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Generator
+from typing import Literal
 from typing import Type
 
 from ..util import json_helper as json
@@ -279,7 +280,9 @@ class MissingTestInstanceError(RuntimeError):
 class MissingTestInstance:
     file: str | Path | None
 
-    def __bool__(self) -> bool:
+    def __bool__(self) -> Literal[False]:
+        # Literal[False] lets type checkers narrow ``instance = canary.get_instance();
+        # assert instance`` to TestInstance.
         return False
 
     def _raise(self, attr: str) -> Any:

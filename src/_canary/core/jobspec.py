@@ -148,8 +148,11 @@ class SpecDependency:
     def __serialize__(self) -> dict[str, Any]:
         # Store only the spec ID — the full spec object is stored separately in the
         # specs table and its edges in spec_deps.  _reconstruct_specs re-wires the
-        # pointer after loading, so the full blob is never needed here.
-        return {"spec": {"id": self.spec.id}, "when": self.when}
+        # pointer after loading, so the full blob is never needed here.  A dependency
+        # deserialized without that re-wiring (a job rewriting its own lock file) still
+        # holds the ``{"id": ...}`` stub.
+        spec_id = self.spec["id"] if isinstance(self.spec, dict) else self.spec.id
+        return {"spec": {"id": spec_id}, "when": self.when}
 
     @classmethod
     def __deserialize__(cls, d: dict) -> "SpecDependency":

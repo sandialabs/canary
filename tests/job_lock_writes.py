@@ -93,3 +93,35 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
 
     Path(job["exec_dir"], "testcase.lock").unlink()
     assert job_document(job["id"], start=tmp_path)["records"] == doc["records"]
+
+
+UPSTREAM = """\
+import sys
+
+if __name__ == "__main__":
+    sys.exit(0)
+"""
+
+DOWNSTREAM = """\
+import sys
+import canary
+import canary_pyt
+
+canary_pyt.directives.depends_on("up")
+
+if __name__ == "__main__":
+    with canary.get_instance().open() as f:
+        f.add_measurement("combined", 7)
+    sys.exit(0)
+"""
+
+
+def test_a_job_with_dependencies_writes_its_lock(tmp_path):
+    (tmp_path / "up.pyt").write_text(UPSTREAM)
+    (tmp_path / "down.pyt").write_text(DOWNSTREAM)
+    cp = canary(tmp_path, "run", ".")
+    assert cp.returncode == 0, cp.stdout + cp.stderr
+    cp = canary(tmp_path, "query", "jobs", "--terse")
+    (down,) = [j for j in json.loads(cp.stdout) if j["name"] == "down"]
+    cp = canary(tmp_path, "query", "job", down["id"], "--clean")
+    assert json.loads(cp.stdout)["measurements"]["combined"] == 7
