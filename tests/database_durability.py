@@ -255,3 +255,27 @@ def test_selections_self_fk_is_migrated(tmp_path: Path):
     db = WorkspaceDatabase.load(tmp_path)
     db.connect()
     db.close()
+
+
+def test_version_1_results_gain_records(tmp_path: Path):
+    v1_ddl = dbmod.RESULTS_DDL.replace("records TEXT NOT NULL DEFAULT '[]',", "")
+    assert v1_ddl != dbmod.RESULTS_DDL
+    conn = sqlite3.connect(tmp_path / "workspace.sqlite3")
+    conn.execute(v1_ddl.format(name="results"))
+    values = ["a", "t", "t", "/r", "t.pyt", "s1", "t", "DONE", "PASS", "SUCCESS", "", 0]
+    values += ['{"_submitted": 1.0}', "{}"]
+    conn.execute(f"INSERT INTO results VALUES ({', '.join('?' for _ in values)})", values)
+    conn.execute("PRAGMA user_version = 1")
+    conn.commit()
+    conn.close()
+
+    db = WorkspaceDatabase.load(tmp_path)
+    try:
+        db.connect()
+        cols = [r[1] for r in db.connection.execute("PRAGMA table_info(results)")]
+        assert cols == list(dbmod.RESULTS_COLUMNS)
+        assert _pragma(db, "user_version") == SCHEMA_VERSION == 2
+        assert db.get_results()["a"]["records"] == []
+        assert db.select("SELECT * FROM records") == []
+    finally:
+        db.close()

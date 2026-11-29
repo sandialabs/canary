@@ -238,6 +238,8 @@ class WorkspaceDatabase:
             _migrate_results_table(conn)
             _migrate_status_category_skip_to_notrun(conn)
             _migrate_status_category_cancel_to_aborted(conn)
+            _migrate_results_add_records(conn)
+            conn.execute(RECORDS_VIEW_DDL)
             if _get_user_version(conn) != SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self._ready = True
@@ -577,6 +579,7 @@ class WorkspaceDatabase:
             job.status.code,
             json.dumps_min(job.timekeeper),
             json.dumps_min(job.measurements),
+            json.dumps_min(job.records),
         )
         return row
 
@@ -767,16 +770,16 @@ class WorkspaceDatabase:
         return {outcome: count for outcome, count in rows}
 
     def get_schema(self) -> dict[str, str]:
-        """Return a mapping of table name → ``CREATE TABLE`` DDL for the DB."""
+        """Return a mapping of table or view name → its ``CREATE`` DDL."""
         rows = self.connection.execute(
-            "SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name"
+            "SELECT name, sql FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name"
         ).fetchall()
         return {name: ddl for name, ddl in rows}
 
     def get_columns(self) -> dict[str, list[dict[str, Any]]]:
-        """Return a mapping of table name → its columns (``name``, ``type``, ``notnull``, ``pk``)."""
+        """Return a mapping of table or view name → its columns (``name``, ``type``, ``notnull``, ``pk``)."""
         tables = self.connection.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name"
         ).fetchall()
         columns: dict[str, list[dict[str, Any]]] = {}
         for (table,) in tables:
@@ -850,7 +853,7 @@ class WorkspaceDatabase:
         ``file_root``, ``file_path``, ``session``, ``workspace``, ``state``
         (:class:`~_canary.core.job.JobState`), ``status``
         (:class:`~_canary.core.status.Status`), ``timekeeper``
-        (:class:`~_canary.core.timekeeper.Timekeeper`), and ``measurements``.
+        (:class:`~_canary.core.timekeeper.Timekeeper`), ``measurements`` and ``records``.
         """
         d: dict[str, Any] = {}
         d["id"] = row[0]
@@ -866,6 +869,7 @@ class WorkspaceDatabase:
         )
         d["timekeeper"] = json.loads(row[12])
         d["measurements"] = json.loads(row[13])
+        d["records"] = json.loads(row[14] or "[]")
         return d
 
     def put_selection(self, tag: str, specs: list["JobSpec"], **meta: Any) -> None:
@@ -1239,7 +1243,7 @@ class NotASelection(Exception):
 #: :func:`_migrate_results_table` (or a new migration) whenever the on-disk
 #: layout changes.  Version 0 means "unversioned" (any database written before
 #: versioning was introduced); such databases are migrated in place on open.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SELECTIONS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
   tag TEXT,
@@ -1264,6 +1268,7 @@ RESULTS_COLUMNS = (
     "status_code",
     "timekeeper",
     "measurements",
+    "records",
 )
 
 RESULTS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
@@ -1281,8 +1286,20 @@ RESULTS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
             status_code INTEGER,
             timekeeper TEXT,
             measurements TEXT,
+            records TEXT NOT NULL DEFAULT '[]',
             PRIMARY KEY (spec_id, session)
             )"""
+
+#: One row per record of each result (``Job.add_record``), for SQL across jobs and
+#: sessions.  ``record`` is JSON: ``json_extract(record, '$.version')``.
+RECORDS_VIEW_DDL = """CREATE VIEW IF NOT EXISTS records AS
+  SELECT r.spec_id, r.spec_name, r.session,
+    json_extract(e.value, '$.id') AS id,
+    json_extract(e.value, '$.author') AS author,
+    json_extract(e.value, '$.date') AS date,
+    json_extract(e.value, '$.kind') AS kind,
+    json_extract(e.value, '$.record') AS record
+  FROM results AS r, json_each(r.records) AS e"""
 
 
 _PHASE_RANK_SQL = (
@@ -1458,7 +1475,8 @@ def _migrate_results_table(conn: sqlite3.Connection) -> None:
     info = conn.execute("PRAGMA table_info(results)").fetchall()
     cols = [r[1] for r in info]
     colset = set(cols)
-    if not cols or (colset >= set(RESULTS_COLUMNS) and "status_state" not in colset):
+    current = set(RESULTS_COLUMNS) - {"records"}  # added by _migrate_results_add_records
+    if not cols or (colset >= current and "status_state" not in colset):
         return
 
     def pick(*names: str) -> str | None:
@@ -1499,6 +1517,7 @@ def _migrate_results_table(conn: sqlite3.Connection) -> None:
         col("status_code", "-1"),
         "timekeeper" if has_tk else "NULL",
         col("measurements", "'{}'"),
+        "'[]'",
         sub_col or "NULL",
         start_col or "NULL",
         fin_col or "NULL",
@@ -1514,9 +1533,9 @@ def _migrate_results_table(conn: sqlite3.Connection) -> None:
     )
 
     def convert(row: tuple[Any, ...]) -> tuple[Any, ...]:
-        base = list(row[:14])
+        base = list(row[:15])
         if not base[12]:
-            base[12] = _legacy_timekeeper(row[14], row[15], row[16], row[17])
+            base[12] = _legacy_timekeeper(row[15], row[16], row[17], row[18])
         if not base[13]:
             base[13] = "{}"
         if base[11] is None:
@@ -1528,6 +1547,13 @@ def _migrate_results_table(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE results_new RENAME TO results")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_results_id ON results (spec_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_results_session ON results (session)")
+
+
+def _migrate_results_add_records(conn: sqlite3.Connection) -> None:
+    """Add the ``records`` column (schema version 2) to a version-1 ``results`` table."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(results)").fetchall()}
+    if "records" not in cols:
+        conn.execute("ALTER TABLE results ADD COLUMN records TEXT NOT NULL DEFAULT '[]'")
 
 
 def _migrate_status_category_skip_to_notrun(conn: sqlite3.Connection) -> None:

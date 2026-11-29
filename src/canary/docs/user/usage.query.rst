@@ -148,6 +148,10 @@ Use ``canary query db`` for lightweight database introspection:
    canary query db stats
    canary query db schema
    canary query db "SELECT spec_name, status_outcome FROM results LIMIT 10"
+   canary query db "SELECT spec_name, session, author, record FROM records WHERE kind = 'note'"
+
+``results`` holds one row per job per session; the ``records`` view has one row per record
+that a job, a plugin or a person added to a run (see :ref:`extending-measurements`).
 
 This is mainly for diagnostics, debugging, or ad hoc investigation of workspace
 state when higher-level commands are not specific enough.

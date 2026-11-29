@@ -530,3 +530,47 @@ def test_put_results_accepted_write_becomes_latest_row(db: WorkspaceDatabase):
     stale_b = _versioned_job(db, session="b", submitted=20.0, phase="RUNNING", outcome="NONE")
     db.put_results(stale_b)
     assert db.get_results()[a.id]["session"] == "a"
+
+
+def test_records_roundtrip_and_are_queryable_across_jobs(db: WorkspaceDatabase, make_session):
+    session = make_session(db.path.parent, count=3)
+    db.put_specs([job.spec for job in session.jobs])
+    a, b, c = session.jobs[:3]
+    a.add_record("software", {"name": "solver", "version": "2026.2"}, author="Tim Fuller")
+    b.add_record("software", {"name": "solver", "version": "2026.1"}, author="Tim Fuller")
+    b.add_record("note", {"text": "coarse mesh"}, author="Claude")
+    db.put_results(*session.jobs)
+
+    results = db.get_results()
+    assert results[a.id]["records"] == a.records
+    assert results[c.id]["records"] == []
+
+    rows = db.select(
+        "SELECT spec_id, author FROM records "
+        "WHERE kind = 'software' AND json_extract(record, '$.version') = '2026.2'"
+    )
+    assert rows == [{"spec_id": a.id, "author": "Tim Fuller"}]
+    assert {r["kind"] for r in db.select("SELECT kind FROM records")} == {"software", "note"}
+    assert "records" in db.get_schema()
+
+
+def test_a_new_attempt_replaces_the_sessions_records(db: WorkspaceDatabase, make_session):
+    session = make_session(db.path.parent, count=1)
+    job = session.jobs[0]
+    db.put_specs([job.spec])
+    job.add_record("note", {"text": "first attempt"}, author="me")
+    db.put_results(job)
+
+    job.records.clear()  # what setup() does for an in-place rerun
+    job.timekeeper.reset()
+    job.timekeeper.open(at=100.0)
+    job.add_record("note", {"text": "second attempt"}, author="me")
+    db.put_results(job)
+
+    texts = [
+        json_text
+        for (json_text,) in db.connection.execute(
+            "SELECT json_extract(record, '$.text') FROM records"
+        )
+    ]
+    assert texts == ["second attempt"]

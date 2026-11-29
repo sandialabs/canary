@@ -225,6 +225,7 @@ def _jobs_from_result_rows(workspace: Workspace, rows: list[dict[str, Any]]) -> 
         job.status = row["status"]
         job.timekeeper = row["timekeeper"]
         job.measurements = row["measurements"]
+        job.records = row["records"]
         job.state = row["state"]
         if space.joinpath("testcase.lock").exists():
             job.refresh()

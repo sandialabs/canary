@@ -13,6 +13,9 @@
   never worked. The `set_attribute` directive is unchanged.
 - **`canary_git` adds a `file` record instead of a `git` measurement.** The record also
   carries the file's `sha256`.
+- **Records are stored in the workspace database** (schema version 2), in a `records`
+  column of `results`. A `records` view has one row per record for SQL across jobs and
+  sessions. Version-1 databases are migrated when opened; older canary refuses version 2.
 
 ## Unreleased: one app layer under the CLI, the API and the TUI
 

@@ -91,7 +91,15 @@ Canary stamps each record with an ``id``, the ``date`` and its ``author``:
 (``Tim Fuller``), an agent (``Claude``), or the job itself.  ``kind`` groups records: ``run``, ``description``, ``note``, ``software``,
 ``file``, or a plugin's own (``myplugin.kind``).  ``record`` is a JSON-serializable dict.
 
-``canary query job JOB_ID records`` shows a job's records.
+``canary query job JOB_ID records`` shows a job's records.  They are also stored with the
+job's result in the workspace database, so they outlive the session's lock files, and the
+``records`` view (one row per record: ``spec_id``, ``spec_name``, ``session``, ``id``,
+``author``, ``date``, ``kind``, ``record``) answers questions across jobs and sessions:
+
+.. code-block:: console
+
+   $ canary query db "SELECT spec_name, session FROM records
+       WHERE kind = 'software' AND json_extract(record, '$.version') = '2026.2'"
 
 .. warning::
 

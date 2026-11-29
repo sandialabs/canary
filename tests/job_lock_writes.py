@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from _canary.app.queries import job_document
+
 BODY = """\
 import sys
 import time
@@ -78,3 +80,15 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
     assert by_kind["software"]["record"] == {"name": "solver", "version": "2026.2"}
     assert by_kind["note"]["author"] == "Claude"
     assert len({r["id"] for r in doc["records"]}) == 3
+
+    sql = "SELECT kind, author FROM records ORDER BY kind"
+    cp = canary(tmp_path, "query", "db", "--terse", sql)
+    assert cp.returncode == 0, cp.stderr
+    assert json.loads(cp.stdout) == [
+        {"kind": "file", "author": "canary_git"},
+        {"kind": "note", "author": "Claude"},
+        {"kind": "software", "author": "case"},
+    ]
+
+    Path(job["exec_dir"], "testcase.lock").unlink()
+    assert job_document(job["id"], start=tmp_path)["records"] == doc["records"]

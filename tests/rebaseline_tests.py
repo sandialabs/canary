@@ -199,6 +199,7 @@ class _FakeDB:
                 "status": object(),
                 "timekeeper": object(),
                 "measurements": {},
+                "records": [],
                 "state": object(),
             },
             "id-b": {
@@ -208,6 +209,7 @@ class _FakeDB:
                 "status": object(),
                 "timekeeper": object(),
                 "measurements": {},
+                "records": [],
                 "state": object(),
             },
         }
@@ -220,6 +222,7 @@ class _FakeDB:
                     "status": object(),
                     "timekeeper": object(),
                     "measurements": {},
+                    "records": [],
                     "state": object(),
                 },
                 {
@@ -229,6 +232,7 @@ class _FakeDB:
                     "status": object(),
                     "timekeeper": object(),
                     "measurements": {},
+                    "records": [],
                     "state": object(),
                 },
             ]

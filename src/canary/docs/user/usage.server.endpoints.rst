@@ -138,14 +138,15 @@ relative to the workspace, as ``name:path`` under an allowed root, or as ``…/n
    One read-only SQL ``SELECT`` (``sql``) on the workspace database:
    ``{"rows": [...], "truncated": bool}``, at most 10 000 rows.  ``params`` holds the
    values of the statement's ``?`` parameters, in order.  With ``parse_json``, JSON text
-   columns (``measurements``, ``timekeeper``, ``specs.data``) come as objects, a
+   columns (``measurements``, ``records``, ``timekeeper``, ``specs.data``, the ``records``
+   view's ``record``) come as objects, a
    ``measurements`` column as in job records.  Anything but a single ``SELECT``, or bad
    SQL: ``400`` (``PRAGMA`` too: use ``/canary/query/db/schema``).  A column holding an absolute path is shown as a job
    record's paths are; paths inside JSON columns (``specs.data``) are returned as stored.
 
 ``/canary/query/db/schema``, ``/canary/query/db/schema/{path:path}``
-   The database's tables, as ``{table: {"columns": [{"name", "type", "notnull", "pk"}],
-   "sql": "CREATE TABLE ..."}}``; with a path, part of it
+   The database's tables and views, as ``{table: {"columns": [{"name", "type", "notnull",
+   "pk"}], "sql": "CREATE TABLE ..."}}``; with a path, part of it
    (``.../schema/results/columns``).
 
 ``/canary/query/db/stats``

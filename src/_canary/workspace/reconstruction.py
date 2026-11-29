@@ -183,4 +183,5 @@ def job_from_result(
     job.state = result["state"]
     job.timekeeper = result["timekeeper"]
     job.measurements = result["measurements"]
+    job.records = result["records"]
     return job
