@@ -13,6 +13,7 @@ automatically by the plugin manager when running from an editable checkout.
 """
 
 from . import agent
+from . import annotate
 from . import archive
 from . import collect
 from . import config
@@ -30,7 +31,6 @@ from . import location
 from . import log
 from . import query
 from . import rebaseline
-from . import record
 from . import report
 from . import rm
 from . import run
@@ -44,6 +44,7 @@ from . import view
 
 plugins = [
     agent,
+    annotate,
     archive,
     collect,
     config,
@@ -61,7 +62,6 @@ plugins = [
     log,
     query,
     rebaseline,
-    record,
     report,
     rm,
     run,

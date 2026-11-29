@@ -57,7 +57,7 @@ anchor when under it), ``session``, ``phase``, ``exit_code``, ``status`` (``cate
 
 
 def job_history(spec_id: str, start: Path | str | None = None) -> list[JobRecord]:
-    """Every result recorded for *spec_id*, oldest first.
+    """Every result recorded for *spec_id*, oldest first, each with its run's ``records``.
 
     Args:
         spec_id: The spec ID (a unique prefix, or a name) to get history for
@@ -69,7 +69,10 @@ def job_history(spec_id: str, start: Path | str | None = None) -> list[JobRecord
     ws = Workspace.load(start) if start else Workspace.load()
     spec_id = resolve_job_id(ws, spec_id)
     cache: dict = {}
-    return [row_to_job_entry(ws, r, cache) for r in ws.db.get_result_history(spec_id)]
+    return [
+        row_to_job_entry(ws, r, cache) | {"records": r["records"]}
+        for r in ws.db.get_result_history(spec_id)
+    ]
 
 
 #: The sections of a job's ``testcase.lock`` its document adds to its record.

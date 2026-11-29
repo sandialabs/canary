@@ -1,0 +1,162 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+"""``canary annotate``: from inside a job (CANARY_LOCKFILE), and on a finished run (--job)."""
+
+import getpass
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+JOB = """\
+import os
+import subprocess
+import sys
+import canary
+
+def annotate(*args):
+    return subprocess.run([sys.executable, "-m", "canary", "annotate", *args],
+                          capture_output=True, text=True)
+
+def test():
+    os.makedirs("scratch")
+    os.chdir("scratch")  # away from testcase.lock, as solver scripts do
+    cp = annotate(
+        "-r", "software", "name=my_fe_solver", "version=2026.10",
+        "-r", "note", "text=refined mesh",
+        "-m", "max_stress=412.5", "-m", "solver=fast",
+        "--author", "Claude",
+    )
+    assert cp.returncode == 0, cp.stderr
+    cp = annotate("-r", "file", '{"path": "out.exo", "bytes": 1024}')
+    assert cp.returncode == 0, cp.stderr
+    cp = annotate("-m", "max_stress=1")
+    assert cp.returncode == 1 and "already recorded" in cp.stderr, cp.stderr
+    assert canary.get_instance().id == os.environ["CANARY_JOB_ID"]
+
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+PASS = """\
+import sys
+def test():
+    pass
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+
+def canary(cwd: Path, *args: str) -> subprocess.CompletedProcess:
+    argv = [sys.executable, "-m", "canary", *args]
+    return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=120)
+
+
+def query_jobs(cwd: Path, *args: str) -> list[dict]:
+    cp = canary(cwd, "query", "jobs", "--terse", *args)
+    assert cp.returncode == 0, cp.stderr
+    return json.loads(cp.stdout)
+
+
+def results(cwd: Path) -> list[dict]:
+    sql = "SELECT rowid, session, measurements, records FROM results ORDER BY rowid"
+    cp = canary(cwd, "query", "db", "--terse", sql)
+    assert cp.returncode == 0, cp.stderr
+    return [
+        {**r, "measurements": json.loads(r["measurements"]), "records": json.loads(r["records"])}
+        for r in json.loads(cp.stdout)
+    ]
+
+
+def test_annotate_from_inside_a_job(tmp_path):
+    (tmp_path / "case.pyt").write_text(JOB)
+    canary(tmp_path, "run", ".")
+    (job,) = query_jobs(tmp_path)
+    assert job["status"]["outcome"] == "SUCCESS", canary(tmp_path, "log", job["id"]).stdout
+    assert job["measurements"]["max_stress"] == 412.5
+    assert job["measurements"]["solver"] == "fast"
+
+    lock = json.loads((Path(job["exec_dir"]) / "testcase.lock").read_text())
+    by_kind = {r["kind"]: r for r in lock["records"]}
+    assert by_kind["software"]["record"] == {"name": "my_fe_solver", "version": "2026.10"}
+    assert by_kind["software"]["author"] == "Claude"
+    assert by_kind["note"]["record"] == {"text": "refined mesh"}
+    assert by_kind["file"]["record"] == {"path": "out.exo", "bytes": 1024}
+    assert by_kind["file"]["author"] == getpass.getuser()
+    assert "measurement" not in by_kind  # the job's own measurements are not annotations
+
+
+def test_annotate_a_finished_run(tmp_path):
+    (tmp_path / "case.pyt").write_text(PASS)
+    canary(tmp_path, "run", ".")
+    canary(tmp_path, "run", "--only", "all", ".")
+    first, second = results(tmp_path)
+
+    cp = canary(
+        tmp_path, "annotate", "--job", "case", "--session", first["session"],
+        "-r", "note", "text=accepted for review", "-m", "verdict=accepted",
+        "--author", "Tim Fuller",
+    )  # fmt: skip
+    assert cp.returncode == 0, cp.stderr
+    old, latest = results(tmp_path)
+    assert [old["rowid"], latest["rowid"]] == [first["rowid"], second["rowid"]]
+    assert latest == second  # annotating an older run leaves the latest alone
+    assert old["measurements"]["verdict"] == "accepted"
+    note, measured = old["records"][-2:]
+    assert (note["kind"], note["author"]) == ("note", "Tim Fuller")
+    assert note["record"] == {"text": "accepted for review"}
+    assert (measured["kind"], measured["author"]) == ("measurement", "Tim Fuller")
+    assert measured["record"] == {"name": "verdict", "value": "accepted"}
+
+    (job,) = query_jobs(tmp_path, "--session", first["session"])
+    lock = json.loads((Path(job["exec_dir"]) / "testcase.lock").read_text())
+    assert lock["records"] == old["records"]
+
+    cp = canary(tmp_path, "annotate", "--job", "case", "--session", first["session"],
+                "-m", "verdict=rejected")  # fmt: skip
+    assert cp.returncode == 1 and "already recorded" in cp.stderr
+    cp = canary(tmp_path, "annotate", "--job", "case", "--session", first["session"],
+                "-m", "verdict=rejected", "--replace")  # fmt: skip
+    assert cp.returncode == 0, cp.stderr
+    old, _ = results(tmp_path)
+    assert old["measurements"]["verdict"] == "rejected"
+    cp = canary(tmp_path, "query", "job", "case", "--all-runs", "--terse")
+    history = json.loads(cp.stdout)
+    assert [run["records"] for run in history] == [old["records"], latest["records"]]
+    assert old["records"][-1]["record"] == {
+        "name": "verdict", "value": "rejected", "previous": "accepted"
+    }  # fmt: skip
+
+
+def test_annotate_a_run_whose_lock_is_gone(tmp_path):
+    (tmp_path / "case.pyt").write_text(PASS)
+    canary(tmp_path, "run", ".")
+    (job,) = query_jobs(tmp_path)
+    (Path(job["exec_dir"]) / "testcase.lock").unlink()
+    cp = canary(tmp_path, "annotate", "--job", job["id"], "-r", "note", "text=lock lost")
+    assert cp.returncode == 0, cp.stderr
+    assert "annotating the database only" in cp.stderr
+    (row,) = results(tmp_path)
+    assert row["records"][-1]["record"] == {"text": "lock lost"}
+
+
+def test_annotate_outside_a_job_needs_job(tmp_path, monkeypatch):
+    monkeypatch.delenv("CANARY_LOCKFILE", raising=False)
+    cp = canary(tmp_path, "annotate", "-r", "note", "text=hi")
+    assert cp.returncode == 1
+    assert "must run inside a canary job" in cp.stderr
+
+
+def test_annotate_rejects_bad_arguments(tmp_path, monkeypatch):
+    monkeypatch.setenv("CANARY_LOCKFILE", str(tmp_path / "testcase.lock"))
+    for args, error in [
+        ((), "give -r KIND"),
+        (("-r", "note", "oops"), "expected NAME=VALUE"),
+        (("-r", "text=hi"), "needs a record kind"),
+        (("-r", "file", "[1]"), "expected NAME=VALUE"),
+        (("--session", "x", "-m", "a=1"), "--session needs --job"),
+    ]:
+        cp = canary(tmp_path, "annotate", *args)
+        assert cp.returncode == 1, args
+        assert error in cp.stderr, (args, cp.stderr)

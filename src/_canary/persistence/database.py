@@ -624,6 +624,24 @@ class WorkspaceDatabase:
         with self.transaction():
             self.connection.executemany(sql, rows)
 
+    def update_annotations(
+        self, spec_id: str, session: str, measurements: Any, records: list[dict[str, Any]]
+    ) -> None:
+        """Replace one result's measurements and records in place.
+
+        A plain ``UPDATE`` (not :meth:`put_results`): the row keeps its rowid, so which result
+        is a job's latest does not change.
+
+        Raises:
+            LookupError: If there is no result of *spec_id* in *session*.
+        """
+        sql = "UPDATE results SET measurements = ?, records = ? WHERE spec_id = ? AND session = ?"
+        params = (json.dumps_min(measurements), json.dumps_min(records), spec_id, session)
+        with self.transaction():
+            cursor = self.connection.execute(sql, params)
+        if cursor.rowcount == 0:
+            raise LookupError(f"no result of {spec_id[:7]} in session {session}")
+
     def reconcile_running_jobs(
         self,
         session: str,

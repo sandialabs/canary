@@ -197,7 +197,7 @@ class Measurements:
             yield item
 
 
-#: Set in a job's environment: its lock file, id and session (``canary record`` reads them).
+#: Set in a job's environment: its lock file, id and session (``canary annotate`` reads them).
 LOCKFILE_ENV = "CANARY_LOCKFILE"
 JOB_ID_ENV = "CANARY_JOB_ID"
 SESSION_ENV = "CANARY_SESSION"

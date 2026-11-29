@@ -16,11 +16,12 @@
 - **Each job records the run of each upstream job it used**: a `dependency` record by
   `canary` with the upstream's id, name, session, exec path and outcome. Rerunning only
   the downstream job records the earlier session the upstream ran in.
-- **`canary record`** adds records and measurements from inside a job that is not Python
-  (`canary record software name=solver version=2026.2`, `--measurement NAME=VALUE`). Canary
-  sets `CANARY_LOCKFILE`, `CANARY_JOB_ID` and `CANARY_SESSION` in every job's environment;
-  `canary.get_instance()` falls back to `CANARY_LOCKFILE` outside the job's directory.
-  Records added without an author are signed by the user.
+- **`canary annotate`** adds records (`-r KIND KEY=VALUE...`) and measurements
+  (`-m NAME=VALUE`) from inside a job that is not Python, or with `--job ID [--session S]`
+  to a finished run. Canary sets `CANARY_LOCKFILE`, `CANARY_JOB_ID` and `CANARY_SESSION`
+  in every job's environment; `canary.get_instance()` falls back to `CANARY_LOCKFILE`
+  outside the job's directory. A measurement added after the fact also gets a
+  `measurement` record. Records added without an author are signed by the user.
 - **Records are stored in the workspace database** (schema version 2), in a `records`
   column of `results`. A `records` view has one row per record for SQL across jobs and
   sessions. Version-1 databases are migrated when opened; older canary refuses version 2.

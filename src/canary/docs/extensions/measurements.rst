@@ -60,37 +60,55 @@ them when it saves the job after the run, whether the job passed, failed or time
 the block exits, after the block's other values are written.  What was added is written
 even if the block raises; a job killed inside the block loses it.
 
-.. _canary-record:
+.. _canary-annotate:
 
-From a shell job: ``canary record``
------------------------------------
+From a shell job, or after the run: ``canary annotate``
+-------------------------------------------------------
 
 A job that is not Python (a shell script, a solver's wrapper) adds records and
-measurements with ``canary record``.  It must run inside a canary job: canary sets these
-in every job's environment, and ``canary record`` writes to the lock they name, from any
-directory the job has moved to:
+measurements with ``canary annotate``.  Run without ``--job``, it must run inside a canary
+job: canary sets these in every job's environment, and ``canary annotate`` writes to the
+lock they name, from any directory the job has moved to:
 
 ``CANARY_LOCKFILE``
   The absolute path of the job's ``testcase.lock``.
 ``CANARY_JOB_ID``
-  The job's ID.  ``canary record`` refuses a lock that is not this job's.
+  The job's ID.  ``canary annotate`` refuses a lock that is not this job's.
 ``CANARY_SESSION``
   The session the job runs in.
 
 .. code-block:: console
 
-   canary record software name=my_fe_solver version=2026.2
-   canary record note text="refined mesh at fillet" --author Claude
-   canary record file --json '{"path": "out.exo", "bytes": 1024}'
-   canary record --measurement max_stress=412.5 --measurement solver.iterations=17
+   canary annotate -r software name=my_fe_solver version=2026.2
+   canary annotate -r note text="refined mesh at fillet" --author Claude
+   canary annotate -r file '{"path": "out.exo", "bytes": 1024}'
+   canary annotate -m max_stress=412.5 -m solver.iterations=17
 
-Record fields are strings, so ``version=2026.10`` stays ``"2026.10"``; use ``--json`` (or
-``--json -`` to read stdin) for numbers and nested values.  Measurement values are parsed
-as JSON, falling back to a string.  ``--author`` defaults to the user, and ``--replace``
-replaces measurements already recorded this run.  Each call is one locked write, so
-several processes of a job may call it at once.  ``canary.get_instance()`` also finds the
-job through ``CANARY_LOCKFILE`` when there is no ``testcase.lock`` in the current
-directory.
+``-r KIND`` takes ``KEY=VALUE`` fields, which are strings (``version=2026.10`` stays
+``"2026.10"``), or a JSON object for numbers and nested values (``-`` reads it from
+stdin).  ``-m`` values are parsed as JSON, falling back to a string.  ``-r`` and ``-m`` may
+be repeated; each call is one locked write, so several processes of a job may call it at
+once.  ``--author`` defaults to the user, and ``--replace`` replaces measurements already
+recorded.  ``canary.get_instance()`` also finds the job through ``CANARY_LOCKFILE`` when
+there is no ``testcase.lock`` in the current directory.
+
+After the run
+~~~~~~~~~~~~~
+
+With ``--job``, ``canary annotate`` adds to a finished run: the job's latest, or its run in
+``--session``.  This is for a person's or an agent's judgment of a result:
+
+.. code-block:: console
+
+   canary annotate --job JOB_ID -r note text="accepted for review" -m verdict=accepted
+   canary annotate --job JOB_ID --session SESSION -m verdict=rejected --replace
+
+The run's lock file and its database row are both updated; the row is updated in place,
+so annotating an older run does not change which run is the job's latest.  If the lock
+file is gone, only the database is updated, with a warning.  Each measurement added after
+the fact also gets a ``measurement`` record (``name``, ``value`` and, when it replaced one,
+``previous``) by its author, so it is told apart from a value the job produced.  Runs that
+are not done are refused.
 
 Records
 -------
@@ -107,9 +125,9 @@ measurements.
   Appends a record from inside the job (``with canary.get_instance().open() as f``).
   ``author`` defaults to the user running canary.
 
-``canary record KIND KEY=VALUE ...``
-  Appends a record from a shell script or any other program the job runs (see
-  :ref:`canary-record`).
+``canary annotate -r KIND KEY=VALUE ...``
+  Appends a record from a shell script or any other program the job runs, or to a
+  finished run (see :ref:`canary-annotate`).
 
 Canary stamps each record with an ``id``, the ``date`` and its ``author``:
 
@@ -125,8 +143,8 @@ Canary stamps each record with an ``id``, the ``date`` and its ``author``:
 
 ``author`` names who added the record: a plugin (``canary_git``), a person
 (``Tim Fuller``), an agent (``Claude``), or the job itself.  ``kind`` groups records:
-``run``, ``description``, ``note``, ``software``, ``file``, ``dependency``, or a plugin's
-own (``myplugin.kind``).  ``record`` is a JSON-serializable dict.
+``run``, ``description``, ``note``, ``software``, ``file``, ``dependency``, ``measurement``,
+or a plugin's own (``myplugin.kind``).  ``record`` is a JSON-serializable dict.
 
 Canary itself adds a ``dependency`` record, by ``canary``, for each upstream job when a job
 starts: which run of it the job used.  Its ``session`` is the session that produced the
@@ -137,7 +155,8 @@ upstream result, which is an earlier one when only the downstream job is rerun:
    {"id": "<upstream job id>", "name": "a", "session": "2026-11-28T19-36-58.360913",
     "exec_path": "a", "outcome": "SUCCESS", "when": "on_success"}
 
-``canary query job JOB_ID records`` shows a job's records.  They are also stored with the
+``canary query job JOB_ID records`` shows a job's records, and ``canary query job JOB_ID
+--all-runs`` each run's, oldest first.  They are also stored with the
 job's result in the workspace database, so they outlive the session's lock files, and the
 ``records`` view (one row per record: ``spec_id``, ``spec_name``, ``session``, ``id``,
 ``author``, ``date``, ``kind``, ``record``) answers questions across jobs and sessions:
