@@ -151,11 +151,11 @@ def test_annotate_outside_a_job_needs_job(tmp_path, monkeypatch):
 def test_annotate_rejects_bad_arguments(tmp_path, monkeypatch):
     monkeypatch.setenv("CANARY_LOCKFILE", str(tmp_path / "testcase.lock"))
     for args, error in [
-        ((), "give -r KIND"),
+        ((), "nothing to add"),
         (("-r", "note", "oops"), "expected NAME=VALUE"),
         (("-r", "text=hi"), "needs a record kind"),
         (("-r", "file", "[1]"), "expected NAME=VALUE"),
-        (("--session", "x", "-m", "a=1"), "--session needs --job"),
+        (("--session", "x", "-m", "a=1"), "a session needs a job"),
     ]:
         cp = canary(tmp_path, "annotate", *args)
         assert cp.returncode == 1, args

@@ -21,7 +21,8 @@
   to a finished run. Canary sets `CANARY_LOCKFILE`, `CANARY_JOB_ID` and `CANARY_SESSION`
   in every job's environment; `canary.get_instance()` falls back to `CANARY_LOCKFILE`
   outside the job's directory. A measurement added after the fact also gets a
-  `measurement` record. Records added without an author are signed by the user.
+  `measurement` record. Records added without an author are signed by the user. The
+  request server's `/canary/annotate` annotates a finished run the same way.
 - **Records are stored in the workspace database** (schema version 2), in a `records`
   column of `results`. A `records` view has one row per record for SQL across jobs and
   sessions. Version-1 databases are migrated when opened; older canary refuses version 2.

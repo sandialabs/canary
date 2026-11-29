@@ -105,7 +105,8 @@ With ``--job``, ``canary annotate`` adds to a finished run: the job's latest, or
 
 The run's lock file and its database row are both updated; the row is updated in place,
 so annotating an older run does not change which run is the job's latest.  If the lock
-file is gone, only the database is updated, with a warning.  Each measurement added after
+file is gone, only the database is updated, with a warning.  The request server's
+``/canary/annotate`` does the same (:doc:`/user/usage.server.endpoints`).  Each measurement added after
 the fact also gets a ``measurement`` record (``name``, ``value`` and, when it replaced one,
 ``previous``) by its author, so it is told apart from a value the job produced.  Runs that
 are not done are refused.

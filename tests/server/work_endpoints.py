@@ -222,3 +222,37 @@ def test_hpc_run_goes_through_canary_hpcs_application_layer(root, serving):
         {"path": "/canary/hpc/run", "request": {"pathspec": ["failing"], "hpc_backend": "local"}},
     )
     assert wait_result(root, "h2")["data"]["exit_code"] not in (0, 7)
+
+
+def test_annotate_adds_to_a_finished_run(root, serving):
+    drop(root, "r", run(["ok"]))
+    assert wait_result(root, "r")["data"]["exit_code"] == 0
+    (job,) = _do(root, "q", "/canary/query/jobs")["data"]
+
+    result = _do(
+        root, "a1", "/canary/annotate", job=job["name"], author="Claude",
+        records=[{"kind": "note", "record": {"text": "accepted for review"}}],
+        measurements={"verdict": "accepted"},
+    )  # fmt: skip
+    assert result["state"] == "done", result
+    note, measured = result["data"]["records"]
+    assert (note["kind"], note["author"], note["record"]) == (
+        "note", "Claude", {"text": "accepted for review"}
+    )  # fmt: skip
+    assert measured["record"] == {"name": "verdict", "value": "accepted"}
+    stored = _do(root, "q2", f"/canary/query/job/{job['id']}")["data"]
+    assert stored["measurements"]["verdict"] == "accepted"
+    assert stored["records"][-2:] == [note, measured]
+
+    again = _do(root, "a2", "/canary/annotate", job=job["id"], measurements={"verdict": "no"})
+    assert (again["state"], again["status_code"]) == ("rejected", 409)
+    unknown = _do(root, "a3", "/canary/annotate", job="nope", measurements={"x": 1})
+    assert (unknown["state"], unknown["status_code"]) == ("rejected", 404)
+    no_job = _do(root, "a4", "/canary/annotate", measurements={"x": 1})
+    assert (no_job["state"], no_job["status_code"]) == ("rejected", 400)
+    no_session = _do(
+        root, "a5", "/canary/annotate", job=job["id"], session="nope", measurements={"x": 1}
+    )
+    assert (no_session["state"], no_session["status_code"]) == ("rejected", 404)
+    nothing = _do(root, "a6", "/canary/annotate", job=job["id"])
+    assert (nothing["state"], nothing["status_code"]) == ("rejected", 400)

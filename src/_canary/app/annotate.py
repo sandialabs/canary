@@ -1,22 +1,29 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""Annotate a finished run of a job: add records and measurements after the fact."""
+"""Annotate a job's run with records and measurements: the running job, or a finished run."""
 
+import dataclasses
+import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+from ..core.job import JOB_ID_ENV
+from ..core.job import LOCKFILE_ENV
 from ..core.job import JobPhase
 from ..core.job import MeasurementExists
 from ..core.job import Measurements
 from ..core.job import default_author
 from ..core.job import make_record
 from ..core.job import unnest_measurements
+from ..testinst import load_instance
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import file_lock
 from ..workspace.workspace import Workspace
+from .options import field
 from .query_helpers import job_row_in_session
 from .query_helpers import resolve_job_id
 from .query_helpers import resolve_session_dir
@@ -28,82 +35,159 @@ if TYPE_CHECKING:
 logger = logging.get_logger(__name__)
 
 
-def annotate_run(
-    job: str,
-    *,
-    session: str | None = None,
-    records: list[tuple[str, dict[str, Any]]] | None = None,
-    measurements: dict[str, Any] | None = None,
-    replace: bool = False,
-    author: str | None = None,
-    start: Path | str | None = None,
-) -> None:
-    """Add *records* and *measurements* to the finished run of *job* in *session*.
+@dataclass
+class AnnotationRecord:
+    """A record to add: its *kind* (``note``, ``software``, ...) and its fields."""
 
-    The run is the job's latest, or its run in *session* (a name, a unique prefix, or
-    ``latest``).  Its lock file is updated, then its database row in place, so which run
-    is the job's latest does not change.  Each measurement also gets a ``measurement``
-    record by *author* (the user by default), so a value added after the fact is told
-    apart from one the job produced.  Nothing is written if a measurement exists and not
-    *replace*.
+    kind: str
+    record: dict[str, Any] = dataclasses.field(default_factory=dict)
+
+
+def parse_measurement(arg: str) -> dict[str, Any]:
+    """``NAME=VALUE``, the value parsed as JSON or, failing that, kept as a string."""
+    name, sep, value = arg.partition("=")
+    if not sep or not name:
+        raise ValueError(f"expected NAME=VALUE, got {arg!r}")
+    try:
+        return {name: json.loads(value)}
+    except ValueError:
+        return {name: value}
+
+
+@dataclass
+class AnnotateOptions:
+    """What to add to a job's run (*records* and *measurements*, by *author*), and which run.
+
+    Without *job*, the job this process runs inside (``CANARY_LOCKFILE``); with it, that
+    job's finished run: its latest, or the one in *session*.
+    """
+
+    records: list[AnnotationRecord] = field(
+        default_factory=list, help="Records to add, each a kind and its fields"
+    )
+    measurements: dict[str, Any] = field(
+        default_factory=dict,
+        flags=("-m", "--measurement"),
+        metavar="NAME=VALUE",
+        parse=parse_measurement,
+        help="Add a measurement; the value is parsed as JSON, falling back to a string "
+        "(repeatable)",
+    )
+    replace: bool = field(
+        default=False, flags=("--replace",), help="Replace measurements already recorded"
+    )
+    author: str | None = field(
+        default=None, flags=("--author",), help="Who adds the annotations (default: the user)"
+    )
+    job: str | None = field(
+        default=None,
+        flags=("--job",),
+        metavar="JOBID",
+        help="Annotate this job's finished run (an ID prefix or a name)",
+    )
+    session: str | None = field(
+        default=None,
+        flags=("--session",),
+        help="With --job, the run in this session (a name, a prefix or 'latest'; default: "
+        "the job's latest run)",
+    )
+
+
+class RunNotDone(ValueError):
+    """The run to annotate after the fact has not finished."""
+
+
+def annotate(options: AnnotateOptions, workspace: Workspace | None = None) -> list[dict[str, Any]]:
+    """Add *options*' records and measurements to the run it names; return the records added.
 
     Raises:
-        ValueError: If *job* matches no job, or the run is not done.
+        ValueError: If there is nothing to add, or *session* is given without *job*, or
+            without *job* this is not inside a canary job.
         LookupError: If the job has no result (in *session*).
+        RunNotDone: If the run is not done.
         MeasurementExists: If a measurement was recorded already (and not *replace*).
     """
-    ws = Workspace.load(start) if start else Workspace.load()
-    job_id = resolve_job_id(ws, job)
-    if session is None:
-        row = ws.db.get_results([job_id]).get(job_id)
+    if not options.records and not options.measurements:
+        raise ValueError("nothing to add: give records or measurements")
+    if options.session and not options.job:
+        raise ValueError("a session needs a job")
+    if options.job is None:
+        return annotate_this_job(options)
+    return annotate_run(options, workspace or Workspace.load())
+
+
+def annotate_this_job(options: AnnotateOptions) -> list[dict[str, Any]]:
+    """Annotate the job this process runs inside, found through ``CANARY_LOCKFILE``."""
+    lockfile = os.getenv(LOCKFILE_ENV)
+    if not lockfile:
+        raise ValueError(
+            f"without a job, annotate must run inside a canary job ({LOCKFILE_ENV} is not set)"
+        )
+    instance = load_instance(Path(lockfile))
+    if (job_id := os.getenv(JOB_ID_ENV)) and job_id != instance.id:
+        raise ValueError(f"{lockfile} is not the lock of job {job_id} ({JOB_ID_ENV})")
+    with instance.open() as f:
+        added = [f.add_record(r.kind, r.record, author=options.author) for r in options.records]
+        for name, value in options.measurements.items():
+            f.add_measurement(name, value, replace=options.replace)
+    return added
+
+
+def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[str, Any]]:
+    """Annotate the finished run *options* names.
+
+    Its lock file is updated, then its database row in place, so which run is the job's
+    latest does not change.  Each measurement also gets a ``measurement`` record by the
+    author, so a value added after the fact is told apart from one the job produced.
+    Nothing is written if a measurement exists and not *replace*.
+    """
+    assert options.job is not None
+    job_id = resolve_job_id(workspace, options.job)
+    if options.session is None:
+        row = workspace.db.get_results([job_id]).get(job_id)
     else:
-        row = job_row_in_session(ws, job_id, resolve_session_dir(ws, session).name)
+        session = resolve_session_dir(workspace, options.session).name
+        row = job_row_in_session(workspace, job_id, session)
     if row is None:
-        where = f" in session {session}" if session is not None else ""
+        where = f" in session {options.session}" if options.session is not None else ""
         raise LookupError(f"job {job_id[:7]} has no result{where}")
     if row["state"].phase is not JobPhase.DONE:
-        raise ValueError(f"job {job_id[:7]} in session {row['session']} is not done")
+        raise RunNotDone(f"job {job_id[:7]} in session {row['session']} is not done")
 
-    author = author or default_author()
-    records = records or []
-    measurements = measurements or {}
-    lockfile = row_exec_dir(ws, row) / "testcase.lock"
+    lockfile = row_exec_dir(workspace, row) / "testcase.lock"
     if lockfile.exists():
         with file_lock(lockfile):
             stored: "Job" = json.loads(lockfile.read_text())
-            add_annotations(
-                stored.records, stored.measurements, records, measurements, replace, author
-            )
+            added = add_annotations(stored.records, stored.measurements, options)
             json.safesave(lockfile, stored)
-        all_records, all_measurements = stored.records, stored.measurements
+        records, measurements = stored.records, stored.measurements
     else:
         logger.warning(f"{lockfile} is gone; annotating the database only")
-        all_records = list(row["records"])
-        all_measurements = as_measurements(row["measurements"])
-        add_annotations(all_records, all_measurements, records, measurements, replace, author)
-    ws.db.update_annotations(job_id, row["session"], all_measurements, all_records)
+        records, measurements = list(row["records"]), as_measurements(row["measurements"])
+        added = add_annotations(records, measurements, options)
+    workspace.db.update_annotations(job_id, row["session"], measurements, records)
+    return added
 
 
 def add_annotations(
-    stored_records: list[dict[str, Any]],
-    stored: Measurements,
-    records: list[tuple[str, dict[str, Any]]],
-    measurements: dict[str, Any],
-    replace: bool,
-    author: str,
-) -> None:
-    if not replace and (taken := [name for name in measurements if name in stored.data]):
+    records: list[dict[str, Any]], measurements: Measurements, options: AnnotateOptions
+) -> list[dict[str, Any]]:
+    if not options.replace and (
+        taken := [name for name in options.measurements if name in measurements.data]
+    ):
         raise MeasurementExists(
-            f"measurements {taken} were already recorded; pass --replace to replace them"
+            f"measurements {taken} were already recorded; replace them to change them"
         )
-    for kind, fields in records:
-        stored_records.append(make_record(kind, fields, author=author))
-    for name, value in measurements.items():
+    author = options.author or default_author()
+    added = [make_record(r.kind, r.record, author=author) for r in options.records]
+    for name, value in options.measurements.items():
         entry: dict[str, Any] = {"name": name, "value": value}
-        if name in stored.data:
-            entry["previous"] = stored.data[name]
-        stored.add_measurement(name, value)
-        stored_records.append(make_record("measurement", entry, author=author))
+        if name in measurements.data:
+            entry["previous"] = measurements.data[name]
+        measurements.add_measurement(name, value)
+        added.append(make_record("measurement", entry, author=author))
+    records.extend(added)
+    return added
 
 
 def as_measurements(value: Any) -> Measurements:

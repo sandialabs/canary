@@ -18,6 +18,9 @@ from typing import Callable
 from typing import Generator
 
 from _canary import config
+from _canary.app.annotate import AnnotateOptions
+from _canary.app.annotate import RunNotDone
+from _canary.app.annotate import annotate as app_annotate
 from _canary.app.collect import CollectOptions
 from _canary.app.collect import collect as app_collect
 from _canary.app.pathspec import ScanPathsRequest
@@ -35,6 +38,7 @@ from _canary.app.selection import select as app_select
 from _canary.config import ConfigError
 from _canary.config.argparsing import Parser
 from _canary.config.argparsing import make_argument_parser
+from _canary.core.job import MeasurementExists
 from _canary.error import SessionTerminated
 from _canary.error import StopExecution
 from _canary.persistence.database import NotASelection
@@ -46,6 +50,8 @@ from .dispatch import EndpointRegistry
 from .dispatch import RequestError
 from .models import DeleteSelectionRequest
 from .models import RenameSelectionRequest
+from .query import _session
+from .query import resolve_job_id
 from .roots import check_paths
 from .roots import scanned_paths
 
@@ -226,7 +232,31 @@ def rebaseline(request: RebaselineOptions, ctx: Context) -> dict[str, Any]:
     return {"rebaselined": app_rebaseline(request, ctx.workspace)}
 
 
+def annotate(request: AnnotateOptions, ctx: Context) -> dict[str, Any]:
+    """Add records and measurements to *job*'s finished run (its latest, or *session*'s).
+
+    Its data is ``{"records": [...]}``, the records added (a ``measurement`` record for
+    each measurement).  ``400`` without a job or anything to add, ``404`` for an unknown
+    job or a job without a result there, ``409`` for a run that is not done or a
+    measurement already recorded (without *replace*).
+    """
+    if request.job is None:
+        raise RequestError(400, "give the job whose run to annotate")
+    request.job = resolve_job_id(request.job, ctx)
+    if request.session is not None:
+        request.session = _session(request.session, ctx)
+    try:
+        return {"records": app_annotate(request, ctx.workspace)}
+    except (RunNotDone, MeasurementExists) as exc:
+        raise RequestError(409, str(exc)) from None
+    except LookupError as exc:
+        raise RequestError(404, str(exc)) from None
+    except ValueError as exc:  # nothing to add
+        raise RequestError(400, str(exc)) from None
+
+
 def register(registry: EndpointRegistry) -> None:
+    registry.register("/canary/annotate", annotate, lane="work")
     registry.register("/canary/run", run, lane="work")
     registry.register("/canary/collect", collect, lane="work")
     registry.register("/canary/select", select, lane="work")

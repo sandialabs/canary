@@ -65,6 +65,17 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    default ``["."]``, the request's cwd), filtered by ``keywords`` (a list), as the new
    baselines, as ``canary rebaseline`` does: ``{"rebaselined": N}``.
 
+``/canary/annotate``
+   Add records and measurements to ``job``'s finished run (an ID prefix or a name), its
+   latest or its run in ``session``, as ``canary annotate --job`` does: ``records`` (a list
+   of ``{"kind": K, "record": {...}}``), ``measurements`` (name to value), ``replace``
+   (replace measurements already recorded) and ``author`` (default: the server's user).
+   The run's lock and its database row are updated in place, so the job's latest run does
+   not change.  Each measurement also gets a ``measurement`` record.  The data is
+   ``{"records": [...]}``, the records added.  No ``job`` or nothing to add: ``400``; an
+   unknown job or session, or no result there: ``404``; a run that is not done, or a
+   measurement already recorded without ``replace``: ``409``.
+
 Reads
 -----
 
