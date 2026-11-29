@@ -213,6 +213,19 @@ def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, 
     }
 
 
+def dependency_record(dep: Dependency) -> dict[str, Any]:
+    """Which run of an upstream job a job used: the session that produced it, and its outcome."""
+    upstream = dep.job
+    return {
+        "id": upstream.id,
+        "name": upstream.spec.fullname,
+        "session": upstream.workspace.session,
+        "exec_path": str(upstream.workspace.path),
+        "outcome": upstream.status.outcome.name,
+        "when": dep.when,
+    }
+
+
 def merge_records(stored: list[dict[str, Any]], mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """*stored* in its order, then those of *mine* it lacks; records are matched by id."""
     ids = {r.get("id") for r in stored}
@@ -447,8 +460,8 @@ class Job(BaseJob):
     def add_record(self, kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
         """Append a record of how this run came to be; records are never replaced.
 
-        *kind* is ``run``, ``description``, ``note``, ``software``, ``file`` or a plugin's own
-        (``myplugin.kind``).  *author* names who added it: a plugin, a person or an agent.
+        *kind* is ``run``, ``description``, ``note``, ``software``, ``file``, ``dependency``
+        (canary's own) or a plugin's own (``myplugin.kind``).  *author* names who added it: a plugin, a person or an agent.
         """
         entry = make_record(kind, record, author=author)
         self.records.append(entry)
@@ -726,6 +739,8 @@ class Job(BaseJob):
         self.timekeeper.stage()
         self.measurements.reset()  # a run starts with none (a rerun in place, too)
         self.records.clear()
+        for dep in self.dependencies:
+            self.add_record("dependency", dependency_record(dep), author="canary")
         self.workspace.remove(missing_ok=True)
         self.create_workspace()
         copy_all_resources: bool = config.getoption("copy_all_resources", False)
@@ -857,8 +872,8 @@ class Job(BaseJob):
             self.timekeeper.sync(timekeeper)
         if measurements := data.get("measurements"):
             self.measurements.update(measurements.data)
-        if records := data.get("records"):
-            self.records = merge_records(records, self.records)
+        if "records" in data:  # the child's, after its setup cleared any from an earlier run
+            self.records = list(data["records"])
         if st := data.get("state"):
             self.state.phase = st.phase
         elif not self.status.is_unset():
@@ -931,7 +946,7 @@ class Job(BaseJob):
         except (json.JSONDecodeError, FileNotFoundError, json.FailedToLoadError):
             return
         self.measurements.update(obj.measurements)
-        self.records = merge_records(obj.records, self.records)
+        self.records = obj.records
         self.variables = obj.variables
         self.status = Status(
             category=obj.status.category,

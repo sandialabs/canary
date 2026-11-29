@@ -88,8 +88,18 @@ Canary stamps each record with an ``id``, the ``date`` and its ``author``:
    }
 
 ``author`` names who added the record: a plugin (``canary_git``), a person
-(``Tim Fuller``), an agent (``Claude``), or the job itself.  ``kind`` groups records: ``run``, ``description``, ``note``, ``software``,
-``file``, or a plugin's own (``myplugin.kind``).  ``record`` is a JSON-serializable dict.
+(``Tim Fuller``), an agent (``Claude``), or the job itself.  ``kind`` groups records:
+``run``, ``description``, ``note``, ``software``, ``file``, ``dependency``, or a plugin's
+own (``myplugin.kind``).  ``record`` is a JSON-serializable dict.
+
+Canary itself adds a ``dependency`` record, by ``canary``, for each upstream job when a job
+starts: which run of it the job used.  Its ``session`` is the session that produced the
+upstream result, which is an earlier one when only the downstream job is rerun:
+
+.. code-block:: json
+
+   {"id": "<upstream job id>", "name": "a", "session": "2026-11-28T19-36-58.360913",
+    "exec_path": "a", "outcome": "SUCCESS", "when": "on_success"}
 
 ``canary query job JOB_ID records`` shows a job's records.  They are also stored with the
 job's result in the workspace database, so they outlive the session's lock files, and the

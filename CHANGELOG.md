@@ -13,6 +13,9 @@
   never worked. The `set_attribute` directive is unchanged.
 - **`canary_git` adds a `file` record instead of a `git` measurement.** The record also
   carries the file's `sha256`.
+- **Each job records the run of each upstream job it used**: a `dependency` record by
+  `canary` with the upstream's id, name, session, exec path and outcome. Rerunning only
+  the downstream job records the earlier session the upstream ran in.
 - **Records are stored in the workspace database** (schema version 2), in a `records`
   column of `results`. A `records` view has one row per record for SQL across jobs and
   sessions. Version-1 databases are migrated when opened; older canary refuses version 2.

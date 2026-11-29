@@ -264,6 +264,7 @@ class RuntimeSelector:
                 job.status.reset()
                 job.timekeeper.reset()
                 job.measurements.reset()
+                job.records.clear()
         pm.done()
         config.pluginmanager.hook.canary_rtselect_report(selector=self)
         return
