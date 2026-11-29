@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+from ..util.query_data import parse_query
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
@@ -158,14 +159,16 @@ def clean(data: Any) -> Any:
 
 
 _WHERE_RE = re.compile(
-    r"^(?P<path>[A-Za-z_][A-Za-z0-9_.]*)\s*(?P<op>==|!=|>=|<=|>|<)\s*(?P<value>.+)$"
+    r"""^(?P<path>(?:[A-Za-z0-9_.\[\]-]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')+)"""
+    r"\s*(?P<op>==|!=|>=|<=|>|<)\s*(?P<value>.+)$"
 )
 
 
 def parse_where(expr: str) -> Any:
     """Parse a --where expression and return a predicate callable.
 
-    Supported syntax:  ``key.path OP value``
+    Supported syntax:  ``key.path OP value``, the path written as for ``canary query``
+    (``measurements."myplugin.loss"<0.1`` for a key holding dots)
     where OP is one of  ==  !=  >  <  >=  <=
     and value is treated as a string (case-insensitive for status fields).
     Numeric fields (int/float) are compared numerically so that expressions
@@ -180,15 +183,20 @@ def parse_where(expr: str) -> Any:
             f"Invalid --where expression {expr!r}. "
             "Expected format: key.path==value  (e.g. status.outcome==FAILED)"
         )
-    path = m.group("path")
+    path = parse_query("." + m.group("path").lstrip("."))
     op = m.group("op")
     raw_value = m.group("value").strip()
 
-    def _get(obj: Any, dotpath: str) -> Any:
-        for part in dotpath.split("."):
-            if not isinstance(obj, dict):
+    def _get(obj: Any, tokens: list[str | int]) -> Any:
+        for token in tokens:
+            if isinstance(token, int):
+                if not isinstance(obj, list) or not -len(obj) <= token < len(obj):
+                    return None
+                obj = obj[token]
+            elif isinstance(obj, dict):
+                obj = obj.get(token)
+            else:
                 return None
-            obj = obj.get(part)
         return obj
 
     def _coerce(actual: Any, expected: str) -> tuple[Any, Any] | None:

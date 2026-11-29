@@ -34,8 +34,7 @@ Canary's default plugins record some measurements of every job (``command_line``
 own, all through ``add_measurement`` into one flat namespace.  The first value recorded under a name in a run is kept: recording the name again raises
 ``MeasurementExists`` (a ``ValueError``), unless ``replace=True`` (to update a value you
 recorded yourself).  Give yours your own names (``solve_time``, not ``duration``); plugins
-should prefix theirs (``myplugin::name``; ``::`` rather than ``.``, so that
-``canary query job ID measurements.myplugin::name`` still works).  The default plugins
+should prefix theirs (``myplugin.name``).  The default plugins
 record ``duration``, ``samples``, ``inputs``, ``command_line``, ``cpu_percent``,
 ``memory_rss_mb``, ``memory_vms_mb`` and ``num_threads``, unprefixed.
 ``canary query job JOB_ID measurements`` shows what a job has.
@@ -184,12 +183,21 @@ A job's and a session's measurements are under ``measurements``, by name:
    $ canary query session latest measurements.jobs_with_accuracy
    12
 
+Quote a name that holds dots, as in jq:
+
+.. code-block:: console
+
+   $ canary query -j JOB_ID 'measurements."myplugin.solve_time"'
+   $ canary query jobs --session latest --where 'measurements."myplugin.solve_time">60'
+
 Across jobs, with SQL against the results table:
 
 .. code-block:: console
 
    $ canary query db "SELECT spec_name, json_extract(measurements, '$.accuracy') AS accuracy
                       FROM results WHERE accuracy IS NOT NULL"
+
+SQLite's JSON paths quote a dotted name the same way: ``'$."myplugin.solve_time"'``.
 
 Using Measurements for Agents
 -----------------------------

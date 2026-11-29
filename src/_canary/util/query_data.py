@@ -76,7 +76,8 @@ def query_json(data: Any, query: str) -> Any:
     - ``foo.bar`` for nested object keys;
     - ``.foo.bar`` with optional leading dot;
     - ``array[0]`` for list indexes;
-    - ``object["key.with.dots"]`` or ``object['key with spaces']`` for quoted keys.
+    - ``object."key.with.dots"`` (as in jq) or ``object["key.with.dots"]`` for
+      keys containing dots, spaces, or other special characters.
 
     This is intentionally not jq.
     """
@@ -164,6 +165,12 @@ def parse_query(query: str) -> list[str | int]:
 
         if ch == ".":
             i += 1
+
+            if i < len(query) and query[i] in ("'", '"'):
+                key, i = parse_quoted(query, i)
+                tokens.append(key)
+                continue
+
             start = i
 
             while i < len(query) and query[i] not in ".[":
@@ -204,30 +211,10 @@ def parse_bracket(query: str, i: int) -> tuple[str | int, int]:
         raise ValueError(f"Unclosed bracket in query: {query!r}")
 
     if query[j] in ("'", '"'):
-        quote = query[j]
-        j += 1
-        chars: list[str] = []
-
-        while j < len(query):
-            ch = query[j]
-
-            if ch == "\\":
-                if j + 1 >= len(query):
-                    raise ValueError(f"Invalid escape in query: {query!r}")
-                chars.append(query[j + 1])
-                j += 2
-                continue
-
-            if ch == quote:
-                j += 1
-                if j >= len(query) or query[j] != "]":
-                    raise ValueError(f"Expected closing bracket in query: {query!r}")
-                return "".join(chars), j + 1
-
-            chars.append(ch)
-            j += 1
-
-        raise ValueError(f"Unclosed quoted key in query: {query!r}")
+        key, j = parse_quoted(query, j)
+        if j >= len(query) or query[j] != "]":
+            raise ValueError(f"Expected closing bracket in query: {query!r}")
+        return key, j + 1
 
     match = re.match(r"-?\d+", query[j:])
     if match:
@@ -240,6 +227,40 @@ def parse_bracket(query: str, i: int) -> tuple[str | int, int]:
         return value, j + 1
 
     raise ValueError(f"Invalid bracket expression in query: {query!r}")
+
+
+def parse_quoted(query: str, i: int) -> tuple[str, int]:
+    """Parse a quoted key starting at the quote character at position ``i``.
+
+    Backslash escapes the next character.
+
+    Returns:
+        A ``(key, next_index)`` pair, ``next_index`` pointing past the closing quote.
+
+    Raises:
+        ValueError: On an unterminated key or trailing backslash.
+    """
+    quote = query[i]
+    j = i + 1
+    chars: list[str] = []
+
+    while j < len(query):
+        ch = query[j]
+
+        if ch == "\\":
+            if j + 1 >= len(query):
+                raise ValueError(f"Invalid escape in query: {query!r}")
+            chars.append(query[j + 1])
+            j += 2
+            continue
+
+        if ch == quote:
+            return "".join(chars), j + 1
+
+        chars.append(ch)
+        j += 1
+
+    raise ValueError(f"Unclosed quoted key in query: {query!r}")
 
 
 # -------------------------------------------------------------------------
@@ -267,7 +288,8 @@ def display_query_prefix(query: str) -> str:
 def join_query_path(prefix: str, key: str) -> str:
     """Append ``key`` to ``prefix`` using the appropriate separator.
 
-    Simple alphanumeric keys use dot notation; others use bracket-quoted notation.
+    Simple alphanumeric keys use dot notation; others are quoted jq-style
+    (``prefix."key.with.dots"``).
 
     Args:
         prefix: Existing query path prefix.
@@ -276,14 +298,11 @@ def join_query_path(prefix: str, key: str) -> str:
     Returns:
         Combined query path string.
     """
-    if not prefix:
-        return key
+    if not is_simple_query_key(key):
+        escaped = key.replace("\\", "\\\\").replace('"', '\\"')
+        key = f'"{escaped}"'
 
-    if is_simple_query_key(key):
-        return f"{prefix}.{key}"
-
-    escaped = key.replace("\\", "\\\\").replace('"', '\\"')
-    return f'{prefix}["{escaped}"]'
+    return f"{prefix}.{key}" if prefix else key
 
 
 def is_simple_query_key(key: str) -> bool:
@@ -444,7 +463,7 @@ def write_skill_markdown(selector: str, data: Any, path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
 
     for query_path, skill in skills:
-        parts = [part for part in query_path.split(".") if part]
+        parts = [str(part) for part in parse_query("." + query_path)] if query_path else []
         if not parts:
             parts = [skill["name"]]
 

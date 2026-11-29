@@ -173,7 +173,7 @@
         "storage": "Serialized into testcase.lock and result records.",
         "query_example": "canary query -j JOBID measurements.<name>",
         "where_to_call": "Call it from a hook such as canary_runtest_finish(case), which runs in the process that owns the job. Calling it inside the test process is lost: the parent writes the job's final record.",
-        "first_value_wins": "Canary, its plugins and hooks all record through add_measurement, into one flat namespace per job. The default plugins record duration, samples, inputs, command_line, cpu_percent, memory_rss_mb, memory_vms_mb and num_threads without a prefix; prefix yours (myplugin::name; '::' keeps query paths working). The first value recorded under a name in a run is kept; recording it again raises MeasurementExists (a ValueError) unless replace=True (to update your own)."
+        "first_value_wins": "Canary, its plugins and hooks all record through add_measurement, into one flat namespace per job. The default plugins record duration, samples, inputs, command_line, cpu_percent, memory_rss_mb, memory_vms_mb and num_threads without a prefix; prefix yours (myplugin.name, queried as measurements.\"myplugin.name\": quote a dotted key, as in jq). The first value recorded under a name in a run is kept; recording it again raises MeasurementExists (a ValueError) unless replace=True (to update your own)."
       },
       "readiness": {
         "is_ready": "True when all dependencies are done and satisfied.",

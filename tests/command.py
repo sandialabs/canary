@@ -34,6 +34,7 @@ from _canary.cli.status import Status
 from _canary.cli.tree import Tree
 from _canary.engine.engine import Engine
 from _canary.util.filesystem import working_dir
+from _canary.util.query_data import list_json_object_paths
 from _canary.util.query_data import query_json
 from _canary.util.query_data import skill_to_markdown
 from _canary.util.testing import CanaryCommand
@@ -1073,17 +1074,39 @@ def test_query_json_existing_dot_semantics_are_preserved():
 def test_prefixed_measurement_names_resolve_in_cli_and_route_paths():
     from _canary.app.queries import lookup
 
-    data = {"measurements": {"myproject::loss": 0.5, "mymod::stats": {"max": 3}}}
-    assert query_json(data, "measurements.myproject::loss") == 0.5
-    assert query_json(data, ".measurements.mymod::stats.max") == 3
-    assert lookup(data, "measurements/myproject::loss") == 0.5
-    assert lookup(data, "measurements/mymod::stats/max") == 3
+    data = {"measurements": {"myproject.loss": 0.5, "mymod.stats": {"max": 3}}}
+    assert query_json(data, 'measurements."myproject.loss"') == 0.5
+    assert query_json(data, '.measurements."mymod.stats".max') == 3
+    assert lookup(data, "measurements/myproject.loss") == 0.5
+    assert lookup(data, "measurements/mymod.stats/max") == 3
 
 
 def test_query_json_supports_quoted_keys():
-    data = {"a.b": {"key with spaces": [{"x": 1}]}}
+    data = {"a.b": {"key with spaces": [{"x": 1}], 'q"t': 2}}
 
     assert query_json(data, '["a.b"]["key with spaces"][0].x') == 1
+    assert query_json(data, '"a.b"."key with spaces"[0].x') == 1
+    assert query_json(data, ".'a.b'.[\"key with spaces\"][0].x") == 1
+    assert query_json(data, '."a.b"."q\\"t"') == 2
+    with pytest.raises(ValueError, match="Unclosed"):
+        query_json(data, '."a.b')
+
+
+def test_query_paths_quote_dotted_keys_jq_style():
+    data = {"measurements": {"myplugin.stats": {"max": 3}, "plain": {"x": 1}}}
+
+    paths = list_json_object_paths(data, "measurements")
+    assert paths == ['measurements."myplugin.stats"', "measurements.plain"]
+    assert query_json(data, paths[0]) == {"max": 3}
+
+
+def test_where_resolves_quoted_measurement_names():
+    from _canary.app.query_helpers import parse_where
+
+    entry = {"measurements": {"myplugin.loss": 0.5}, "status": {"outcome": "FAILED"}}
+    assert parse_where('measurements."myplugin.loss"<0.6')(entry)
+    assert not parse_where('measurements."myplugin.loss">=0.6')(entry)
+    assert parse_where("status.outcome==failed")(entry)
 
 
 # -------------------------------------------------------------------------
