@@ -3,6 +3,8 @@
 #
 # SPDX-License-Identifier: MIT
 
+import json
+
 import pytest
 
 from _canary.core.status import Category
@@ -11,6 +13,7 @@ from _canary.core.status import Status
 from _canary.core.status import get_category
 from _canary.core.status import get_default_outcome
 from _canary.core.status import get_possible_outcomes
+from _canary.util import json_helper
 
 
 def test_status_set_outcome_infers_category_and_default_code():
@@ -518,3 +521,11 @@ class TestGetDefaultOutcome:
 
     def test_none(self):
         assert get_default_outcome(Category.NONE) == Outcome.NONE
+
+
+def test_status_json_names_the_outcome_and_round_trips():
+    s = Status.FAILED(reason="boom")
+    assert json_helper.loads(json_helper.dumps(s)) == s
+    raw = json.loads(json_helper.dumps(s))
+    assert raw["outcome"] == "FAILED"
+    assert raw["category"] == "FAIL"

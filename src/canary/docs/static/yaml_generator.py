@@ -44,7 +44,7 @@ class YAMLTestGenerator(canary.AbstractTestGenerator):
             fd = yaml.safe_load(fh)
         fd = yaml_schema.validate(fd)
 
-        specs: list[canary.ResolvedSpec] = []
+        specs: list[canary.JobSpec] = []
         for name, details in fd["tests"].items():
             kwds: dict[str, Any] = dict(
                 file_root=Path(self.root),

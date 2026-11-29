@@ -179,4 +179,4 @@ if __name__ == "__main__":
 
 def test_test_timeout_reaps_grandchildren(tmp_path):
     rc, root = _run_scenario(tmp_path, "none", extra="canary.directives.timeout(2)")
-    assert _job_status(root)["status"]["outcome"] in ("TIMEOUT", 68)
+    assert _job_status(root)["status"]["outcome"] == "TIMEOUT"

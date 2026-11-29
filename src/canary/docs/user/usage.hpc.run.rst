@@ -7,13 +7,17 @@
 Running tests in a scheduler
 ============================
 
-Tests can be run under a workload manager (scheduler) such as Slurm or PBS by adding the following options to :ref:`canary run<canary-run>`:
+``canary hpc run`` runs tests under a workload manager (scheduler) such as
+Slurm, Flux or PBS. It groups the selected jobs into *batches* and submits each
+batch to the scheduler:
 
 .. code-block:: console
 
-  canary run [-b spec=(duration:T|count:{max,N})[,layout:{flat,atomic}][,nodes:{any,same}]] -b scheduler=SCHEDULER -b workers=N ...
+  canary hpc run --backend SCHEDULER [--batch-spec SPEC] [--submit-arg ARGS] [--batch-workers N] [run options] PATHSPEC
 
-When run in "batch" mode, ``canary`` will group tests into "batches" and submit each batch to ``SCHEDULER``.
+``canary hpc run`` takes every :ref:`canary run <canary-run>` option. ``canary
+run`` accepts the same batching options as ``--hpc-backend``,
+``--hpc-batch-spec``, ``--hpc-submit-arg`` and ``--hpc-batch-workers``.
 
 Batching options
 ----------------
@@ -21,69 +25,103 @@ Batching options
 Batch spec
 ..........
 
-* if ``duration:T``: create batches with approximate run length of ``T`` seconds
-* if ``count:max``: one test per batch
-* if ``count:N``: create exactly ``N`` batches
+``--batch-spec SPEC`` controls how jobs are grouped. ``SPEC`` is a
+comma-separated list of ``key:value`` pairs:
 
-* if ``layout:flat``: batches have no intra-batch dependencies but may have inter-batch dependencies
-* if ``layout:atomic``: batch have no inter-batch dependencies but may have intra-batch dependencies
+* ``duration:T``: create batches that run for about ``T`` each (seconds, or
+  durations such as ``30m`` and ``2h``).
+* ``count:max``: one job per batch.
+* ``count:N``: create exactly ``N`` batches.
 
-* if ``nodes:any``: tests are batched without regard to node count
-* if ``nodes:same``: tests are batched with tests having the same node count
+* ``layout:flat``: no job depends on another job in the same batch, but
+  batches may depend on other batches.
+* ``layout:atomic``: jobs may depend on jobs in the same batch, and no batch
+  depends on another.
 
-The default batch spec is ``duration:30m,nodes:any,layout:flat``.
+* ``nodes:any``: batch jobs without regard to their node count.
+* ``nodes:same``: batch only jobs with the same node count together.
+
+The default batch spec is ``duration:30m,nodes:any,layout:flat``. ``canary
+batch help --spec`` describes every key.
 
 .. note::
 
-   ``-b spec=count:N`` and ``-b spec=duration:T`` are mutually exclusive.
+   ``count:N`` and ``duration:T`` are mutually exclusive.
 
 .. note::
 
-   ``count:auto`` is no longer supported.  Use ``duration:T`` to target a batch runtime.
+   ``count:auto`` is no longer supported. Use ``duration:T`` to target a batch
+   runtime.
 
 .. warning::
 
-   ``-b spec=count:N`` combined with ``nodes:same`` is rejected when the selected jobs span more
-   than one distinct node count.  Use ``duration:T`` instead, or pre-filter the selection to a
-   single node count with ``-k 'np==N'``.
+   ``count:N`` combined with ``nodes:same`` is rejected when the selected jobs
+   span more than one distinct node count. Use ``duration:T`` instead, or
+   select a single node count first with ``-p 'nodes==N'``.
 
-Batch scheduler
-...............
+Scheduler
+.........
 
-* ``-b scheduler=S``: use scheduler ``S`` to run batches.
-* ``-b option=option``: pass *option* to the scheduler. If *option* contains commas, it is split into multiple options at the commas.  Eg, ``-b option="-q debug,-A ABC123"`` passes ``-q debug`` and ``-ABC123`` directly to the scheduler.
+* ``--backend S``: submit batches to scheduler ``S``. The default is
+  ``$CANARY_HPC_BACKEND``.
+* ``--submit-arg ARGS``: pass ``ARGS`` to the scheduler's submit command. Commas
+  split ``ARGS`` into several options. For example,
+  ``--submit-arg="-q debug,-A ABC123"`` passes ``-q debug`` and ``-A ABC123``.
+  Repeat the option to add more.
 
-The following schedulers are currently supported:
+The supported schedulers are:
 
-* shell (run batches in subprocess of the current shell)
+* ``shell``, which runs each batch in a subprocess of the current shell
 * `slurm <https://slurm.schedmd.com/overview.html>`_
 * `flux <https://flux-framework.readthedocs.io>`_
-* PBS
+* ``pbs``
 
 .. note::
 
-  The shell scheduler is not performant and its primary utility is running examples on machines which don't have an actual batch scheduler setup.
+  The ``shell`` scheduler is slow. Use it to run examples on machines without
+  a batch scheduler.
 
 Batch concurrency
 .................
 
-Batch concurrency can be controlled by
+* ``--workers N``: keep at most ``N`` batches submitted to the scheduler at
+  once. The default is 10.
+* ``--batch-workers N``: run the jobs inside each batch with at most ``N``
+  workers. The default is the same as for ``canary run --workers``.
 
-* ``--workers=N``: Submit ``N`` concurrent batches to the scheduler at any one time.  The default is 5.
-* ``-b workers=N``: Execute the batch asynchronously using a pool of at most ``N`` workers.  By default, the maximum number of available workers is used.
+The ``-b`` shorthand
+....................
+
+``-b KEY=VALUE`` is an older shorthand for these options, kept for existing
+scripts:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Shorthand
+     - Option
+   * - ``-b backend=S`` (or ``scheduler=S``)
+     - ``--backend S``
+   * - ``-b spec=SPEC``
+     - ``--batch-spec SPEC``
+   * - ``-b options=ARGS`` (or ``option=ARGS``)
+     - ``--submit-arg ARGS``
+   * - ``-b workers=N``
+     - ``--batch-workers N``
 
 Examples
 --------
 
-* Run the canary example suite in 4 batches
+* Run the canary example suite in 4 batches:
 
   .. doc-run::
     :before_script: [{"args": "cp -R $examples ."}]
-    :script: [{"args": "canary run --workers=1 -b scheduler=shell -b spec=count:4 .", "cwd": "examples", "returns": 14}]
+    :script: [{"args": "canary hpc run --workers=1 --backend shell --batch-spec count:4 .", "cwd": "examples", "returns": 14}]
 
-
-* Run the canary example suite in 4 batches, running tests in serial in each batch
+* Run the canary example suite in 4 batches, with the jobs in each batch run
+  one at a time:
 
   .. doc-run::
     :before_script: [{"args": "cp -R $examples ."}]
-    :script: [{"args": "canary run --workers=1 -b scheduler=shell -b spec=count:4 -b workers=1 .", "cwd": "examples", "returns": 14}]
+    :script: [{"args": "canary hpc run --workers=1 --backend shell --batch-spec count:4 --batch-workers 1 .", "cwd": "examples", "returns": 14}]

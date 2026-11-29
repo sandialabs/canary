@@ -108,7 +108,7 @@ Selections can be renamed or removed directly:
    canary select obsolete-tag --delete
 
 How ``select`` differs from ``find`` and ``run``
------------------------------------------------
+------------------------------------------------
 
 - Use ``canary find`` to inspect what Canary would discover and how filters affect the result.
 - Use ``canary select`` to save a reusable tag, from pathspecs or from specs already collected.

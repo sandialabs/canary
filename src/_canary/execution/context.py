@@ -18,19 +18,16 @@ class ExecutionContext:
 
     Backends receive it as ``runner.context`` and never see the workspace.  The
     session name is ``runner.session``.
-
-    Attributes:
-        root: Workspace root (the ``.canary`` directory).
-        sessions_dir: Directory holding the session directories.
-        cache_dir: Workspace cache directory.
-        reports_dir: Directory reporters write into.
-        record: Spool the job's current result to the database and sync the live
-            view.  Safe to call more than once per job: an older result never
-            replaces a newer one.
     """
 
+    #: Workspace root (the ``.canary`` directory).
     root: Path
+    #: Directory holding the session directories.
     sessions_dir: Path
+    #: Workspace cache directory.
     cache_dir: Path
+    #: Directory reporters write into.
     reports_dir: Path
+    #: Spool the job's current result to the database and sync the live view.  Safe to
+    #: call more than once per job: an older result never replaces a newer one.
     record: Callable[["Job"], None]

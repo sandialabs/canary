@@ -1,0 +1,8 @@
+tests:
+  hello_yaml:
+    description: Say hello for each value of a
+    keywords: [demo]
+    parameters:
+      a: [1, 2]
+    script:
+      - echo "hello from yaml, a=${a}"

@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 790" width="1000" height="790" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#202124">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/>
+    </marker>
+    <style>
+      .box { stroke: #5f6368; stroke-width: 1; rx: 6; }
+      .pkg { font-family: Menlo, Monaco, Consolas, monospace; font-weight: bold; font-size: 13px; }
+      .sub { font-size: 11px; fill: #3c4043; }
+      .band { font-size: 11px; fill: #5f6368; }
+      .edge { stroke: #5f6368; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+      .title { font-size: 16px; font-weight: bold; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="790" fill="#ffffff"/>
+  <text x="20" y="32" class="title">Canary: package layers in src/_canary</text>
+  <text x="20" y="50" class="sub">Arrows show imports. A package may import lower layers, never higher ones (enforced by tests/layering.py).</text>
+
+  <!-- left rail: layer names and direction -->
+  <line x1="112" y1="80" x2="112" y2="725" class="edge"/>
+  <text x="20" y="120" class="band">6 interfaces</text>
+  <text x="20" y="243" class="band">5 application</text>
+  <text x="20" y="358" class="band">4 engine</text>
+  <text x="20" y="463" class="band">3 run / data</text>
+  <text x="20" y="478" class="band">(siblings)</text>
+  <text x="20" y="583" class="band">2 services</text>
+  <text x="20" y="688" class="band">1 domain</text>
+
+  <!-- rank 6: interfaces -->
+  <rect x="130" y="75" width="114" height="90" class="box" fill="#e8f0fe"/>
+  <text x="140" y="97" class="pkg">cli/</text>
+  <text x="140" y="116" class="sub">argparse commands</text>
+  <text x="140" y="131" class="sub">canary run, status,</text>
+  <text x="140" y="146" class="sub">query, select, …</text>
+
+  <rect x="264" y="75" width="114" height="90" class="box" fill="#e8f0fe"/>
+  <text x="274" y="97" class="pkg">tui/</text>
+  <text x="274" y="116" class="sub">rich explorer</text>
+  <text x="274" y="131" class="sub">state · render · app</text>
+  <text x="274" y="146" class="sub">canary tui</text>
+
+  <rect x="398" y="75" width="114" height="90" class="box" fill="#e8f0fe"/>
+  <text x="408" y="97" class="pkg">api/</text>
+  <text x="408" y="116" class="sub">typed endpoints</text>
+  <text x="408" y="131" class="sub">/canary/run, …</text>
+  <text x="408" y="146" class="sub">dispatch · auth</text>
+
+  <rect x="532" y="75" width="114" height="90" class="box" fill="#e8f0fe"/>
+  <text x="542" y="97" class="pkg">service/fs</text>
+  <text x="542" y="116" class="sub">file server</text>
+  <text x="542" y="131" class="sub">inbox · worker</text>
+  <text x="542" y="146" class="sub">carl client</text>
+
+  <rect x="666" y="75" width="114" height="90" class="box" fill="#e8f0fe"/>
+  <text x="676" y="97" class="pkg">reporters/</text>
+  <text x="676" y="116" class="sub">html · json</text>
+  <text x="676" y="131" class="sub">junit · markdown</text>
+  <text x="676" y="146" class="sub">canary_reporter</text>
+
+  <!-- service hands requests to api.dispatch.accept -->
+  <path d="M532,120 L514,120" class="edge"/>
+
+  <!-- rank 5: app -->
+  <rect x="130" y="205" width="650" height="80" class="box" fill="#e6f4ea"/>
+  <text x="140" y="227" class="pkg">app/   one implementation of each operation</text>
+  <text x="140" y="248" class="sub">Options dataclasses: RunOptions · CollectOptions · SelectOptions · FindOptions · RebaselineOptions · …</text>
+  <text x="140" y="263" class="sub">(app/options.py turns them into argparse arguments for the CLI and pydantic request models for the API)</text>
+  <text x="140" y="278" class="sub">run · collect · select · find · rebaseline · runhook · exec_job · run_in_subprocess · queries (the read layer)</text>
+
+  <path d="M187,165 L187,203" class="edge"/>
+  <path d="M321,165 L321,203" class="edge"/>
+  <path d="M455,165 L455,203" class="edge"/>
+
+  <!-- rank 4: engine -->
+  <rect x="130" y="325" width="650" height="65" class="box" fill="#fef7e0"/>
+  <text x="140" y="347" class="pkg">engine/   Engine(workspace)</text>
+  <text x="140" y="367" class="sub">collect · select · prepare (build jobs, runtime/rerun rules → Session) · execute (result listener, live view,</text>
+  <text x="140" y="382" class="sub">ExecutionContext → canary_runtests backends) · exec_job</text>
+
+  <path d="M455,285 L455,323" class="edge"/>
+
+  <!-- rank 3: execution | workspace -->
+  <rect x="130" y="430" width="305" height="80" class="box" fill="#fce8e6"/>
+  <text x="140" y="452" class="pkg">execution/</text>
+  <text x="140" y="472" class="sub">runtest: the default canary_runtests</text>
+  <text x="140" y="487" class="sub">queue · queue_executor · launcher</text>
+  <text x="140" y="502" class="sub">ExecutionContext: all a backend sees</text>
+
+  <rect x="475" y="430" width="305" height="80" class="box" fill="#fce8e6"/>
+  <text x="485" y="452" class="pkg">workspace/</text>
+  <text x="485" y="472" class="sub">Workspace (layout, lifecycle, db, read queries)</text>
+  <text x="485" y="487" class="sub">Session · view · locator · reconstruction</text>
+  <text x="485" y="502" class="sub">the data: never collects, selects or runs</text>
+
+  <text x="449" y="474" font-size="15" fill="#c5221f">✕</text>
+  <path d="M300,390 L300,428" class="edge"/>
+  <path d="M620,390 L620,428" class="edge"/>
+
+  <!-- rank 2: domain services -->
+  <rect x="130" y="550" width="149" height="70" class="box" fill="#f3e8fd"/>
+  <text x="140" y="572" class="pkg">generation/</text>
+  <text x="140" y="591" class="sub">find test files and</text>
+  <text x="140" y="606" class="sub">generate JobSpecs</text>
+
+  <rect x="297" y="550" width="149" height="70" class="box" fill="#f3e8fd"/>
+  <text x="307" y="572" class="pkg">persistence/</text>
+  <text x="307" y="591" class="sub">SQLite database</text>
+  <text x="307" y="606" class="sub">result spool + listener</text>
+
+  <rect x="464" y="550" width="149" height="70" class="box" fill="#f3e8fd"/>
+  <text x="474" y="572" class="pkg">history/</text>
+  <text x="474" y="591" class="sub">runtime history and</text>
+  <text x="474" y="606" class="sub">duration estimates</text>
+
+  <rect x="631" y="550" width="149" height="70" class="box" fill="#f3e8fd"/>
+  <text x="641" y="572" class="pkg">resource_pool/</text>
+  <text x="641" y="591" class="sub">CPUs, GPUs, nodes:</text>
+  <text x="641" y="606" class="sub">what a job may use</text>
+
+  <!-- rank 1: domain -->
+  <rect x="130" y="660" width="480" height="65" class="box" fill="#eeeeee"/>
+  <text x="140" y="682" class="pkg">core/</text>
+  <text x="140" y="701" class="sub">JobSpec · Job · job and spec graphs · status · rules · when/expressions</text>
+  <text x="140" y="716" class="sub">execspace · timekeeper: plain domain types, no I/O orchestration</text>
+
+  <rect x="630" y="660" width="150" height="65" class="box" fill="#eeeeee"/>
+  <text x="640" y="682" class="pkg">util/</text>
+  <text x="640" y="701" class="sub">filesystem, logging,</text>
+  <text x="640" y="716" class="sub">fsqueue, rich, …</text>
+
+  <!-- right column: free packages -->
+  <rect x="805" y="75" width="180" height="315" class="box" fill="#ffffff" stroke-dasharray="5,3"/>
+  <text x="815" y="97" font-weight="bold">Free packages</text>
+  <text x="815" y="112" class="sub">importable from any layer</text>
+  <text x="815" y="140" class="pkg">config/</text>
+  <text x="815" y="156" class="sub">config.get / getoption</text>
+  <text x="815" y="171" class="sub">argparsing.Parser</text>
+  <text x="815" y="199" class="pkg">plugins/</text>
+  <text x="815" y="215" class="sub">pluggy manager, hookspec,</text>
+  <text x="815" y="230" class="sub">builtin hook impls</text>
+  <text x="815" y="258" class="pkg">events/</text>
+  <text x="815" y="274" class="sub">job event bus + spool</text>
+  <text x="815" y="302" class="pkg">stop.py  version.py</text>
+  <text x="815" y="330" class="pkg">main.py</text>
+  <text x="815" y="346" class="sub">entry point: builds the</text>
+  <text x="815" y="361" class="sub">parser, runs a command</text>
+  <text x="815" y="376" class="sub">(layer 6, like agent/)</text>
+
+  <!-- right column: plugin packages -->
+  <rect x="805" y="430" width="180" height="295" class="box" fill="#fff8e1"/>
+  <text x="815" y="452" font-weight="bold">Plugin packages</text>
+  <text x="815" y="467" class="sub">src/canary_*, through hooks</text>
+  <text x="815" y="492" class="pkg">canary_pyt</text>
+  <text x="815" y="507" class="pkg">canary_vvtest</text>
+  <text x="815" y="522" class="sub">test-file generators</text>
+  <text x="815" y="547" class="pkg">canary_hpc / _dist</text>
+  <text x="815" y="562" class="pkg">canary_flux</text>
+  <text x="815" y="577" class="sub">canary_runtests backends,</text>
+  <text x="815" y="592" class="sub">commands, endpoints</text>
+  <text x="815" y="617" class="pkg">canary_cdash, _gitlab,</text>
+  <text x="815" y="632" class="pkg">_cmake, _git</text>
+  <text x="815" y="647" class="sub">reporting, integration</text>
+  <text x="815" y="672" class="pkg">canary_amd, _nvidia</text>
+  <text x="815" y="687" class="sub">GPU resources</text>
+  <text x="815" y="712" class="sub">canary/: public import API</text>
+
+  <!-- legend -->
+  <text x="130" y="760" class="sub">Interfaces turn input into an app options dataclass and call app. Plain reads may go straight to Workspace.</text>
+  <text x="130" y="776" class="sub">Engine and plugins read options through config.getoption, which app.run fills from the dataclass (app.options.install).</text>
+</svg>

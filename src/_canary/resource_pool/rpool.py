@@ -654,19 +654,6 @@ class ResourcePool:
                     popped.append(item)
         return popped or None
 
-    def _split_node_request(self, request: ResourceRequest) -> tuple[int, ResourceRequest]:
-        nodes_requested: int | None = None
-        resource_request: ResourceRequest = []
-
-        for item in request:
-            rtype = item["type"]
-            if rtype in ("node", "nodes"):
-                nodes_requested = int(item["slots"])
-            else:
-                resource_request.append(item)
-
-        return nodes_requested or 1, resource_request
-
     def accommodates(self, request: list[NodeRequest]) -> Outcome:
         if self.empty():
             raise EmptyResourcePoolError
@@ -739,53 +726,6 @@ class ResourcePool:
 
         except Exception:
             for node, node_acquired in checked_out:
-                node.checkin(node_acquired)
-            raise
-
-        self._log_acquired(acquired)
-        return {"metadata": {}, "resources": acquired}
-
-    def _checkout_single_node(self, request: ResourceRequest) -> ResourceAllocation:
-        candidates = [node for node in self.nodes if node.accommodates(request)]
-
-        if not candidates:
-            raise ResourceUnavailable("No single node can accommodate requested resources")
-
-        # Prefer the node with the most residual capacity after the checkout.
-        node = max(candidates, key=lambda candidate: candidate.score(request))
-        acquired = node.checkout(request)
-
-        self._log_acquired(acquired)
-        return {"metadata": {}, "resources": acquired}
-
-    def _checkout_multi_node(
-        self, nodes_requested: int, request: ResourceRequest
-    ) -> ResourceAllocation:
-        if not self.allow_multinode:
-            raise ResourceUnavailable(
-                "Multi-node allocation requested but this resource pool does not allow it"
-            )
-
-        candidates = [node for node in self.nodes if node.accommodates(request)]
-        candidates.sort(key=lambda node: node.score(request), reverse=True)
-        selected = candidates[:nodes_requested]
-        if len(selected) < nodes_requested:
-            raise ResourceUnavailable(
-                f"Requested {nodes_requested} nodes, but only {len(selected)} "
-                "can accommodate the per-node resource request"
-            )
-
-        acquired: dict[str, list[dict]] = {}
-        checked_out_nodes: list[tuple[Node, dict[str, list[dict]]]] = []
-
-        try:
-            for node in selected:
-                node_acquired = node.checkout(request)
-                checked_out_nodes.append((node, node_acquired))
-                for rtype, rspecs in node_acquired.items():
-                    acquired.setdefault(rtype, []).extend(rspecs)
-        except Exception:
-            for node, node_acquired in checked_out_nodes:
                 node.checkin(node_acquired)
             raise
 

@@ -40,6 +40,7 @@ the ``canary_runtests`` hook.  The default implementation is registered with
 import dataclasses
 import datetime
 import functools
+import inspect
 import io
 import os
 import sys
@@ -107,14 +108,17 @@ class Runner:
 def user_hook_modules() -> list[tuple[str, str]]:
     """``(name, file)`` of the hook modules this run loaded from the user.
 
-    ``canaryhooks.py``, ``-p`` and ``CANARY_PLUGINS`` modules: every plugin but canary's
-    own and those installed as packages (entry points).
+    ``canaryhooks.py``, ``-p`` and ``CANARY_PLUGINS`` modules: every plugin module but
+    canary's own, those installed as packages (entry points) and the checkout's ``dev/``.
+    Objects a plugin registers at run time (the HPC conductor, say) are not modules.
     """
     pm = config.pluginmanager
     installed = {id(plugin) for plugin, _ in pm.list_plugin_distinfo()}
     found: list[tuple[str, str]] = []
     for name, plugin in pm.list_name_plugin():
         if name.startswith(("builtin.", "command.")) or id(plugin) in installed:
+            continue
+        if not inspect.ismodule(plugin) or name == pm.developer_plugin:
             continue
         found.append((name, getattr(plugin, "__file__", None) or name))
     return sorted(found)

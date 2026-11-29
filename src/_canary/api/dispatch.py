@@ -419,7 +419,7 @@ class ReadLane:
                 self._stop(read, "failed", 500, f"exceeded the read time limit of {self.timeout} s")
 
     def shutdown(self, *, record: bool = True) -> None:
-        """Fail every unfinished read (unless not *record*ing: the workspace is gone)."""
+        """Fail every unfinished read; with ``record=False`` (no workspace), only settle it."""
         with self._lock:
             reads = list(self._reads.values())
         for read in reads:

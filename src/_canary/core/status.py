@@ -247,7 +247,9 @@ class Status:
         """Serialize to a JSON-safe dict with serializable category/outcome values."""
         return {
             "category": self.category,
-            "outcome": self.outcome,
+            # Outcome is an IntEnum: json writes ints natively and never calls the
+            # encoder's default(), so Outcome.__serialize__ must be called here.
+            "outcome": self.outcome.__serialize__(),
             "reason": self.reason,
             "code": self.code,
         }

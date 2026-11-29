@@ -1,0 +1,127 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _developers-plugins:
+
+Plugin orchestration
+====================
+
+Canary is a pipeline of `pluggy <https://pluggy.readthedocs.io>`_ hooks. Core
+behavior is itself a set of hook implementations: collection, generation,
+launching, the default ``canary_runtests``, the resource pool and the
+reporters. A plugin changes Canary by implementing the same hooks. The hook
+specs are in :mod:`_canary.plugins.hookspec`, and the manager is
+:class:`~_canary.plugins.pluginmanager.CanaryPluginManager`.
+
+Loading order
+-------------
+
+``CanaryPluginManager.factory`` builds the manager when ``config`` is first
+used:
+
+#. **Built-ins** (``register_builtins``). Every CLI command module is
+   registered as ``command.<name>``. The reporters and the core hook modules
+   are registered as ``builtin.<name>``: ``collect``, ``generate``, ``launcher``,
+   ``runtest``, ``resource_pool``, ``select``, ``hooks``, ``canaryconf_impl``,
+   ``user_execspace`` and ``api``.
+#. **Installed plugins.** These are the ``canary`` entry points
+   (``load_setuptools_entrypoints``). Canary's own ``canary_*`` packages are
+   loaded this way.
+#. **The developer plugin.** In an editable git checkout, ``dev/`` (the
+   ``canary pre-commit`` command) is loaded.
+
+Then ``CanaryMain`` adds the *bootstrap* plugins before it parses the command
+line, so that they can add subcommands
+(``config.get_bootstrap_plugin_specs``):
+
+#. ``CANARY_PLUGINS``, a list of modules from the environment;
+#. ``-p NAME`` from the command line (``-p no:NAME`` blocks a plugin); and
+#. ``canaryhooks.py``, loaded automatically if it is in the invocation
+   directory or importable.
+
+Plugins listed under ``plugins`` in persisted configuration are loaded when
+that configuration loads (``Config._load_plugins_from_data``). Such
+configuration includes the workspace ``config.yaml`` and the configuration
+snapshot a child process receives. Workers, HPC batches and server workers
+therefore run with the same plugins as the process that started them.
+
+``user_hook_modules()`` in :mod:`_canary.execution.runtest` lists the
+user-supplied modules a run loaded, and the session log prints them.
+
+Hook order in a run
+-------------------
+
+``canary run`` calls the hooks in this order. Indented hooks run once per
+item: per generator, per spec or per job.
+
+.. code-block:: text
+
+   canary_addhooks                        add plugin-defined hookspecs
+   canary_addcommand, canary_addoption    build the parser (main.main)
+   canary_cmdline_parse, canary_cmdline_modifyargs
+   canary_addconfig, canary_configure     configuration is ready
+   --- app.run -> Engine.collect ----------------------------------------
+   canary_collectstart                    register generators (collector.add_generator)
+     canary_generator / canary_testcase_generator
+     canary_generatestart, canary_generate_modifyitems, canary_generate_report
+   canary_collect_modifyitems, canary_collect_report
+   --- selection ---------------------------------------------------------
+   canary_selectstart, canary_select_modifyitems, canary_select_report
+   --- Engine.prepare ----------------------------------------------------
+   canary_rtselectstart, canary_rtselect_modifyitems, canary_rtselect_report
+   canary_resource_pool_fill, canary_resource_pool_update   (first use of the pool)
+   canary_sessionstart
+   --- Engine.execute -> execution.runtest.canary_runtests ---------------
+   canary_runtests_start
+   canary_runtests                        a backend; default_runtests is trylast
+     canary_runtest_launcher              choose how the job's command is launched
+     canary_runteststart                  stage the working directory, job.setup()
+     canary_runtest                       job.run()
+     canary_runtest_finish                job.finish(), plugin post-processing
+   canary_runtests_finish
+   canary_runtests_report                 console summary, canary_reporter outputs
+   canary_sessionfinish
+   canary_finish                          main.main, always
+
+Per-job hooks run in the job's own process (see :doc:`executor`). Results
+reach the parent only through the job's events and its saved lock file.
+Session hooks run in the parent, and only for a new session (``canary_level ==
+0``).
+
+Hook conventions
+----------------
+
+* ``firstresult`` hooks stop at the first implementation that returns a value
+  other than ``None``. Examples are ``canary_runtests``,
+  ``canary_resource_pool_fill`` and ``canary_runtest_launcher``. To replace
+  the default, a plugin returns a value. Canary registers its own defaults
+  ``trylast`` so that a plugin's implementation runs first.
+* *Wrapper* hookimpls (``wrapper=True``) surround the other implementations.
+  ``plugins/hooks.py`` uses wrappers to route ``canary_addoption`` arguments
+  into the plugin argument group and to add legacy ``canary_subcommand``
+  commands.
+* Options a plugin adds with ``canary_addoption`` are read with
+  ``config.getoption(dest)``. The options of core commands reach the same
+  store through ``app.options.install`` (see :doc:`architecture`).
+* ``canary_addendpoint`` and ``canary_addcommand`` register API endpoints and
+  CLI commands. Import heavy modules inside the hookimpl, so that ordinary
+  commands stay fast.
+
+Replacing the backend
+---------------------
+
+The HPC, distributed and Flux plugins replace ``canary_runtests``. Each one
+receives the ``Runner`` (the jobs plus an
+:class:`~_canary.execution.context.ExecutionContext`), groups the jobs into
+batches and submits each batch to a scheduler. Each batch runs ``canary hpc
+exec`` (or the plugin's equivalent), which runs ``app.run_batch`` inside the
+same session. The nested canary runs the same per-job hooks with its own
+executor and a batch-local resource pool.
+
+See also
+--------
+
+* :doc:`architecture` for where ``plugins`` sits among the layers.
+* :doc:`resource-pool` and :doc:`executor`.
+* :doc:`/extensions/index` for the user-facing hook reference.

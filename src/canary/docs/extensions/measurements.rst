@@ -60,7 +60,7 @@ them when it saves the job after the run, whether the job passed, failed or time
 the block exits, after the block's other values are written.  What was added is written
 even if the block raises; a job killed inside the block loses it.
 
-.. _canary-annotate:
+.. _measurements-annotate:
 
 From a shell job, or after the run: ``canary annotate``
 -------------------------------------------------------
@@ -128,7 +128,7 @@ measurements.
 
 ``canary annotate -r KIND KEY=VALUE ...``
   Appends a record from a shell script or any other program the job runs, or to a
-  finished run (see :ref:`canary-annotate`).
+  finished run (see :ref:`measurements-annotate`).
 
 Canary stamps each record with an ``id``, the ``date`` and its ``author``:
 

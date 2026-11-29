@@ -1,0 +1,81 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _tutorial-results:
+
+5. Working with results
+=======================
+
+Once a suite has failures, the work is finding out why, fixing them and
+rerunning only what is needed. The examples in ``./status`` produce a pass, a
+skip, a diff, a failure and a timeout.
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}]
+   :script: [{"args": "canary run ./status", "returns": 14, "cwd": "examples"}]
+
+The exit code adds one bit per kind of job that did not pass: ``2`` for
+diffed, ``4`` for timed out, ``8`` for failed. ``14`` means all three occurred.
+
+Look at what failed
+-------------------
+
+``canary status`` lists the latest result of every job that did not pass:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
+   :script: [{"args": "canary status", "cwd": "examples"}]
+
+``canary log NAME`` prints a job's output, including the traceback of a
+failing test:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
+   :script: [{"args": "canary log fail", "cwd": "examples"}]
+
+``canary query`` returns the same data as JSON for scripts and agents. For
+example, ``canary query job NAME status`` returns a job's status, and
+``canary query failures`` groups failures by their error:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
+   :script: [{"args": "canary query job fail status", "cwd": "examples"}]
+
+Rerun what did not pass
+-----------------------
+
+``canary run`` without a path reruns jobs in the existing workspace. By
+default it reruns the jobs whose latest result did not pass, and ``--only``
+chooses a different set: ``all``, ``failed``, ``not_run`` or ``changed``. The
+selection options work too:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
+   :script: [{"args": "canary run -k diff", "returns": 2, "cwd": "examples"}]
+
+Each run is a new session. ``canary status`` and ``TestResults`` show each
+job's latest result, whichever session produced it.
+
+Save a selection
+----------------
+
+``canary select TAG`` saves a selection from the workspace's specs under a
+name you can run later:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
+   :script: [{"args": "canary select quick ./status -k 'not timeout'", "cwd": "examples"}, {"args": "canary run quick", "returns": 10, "cwd": "examples"}]
+
+Explore interactively
+---------------------
+
+``canary tui`` opens a terminal explorer over the workspace. In it you can
+browse sessions and jobs, read logs and start reruns.
+
+See also
+--------
+
+* :doc:`/user/usage.status`, :doc:`/user/usage.log` and :doc:`/user/usage.query`.
+* :doc:`/user/usage.rerun` for rerun strategies.
+* :doc:`/user/usage.select` and :doc:`/user/usage.tui`.

@@ -475,7 +475,7 @@ class CanaryHPCConductor:
         if missing := {c.id for c in runner.jobs} - {c.id for b in batch_specs for c in b.jobs}:
             raise ValueError(f"Jobs missing from batches: {', '.join(missing)}")
         key = canary.string.pluralize("batch", n=len(batch_specs))
-        fmt = "[bold]Generated[/] %d batches %s from %d jobs"
+        fmt = "[bold]Generated[/] %d %s from %d jobs"
         logger.info(fmt, len(batch_specs), key, len(runner.jobs))
         _log_batch_summary(batch_specs)
         root = runner.context.sessions_dir / runner.session / "hpc.batches"

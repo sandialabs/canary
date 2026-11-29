@@ -18,6 +18,9 @@ warnings.simplefilter("once", DeprecationWarning)
 
 
 class CanaryPluginManager(pluggy.PluginManager):
+    #: Name of the ``dev/`` plugin an editable checkout loads, if it was loaded.
+    developer_plugin: str | None = None
+
     @classmethod
     def factory(cls) -> "CanaryPluginManager":
         self = cls(hookspec.project_name)
@@ -56,10 +59,10 @@ class CanaryPluginManager(pluggy.PluginManager):
         if not os.path.isdir(dev_dir):
             return
 
+        name = os.path.basename(dev_dir)
         try:
-            self.import_plugin_spec(
-                {"name": os.path.basename(dev_dir), "path": os.path.dirname(dev_dir)}
-            )
+            self.import_plugin_spec({"name": name, "path": os.path.dirname(dev_dir)})
+            self.developer_plugin = name
         except Exception as exc:
             import warnings
 
