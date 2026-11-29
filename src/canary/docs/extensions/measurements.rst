@@ -39,10 +39,64 @@ record ``duration``, ``samples``, ``inputs``, ``command_line``, ``cpu_percent``,
 ``memory_rss_mb``, ``memory_vms_mb`` and ``num_threads``, unprefixed.
 ``canary query job JOB_ID measurements`` shows what a job has.
 
-Add measurements from hooks, which run in the process that owns the job.  Calling
-``add_measurement`` inside the test process does not persist: the parent process writes the job's final record.  Have the test write
-its values to a file in its working directory and record them in
-``canary_runtest_finish``, as in the examples below.
+Add measurements from hooks, which run in the process that owns the job, or from inside
+the job through its lock file (see :ref:`measurements-from-the-job`).
+
+.. _measurements-from-the-job:
+
+From inside the job
+-------------------
+
+The job's ``testcase.lock`` holds its measurements and records.  A job adds to it with
+``open()``; when the block exits, the values are written to the lock, and Canary keeps
+them when it saves the job after the run, whether the job passed, failed or timed out:
+
+.. literalinclude:: /examples/measurements/measurements.pyt
+   :language: python
+   :lines: 15-30
+
+``f.add_measurement(name, value, replace=False)`` follows the same rules as
+``case.add_measurement``: a name already recorded this run raises ``MeasurementExists`` when
+the block exits, after the block's other values are written.  What was added is written
+even if the block raises; a job killed inside the block loses it.
+
+Records
+-------
+
+Measurements are what a job produced.  Records are how the run came to be: who ran it,
+which code versions it used, notes about it.  A job's records are a list in its lock file;
+they are only ever appended to, and a new run starts with none, as it does with
+measurements.
+
+``case.add_record(kind, record, *, author)``
+  Appends a record from a hook or plugin.
+
+``f.add_record(kind, record, *, author=None)``
+  Appends a record from inside the job (``with canary.get_instance().open() as f``).
+  ``author`` defaults to the job's name.
+
+Canary stamps each record with an ``id``, the ``date`` and its ``author``:
+
+.. code-block:: json
+
+   {
+     "id": "5d0c0c3e9f8b4a51a0f6c1d2e3b4a5f6",
+     "author": "canary_git",
+     "date": "2026-11-28T12:37:00-07:00",
+     "kind": "file",
+     "record": {"path": "model.pyt", "sha256": "...", "commit": "...", "dirty": true}
+   }
+
+``author`` names who added the record: a plugin (``canary_git``), a person
+(``Tim Fuller``), an agent (``Claude``), or the job itself.  ``kind`` groups records: ``run``, ``description``, ``note``, ``software``,
+``file``, or a plugin's own (``myplugin.kind``).  ``record`` is a JSON-serializable dict.
+
+``canary query job JOB_ID records`` shows a job's records.
+
+.. warning::
+
+   Rerunning jobs in place, inside a view or session, replaces that run's measurements
+   and records (see :doc:`/user/usage.rerun`).  Run a new session to keep both runs.
 
 Hook arguments are matched by name: the job hooks take ``case``, the session hooks
 ``session``.
@@ -345,7 +399,8 @@ Measurement Troubleshooting
   or ``canary -p MODULE run ...``)?  The session log says ``Using hooks from FILE`` for
   each one.
 - Does the hook take an argument named ``case`` (or ``session``)?
-- Was the measurement added in a hook rather than inside the test process?
+- Was a measurement added inside the test process written through
+  ``canary.get_instance().open()``?  ``Job.add_measurement`` called there is lost.
 - Was the run started with the ``canary run`` command?  The in-process
   ``_canary.app.run_request.run`` does not load ``canaryhooks.py``.
 - Inspect one job directly with ``canary query job JOB_ID measurements``.

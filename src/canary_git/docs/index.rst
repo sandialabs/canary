@@ -5,10 +5,11 @@
 Recording git provenance
 ========================
 
-``canary_git`` is a Canary plugin extension that records the git commit of each job's file
-as a measurement, so a result can be traced back to the source that produced it.
+``canary_git`` is a Canary plugin extension that records the git commit and content hash
+of each job's file as a record, so a result can be traced back to the source that produced
+it.
 
-**Extension type**: lifecycle hook (``canary_runteststart``), measurements.
+**Extension type**: lifecycle hook (``canary_runteststart``), records.
 
 Quick Start
 -----------
@@ -26,11 +27,23 @@ Or enable it for a project in the Canary configuration file:
 What is recorded
 ----------------
 
-When a job's file is tracked by git, the job gets a ``git`` measurement:
+When a job's file is tracked by git, the job gets a ``file`` record by ``canary_git``:
 
 .. code-block:: json
 
-   {"git": {"commit": "1cb2f00...", "dirty": false, "root": "/path/to/repo", "path": "tests/foo.pyt"}}
+   {
+     "id": "...",
+     "author": "canary_git",
+     "date": "2026-11-28T12:37:00-07:00",
+     "kind": "file",
+     "record": {
+       "commit": "1cb2f00...",
+       "dirty": false,
+       "root": "/path/to/repo",
+       "path": "tests/foo.pyt",
+       "sha256": "9f86d08..."
+     }
+   }
 
 ``commit``
    ``HEAD`` of the repository that contains the job file.
@@ -41,9 +54,11 @@ When a job's file is tracked by git, the job gets a ``git`` measurement:
    The repository's top-level directory.
 ``path``
    The job file's path relative to ``root``.
+``sha256``
+   The SHA-256 of the job file's content when the job started.
 
-The measurement is stored with the job's other measurements. View it with
-``canary query job JOBID``, or in the HTML and CDash reports.
+The record is stored in the job's ``testcase.lock`` with its other records (see
+:ref:`extending-measurements`). View it with ``canary query job JOBID records``.
 
 Limitations
 -----------

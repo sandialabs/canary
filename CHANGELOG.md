@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: job measurements and records
+
+- **A job can add measurements and records from inside its own process.**
+  `canary.get_instance().open()` returns a handle with `add_measurement` and `add_record`.
+  The values are written to the job's lock file when the block exits. `Job.save` merges
+  them back in, so they survive the parent's save on pass, failure and timeout.
+- **Records are new.** `case.add_record(kind, record, author=...)` appends an
+  `{id, author, date, kind, record}` entry to the job's lock. Records are append-only.
+  `canary query job JOBID records` shows them.
+- **`TestInstance.set_attribute` is removed.** The parent overwrote what it wrote, so it
+  never worked. The `set_attribute` directive is unchanged.
+- **`canary_git` adds a `file` record instead of a `git` measurement.** The record also
+  carries the file's `sha256`.
+
 ## Unreleased: one app layer under the CLI, the API and the TUI
 
 Every operation that does real work now has one implementation in `_canary.app`, driven

@@ -1,6 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
+import hashlib
 import os
 import shutil
 import subprocess
@@ -40,10 +41,10 @@ def tracked(file: Path) -> dict[str, Any]:
 class FakeJob:
     def __init__(self, file: Path) -> None:
         self.file = file
-        self.measurements: dict = {}
+        self.records: list[dict] = []
 
-    def add_measurement(self, name, value, *, replace=False) -> None:
-        self.measurements[name] = value
+    def add_record(self, kind, record, *, author) -> None:
+        self.records.append({"kind": kind, "record": record, "author": author})
 
 
 def test_tracked_clean(repo):
@@ -98,17 +99,22 @@ def test_git_not_on_path(repo, monkeypatch):
     assert canary_git.git_info(repo / "sub" / "a.pyt") is None
 
 
-def test_hook_records_measurement(repo):
+def test_hook_adds_file_record(repo):
     job = FakeJob(repo / "sub" / "a.pyt")
     canary_git.canary_runteststart(cast("canary.Job", job))
-    assert job.measurements["git"]["path"] == "sub/a.pyt"
+    [entry] = job.records
+    assert entry["kind"] == "file"
+    assert entry["author"] == "canary_git"
+    assert entry["record"]["path"] == "sub/a.pyt"
+    assert entry["record"]["sha256"] == hashlib.sha256(b"a\n").hexdigest()
+    assert entry["record"]["commit"] == git(repo, "rev-parse", "HEAD").strip()
 
 
 def test_hook_skips_untracked(repo):
     (repo / "sub" / "new.pyt").write_text("new\n")
     job = FakeJob(repo / "sub" / "new.pyt")
     canary_git.canary_runteststart(cast("canary.Job", job))
-    assert job.measurements == {}
+    assert job.records == []
 
 
 def test_does_not_write_index(repo):

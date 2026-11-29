@@ -45,6 +45,12 @@ Optionally, a subdirectory of the workspace view can be passed to ``canary run``
 
    canary run ./TestResults/pass
 
+.. warning::
+
+   A rerun inside the view runs the jobs in place: it replaces that session's
+   measurements, records and annotations for those jobs.  It is meant for fixing a test
+   before committing it.  Run a new session to keep the history of each run.
+
 Rerun strategies with ``--only``
 ---------------------------------
 

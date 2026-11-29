@@ -7,9 +7,11 @@ import dataclasses
 import datetime
 import hashlib
 import io
+import json as rawjson
 import math
 import os
 import traceback
+import uuid
 from abc import ABC
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -27,6 +29,7 @@ from .. import config
 from ..util import json_helper as json
 from ..util import logging
 from ..util.executable import Executable
+from ..util.filesystem import file_lock
 from ..util.string import SimpleTemplate
 from .error import TestDiffed
 from .error import TestFailed
@@ -193,6 +196,29 @@ class Measurements:
             yield item
 
 
+def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
+    """A record of how a run came to be, stamped with an id, the date and its author."""
+    if not kind:
+        raise ValueError("a record needs a kind")
+    if not author:
+        raise ValueError("a record needs an author")
+    if not isinstance(record, dict):
+        raise TypeError(f"a record must be a dict, not {type(record).__name__}")
+    return {
+        "id": uuid.uuid4().hex,
+        "author": author,
+        "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "kind": kind,
+        "record": dict(record),
+    }
+
+
+def merge_records(stored: list[dict[str, Any]], mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """*stored* in its order, then those of *mine* it lacks; records are matched by id."""
+    ids = {r.get("id") for r in stored}
+    return [*stored, *(r for r in mine if r.get("id") not in ids)]
+
+
 class BaseJob(ABC):
     # ---- required data attributes (enforced by convention) ----
 
@@ -333,7 +359,7 @@ class BaseJob(ABC):
 
         Canary, its plugins and hooks all record through here, so the first value recorded
         under a name in a run is kept: a second raises, unless *replace* (to update one's
-        own).  Plugins should prefix their names (``myplugin::name``) to stay out of the way.
+        own).  Plugins should prefix their names (``myplugin.name``) to stay out of the way.
 
         Raises:
             MeasurementExists: if *name* was recorded already this run (and not *replace*).
@@ -372,6 +398,7 @@ class Job(BaseJob):
         self.variables: dict[str, str | None] = self.get_environ_from_spec()
 
         self.dependencies: list[Dependency] = dependencies or []
+        self.records: list[dict[str, Any]] = []
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -393,6 +420,7 @@ class Job(BaseJob):
             "allocation": self._allocation,
             "rparameters": self.rparameters,
             "mask": self._mask,
+            "records": self.records,
         }
 
     @classmethod
@@ -413,7 +441,18 @@ class Job(BaseJob):
             obj._allocation.setdefault("state", "inactive")
         if mask := d.get("mask"):
             obj._mask = mask
+        obj.records = list(d.get("records") or [])
         return obj
+
+    def add_record(self, kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
+        """Append a record of how this run came to be; records are never replaced.
+
+        *kind* is ``run``, ``description``, ``note``, ``software``, ``file`` or a plugin's own
+        (``myplugin.kind``).  *author* names who added it: a plugin, a person or an agent.
+        """
+        entry = make_record(kind, record, author=author)
+        self.records.append(entry)
+        return entry
 
     @property
     def id(self) -> str:
@@ -686,6 +725,7 @@ class Job(BaseJob):
     def setup(self) -> None:
         self.timekeeper.stage()
         self.measurements.reset()  # a run starts with none (a rerun in place, too)
+        self.records.clear()
         self.workspace.remove(missing_ok=True)
         self.create_workspace()
         copy_all_resources: bool = config.getoption("copy_all_resources", False)
@@ -800,6 +840,7 @@ class Job(BaseJob):
             "status": self.status,
             "timekeeper": self.timekeeper,
             "measurements": self.measurements,
+            "records": self.records,
         }
 
     def setstate(self, data: dict[str, Any]) -> None:
@@ -816,6 +857,8 @@ class Job(BaseJob):
             self.timekeeper.sync(timekeeper)
         if measurements := data.get("measurements"):
             self.measurements.update(measurements.data)
+        if records := data.get("records"):
+            self.records = merge_records(records, self.records)
         if st := data.get("state"):
             self.state.phase = st.phase
         elif not self.status.is_unset():
@@ -888,6 +931,7 @@ class Job(BaseJob):
         except (json.JSONDecodeError, FileNotFoundError, json.FailedToLoadError):
             return
         self.measurements.update(obj.measurements)
+        self.records = merge_records(obj.records, self.records)
         self.variables = obj.variables
         self.status = Status(
             category=obj.status.category,
@@ -930,7 +974,24 @@ class Job(BaseJob):
         pass
 
     def save(self) -> None:
-        json.safesave(self.lockfile, self)
+        """Write the lock file, keeping what the job wrote to it from its own process.
+
+        A job adds measurements and records to its lock through ``TestInstance.open``.
+        Those this copy lacks are merged in under the lock; this copy owns everything else.
+        """
+        path = Path(self.lockfile)
+        with file_lock(path):
+            self._merge_from_lock(path)
+            json.safesave(path, self)
+
+    def _merge_from_lock(self, path: Path) -> None:
+        try:
+            stored = rawjson.loads(path.read_text())
+        except (FileNotFoundError, ValueError):
+            return
+        for name, value in unnest_measurements(stored.get("measurements") or {}).items():
+            self.measurements.data.setdefault(name, value)
+        self.records = merge_records(stored.get("records") or [], self.records)
 
     def read_output(self) -> str:
         if self.status.is_skipped():

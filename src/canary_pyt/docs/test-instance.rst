@@ -182,7 +182,7 @@ Custom Attributes
    print(f"Variables: {instance.variables}")
 
 **attributes**:
-   Custom attributes set via ``set_attribute``.
+   Custom attributes set with the ``set_attribute`` directive (read-only in the job).
 
 .. code-block:: python
 
@@ -222,14 +222,19 @@ Get job log file:
    logfile = instance.logfile()
    print(f"Log file: {logfile}")
 
-set_attribute
-~~~~~~~~~~~~~
+open
+~~~~
 
-Set custom attributes:
+Add measurements and records to the job's lock file:
 
 .. code-block:: python
 
-   instance.set_attribute(priority="high", category="performance")
+   with instance.open() as f:
+       f.add_measurement("max_stress", 412.5)
+       f.add_record("software", {"name": "my_fe_solver", "version": "2026.2"})
+
+They are written when the block exits, and Canary keeps them when it saves the job after
+the run.  See :ref:`measurements-from-the-job`.
 
 TestMultiInstance
 -----------------

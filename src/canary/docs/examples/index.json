@@ -135,7 +135,7 @@
     "execute_and_analyze/execute_and_analyze.a=3": {
       "outcome": "SUCCESS"
     },
-    "instance_attributes/instance_attributes": {
+    "measurements/measurements": {
       "outcome": "SUCCESS"
     },
     "owners": {

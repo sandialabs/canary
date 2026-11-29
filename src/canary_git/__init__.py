@@ -1,16 +1,18 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""Record the git commit of each job's file as a measurement.
+"""Record the git commit and content hash of each job's file.
 
 Enable with ``canary -p canary_git run ...``.  When a job's file is tracked by git, the job
-gets a ``git`` measurement::
+gets a ``file`` record by ``canary_git``::
 
-    {"commit": "<HEAD sha>", "dirty": <file differs from HEAD>, "root": "<repo>", "path": "<file>"}
+    {"commit": "<HEAD sha>", "dirty": <file differs from HEAD>, "root": "<repo>",
+     "path": "<file>", "sha256": "<content hash>"}
 
 Nothing is recorded when the file is not tracked, git is missing, or git fails.
 """
 
+import hashlib
 import os
 import subprocess  # nosec B404
 from pathlib import Path
@@ -26,8 +28,15 @@ GIT_TIMEOUT = 10
 
 @canary.hookimpl(trylast=True)
 def canary_runteststart(case: "canary.Job") -> None:
-    if info := git_info(Path(case.file)):
-        case.add_measurement("git", info, replace=True)
+    file = Path(case.file)
+    if not (info := git_info(file)):
+        return
+    try:
+        sha256 = hashlib.sha256(file.read_bytes()).hexdigest()
+    except OSError as e:
+        logger.debug(f"canary_git: cannot hash {file}: {e}")
+        return
+    case.add_record("file", {**info, "sha256": sha256}, author="canary_git")
 
 
 def git_info(file: Path) -> dict[str, Any] | None:

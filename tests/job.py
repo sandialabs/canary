@@ -398,3 +398,57 @@ def test_the_first_value_of_a_measurement_is_kept():
     job.add_measurement("duration", 3.0, replace=True)  # updating one's own
     job.add_measurement("loss", 0.5)
     assert job.measurements.data == {"duration": 3.0, "loss": 0.5}
+
+
+def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
+    from _canary.core.job import MeasurementExists
+    from _canary.testinst import from_job
+
+    job = Job(spec=spec, workspace=space)
+    job.add_measurement("canary.mine", 1)
+    job.add_measurement("shared", "parent")
+    job.add_record("file", {"path": "x"}, author="a_plugin")
+    job.save()
+
+    with from_job(job).open() as f:
+        f.add_measurement("job.value", 2)
+        f.add_record("software", {"name": "solver"})
+        with pytest.raises(MeasurementExists, match="already added"):
+            f.add_measurement("job.value", 3)
+    with pytest.raises(MeasurementExists, match="'shared'"):
+        with from_job(job).open() as f:
+            f.add_measurement("shared", "job")
+            f.add_record("note", {"text": "kept anyway"})
+
+    job.add_record("note", {"text": "after the run"}, author="a_plugin")
+    job.save()  # the parent's copy predates the job's writes
+
+    stored = json.loads(Path(job.lockfile).read_text())
+    assert stored.measurements.data == {"canary.mine": 1, "shared": "parent", "job.value": 2}
+    kinds = [(r["kind"], r["author"]) for r in stored.records]
+    assert kinds == [
+        ("file", "a_plugin"),
+        ("software", "test_x"),
+        ("note", "test_x"),
+        ("note", "a_plugin"),
+    ]
+
+
+def test_records_roundtrip(spec: JobSpec, space):
+    job = Job(spec=spec, workspace=space)
+    job.add_record("note", {"text": "hi"}, author="Tim Fuller")
+    out = json.loads(json.dumps(job))
+    assert out.records == job.records
+    assert out.records[0]["author"] == "Tim Fuller"
+
+
+def test_make_record_checks_its_author_and_payload():
+    from _canary.core.job import make_record
+    from _canary.core.job import merge_records
+
+    with pytest.raises(ValueError, match="needs an author"):
+        make_record("note", {}, author="")
+    with pytest.raises(TypeError, match="must be a dict"):
+        make_record("note", "text", author="me")  # ty: ignore[invalid-argument-type]
+    a, b, c = ({"id": i} for i in "abc")
+    assert merge_records([a, b], [b, c]) == [a, b, c]

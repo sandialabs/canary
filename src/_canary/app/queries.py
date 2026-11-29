@@ -73,7 +73,7 @@ def job_history(spec_id: str, start: Path | str | None = None) -> list[JobRecord
 
 
 #: The sections of a job's ``testcase.lock`` its document adds to its record.
-JOB_LOCK_SECTIONS = ("spec", "dependencies", "variables", "allocation", "rparameters")
+JOB_LOCK_SECTIONS = ("spec", "dependencies", "variables", "allocation", "rparameters", "records")
 
 
 def job_document(

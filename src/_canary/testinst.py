@@ -5,15 +5,20 @@
 import dataclasses
 import io
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Generator
 from typing import Type
 
 from .core.job import JobState
+from .core.job import MeasurementExists
+from .core.job import make_record
 from .core.jobspec import BaselineAction
 from .core.status import Status
 from .util import json_helper as json
+from .util.filesystem import file_lock
 from .util.paramview import MultiParameters
 from .util.paramview import Parameters
 
@@ -88,20 +93,79 @@ class TestInstance:
     def gpus(self) -> int:
         return len(self.gpu_ids)
 
-    def set_attribute(self, **kwargs: Any) -> None:
-        job: Job
-        with open(self.lockfile) as fh:
-            job = json.load(fh)
-        self.attributes.update(kwargs)
-        job.spec.attributes.update(self.attributes)
-        with open(self.lockfile, "w") as fh:
-            json.dump(job, fh, indent=2)
+    @contextmanager
+    def open(self) -> Generator["LockWriter", None, None]:
+        """Add measurements and records to this job's lock file.
+
+        What is added inside the block is written when it exits, even if it raises; a job
+        killed inside the block loses it.  Canary keeps what is written when it saves the
+        job after the run::
+
+            with canary.get_instance().open() as f:
+                f.add_measurement("max_stress", 412.5)
+                f.add_record("software", {"name": "my_solver", "version": "2026.2"})
+        """
+        writer = LockWriter(self)
+        try:
+            yield writer
+        finally:
+            writer.flush()
 
     def get_dependency(self, **params: Any) -> "TestInstance | None":
         for dep in self.dependencies:
             if dep.parameters == params:
                 return dep
         return None
+
+
+class LockWriter:
+    """Buffers a job's measurements and records for :meth:`TestInstance.open`."""
+
+    def __init__(self, instance: TestInstance) -> None:
+        self.instance = instance
+        self.measurements: dict[str, tuple[Any, bool]] = {}
+        self.records: list[dict[str, Any]] = []
+
+    def add_measurement(self, name: str, value: Any, *, replace: bool = False) -> None:
+        """Record *value* as the job's measurement *name*, as ``Job.add_measurement`` does.
+
+        Raises:
+            MeasurementExists: on exit, if *name* was recorded already this run (and not
+                *replace*).  The other measurements and records are written regardless.
+        """
+        if not replace and name in self.measurements:
+            raise MeasurementExists(f"measurement {name!r} was already added in this block")
+        self.measurements[name] = (value, replace)
+
+    def add_record(
+        self, kind: str, record: dict[str, Any], *, author: str | None = None
+    ) -> dict[str, Any]:
+        """Append a record, as ``Job.add_record`` does; *author* defaults to the job's name."""
+        entry = make_record(kind, record, author=author or self.instance.name)
+        self.records.append(entry)
+        return entry
+
+    def flush(self) -> None:
+        if not self.measurements and not self.records:
+            return
+        path = Path(self.instance.lockfile)
+        exists: list[str] = []
+        with file_lock(path):
+            job: "Job" = json.loads(path.read_text())
+            job.records.extend(self.records)
+            for name, (value, replace) in self.measurements.items():
+                try:
+                    job.add_measurement(name, value, replace=replace)
+                except MeasurementExists:
+                    exists.append(name)
+            json.safesave(path, job)
+        self.measurements.clear()
+        self.records.clear()
+        if exists:
+            raise MeasurementExists(
+                f"{self.instance.name}: measurements {exists} were already recorded this run; "
+                "give yours other names, or pass replace=True to update your own"
+            )
 
 
 class TestMultiInstance(TestInstance):
@@ -238,8 +302,8 @@ class MissingTestInstance:
     def gpus(self) -> int:
         return self._raise("gpus")
 
-    def set_attribute(self, **kwargs: Any) -> None:
-        return self._raise("set_attribute")
+    def open(self) -> Any:
+        return self._raise("open")
 
     def get_dependency(self, **params: Any):
         return self._raise("get_dependency")
