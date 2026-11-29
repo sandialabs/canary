@@ -1,0 +1,118 @@
+# Changelog
+
+## Unreleased: one app layer under the CLI, the API and the TUI
+
+Every operation that does real work now has one implementation in `_canary.app`, driven
+by an options dataclass. Its fields declare the CLI arguments and the request-server
+request together (`_canary.app.options`). Canary is not yet public, so old spellings were
+replaced rather than kept as aliases. This section lists what breaks.
+
+Plugins that add options with `canary_addoption` and read them with
+`config.getoption(...)` keep working unchanged.
+
+### Command line
+
+- **`canary selection` is removed.** `canary select TAG [PATHSPEC...]` does what
+  `canary selection create TAG PATHSPEC...` did. `canary select -d TAG` and
+  `canary select -m OLD NEW` delete and rename.
+- **`canary select`:**
+  - `--from TAG` loses its `-f` short form. `-f FILE` now reads a testpaths file, as in
+    `canary run`, `canary collect` and `canary find`.
+  - Refuses to create a tag that already exists, with `--from` too.
+- **`canary collect`** drops `-r PATH`; give the paths as positional arguments.
+- **`canary find`** drops `-r PATH` (give the paths as positional arguments) and
+  `--workers` / `--timeout` (`find` runs nothing).
+- **`canary run` drops:**
+  - `-d/--work-tree`;
+  - `--no-incremental` (it had no effect);
+  - the deprecated `--session-timeout`, `--test-timeout` and `--timeout-multiplier` (use
+    `--timeout session=T`, `--timeout all=T`, `--timeout multiplier=X`);
+  - the deprecated `-e`, `--capture` and `--format`.
+- **`canary run --view mode=none` is no longer accepted.** It never worked. Use
+  `--view when=never` for no view.
+- **`canary hpc run` drops `--batch-timeout-strategy`** (deprecated, ignored).
+  `canary run --hpc-*` / `-b` still work.
+- **`canary query jobs` and `canary query session ... --expand-jobs`** no longer add each
+  job's logs by default; pass `--with logs` (or `--with logs:N`).
+- **`canary status --json`** emits the shared job record, the same shape as
+  `canary query jobs`:
+  - it adds `exec_dir`, `duration`, `measurements`, `started_at`, `stopped_at` and
+    `last_activity`;
+  - `phase` is the phase name;
+  - `running` is gone (use `phase`);
+  - ids stay 7 characters unless `--full-ids`.
+- **`canary tui PATH...`** collects the tests under filesystem paths only. It no longer
+  takes tags or spec ids.
+
+### Request server (`/canary/...` endpoints)
+
+Work endpoints take their command's options as the request body: the same names as the
+options dataclass, with structured values instead of CLI strings.
+
+- **`/canary/run`:**
+  - `keyword`/`owner` become `keywords`/`owners`, which are lists.
+  - `timeout` is an object of seconds by type, e.g. `{"session": 600}`.
+  - `view` is an object, e.g. `{"mode": "copy", "when": "never"}`.
+  - New fields: `parsing_policy`, `tag`, `empty_ok`, `copy_all_resources`.
+- **`/canary/hpc/run`:**
+  - Takes the `/canary/run` fields plus the `hpc_*` names: `hpc_backend` (was
+    `backend`), `hpc_submit_args` (a list), `hpc_batchspec` (an object, e.g.
+    `{"count": 4}`), `hpc_batch_workers`, `hpc_allow_hyperthreading`,
+    `hpc_batch_exact_estimate`.
+  - `hpc_backend` defaults to the server's `CANARY_HPC_BACKEND`.
+- **`/canary/collect`** takes `pathspec` (was `roots`) and `parsing_policy`.
+- **`/canary/select`:**
+  - Creates a selection only. It takes `tag`, `pathspec` (collect first), `from_tag`,
+    `from_root`, `keywords`, `owners` (lists), `parameter`, `regex`, `on_options` and
+    `parsing_policy`.
+  - `delete` and `rename_from` are gone: use `/canary/selection/delete` (`tag`) and
+    `/canary/selection/rename` (`old`, `new`).
+- **`/canary/rebaseline`** takes `keywords` (a list). `targets` defaults to `["."]` (the
+  request's cwd) instead of being required.
+- **Session ids** in query requests (`session_id`, `/canary/query/session/{id}`) also
+  accept a unique prefix of a session's name, besides `latest` and the full name.
+- **Option checks run before a request is queued.** For example, `pathspec` together with
+  `from_tag` in `/canary/select` is rejected with 400 before it reaches the worker.
+
+### Python API
+
+- **`_canary.app.query` and `_canary.app.status` are removed.** Read through
+  `_canary.app.queries`:
+  - `list_jobs`, `session_jobs`, `session_document`, `job_document`, `job_history`;
+  - `session_summaries`, `failure_groups`, `workspace_summary`.
+
+  Sessions there accept `latest`, a name, or a unique prefix.
+- **`_canary.app.run_request` and `run_from_options` are removed.** `_canary.app.run`
+  takes one `RunOptions` (with `pathspec`), not a request plus options.
+  `run_in_subprocess` takes a `RunOptions` too.
+- **These app functions now take an options dataclass:**
+  - `app.collect(CollectOptions)` and `app.find(FindOptions)`;
+  - `app.select(SelectOptions)`, which raises `SelectionExists` for an existing tag.
+    `app.delete_selection` and `app.rename_selection` are new; `app.create_selection` is
+    gone.
+  - `app.rebaseline(RebaselineOptions)`;
+  - `app.run_finish_hook(RunHookOptions)` and `app.run_sessionfinish_hook(session)`, which
+    replace `app.run_hook(name, request, options)`. `RunHookOptions` loses `work_tree`.
+- **`canary_hpc.app.run`** takes `HPCRunOptions`; `CanaryHPCConductor.run` is gone.
+  `canary_dist.app.run(DistRunOptions)` and `canary_flux.app.run(FluxRunOptions)` are new.
+  `DistributedPoolConductor.run`, `setup_parser` and `validate_and_set_defaults` are gone
+  (`DistOptions` checks itself).
+- **`Workspace.info()`** returns `spec_count` and `test_roots` instead of `specs`.
+- **Removed parser helpers:**
+  - `Collector`/`Generator`/`Selector.setup_parser`, `rerun.setup_parser`;
+  - `_canary.cli.common`, `_canary.api.argv` (`Dest`);
+  - `_canary.cli.run`'s `PathSpec`, `ScanPathSpec`, `ReadPathsFromFile`, `ViewAction`,
+    `StyleAction`, `WipeAction`.
+
+  Plugin commands that run tests add `canary run`'s arguments with
+  `Run().setup_parser(parser)` and run with `app.run(from_namespace(RunOptions, args))`.
+
+### Fixed along the way
+
+- `--fail-fast` stops the session at the first job that does not pass. The flag had no
+  effect since the queue executor was rewritten.
+- `canary runhook canary_runtest_finish` saves what the hook changes (its measurements,
+  say) to the workspace database, not only to the job's lock file.
+- Runs started from the TUI get their run options (workers, timeouts, ...).
+- `canary status`, `canary query ...`, `/canary/status` and the TUI no longer rebuild every
+  job or spec to answer.
