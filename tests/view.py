@@ -6,9 +6,9 @@
 from types import SimpleNamespace
 from typing import Any
 
-from _canary.view import ResultsView
-from _canary.view import ViewManager
-from _canary.view import ViewSettings
+from _canary.workspace.view import ResultsView
+from _canary.workspace.view import ViewManager
+from _canary.workspace.view import ViewSettings
 
 
 def _manager(tmp_path, when: str, **kwargs: Any) -> ViewManager:

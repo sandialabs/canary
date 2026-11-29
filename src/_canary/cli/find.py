@@ -19,8 +19,8 @@ from .. import app
 from .. import config
 from ..app.options import add_arguments
 from ..app.options import from_namespace
-from ..error import StopExecution
 from ..plugins.hookspec import hookimpl
+from ..stop import StopExecution
 from ..util import json_helper as json
 from ..util import logging
 from ..util.serialize import serialize

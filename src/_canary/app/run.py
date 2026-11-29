@@ -16,18 +16,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from .. import config
-from .. import rerun
 from ..core.jobspec import Mask
+from ..engine import rerun
 from ..engine.engine import Engine
-from ..rerun import StrategyType
+from ..engine.rerun import StrategyType
 from ..util import logging
 from ..util.rich import bold
 from ..util.string import pluralize
 from ..util.time import time_in_seconds
-from ..view import ViewMode
-from ..view import ViewOnly
-from ..view import ViewSettings
-from ..view import ViewWhen
+from ..workspace.view import ViewMode
+from ..workspace.view import ViewOnly
+from ..workspace.view import ViewSettings
+from ..workspace.view import ViewWhen
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 from .collect import CollectOptions
@@ -79,7 +79,7 @@ def _choices(value: str, choices: dict[str, tuple[str, ...] | None]) -> dict[str
 
 
 def parse_view(value: str) -> dict[str, str]:
-    """``key=value,...`` settings of the results view (see :class:`~_canary.view.ViewSettings`)."""
+    """``key=value,...`` settings of the results view (see :class:`~_canary.workspace.view.ViewSettings`)."""
     return _choices(
         value,
         {

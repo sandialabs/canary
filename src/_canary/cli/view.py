@@ -6,7 +6,7 @@ import argparse
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
-from ..view import ViewSettings
+from ..workspace.view import ViewSettings
 from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 

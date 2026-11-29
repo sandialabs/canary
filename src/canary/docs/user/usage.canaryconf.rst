@@ -64,7 +64,7 @@ The ``ctx`` argument
 --------------------
 
 Both ``canary_setup`` and ``canary_teardown`` receive the synthetic job's
-:class:`~_canary.testinst.TestInstance` as their sole argument, identical to
+:class:`~_canary.core.testinst.TestInstance` as their sole argument, identical to
 what a regular test body receives from ``canary.get_instance()``.  Useful
 attributes include:
 

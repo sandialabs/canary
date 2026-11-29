@@ -146,7 +146,7 @@ class Status(CanarySubcommand):
     def execute(self, args: "argparse.Namespace") -> int:
         """Load workspace results and print the status table or JSON output, returning 0."""
         from .. import tui
-        from ..error import StopExecution
+        from ..stop import StopExecution
         from ..util.pager import page_rich
         from ..workspace.workspace import NotAWorkspaceError
 

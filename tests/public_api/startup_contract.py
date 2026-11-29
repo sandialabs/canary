@@ -28,7 +28,7 @@ LAZY_ONLY_MODULES = frozenset(
         "_canary.workspace.workspace",
         "_canary.persistence.database",
         "_canary.generation.collect",
-        "_canary.select",
+        "_canary.engine.selector",
         "_canary.execution.runtest",
         "_canary.execution.queue_executor",
         "_canary.reporters.reporter",
@@ -45,7 +45,7 @@ EAGER_RUNTIME_MODULES = frozenset(
         "_canary.core.error",
         "_canary.core.job",
         "_canary.core.jobspec",
-        "_canary.testinst",
+        "_canary.core.testinst",
         "_canary.plugins.hookspec",
     }
 )

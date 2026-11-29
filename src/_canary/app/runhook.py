@@ -12,11 +12,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from .. import config
-from .. import rerun
 from ..core.job import Measurements
-from ..core.rules import RerunRule
-from ..rerun import StrategyType
-from ..select import RuntimeSelector
+from ..engine import rerun
+from ..engine.rerun import RerunRule
+from ..engine.rerun import StrategyType
+from ..engine.selector import RuntimeSelector
 from ..util import logging
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace

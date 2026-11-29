@@ -11,11 +11,11 @@ tagged selections in the database.
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .. import select
 from ..core import rules
-from ..scanpaths import case_selectors
+from ..generation.scanpaths import case_selectors
 from ..util import logging
 from ..util.names import unique_random_name
+from . import selector as select
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec

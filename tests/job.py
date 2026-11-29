@@ -402,7 +402,7 @@ def test_the_first_value_of_a_measurement_is_kept():
 
 def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
     from _canary.core.job import MeasurementExists
-    from _canary.testinst import from_job
+    from _canary.core.testinst import from_job
 
     job = Job(spec=spec, workspace=space)
     job.add_measurement("canary.mine", 1)

@@ -103,6 +103,19 @@ options dataclass, with structured values instead of CLI strings.
 
 ### Python API
 
+- **Modules moved into the packages that own them** (no aliases):
+  - `_canary.rerun` is `_canary.engine.rerun`, and `RerunRule` moved there from
+    `_canary.core.rules`;
+  - `_canary.select` is split: `Selector`, `RuntimeSelector` and `SelectorSnapshot` are in
+    `_canary.engine.selector`, its hook implementations in `_canary.plugins.selection`
+    (still registered as `builtin.select`);
+  - `_canary.scanpaths` is `_canary.generation.scanpaths`, `_canary.view` is
+    `_canary.workspace.view`, and `_canary.testinst` is `_canary.core.testinst`;
+  - `_canary.error` is `_canary.stop`. `ResourceUnsatisfiableError` (unused) is gone, and
+    `notests_exit_status` moved to `_canary.engine.engine`.
+
+  `canary.*` names are unchanged, and workspaces that stored `_canary.view` types still
+  load.
 - **`_canary.app.query` and `_canary.app.status` are removed.** Read through
   `_canary.app.queries`:
   - `list_jobs`, `session_jobs`, `session_document`, `job_document`, `job_history`;

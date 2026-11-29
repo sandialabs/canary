@@ -11,7 +11,7 @@ session, which jobs should run this time?" — at two points in the pipeline:
    IDs that seed the run.  :func:`get_specs` expands those seeds into a closed
    spec list via :func:`compute_rerun_closure` (downstream dependents are added
    and run; upstream prerequisites are loaded but masked).
-2. **Runtime masking** (:class:`~_canary.core.rules.RerunRule`): after jobs are
+2. **Runtime masking** (:class:`RerunRule`): after jobs are
    reconstructed, mask the ones the strategy says should not run.
 
 Both points share a single :class:`Strategy` definition so their behavior
@@ -32,18 +32,21 @@ Built-in strategies:
 """
 
 import os
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Iterable
 from typing import Literal
 
-from .core.jobspec import Mask
-from .persistence.database import PartialSpec
-from .persistence.database import WorkspaceDatabase
+from ..core.jobspec import Mask
+from ..core.rules import RuleOutcome
+from ..core.rules import RuntimeRule
+from ..persistence.database import PartialSpec
+from ..persistence.database import WorkspaceDatabase
 
 if TYPE_CHECKING:
-    from .core.job import Job
-    from .core.jobspec import JobSpec
+    from ..core.job import Job
+    from ..core.jobspec import JobSpec
 
 
 StrategyType = Literal["all", "not_pass", "failed", "not_run", "changed"]
@@ -298,3 +301,46 @@ def only_help() -> str:
     lines = ["Which previously-known tests to run after selection\n"]
     lines.extend(f"  {STRATEGIES[name].name:<{width}} - {STRATEGIES[name].help}" for name in order)
     return "\n\n".join(lines)
+
+
+class RerunRule(RuntimeRule):
+    """Mask jobs that a rerun strategy says should not run this session.
+
+    The five named strategies (``all``, ``not_pass``, ``failed``, ``not_run``,
+    ``changed``) are defined once in this module and shared with the
+    database root-selection so the two layers cannot diverge.  The ``ids:<a,b>``
+    form is not a rerun strategy but an explicit allow-list: only the listed
+    spec IDs run.
+    """
+
+    def __init__(self, strategy: str = "not_pass", priority: int = 0) -> None:
+        super().__init__(priority=priority)
+        self.strategy: str
+        self._ids: list[str] = []
+        self._impl: "Strategy | None" = None
+        if strategy.startswith("ids:"):
+            self.strategy = "ids"
+            self._ids.extend(set(strategy[4:].split(",")))
+        else:
+            self.strategy = strategy
+            self._impl = get_strategy(strategy)
+
+    def __repr__(self) -> str:
+        return f"RerunRule(strategy={self.strategy})"
+
+    @cached_property
+    def default_reason(self) -> str:
+        return "previous result is not empty"
+
+    def __call__(self, job: "Job") -> RuleOutcome:
+        if self.strategy == "ids":
+            if job.spec.id in self._ids:
+                return RuleOutcome(ok=True)
+            if len(self._ids) > 4:
+                ids = [self._ids[0][:7], self._ids[1][:7], "…", self._ids[-1][:7]]
+            else:
+                ids = [id[:7] for id in self._ids]
+            return RuleOutcome(False, reason="test ID not in [bold]%s[/]" % ", ".join(ids))
+        assert self._impl is not None
+        decision = self._impl.should_run(job)
+        return RuleOutcome(ok=decision.run, reason=decision.reason)

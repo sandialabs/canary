@@ -214,7 +214,7 @@ def make_api_docs(prefix: str):
         os.path.join(canary, "../_canary"),
         skip_dirs=["third_party"],
         exclude_members={
-            "_canary.select": ["rules"],
+            "_canary.engine.selector": ["rules"],
             "_canary.core.expression": ["type"],
             "_canary.reporters.html": ["type"],
             "_canary.reporters.json": ["type"],
@@ -237,7 +237,7 @@ def make_api_docs(prefix: str):
             "_canary.util.field",
             "_canary.util.level_graph",
             "_canary.util.reducer",
-            "_canary.view",
+            "_canary.workspace.view",
         ],
     )
 

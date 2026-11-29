@@ -11,7 +11,7 @@ import canary
 from _canary import app
 from _canary.app.pathspec import resolve_pathspec
 from _canary.engine.engine import Engine
-from _canary.scanpaths import scanpath_from_item
+from _canary.generation.scanpaths import scanpath_from_item
 from _canary.util.filesystem import touchp
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
@@ -158,8 +158,8 @@ def _write_testpaths(path, data):
 
 
 def test_testpaths_file_reports_every_missing_path(tmp_path):
-    from _canary.scanpaths import TestPathsFileError
-    from _canary.scanpaths import read_testpaths_file
+    from _canary.generation.scanpaths import TestPathsFileError
+    from _canary.generation.scanpaths import read_testpaths_file
 
     touchp(str(tmp_path / "tests" / "a.pyt"))
     file = _write_testpaths(
@@ -182,7 +182,7 @@ def test_testpaths_file_reports_every_missing_path(tmp_path):
 
 
 def test_testpaths_file_resolves_relative_to_file_and_accepts_description(tmp_path):
-    from _canary.scanpaths import read_testpaths_file
+    from _canary.generation.scanpaths import read_testpaths_file
 
     touchp(str(tmp_path / "tests" / "a.pyt"))
     touchp(str(tmp_path / "tests" / "sub" / "b.pyt"))
@@ -209,8 +209,8 @@ def test_testpaths_file_resolves_relative_to_file_and_accepts_description(tmp_pa
     ],
 )
 def test_testpaths_file_reports_malformed_file(tmp_path, content, expected):
-    from _canary.scanpaths import TestPathsFileError
-    from _canary.scanpaths import read_testpaths_file
+    from _canary.generation.scanpaths import TestPathsFileError
+    from _canary.generation.scanpaths import read_testpaths_file
 
     file = tmp_path / "x_testpaths.json"
     file.write_text(content)
@@ -219,8 +219,8 @@ def test_testpaths_file_reports_malformed_file(tmp_path, content, expected):
 
 
 def test_testpaths_file_reports_unreadable_file(tmp_path):
-    from _canary.scanpaths import TestPathsFileError
-    from _canary.scanpaths import read_testpaths_file
+    from _canary.generation.scanpaths import TestPathsFileError
+    from _canary.generation.scanpaths import read_testpaths_file
 
     with pytest.raises(TestPathsFileError, match="cannot read testpaths file"):
         read_testpaths_file(str(tmp_path / "missing.json"))
@@ -271,7 +271,7 @@ def test_collector_reports_once_per_root_and_does_not_search_listed_files(tmp_pa
 
 @pytest.mark.parametrize("entry_paths", ["missing", None, []])
 def test_testpaths_entry_without_paths_scans_root(tmp_path, entry_paths):
-    from _canary.scanpaths import read_testpaths_file
+    from _canary.generation.scanpaths import read_testpaths_file
 
     touchp(str(tmp_path / "tests" / "a.pyt"))
     entry: dict = {"root": "tests"}
@@ -282,7 +282,7 @@ def test_testpaths_entry_without_paths_scans_root(tmp_path, entry_paths):
 
 
 def test_testpaths_yaml_entry_with_root_only(tmp_path):
-    from _canary.scanpaths import read_testpaths_file
+    from _canary.generation.scanpaths import read_testpaths_file
 
     touchp(str(tmp_path / "tests" / "a.pyt"))
     file = tmp_path / "x_testpaths.yaml"

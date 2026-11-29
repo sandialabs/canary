@@ -28,11 +28,11 @@ from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import Dependency
 from _canary.core.job import Job
 from _canary.core.jobspec import JobSpec
-from _canary.core.rules import RerunRule
 from _canary.engine.engine import Engine
 from _canary.engine.engine import replace_session_dir_variables
 from _canary.engine.jobs import construct_jobs
-from _canary.select import RuntimeSelector
+from _canary.engine.rerun import RerunRule
+from _canary.engine.selector import RuntimeSelector
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
 
@@ -287,7 +287,7 @@ def test_unknown_strategy_is_rejected_consistently():
     """Both the registry lookup and RerunRule reject an unknown strategy name."""
     import pytest as _pytest
 
-    from _canary import rerun
+    from _canary.engine import rerun
 
     with _pytest.raises(ValueError):
         rerun.get_strategy("bogus")
@@ -302,7 +302,7 @@ def test_not_pass_root_selection_and_runtime_mask_agree(tmp_path):
     database root-selection would not seed (a passing job) is exactly the job
     the runtime rule masks, and vice versa.
     """
-    from _canary import rerun
+    from _canary.engine import rerun
 
     strat = rerun.get_strategy("not_pass")
     passed = make_job(tmp_path, "passed", outcome="SUCCESS", started_at=1.0)
@@ -320,7 +320,7 @@ def test_changed_seeds_never_run_specs(tmp_path):
     the runtime rule re-ran never-run jobs, so the two disagreed for a spec that
     had never executed.  Both now seed/run it.
     """
-    from _canary import rerun
+    from _canary.engine import rerun
     from _canary.persistence.database import PartialSpec
 
     spec_file = tmp_path / "case.pyt"
@@ -586,7 +586,7 @@ if __name__ == "__main__":
     workspace, specs = create_workspace(tmp_path)
     run_specs(workspace, specs)
 
-    from _canary import rerun
+    from _canary.engine import rerun
 
     with working_dir(workspace.root), canary.config.override():
         (pspec,) = workspace.db.get_partial_specs()

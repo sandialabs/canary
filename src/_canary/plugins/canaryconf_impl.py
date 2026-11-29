@@ -15,7 +15,7 @@ two well-known functions:
 Either function may be absent; a ``canaryconf.py`` defining only one of them is
 valid.
 
-Both functions receive the job's :class:`~_canary.testinst.TestInstance` as
+Both functions receive the job's :class:`~_canary.core.testinst.TestInstance` as
 ``ctx``, the same object a test body receives via ``canary.get_instance()``.
 
 Implementation notes

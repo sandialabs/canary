@@ -17,8 +17,8 @@ from . import config
 from .config import ConfigError
 from .config import config as config_mod
 from .config.argparsing import make_argument_parser
-from .error import SessionTerminated
-from .error import StopExecution
+from .stop import SessionTerminated
+from .stop import StopExecution
 from .util import logging
 from .util.banner import banner
 from .util.collections import contains_any

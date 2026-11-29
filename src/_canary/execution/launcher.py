@@ -144,8 +144,8 @@ class PythonFunctionLauncher(Launcher):
     """
 
     def run(self, job: "Job") -> int:
+        from ..core.testinst import from_job
         from ..plugins.canaryconf_impl import ROLE_TO_FUNCTION
-        from ..testinst import from_job
 
         logger.debug(f"Starting {job.display_name()} on pid {os.getpid()} (python function)")
 

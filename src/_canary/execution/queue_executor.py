@@ -19,11 +19,11 @@ from typing import Literal
 from .. import config
 from ..core.job import BaseJob
 from ..core.job import JobPhase
-from ..error import SessionTerminated
-from ..error import StopExecution
 from ..events import Event
 from ..events import EventBus
 from ..events import project_job_event
+from ..stop import SessionTerminated
+from ..stop import StopExecution
 from ..util import logging
 from ..util import multiprocessing as mp
 from ..util import procutil

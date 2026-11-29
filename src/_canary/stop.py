@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Control-flow and infrastructure exceptions.
+"""The ways a run stops early.
 
 These are *not* test outcomes; they steer the executor and the CLI:
 
@@ -10,22 +10,12 @@ These are *not* test outcomes; they steer the executor and the CLI:
   no traceback (used by subcommands and the executor).
 * :class:`FailFast` -- abort the run after one or more jobs fail, carrying the
   failed jobs for reporting.
-* :class:`ResourceUnsatisfiableError` -- a job's resource request can never be
-  met by the pool.
+* :class:`SessionTerminated` -- the process received SIGTERM or SIGHUP.
 
 Test-outcome exceptions (``TestFailed``/``TestDiffed``/``TestSkipped``/
 ``TestTimedOut``) and the outcome ``excepthook`` live in
 :mod:`_canary.core.error`.
 """
-
-#: Exit code used when a run selects no tests (distinct from any test outcome).
-notests_exit_status = 7
-
-
-class ResourceUnsatisfiableError(Exception):
-    """Raised when a job's resource requirements cannot be satisfied by the pool."""
-
-    pass
 
 
 class FailFast(Exception):

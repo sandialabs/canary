@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 import _canary.config as config
-from _canary import select
 from _canary.core import rules
+from _canary.engine import selector as select
 from _canary.generation import collect
 from _canary.generation.generate import Generator as CanaryGenerator
 from _canary.util.filesystem import working_dir

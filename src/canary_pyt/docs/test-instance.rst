@@ -243,7 +243,7 @@ Access multi-instance data:
 
 .. code-block:: python
 
-   from _canary.testinst import TestMultiInstance
+   from _canary.core.testinst import TestMultiInstance
 
    def main():
        instance = canary.get_instance()

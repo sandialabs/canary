@@ -13,9 +13,9 @@ uncaught exception's ``exit_code`` to the process exit status.  The install is a
 deliberate import-time side effect: ``_canary``/``canary`` import these names
 eagerly so the hook is active for every test subprocess.
 
-Control-flow and infrastructure exceptions (``StopExecution``, ``FailFast``,
-``ResourceUnsatisfiableError``) are *not* here -- they live in
-:mod:`_canary.error`, since they are executor/CLI concerns, not domain outcomes.
+The exceptions that stop a run early (``StopExecution``, ``FailFast``,
+``SessionTerminated``) are *not* here -- they live in :mod:`_canary.stop`, since
+they are executor/CLI concerns, not domain outcomes.
 """
 
 import sys

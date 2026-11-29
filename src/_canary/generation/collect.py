@@ -34,10 +34,10 @@ from .. import config
 from ..core.jobspec import Mask
 from ..core.jobspec_ir import JobSpecIR
 from ..plugins.hookspec import hookimpl
-from ..scanpaths import split_case_selector
 from ..util import logging
 from ..util.filesystem import working_dir
 from .generator import AbstractTestGenerator
+from .scanpaths import split_case_selector
 
 logger = logging.get_logger(__name__)
 

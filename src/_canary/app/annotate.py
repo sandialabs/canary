@@ -18,7 +18,7 @@ from ..core.job import Measurements
 from ..core.job import default_author
 from ..core.job import make_record
 from ..core.job import unnest_measurements
-from ..testinst import load_instance
+from ..core.testinst import load_instance
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import file_lock

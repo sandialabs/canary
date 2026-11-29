@@ -9,10 +9,10 @@ import pytest
 import canary
 from _canary.engine.engine import Engine
 from _canary.util.filesystem import working_dir
-from _canary.view import ResultsView
-from _canary.view import ViewManifest
-from _canary.view import ViewManifestEntry
-from _canary.view import ViewSettings
+from _canary.workspace.view import ResultsView
+from _canary.workspace.view import ViewManifest
+from _canary.workspace.view import ViewManifestEntry
+from _canary.workspace.view import ViewSettings
 from _canary.workspace.workspace import Workspace
 
 

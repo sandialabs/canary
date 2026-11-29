@@ -49,7 +49,7 @@ class Tui(CanarySubcommand):
 
     def execute(self, args: "argparse.Namespace") -> int:
         from .. import tui
-        from ..error import StopExecution
+        from ..stop import StopExecution
         from ..workspace.workspace import NotAWorkspaceError
 
         try:

@@ -12,21 +12,21 @@ from typing import Any
 from typing import Generator
 from typing import Type
 
-from .core.job import LOCKFILE_ENV
-from .core.job import JobState
-from .core.job import MeasurementExists
-from .core.job import default_author
-from .core.job import make_record
-from .core.jobspec import BaselineAction
-from .core.status import Status
-from .util import json_helper as json
-from .util.filesystem import file_lock
-from .util.paramview import MultiParameters
-from .util.paramview import Parameters
+from ..util import json_helper as json
+from ..util.filesystem import file_lock
+from ..util.paramview import MultiParameters
+from ..util.paramview import Parameters
+from .job import LOCKFILE_ENV
+from .job import JobState
+from .job import MeasurementExists
+from .job import default_author
+from .job import make_record
+from .jobspec import BaselineAction
+from .status import Status
 
 if TYPE_CHECKING:
-    from .core.job import Job
-    from .core.jobspec import JobSpec
+    from .job import Job
+    from .jobspec import JobSpec
 
 
 @dataclasses.dataclass(frozen=True)

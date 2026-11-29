@@ -468,51 +468,6 @@ class ResourceCapacityRule(RuntimeRule):
         return self.cache[frozen]
 
 
-class RerunRule(RuntimeRule):
-    """Mask jobs that a rerun strategy says should not run this session.
-
-    The five named strategies (``all``, ``not_pass``, ``failed``, ``not_run``,
-    ``changed``) are defined once in :mod:`_canary.rerun` and shared with the
-    database root-selection so the two layers cannot diverge.  The ``ids:<a,b>``
-    form is not a rerun strategy but an explicit allow-list: only the listed
-    spec IDs run.
-    """
-
-    def __init__(self, strategy: str = "not_pass", priority: int = 0) -> None:
-        from .. import rerun
-
-        super().__init__(priority=priority)
-        self.strategy: str
-        self._ids: list[str] = []
-        self._impl: "rerun.Strategy | None" = None
-        if strategy.startswith("ids:"):
-            self.strategy = "ids"
-            self._ids.extend(set(strategy[4:].split(",")))
-        else:
-            self.strategy = strategy
-            self._impl = rerun.get_strategy(strategy)
-
-    def __repr__(self) -> str:
-        return f"RerunRule(strategy={self.strategy})"
-
-    @cached_property
-    def default_reason(self) -> str:
-        return "previous result is not empty"
-
-    def __call__(self, job: "Job") -> RuleOutcome:
-        if self.strategy == "ids":
-            if job.spec.id in self._ids:
-                return RuleOutcome(ok=True)
-            if len(self._ids) > 4:
-                ids = [self._ids[0][:7], self._ids[1][:7], "…", self._ids[-1][:7]]
-            else:
-                ids = [id[:7] for id in self._ids]
-            return RuleOutcome(False, reason="test ID not in [bold]%s[/]" % ", ".join(ids))
-        assert self._impl is not None
-        decision = self._impl.should_run(job)
-        return RuleOutcome(ok=decision.run, reason=decision.reason)
-
-
 class SessionTimeoutRule(RuntimeRule):
     def __init__(self, timeout: float, priority: int = 0) -> None:
         super().__init__(priority=priority)

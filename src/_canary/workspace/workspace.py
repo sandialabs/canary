@@ -46,15 +46,15 @@ from ..util.filesystem import async_rmtree
 from ..util.filesystem import atomic_write
 from ..util.filesystem import force_remove
 from ..util.filesystem import write_directory_tag
-from ..view import ResultsView
-from ..view import ViewManager
-from ..view import ViewSettings
 from . import inuse
 from . import locator
 from .locator import NotAWorkspaceError
 from .locator import workspace_path
 from .locator import workspace_tag
 from .reconstruction import JobReconstructor
+from .view import ResultsView
+from .view import ViewManager
+from .view import ViewSettings
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec

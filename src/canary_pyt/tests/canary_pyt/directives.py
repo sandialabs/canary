@@ -10,7 +10,7 @@ import pytest
 
 import canary
 from _canary.engine.engine import Engine
-from _canary.error import StopExecution
+from _canary.stop import StopExecution
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
 

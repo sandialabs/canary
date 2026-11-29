@@ -30,9 +30,9 @@ from typing import Literal
 from typing import Optional
 
 from ..generation.collect import vc_prefixes
-from ..scanpaths import merge_scanpaths
-from ..scanpaths import read_testpaths_file
-from ..scanpaths import scanpath_from_item
+from ..generation.scanpaths import merge_scanpaths
+from ..generation.scanpaths import read_testpaths_file
+from ..generation.scanpaths import scanpath_from_item
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 

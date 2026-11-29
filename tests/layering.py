@@ -7,13 +7,12 @@
 Higher layers may import lower ones, never the reverse::
 
     cli, tui, api, service, reporters  ->  app  ->  engine  ->  execution, workspace
-                                                    ->  view, persistence  ->  core, util
+                                                    ->  persistence, generation  ->  core, util
 
 ``execution`` and ``workspace`` are siblings that must not import each other.
-``view`` sits below ``workspace``: the Workspace registers and rebuilds views, and
-``view`` never calls back into it.  ``config`` may import only ``workspace.locator`` (plus ``util`` and the free
+``config`` may import only ``workspace.locator`` (plus ``util`` and the free
 packages).  ``events`` may import only ``core`` and ``util``.  Free packages
-(``events``, ``config``, ``plugins``, ``error``, ``version``, ``third_party``) may be
+(``events``, ``config``, ``plugins``, ``stop``, ``version``, ``third_party``) may be
 imported from anywhere.
 
 ``KNOWN_VIOLATIONS`` records the violations that exist today, keyed by
@@ -31,8 +30,8 @@ ROOT = pathlib.Path(__file__).parent.parent / "src" / "_canary"
 
 # Rank of each top-level package.  A module may import a package of lower rank, or of
 # equal rank unless the rank is in ISOLATED.  Packages the plan does not name are
-# placed by role: agent/main are edges; generation, select, scanpaths, rerun, testinst,
-# history and resource_pool are domain services between core and the data layers.
+# placed by role: agent/main are edges; generation, history and resource_pool are
+# domain services between core and the data layers.
 RANK = {
     "cli": 6,
     "tui": 6,
@@ -47,12 +46,7 @@ RANK = {
     "execution": 3,
     "workspace": 3,
     "persistence": 2,
-    "view": 2,
     "generation": 2,
-    "select": 2,
-    "scanpaths": 2,
-    "rerun": 2,
-    "testinst": 2,
     "history": 2,
     "resource_pool": 2,
     "core": 1,
@@ -60,7 +54,7 @@ RANK = {
 }
 ISOLATED = {3}
 # Importable from anywhere; their own imports are limited by OUTGOING (if listed).
-FREE = {"events", "config", "plugins", "error", "version", "third_party"}
+FREE = {"events", "config", "plugins", "stop", "version", "third_party"}
 # Allowed targets for restricted packages: a package name or an exact module.
 OUTGOING = {
     "config": {"util", "_canary.workspace.locator"} | FREE,
@@ -176,8 +170,6 @@ KNOWN_VIOLATIONS: dict[tuple[str, str], str] = {
     ("_canary.core.job", "_canary.execution.launcher"): "type",
     ("_canary.core.job", "_canary.resource_pool.rpool"): "function",
     ("_canary.core.rules", "_canary.resource_pool.rpool"): "type",
-    # RerunRule applies a rerun strategy, defined once in rerun.py for both callers.
-    ("_canary.core.rules", "_canary.rerun"): "function",
     # Test helpers that generate and collect random test files.
     ("_canary.util.testing", "_canary.generation.collect"): "function",
     ("_canary.util.testing", "_canary.generation.generate"): "function",

@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..engine.selection import filter_rules
+from ..engine.selector import Selector
 from ..generation.collect import Collector
 from ..generation.generate import Generator
-from ..select import Selector
 from .collect import CollectOptions
 from .pathspec import resolve_scanpaths
 from .selection import SelectionFilters

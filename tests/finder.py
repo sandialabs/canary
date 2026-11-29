@@ -9,10 +9,10 @@ import pytest
 
 import _canary.config as config
 import canary
-from _canary import select
 from _canary.core import execspace
 from _canary.core import job as cj
 from _canary.core import rules
+from _canary.engine import selector as select
 from _canary.generation import collect
 from _canary.generation.generate import Generator
 from _canary.plugins.hookspec import hookimpl

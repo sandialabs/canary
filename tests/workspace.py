@@ -13,8 +13,8 @@ from _canary.cli.archive import Archive
 from _canary.cli.rm import RemoveWorkspace
 from _canary.engine.engine import Engine
 from _canary.util.filesystem import working_dir
-from _canary.view import ResultsView
-from _canary.view import ViewSettings
+from _canary.workspace.view import ResultsView
+from _canary.workspace.view import ViewSettings
 from _canary.workspace.workspace import NotAWorkspaceError
 from _canary.workspace.workspace import Workspace
 from _canary.workspace.workspace import WorkspaceExistsError
@@ -468,8 +468,8 @@ def test_set_workspace_dir_accepts_anchor_dir(tmp_path):
 def test_latest_view_root_is_recomputed_from_live_workspace(tmp_path):
     """latest_view() returns a ResultsView with root=workspace.root.parent
     even when the cache/view file was written with a different (stale) root."""
-    from _canary.view import ResultsView
-    from _canary.view import ViewSettings
+    from _canary.workspace.view import ResultsView
+    from _canary.workspace.view import ViewSettings
 
     proj = tmp_path / "project"
     proj.mkdir()
@@ -491,8 +491,8 @@ def test_latest_view_root_is_recomputed_from_live_workspace(tmp_path):
 def test_results_view_serialize_omits_root(tmp_path):
     """ResultsView.__serialize__ must not include 'root' (it is recomputed at load)."""
     from _canary.util import json_helper as json
-    from _canary.view import ResultsView
-    from _canary.view import ViewSettings
+    from _canary.workspace.view import ResultsView
+    from _canary.workspace.view import ViewSettings
 
     view = ResultsView(root=tmp_path, settings=ViewSettings())
     blob = json.dumps(view)
@@ -506,7 +506,7 @@ def test_view_settings_deserialize_ignores_unknown_keys():
     """ViewSettings.__deserialize__ must tolerate keys written by other canary
     versions (e.g. a legacy 'reports' field) instead of raising a TypeError."""
     from _canary.util import json_helper as json
-    from _canary.view import ViewSettings
+    from _canary.workspace.view import ViewSettings
 
     blob = json.dumps(
         {
@@ -533,8 +533,8 @@ def test_latest_view_survives_unknown_view_settings_key(tmp_path):
     canary version) must still load via Workspace.latest_view()."""
     import json as stdlib_json
 
-    from _canary.view import ResultsView
-    from _canary.view import ViewSettings
+    from _canary.workspace.view import ResultsView
+    from _canary.workspace.view import ViewSettings
 
     proj = tmp_path / "project"
     proj.mkdir()

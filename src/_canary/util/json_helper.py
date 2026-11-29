@@ -59,7 +59,9 @@ class Encoder(json.JSONEncoder):
 
 # ``__type__`` tags of classes that moved, as written by older versions of Canary.
 _RENAMED_TYPES = {
-    "_canary.execution.testexec::ExecutionSpace": "_canary.core.execspace::ExecutionSpace"
+    "_canary.execution.testexec::ExecutionSpace": "_canary.core.execspace::ExecutionSpace",
+    "_canary.view::ViewSettings": "_canary.workspace.view::ViewSettings",
+    "_canary.view::ResultsView": "_canary.workspace.view::ResultsView",
 }
 
 

@@ -19,7 +19,7 @@ from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import Job
 from _canary.core.jobspec import JobSpec
 from _canary.engine.engine import Engine
-from _canary.error import StopExecution
+from _canary.stop import StopExecution
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
 

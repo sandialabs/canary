@@ -39,9 +39,9 @@ from _canary.config import ConfigError
 from _canary.config.argparsing import Parser
 from _canary.config.argparsing import make_argument_parser
 from _canary.core.job import MeasurementExists
-from _canary.error import SessionTerminated
-from _canary.error import StopExecution
 from _canary.persistence.database import NotASelection
+from _canary.stop import SessionTerminated
+from _canary.stop import StopExecution
 from _canary.util import logging
 from _canary.workspace.session import Session
 

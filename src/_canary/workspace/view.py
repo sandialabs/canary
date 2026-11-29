@@ -33,10 +33,10 @@ from typing import Generator
 from typing import Literal
 from typing import cast
 
-from . import config
-from .core.job import Job
-from .util import logging
-from .util.filesystem import force_remove
+from .. import config
+from ..core.job import Job
+from ..util import logging
+from ..util.filesystem import force_remove
 
 ViewWhen = Literal["always", "never", "on_success", "on_failure"]
 ViewOnly = Literal["all", "failed", "not_pass", "passed"]

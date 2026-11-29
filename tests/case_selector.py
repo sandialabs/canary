@@ -12,8 +12,8 @@ import canary
 from _canary import app
 from _canary.core.rules import parse_case_selector
 from _canary.engine.engine import Engine
-from _canary.scanpaths import case_selectors
-from _canary.scanpaths import split_case_selector
+from _canary.generation.scanpaths import case_selectors
+from _canary.generation.scanpaths import split_case_selector
 from _canary.workspace.workspace import Workspace
 
 FOO = """\

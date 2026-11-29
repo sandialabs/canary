@@ -69,7 +69,6 @@ class CanaryPluginManager(pluggy.PluginManager):
         from .. import api
         from .. import cli
         from .. import reporters
-        from .. import select
         from ..execution import launcher
         from ..execution import runtest
         from ..generation import collect
@@ -77,6 +76,7 @@ class CanaryPluginManager(pluggy.PluginManager):
         from ..resource_pool import hooks as rp_hooks
         from . import canaryconf_impl
         from . import hooks
+        from . import selection
         from . import user_execspace
 
         for subcommand in cli.plugins:
@@ -92,7 +92,7 @@ class CanaryPluginManager(pluggy.PluginManager):
         self.register(runtest, "builtin.runtest")
         self.register(rp_hooks, "builtin.resource_pool")
         self.register(canaryconf_impl, "builtin.canaryconf_impl")
-        self.register(select, "builtin.select")
+        self.register(selection, "builtin.select")
         self.register(user_execspace, "builtin.user_execspace")
         self.register(api, "builtin.api")
 

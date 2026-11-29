@@ -24,22 +24,22 @@ from typing import Callable
 from typing import Literal
 
 from .. import config
-from .. import select
 from ..core import rules
 from ..core.job import Job
-from ..error import StopExecution
-from ..error import notests_exit_status
 from ..execution.context import ExecutionContext
 from ..execution.runtest import JobExecutor
 from ..execution.runtest import Runner
 from ..execution.runtest import canary_runtests
 from ..persistence.listener import ResultListener
+from ..stop import StopExecution
 from ..util import logging
 from ..util.filesystem import atomic_write
-from ..view import ViewManager
-from ..view import ViewSettings
 from ..workspace import inuse
 from ..workspace.session import Session
+from ..workspace.view import ViewManager
+from ..workspace.view import ViewSettings
+from . import rerun
+from . import selector as select
 from .collection import collect_specs
 from .jobs import construct_jobs
 from .jobs import refresh_masked_jobs
@@ -50,6 +50,9 @@ if TYPE_CHECKING:
     from ..workspace.workspace import Workspace
 
 logger = logging.get_logger(__name__)
+
+#: Exit code used when a run selects no tests (distinct from any test outcome).
+notests_exit_status = 7
 
 
 def _in_use(method: Callable) -> Callable:
@@ -369,7 +372,7 @@ class Engine:
         """Apply runtime selection rules; masks jobs in place and resets unmasked ones."""
         selector = select.RuntimeSelector(jobs, workspace=self.workspace.root)
         selector.add_rule(rules.ResourceCapacityRule())
-        selector.add_rule(rules.RerunRule(strategy=only))
+        selector.add_rule(rerun.RerunRule(strategy=only))
         timeout = config.get_timeout_option("session")
         if timeout is None:
             timeout = config.get("run:timeout:session")

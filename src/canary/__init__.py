@@ -33,16 +33,16 @@ from _canary.core.jobspec_ir import JobSpecIR
 from _canary.core.rules import Rule
 from _canary.core.rules import RuleOutcome
 from _canary.core.rules import RuntimeRule
+from _canary.core.testinst import LockFileNotFoundError
+from _canary.core.testinst import MissingTestInstance
+from _canary.core.testinst import TestInstance
+from _canary.core.testinst import TestMultiInstance
 from _canary.execution.launcher import Launcher
 from _canary.execution.launcher import SubprocessLauncher
 from _canary.generation.generator import AbstractSpecGenerator
 from _canary.plugins.hookspec import hookimpl
 from _canary.plugins.hookspec import hookspec
 from _canary.resource_pool import ResourcePool
-from _canary.testinst import LockFileNotFoundError
-from _canary.testinst import MissingTestInstance
-from _canary.testinst import TestInstance
-from _canary.testinst import TestMultiInstance
 from _canary.util import _difflib as difflib
 from _canary.util import filesystem
 from _canary.util import logging
@@ -176,7 +176,7 @@ make_std_parser = make_argument_parser
 
 
 def get_instance(arg_path: Path | str | None = None) -> TestInstance | MissingTestInstance:
-    from _canary.testinst import load_instance
+    from _canary.core.testinst import load_instance
 
     try:
         return load_instance(arg_path)
@@ -213,13 +213,13 @@ _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "Collector": ("_canary.generation.collect", "Collector"),
     "console_main": ("_canary.main", "console_main"),
     "Generator": ("_canary.generation.generate", "Generator"),
-    "RuntimeSelector": ("_canary.select", "RuntimeSelector"),
-    "Selector": ("_canary.select", "Selector"),
+    "RuntimeSelector": ("_canary.engine.selector", "RuntimeSelector"),
+    "Selector": ("_canary.engine.selector", "Selector"),
     "Runner": ("_canary.execution.runtest", "Runner"),
     "NotAWorkspaceError": ("_canary.workspace.workspace", "NotAWorkspaceError"),
     "Session": ("_canary.workspace.session", "Session"),
     "Workspace": ("_canary.workspace.workspace", "Workspace"),
-    "ViewSettings": ("_canary.view", "ViewSettings"),
+    "ViewSettings": ("_canary.workspace.view", "ViewSettings"),
     "print_spec_graph": ("_canary.core.jobspec_graph", "print_spec_graph"),
     "Status": ("_canary.core.status", "Status"),
     "ScanPathsRequest": ("_canary.app.pathspec", "ScanPathsRequest"),

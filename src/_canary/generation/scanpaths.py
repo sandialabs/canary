@@ -224,7 +224,7 @@ def read_testpaths_file(file: str) -> dict[str, list[str]]:
     """
     from schema import SchemaError
 
-    from .config.schemas import testpaths_schema
+    from ..config.schemas import testpaths_schema
 
     try:
         with open(file, "r") as fh:
