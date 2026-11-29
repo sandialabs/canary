@@ -60,6 +60,38 @@ them when it saves the job after the run, whether the job passed, failed or time
 the block exits, after the block's other values are written.  What was added is written
 even if the block raises; a job killed inside the block loses it.
 
+.. _canary-record:
+
+From a shell job: ``canary record``
+-----------------------------------
+
+A job that is not Python (a shell script, a solver's wrapper) adds records and
+measurements with ``canary record``.  It must run inside a canary job: canary sets these
+in every job's environment, and ``canary record`` writes to the lock they name, from any
+directory the job has moved to:
+
+``CANARY_LOCKFILE``
+  The absolute path of the job's ``testcase.lock``.
+``CANARY_JOB_ID``
+  The job's ID.  ``canary record`` refuses a lock that is not this job's.
+``CANARY_SESSION``
+  The session the job runs in.
+
+.. code-block:: console
+
+   canary record software name=my_fe_solver version=2026.2
+   canary record note text="refined mesh at fillet" --author Claude
+   canary record file --json '{"path": "out.exo", "bytes": 1024}'
+   canary record --measurement max_stress=412.5 --measurement solver.iterations=17
+
+Record fields are strings, so ``version=2026.10`` stays ``"2026.10"``; use ``--json`` (or
+``--json -`` to read stdin) for numbers and nested values.  Measurement values are parsed
+as JSON, falling back to a string.  ``--author`` defaults to the user, and ``--replace``
+replaces measurements already recorded this run.  Each call is one locked write, so
+several processes of a job may call it at once.  ``canary.get_instance()`` also finds the
+job through ``CANARY_LOCKFILE`` when there is no ``testcase.lock`` in the current
+directory.
+
 Records
 -------
 
@@ -73,7 +105,11 @@ measurements.
 
 ``f.add_record(kind, record, *, author=None)``
   Appends a record from inside the job (``with canary.get_instance().open() as f``).
-  ``author`` defaults to the job's name.
+  ``author`` defaults to the user running canary.
+
+``canary record KIND KEY=VALUE ...``
+  Appends a record from a shell script or any other program the job runs (see
+  :ref:`canary-record`).
 
 Canary stamps each record with an ``id``, the ``date`` and its ``author``:
 

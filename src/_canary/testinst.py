@@ -12,8 +12,10 @@ from typing import Any
 from typing import Generator
 from typing import Type
 
+from .core.job import LOCKFILE_ENV
 from .core.job import JobState
 from .core.job import MeasurementExists
+from .core.job import default_author
 from .core.job import make_record
 from .core.jobspec import BaselineAction
 from .core.status import Status
@@ -140,8 +142,8 @@ class LockWriter:
     def add_record(
         self, kind: str, record: dict[str, Any], *, author: str | None = None
     ) -> dict[str, Any]:
-        """Append a record, as ``Job.add_record`` does; *author* defaults to the job's name."""
-        entry = make_record(kind, record, author=author or self.instance.name)
+        """Append a record, as ``Job.add_record`` does; *author* defaults to the user."""
+        entry = make_record(kind, record, author=author or default_author())
         self.records.append(entry)
         return entry
 
@@ -250,9 +252,16 @@ def from_job(job: "Job") -> TestInstance:
 def load_instance(
     arg: Path | str | None, lookup: dict[str, TestInstance] | None = None
 ) -> TestInstance:
+    """The job whose lock is at *arg* (a lock file or its directory).
+
+    Without *arg*, the job's lock in the current directory or, from a directory the job
+    moved to, the one named by ``CANARY_LOCKFILE``.
+    """
     lookup = lookup or {}
     path = Path(arg or ".").absolute()
     file = path / "testcase.lock" if path.is_dir() else path
+    if arg is None and not file.exists() and (env := os.getenv(LOCKFILE_ENV)):
+        file = Path(env)
     if not file.exists():
         raise LockFileNotFoundError(file.as_posix())
     job = json.loads(file.read_text())

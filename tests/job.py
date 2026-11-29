@@ -425,11 +425,13 @@ def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
 
     stored = json.loads(Path(job.lockfile).read_text())
     assert stored.measurements.data == {"canary.mine": 1, "shared": "parent", "job.value": 2}
+    import getpass
+
     kinds = [(r["kind"], r["author"]) for r in stored.records]
     assert kinds == [
         ("file", "a_plugin"),
-        ("software", "test_x"),
-        ("note", "test_x"),
+        ("software", getpass.getuser()),
+        ("note", getpass.getuser()),
         ("note", "a_plugin"),
     ]
 

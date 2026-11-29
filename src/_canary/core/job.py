@@ -5,6 +5,7 @@
 import copy
 import dataclasses
 import datetime
+import getpass
 import hashlib
 import io
 import json as rawjson
@@ -194,6 +195,20 @@ class Measurements:
     def items(self) -> Generator[tuple[str, Any], None, None]:
         for item in self.data.items():
             yield item
+
+
+#: Set in a job's environment: its lock file, id and session (``canary record`` reads them).
+LOCKFILE_ENV = "CANARY_LOCKFILE"
+JOB_ID_ENV = "CANARY_JOB_ID"
+SESSION_ENV = "CANARY_SESSION"
+
+
+def default_author() -> str:
+    """Who adds a record when no author is given: the user running canary."""
+    try:
+        return getpass.getuser()
+    except Exception:  # no USER/LOGNAME and no passwd entry (some containers)
+        return "unknown"
 
 
 def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
@@ -959,6 +974,9 @@ class Job(BaseJob):
 
     def set_runtime_env(self, env: MutableMapping[str, str]) -> None:
         env[config.CONFIG_ENV_CFG64] = config.serialize()
+        env[LOCKFILE_ENV] = str(Path(self.lockfile).absolute())
+        env[JOB_ID_ENV] = self.id
+        env[SESSION_ENV] = str(self.workspace.session or "")
         for key, val in self.variables.items():
             if val is None:
                 env.pop(key, None)

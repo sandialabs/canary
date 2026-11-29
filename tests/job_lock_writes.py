@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """A job's own writes to its lock file (``TestInstance.open``) survive canary's saves."""
 
+import getpass
 import hashlib
 import json
 import shutil
@@ -76,7 +77,7 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
     assert set(by_kind) == {"file", "software", "note"}
     assert by_kind["file"]["author"] == "canary_git"
     assert by_kind["file"]["record"]["sha256"] == hashlib.sha256(text.encode()).hexdigest()
-    assert by_kind["software"]["author"] == "case"
+    assert by_kind["software"]["author"] == getpass.getuser()
     assert by_kind["software"]["record"] == {"name": "solver", "version": "2026.2"}
     assert by_kind["note"]["author"] == "Claude"
     assert len({r["id"] for r in doc["records"]}) == 3
@@ -87,7 +88,7 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
     assert json.loads(cp.stdout) == [
         {"kind": "file", "author": "canary_git"},
         {"kind": "note", "author": "Claude"},
-        {"kind": "software", "author": "case"},
+        {"kind": "software", "author": getpass.getuser()},
     ]
 
     Path(job["exec_dir"], "testcase.lock").unlink()

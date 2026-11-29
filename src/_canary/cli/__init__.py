@@ -30,6 +30,7 @@ from . import location
 from . import log
 from . import query
 from . import rebaseline
+from . import record
 from . import report
 from . import rm
 from . import run
@@ -60,6 +61,7 @@ plugins = [
     log,
     query,
     rebaseline,
+    record,
     report,
     rm,
     run,
