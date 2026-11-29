@@ -210,7 +210,7 @@ def rename_selection(request: RenameSelectionRequest, ctx: Context) -> dict[str,
 
 
 @contextlib.contextmanager
-def selection_errors() -> Generator[None]:
+def selection_errors() -> Generator[None, None, None]:
     """A missing selection is ``404``; one that exists where it may not, ``409``."""
     try:
         yield
