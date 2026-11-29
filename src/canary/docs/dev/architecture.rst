@@ -47,7 +47,7 @@ reason.
      - Packages
      - Responsibility
    * - 6
-     - ``cli``, ``tui``, ``api``, ``service``, ``reporters``, ``agent``, ``main``
+     - ``cli``, ``tui``, ``api``, ``service``, ``agent``, ``main``
      - Interfaces. They turn user input into an app call and present the result.
        They contain no business logic.
    * - 5
@@ -194,7 +194,8 @@ specs are in :mod:`_canary.plugins.hookspec`.
      - ``canary_resource_pool_fill``, ``canary_resource_pool_update``
        (``canary_amd``, ``canary_nvidia``)
    * - Reports
-     - ``canary_reporter`` (``canary_cdash`` and the built-in reporters)
+     - ``canary_addcommand`` and ``canary_sessionfinish`` (``canary_junit``,
+       ``canary_json``, ``canary_html``, ``canary_markdown``, ``canary_cdash``)
 
 Where a change goes
 -------------------

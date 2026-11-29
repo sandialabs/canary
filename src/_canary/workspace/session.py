@@ -33,6 +33,8 @@ class Session:
     error: str | None = dataclasses.field(init=False, default=None)
     started_on: datetime.datetime = dataclasses.field(init=False, default=datetime.datetime.min)
     finished_on: datetime.datetime = dataclasses.field(init=False, default=datetime.datetime.min)
+    #: The jobs handed to the runner, a subset of ``jobs``.  Not persisted.
+    ran: list[Job] = dataclasses.field(init=False, default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
         """Validates session jobs.

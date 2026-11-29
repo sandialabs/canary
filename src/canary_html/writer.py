@@ -6,38 +6,25 @@
 
 Generates a self-contained static HTML site under a configurable output directory,
 with per-job detail pages, a file browser, and an interactive summary index.
-Key classes: :class:`HTMLReporter`, :class:`HTMLReportCommand`.
+Key class: :class:`HTMLReporter`.
 """
 
-import argparse
 import dataclasses
 import functools
 import html
 import http.server
+import json
 import os
-from argparse import Namespace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING
 from typing import TextIO
 
-from .. import config
-from ..plugins.hookspec import hookimpl
-from ..util import json_helper as json
-from ..util import logging
-from ..util.filesystem import mkdirp
-from .reporter import CanaryReporter
-from .reporter import enabled
+import canary
 
-if TYPE_CHECKING:
-    from ..config.argparsing import Parser
-    from ..core.job import Job
-    from ..execution.runtest import Runner
-
-logger = logging.get_logger(__name__)
+logger = canary.get_logger(__name__)
 
 MANIFEST = "manifest.json"
-REPORTER_PACKAGE = "_canary.reporters"
+REPORTER_PACKAGE = "canary_html"
 
 TEXT_EXTENSIONS = {
     ".bash",
@@ -72,7 +59,7 @@ TEXT_EXTENSIONS = {
 
 @dataclasses.dataclass
 class HTMLReportRequest:
-    jobs: list["Job"]
+    jobs: list[canary.Job]
     output_dir: Path
 
 
@@ -91,7 +78,7 @@ class HTMLReportRecord:
     page: str
 
     @classmethod
-    def from_job(cls, job: "Job", reporter: "HTMLReporter") -> "HTMLReportRecord":
+    def from_job(cls, job: canary.Job, reporter: "HTMLReporter") -> "HTMLReportRecord":
         return cls(
             id=job.id,
             name=job.name,
@@ -107,109 +94,14 @@ class HTMLReportRecord:
         )
 
 
-@hookimpl
-def canary_reporter() -> CanaryReporter:
-    return HTMLReportCommand()
-
-
-@hookimpl(trylast=True)
-def canary_runtests_report(runner: "Runner") -> None:
-    """Create or update an HTML report for completed jobs."""
-    if not enabled("html"):
-        return
-
-    reporter = HTMLReporter()
-    html_request = HTMLReportRequest(
-        jobs=runner.jobs, output_dir=runner.context.reports_dir / "html"
-    )
-    entrypoint = reporter.write(html_request)
-    link = link_summary(runner.context.root.parent / "Canary.html", entrypoint)
-    rel = os.path.relpath(link, config.invocation_dir)
-    logger.info(f"HTML report written to {rel}")
-
-
-class HTMLReportCommand(CanaryReporter):
-    type = "html"
-    description = "HTML reporter"
-
-    def setup_parser(self, parser: "Parser") -> None:
-        parser.add_argument(
-            "_subcmd", nargs="?", choices=("create", "serve"), metavar="", help=argparse.SUPPRESS
-        )
-        parser.add_argument(
-            "--serve",
-            action="store_true",
-            default=False,
-            help=(
-                "Serve the generated HTML report from a local HTTP server. "
-                "Prints the localhost URL and blocks until interrupted. "
-                "Useful for remote development workflows where tools such as VS Code "
-                "can forward the printed port."
-            ),
-        )
-        parser.add_argument(
-            "-o", "--output-dir", default=None, help="Output directory [default: HTML]"
-        )
-        parser.set_defaults(_html_report_handler=self.run_cli)
-
-    def run_from_args(self, args: Namespace) -> int:
-        handler = getattr(args, "_html_report_handler", None)
-        if handler is None:
-            raise ValueError("canary report html: missing action")
-        handler(args)
-        return 0
-
-    def run_cli(self, args: Namespace) -> None:
-        if args.serve or args._subcmd == "serve":
-            self.run_server(args)
-        else:
-            self.run_create(args)
-
-    def run_create(self, args: Namespace) -> None:
-        from ..workspace.workspace import Workspace
-
-        workspace = Workspace.load()
-        jobs = workspace.load_jobs()
-        output_dir = Path(args.output_dir or "HTML").absolute()
-        request = HTMLReportRequest(jobs=jobs, output_dir=output_dir)
-        HTMLReporter().write(request)
-
-    def run_server(self, args: Namespace) -> None:
-        from ..workspace.workspace import Workspace
-
-        entrypoint: Path
-        if output_dir := getattr(args, "output_dir", None):
-            entrypoint = Path(output_dir).absolute()
-        else:
-            workspace = Workspace.load()
-            entrypoint = workspace.reports_dir / "html"
-
-        index = entrypoint / "index.html" if entrypoint.is_dir() else entrypoint
-
-        if not index.exists():
-            raise ValueError(
-                "No HTML report found to serve. Expected an index.html at "
-                f"{index}. Generate one first with 'canary report html' or run tests "
-                "with HTML reporting enabled."
-            )
-
-        if not index.is_file():
-            raise ValueError(f"Cannot serve HTML report: {index} exists but is not a file.")
-
-        serve_html_report(index)
-
-
 class HTMLReporter:
-    type = "html"
-    description = "HTML reporter"
-
     group_order = ("Not Run", "Timeout", "Fail", "Diff", "Pass", "Invalid", "Cancelled")
 
     def write(self, request: HTMLReportRequest) -> Path:
         """Update an HTML report in place and return its entry point."""
         final_dir = request.output_dir
         jobs_dir = final_dir / "jobs"
-        mkdirp(jobs_dir)
+        canary.filesystem.mkdirp(jobs_dir)
 
         records = load_manifest(final_dir)
 
@@ -218,7 +110,7 @@ class HTMLReporter:
             records[job.id] = record
 
             page = final_dir / record.page
-            mkdirp(page.parent)
+            canary.filesystem.mkdirp(page.parent)
             tmp = page.with_name(f".{page.name}.tmp-{os.getpid()}")
             try:
                 with open(tmp, "w") as fh:
@@ -338,7 +230,7 @@ document.addEventListener("DOMContentLoaded", () => {
 </script>
 """
 
-    def report_group(self, job: "Job") -> str:
+    def report_group(self, job: canary.Job) -> str:
         outcome = job.status.outcome.name
 
         if outcome == "NONE":
@@ -380,7 +272,7 @@ document.addEventListener("DOMContentLoaded", () => {
     def group_file(self, html_dir: Path, group: str) -> Path:
         return html_dir / f"{''.join(group.split())}.html"
 
-    def status_badge(self, job: "Job") -> str:
+    def status_badge(self, job: canary.Job) -> str:
         group = self.report_group(job)
         label = html.escape(job.status.outcome.name)
         glyph = html.escape(job.status.glyph())
@@ -401,7 +293,7 @@ document.addEventListener("DOMContentLoaded", () => {
         badge = self.status_badge_record(record)
         return f'<a class="badge-link" href="{href}">{badge}</a>'
 
-    def generate_case_file(self, job: "Job", fh: TextIO) -> None:
+    def generate_case_file(self, job: canary.Job, fh: TextIO) -> None:
         fh.write("<!doctype html>\n<html>\n")
         fh.write(self.head)
         fh.write("<body><main>\n")
@@ -432,7 +324,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         fh.write("</main></body>\n</html>\n")
 
-    def write_metadata_panel(self, job: "Job", fh: TextIO) -> None:
+    def write_metadata_panel(self, job: canary.Job, fh: TextIO) -> None:
         fh.write('<details class="panel" open>\n')
         fh.write("<summary>Metadata</summary>\n")
         fh.write('<div class="meta-grid">\n')
@@ -457,7 +349,7 @@ document.addEventListener("DOMContentLoaded", () => {
         fh.write("</div>\n")
         fh.write("</details>\n")
 
-    def write_measurements_panel(self, job: "Job", fh: TextIO) -> None:
+    def write_measurements_panel(self, job: canary.Job, fh: TextIO) -> None:
         measurements = list(job.measurements.items())
 
         fh.write('<details class="panel">\n')
@@ -503,11 +395,11 @@ document.addEventListener("DOMContentLoaded", () => {
         except Exception:
             return repr(value)
 
-    def generate_file_browser(self, job: "Job", html_dir: Path) -> None:
+    def generate_file_browser(self, job: canary.Job, html_dir: Path) -> None:
         root = job.workspace.dir
         files_dir = html_dir / "files" / job.id
         text_dir = files_dir / "text"
-        mkdirp(text_dir)
+        canary.filesystem.mkdirp(text_dir)
 
         entries: list[tuple[Path, Path, bool, int]] = []
 
@@ -550,7 +442,7 @@ document.addEventListener("DOMContentLoaded", () => {
             tmp.unlink(missing_ok=True)
             raise
 
-    def report_file_entries(self, job: "Job") -> list[Path]:
+    def report_file_entries(self, job: canary.Job) -> list[Path]:
         root = job.workspace.dir
         relpaths: set[Path] = set()
 
@@ -574,7 +466,12 @@ document.addEventListener("DOMContentLoaded", () => {
         return out
 
     def generate_file_browser_index(
-        self, job: "Job", *, entries: list[tuple[Path, Path, bool, int]], file: Path, fh: TextIO
+        self,
+        job: canary.Job,
+        *,
+        entries: list[tuple[Path, Path, bool, int]],
+        file: Path,
+        fh: TextIO,
     ) -> None:
         fh.write("<!doctype html>\n<html>\n")
         fh.write(self.head)
@@ -631,7 +528,7 @@ document.addEventListener("DOMContentLoaded", () => {
     def write_text_file_view(
         self, *, source: Path, relpath: Path, output: Path, back: str, max_bytes: int = 512_000
     ) -> None:
-        mkdirp(output.parent)
+        canary.filesystem.mkdirp(output.parent)
 
         truncated = False
         try:
@@ -699,7 +596,7 @@ document.addEventListener("DOMContentLoaded", () => {
         fh.write("<h1>Canary Report</h1>\n")
         fh.write(
             f'<div class="subtitle">Project '
-            f"<b>{html.escape(str(config.get('cmake:project') or ''))}</b> "
+            f"<b>{html.escape(str(canary.config.get('cmake:project') or ''))}</b> "
             f"on <b>{html.escape(os.uname().nodename)}</b></div>\n"
         )
         fh.write("</section>\n")
@@ -873,17 +770,6 @@ def save_manifest(report_dir: Path, records: dict[str, HTMLReportRecord]) -> Non
         raise
 
 
-def link_summary(summary: Path, entrypoint: Path) -> Path:
-    """Create or replace a workspace-level Canary.html symlink."""
-    target = os.path.relpath(entrypoint, summary.parent)
-    if summary.is_symlink() or summary.is_file():
-        summary.unlink()
-    elif summary.exists():
-        raise ValueError(f"{summary}: exists and is not a file or symlink")
-    summary.symlink_to(target)
-    return summary
-
-
 def serve_html_report(entrypoint: Path | str, *, host: str = "127.0.0.1", port: int = 0) -> None:
     """
     Serve an HTML report directory on localhost.
@@ -930,7 +816,7 @@ def serve_html_report(entrypoint: Path | str, *, host: str = "127.0.0.1", port: 
 
 def copy_static_assets(output_dir: Path) -> None:
     assets_dir = output_dir / "assets"
-    mkdirp(assets_dir)
+    canary.filesystem.mkdirp(assets_dir)
 
     for name in ("canary.svg",):
         src = resources.files(REPORTER_PACKAGE).joinpath(f"templates/html/{name}")

@@ -67,7 +67,6 @@ EXPECTED_PUBLIC_NAMES = frozenset(
         "hookspec",
         "CanaryPluginManager",
         "CanarySubcommand",
-        "CanaryReporter",
         "Parser",
         "Config",
         # execution / launchers
@@ -87,6 +86,9 @@ EXPECTED_PUBLIC_NAMES = frozenset(
         # knowledge-base + test helpers for extension authors
         "load_query_data",
         "CanaryCommand",
+        # report-writer helpers
+        "serialize",
+        "xmlsafe",
         # CLI entry point
         "console_main",
         # rendering / graph helper

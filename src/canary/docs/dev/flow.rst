@@ -45,7 +45,6 @@ describes the packages named here.
                    JobExecutor per job:  canary_runteststart -> canary_runtest -> canary_runtest_finish
                    job events            -> ExecutionContext.record -> result spool, live view
                canary_runtests_finish
-               canary_runtests_report
            ResultListener.stop           put_results(final jobs), reconcile_running_jobs
            canary_sessionfinish
            register_latest_session       refs/latest -> this session

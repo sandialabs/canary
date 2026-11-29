@@ -73,7 +73,7 @@ TestCase = Job
 # ---------------------------------------------------------------------------
 # Public API declarations
 # ---------------------------------------------------------------------------
-# CLI-only names (CanarySubcommand, CanaryReporter, Collector, console_main,
+# CLI-only names (CanarySubcommand, Collector, console_main,
 # Runner, NotAWorkspaceError, Session, ViewSettings, Workspace) are resolved
 # lazily via __getattr__ below to avoid loading ~55 ms of CLI-only modules
 # in every test subprocess that does `import canary`.
@@ -108,7 +108,6 @@ __all__ = [
     "hookspec",
     "console_main",
     "CanaryPluginManager",
-    "CanaryReporter",
     "CanarySubcommand",
     "BaseJob",
     "Job",
@@ -143,6 +142,8 @@ __all__ = [
     "Workspace",
     "ScanPathsRequest",
     "load_query_data",
+    "serialize",
+    "xmlsafe",
     "CanaryCommand",
     "directives",
     "patterns",
@@ -208,7 +209,6 @@ get_testcase = get_job
 _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     # name -> (module_path, attribute_in_module); attribute None imports the module itself
     "CanarySubcommand": ("_canary.cli.base", "CanarySubcommand"),
-    "CanaryReporter": ("_canary.reporters.reporter", "CanaryReporter"),
     "CanaryPluginManager": ("_canary.plugins.pluginmanager", "CanaryPluginManager"),
     "Collector": ("_canary.generation.collect", "Collector"),
     "console_main": ("_canary.main", "console_main"),
@@ -224,6 +224,8 @@ _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "Status": ("_canary.core.status", "Status"),
     "ScanPathsRequest": ("_canary.app.pathspec", "ScanPathsRequest"),
     "load_query_data": ("_canary.util.query_data", "load_query_data"),
+    "serialize": ("_canary.util.serialize", "serialize"),
+    "xmlsafe": ("_canary.util.xmlsafe", None),
     "CanaryCommand": ("_canary.util.testing", "CanaryCommand"),
     "app": ("_canary.app", None),
 }

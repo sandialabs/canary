@@ -196,8 +196,6 @@ Plugin specs
      - Begin :py:`canary run` (pre-run hook).
    * - :py:`canary_runtests`
      - Run tests (main run hook).
-   * - :py:`canary_runtests_report`
-     - Report run results.
    * - :py:`canary_runtest_launcher`
      - Provide the launcher for a job.
    * - :py:`canary_runteststart`

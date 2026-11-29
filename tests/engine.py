@@ -16,6 +16,7 @@ from _canary.core.job import JobPhase
 from _canary.core.jobspec import JobSpec
 from _canary.engine.engine import Engine
 from _canary.util.filesystem import working_dir
+from _canary.workspace.session import Session
 from _canary.workspace.workspace import Workspace
 
 PASSING = """\
@@ -133,6 +134,81 @@ def test_execute_prepared_session(tmp_path):
     assert view is not None and view.dir.exists()
 
 
+def test_raising_sessionfinish_hook_leaves_the_session_intact(tmp_path):
+    workspace, specs = make_workspace(tmp_path, "a")
+    (tmp_path / "a.pyt").write_text(PASSING.replace("pass", "return 1"))
+
+    class Raises:
+        @canary.hookimpl(tryfirst=True)
+        def canary_sessionfinish(self, session):
+            session.add_measurement("seen", 1)
+            raise RuntimeError("boom")
+
+    with working_dir(tmp_path), canary.config.override():
+        canary.config.pluginmanager.register(Raises(), name="test.raising.sessionfinish")
+        try:
+            runner = Engine(workspace)
+            session = runner.execute(runner.prepare(list(specs.values()), only="all"))
+        finally:
+            canary.config.pluginmanager.unregister(name="test.raising.sessionfinish")
+    assert session.returncode != 0
+    assert (workspace.refs_dir / "latest").read_text().endswith(session.name)
+    row = workspace.db.get_results()[specs["a"].id]
+    assert row["session"] == session.name
+    assert row["status"].outcome.name == "FAILED"
+    saved = session.load_lock_data(session.prefix)
+    assert saved["returncode"] == session.returncode
+    assert saved["measurements"] == {"seen": 1}
+
+
+class _FinishRecorder:
+    def __init__(self, interrupt: bool = False) -> None:
+        self.calls: list[str] = []
+        self.interrupt = interrupt
+
+    @canary.hookimpl(tryfirst=True)
+    def canary_runtests(self, runner):
+        if self.interrupt:
+            raise KeyboardInterrupt
+
+    @canary.hookimpl
+    def canary_runtests_finish(self, runner):
+        self.calls.append("runtests_finish")
+
+    @canary.hookimpl
+    def canary_sessionfinish(self, session):
+        self.calls.append("sessionfinish")
+
+
+def _execute_with(recorder: _FinishRecorder, workspace: Workspace, specs) -> Session:
+    canary.config.pluginmanager.register(recorder, name="test.finish.recorder")
+    try:
+        runner = Engine(workspace)
+        return runner.execute(runner.prepare(list(specs.values()), only="all"))
+    finally:
+        canary.config.pluginmanager.unregister(name="test.finish.recorder")
+
+
+def test_interrupt_skips_session_finish_but_keeps_results(tmp_path):
+    workspace, specs = make_workspace(tmp_path, "a")
+    recorder = _FinishRecorder(interrupt=True)
+    with working_dir(tmp_path), canary.config.override():
+        with pytest.raises(KeyboardInterrupt):
+            _execute_with(recorder, workspace, specs)
+    assert recorder.calls == ["runtests_finish"]
+    row = workspace.db.get_results()[specs["a"].id]
+    assert row["status"].outcome.name == "INTERRUPTED"
+
+
+def test_child_run_skips_session_finish(tmp_path):
+    workspace, specs = make_workspace(tmp_path, "a")
+    workspace.canary_level = 1
+    recorder = _FinishRecorder()
+    with working_dir(tmp_path), canary.config.override():
+        _execute_with(recorder, workspace, specs)
+    assert recorder.calls == ["runtests_finish"]
+
+
 def test_context_exposes_paths_and_record_spools_then_syncs(tmp_path, monkeypatch):
     workspace, specs = make_workspace(tmp_path, "a")
     calls: list[tuple[str, Job]] = []
@@ -146,7 +222,6 @@ def test_context_exposes_paths_and_record_spools_then_syncs(tmp_path, monkeypatc
     assert context.root == workspace.root
     assert context.sessions_dir == workspace.sessions_dir
     assert context.cache_dir == workspace.cache_dir
-    assert context.reports_dir == workspace.reports_dir
 
     job = seed_result(workspace, specs["a"], outcome="SUCCESS", submitted=time.time())
     context.record(job)

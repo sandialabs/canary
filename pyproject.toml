@@ -77,6 +77,10 @@ canary_dist = "canary_dist"
 canary_flux = "canary_flux"
 canary_gitlab = "canary_gitlab"
 canary_hpc = "canary_hpc"
+canary_html = "canary_html"
+canary_json = "canary_json"
+canary_junit = "canary_junit"
+canary_markdown = "canary_markdown"
 canary_pyt = "canary_pyt"
 canary_vvtest = "canary_vvtest"
 
@@ -84,7 +88,7 @@ canary_vvtest = "canary_vvtest"
 include-package-data = true
 
 [tool.setuptools.package-data]
-_canary = ["py.typed", "reporters/templates/html/style.css", "reporters/templates/html/canary.svg", "service/fs/carl.sh"]
+_canary = ["py.typed", "service/fs/carl.sh"]
 canary = ["py.typed", "docs/**", "data/*.json", "data/agent/*.md.in"]
 canary_amd = ["docs/**", "docs/.canary-ext-docs"]
 canary_cdash = ["data/*.json", "docs/**", "docs/.canary-ext-docs", "validators/*.xsd"]
@@ -94,6 +98,10 @@ canary_flux = ["docs/**", "docs/.canary-ext-docs"]
 canary_git = ["docs/**", "docs/.canary-ext-docs"]
 canary_gitlab = ["data/*.json"]
 canary_hpc = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
+canary_html = ["py.typed", "templates/html/style.css", "templates/html/canary.svg"]
+canary_json = ["py.typed"]
+canary_junit = ["py.typed"]
+canary_markdown = ["py.typed"]
 canary_nvidia = ["docs/**", "docs/.canary-ext-docs"]
 canary_pyt = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
 canary_vvtest = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
@@ -140,6 +148,10 @@ testpaths = [
     "src/canary_git/tests",
     "src/canary_gitlab/tests",
     "src/canary_hpc/tests",
+    "src/canary_html/tests",
+    "src/canary_json/tests",
+    "src/canary_junit/tests",
+    "src/canary_markdown/tests",
     "src/canary_nvidia/tests",
     "src/canary_pyt/tests",
     "src/canary_vvtest/tests",
@@ -171,6 +183,10 @@ source = [
     "canary_git",
     "canary_gitlab",
     "canary_hpc",
+    "canary_html",
+    "canary_json",
+    "canary_junit",
+    "canary_markdown",
     "canary_nvidia",
     "canary_pyt",
     "canary_vvtest",
@@ -185,6 +201,10 @@ command_line = """-m pytest --import-mode=importlib
     ./src/canary_git/tests
     ./src/canary_gitlab/tests
     ./src/canary_hpc/tests
+    ./src/canary_html/tests
+    ./src/canary_json/tests
+    ./src/canary_junit/tests
+    ./src/canary_markdown/tests
     ./src/canary_nvidia/tests
     ./src/canary_pyt/tests
     ./src/canary_vvtest/tests"""
@@ -328,6 +348,10 @@ known_first_party = [
     "canary_git",
     "canary_gitlab",
     "canary_hpc",
+    "canary_html",
+    "canary_json",
+    "canary_junit",
+    "canary_markdown",
     "canary_nvidia",
     "canary_pyt",
     "canary_vvtest",

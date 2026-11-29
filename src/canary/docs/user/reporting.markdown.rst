@@ -8,17 +8,16 @@ Multi-page markdown report
 ==========================
 
 A multi-page `markdown <https://en.wikipedia.org/wiki/Markdown>`_ report of a test session can be
-generated after the session has completed:
+generated with ``canary markdown``.  ``canary run --markdown`` writes the report in the current directory when the session finishes.  Use ``-o DIR`` for another directory; an existing report is updated in place:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./basic", "ellipsis": 0, "cwd": "examples"}, {"args": "canary report markdown create", "cwd": "examples"}, {"args": "cat MARKDOWN/index.md", "cwd": "examples"}]
+   :script: [{"args": "canary run ./basic", "ellipsis": 0, "cwd": "examples"}, {"args": "canary markdown", "cwd": "examples"}, {"args": "cat MARKDOWN/index.md", "cwd": "examples"}]
 
 Report structure
 ----------------
 
-The report is written to a ``MARKDOWN/`` directory (symlinked as ``Canary.md`` in the workspace
-parent).  It contains one file per result group plus a per-job detail page for every test:
+The report is written to a ``MARKDOWN/`` directory by default.  It contains one file per result group plus a per-job detail page for every test:
 
 .. list-table::
    :widths: 30 70

@@ -8,8 +8,6 @@ import xml.dom.minidom as xdom
 import pytest
 
 from _canary.engine.engine import Engine
-from _canary.reporters.junit import JunitReporter
-from _canary.reporters.junit import JunitReportRequest
 from _canary.util import xmlsafe
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
@@ -57,12 +55,14 @@ def failing_workspace(tmp_path_factory):
         workspace = Workspace.create(root)
         specs = Engine(workspace).collect({str(root): []})
         with config.override():
-            setattr(config.options, "report", None)
             Engine(workspace).run(specs, only="all")
     return root, workspace
 
 
 def test_junit_report_with_hostile_output_is_well_formed(failing_workspace):
+    from canary_junit.writer import JunitReporter
+    from canary_junit.writer import JunitReportRequest
+
     root, workspace = failing_workspace
     output = root / "junit.xml"
     JunitReporter().write(JunitReportRequest(jobs=workspace.load_jobs(), output=output))

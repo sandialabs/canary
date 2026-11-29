@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-import argparse
 import io
 import os
 import re
@@ -15,38 +14,22 @@ from . import gitlab
 logger = canary.get_logger(__name__)
 
 
-class GitLabMRReporter(canary.CanaryReporter):
-    type = "gitlab-mr"
-    description = "GitLab merge request reporter"
+class GitLabMR(canary.CanarySubcommand):
+    name = "gitlab-mr"
+    description = (
+        "Post a summary of the latest result of every job in the workspace "
+        "to the current GitLab merge request"
+    )
 
     def setup_parser(self, parser: "canary.Parser") -> None:
-        # Compatibility positional:
-        #
-        #   canary report gitlab-mr create
-        #
-        # The preferred spelling is:
-        #
-        #   canary report gitlab-mr
-        #
-        parser.add_argument(
-            "_create", nargs="?", choices=("create",), metavar="", help=argparse.SUPPRESS
-        )
         parser.add_argument("--cdash-url", help="Add a link to a CDash report for this MR")
         parser.add_argument(
             "-a",
             "--access-token",
             help="GitLab access token that allows GET/POST to the merge request API",
         )
-        parser.set_defaults(_gitlab_mr_handler=self.run_create)
 
-    def run_from_args(self, args: Namespace) -> int:
-        handler = getattr(args, "_gitlab_mr_handler", None)
-        if handler is None:
-            raise ValueError("canary report gitlab-mr: missing action")
-        handler(args)
-        return 0
-
-    def run_create(self, args: Namespace) -> None:
+    def execute(self, args: Namespace) -> int:
         workspace = canary.Workspace.load()
 
         mr = MergeRequest(access_token=args.access_token)
@@ -56,6 +39,7 @@ class GitLabMRReporter(canary.CanaryReporter):
             mr.report_failed(failed, cdash_build_url=args.cdash_url)
         else:
             mr.report_success(cdash_build_url=args.cdash_url)
+        return 0
 
 
 class MergeRequest:

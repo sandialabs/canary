@@ -79,7 +79,7 @@ nitpick_ignore_regex = [
         r"('JobView'|Category|DependencyResolver|EventBus|Full job name|Non-empty when the user submitted the run prompt|"
         r"Outcome|PartialSpec|RequestNode|ResultListener|ResultsView|Rows a Rich table spends on its own frame regardless|"
         r"RunOptions|RunProgress|RunProgressView|RunRequest|Short job name|Status|The test|ViewManager|"
-        r"ViewManifestEntry|ViewSettings|WorkspaceDatabase|body length|canary\.(CanaryReporter|CanarySubcommand|Config|Job)|"
+        r"ViewManifestEntry|ViewSettings|WorkspaceDatabase|body length|canary\.(CanarySubcommand|Config|Job)|"
         r"canary_hpc\.batchspec\.TestBatch|enums|environ|exe|result)",
     ),
     (

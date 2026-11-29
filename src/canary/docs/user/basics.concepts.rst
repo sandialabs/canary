@@ -183,7 +183,7 @@ Reporting
 - Export data as JSON, JUnit XML, HTML, Markdown, etc.
 - Integrate with external systems (CDash, GitLab, etc.)
 
-See ``canary report --help`` for available reporters.
+Each reporter has its own command (``canary junit``, ``canary json``, ``canary html``, ``canary markdown``, ``canary cdash``, ``canary gitlab-mr``).  ``canary run --junit``, ``--json``, ``--html`` and ``--markdown`` write a report when the session finishes.
 
 .. _basics-concepts-generators:
 

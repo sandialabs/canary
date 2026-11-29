@@ -49,16 +49,16 @@ Typical CDash reporting workflow:
 .. code-block:: console
 
    # Generate CDash XML from Canary workspace
-   $ canary report cdash create --build MyBuild --site MySite
+   $ canary cdash create --build MyBuild --site MySite
 
    # Post XML to CDash server
-   $ canary report cdash post --project MyProject --url https://cdash.example.org CDASH/*.xml
+   $ canary cdash post --project MyProject --url https://cdash.example.org CDASH/*.xml
 
    # Generate HTML summary
-   $ canary report cdash summary --project MyProject --url https://cdash.example.org
+   $ canary cdash summary --project MyProject --url https://cdash.example.org
 
    # Create GitLab issues from failures
-   $ canary report cdash make-gitlab-issues --cdash-url https://cdash.example.org --cdash-project MyProject
+   $ canary cdash make-gitlab-issues --cdash-url https://cdash.example.org --cdash-project MyProject
 
 Relationship to Canary Core
 ---------------------------
@@ -96,7 +96,7 @@ GitLab Integration
 See Also
 --------
 
-- :doc:`reporter-plugin` - Reporter plugin architecture
+- :doc:`reporter-plugin` - Command and plugin hooks
 - :doc:`xml-generation` - XML generation details
 - :doc:`uploading` - Upload functionality
 - :doc:`gitlab-issues` - GitLab issue generation

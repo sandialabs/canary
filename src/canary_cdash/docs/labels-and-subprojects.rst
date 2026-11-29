@@ -91,10 +91,10 @@ Treat specific labels as subprojects:
 .. code-block:: console
 
    # Single subproject label
-   $ canary report cdash create -L "unit"
+   $ canary cdash create -L "unit"
 
    # Multiple subproject labels
-   $ canary report cdash create --subproject-labels "unit,integration,system"
+   $ canary cdash create --subproject-labels "unit,integration,system"
 
 Hook-Based Subprojects
 ~~~~~~~~~~~~~~~~~~~~~~

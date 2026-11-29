@@ -204,7 +204,7 @@ class Reporter:
         """Build and return the final-results Rich renderable.
 
         Delegates to the module-level :func:`build_final_table` helper so the
-        same rendering logic is accessible from the ``canary_runtests_report``
+        same rendering logic is accessible from the end-of-session summary
         hook without needing a live executor reference.
 
         Args:
@@ -260,7 +260,7 @@ def build_final_table(
 
     This is a pure function that depends only on the completed job list; it does
     not require access to the executor or queue.  Both :class:`Reporter` (via its
-    :meth:`~Reporter.final_table` wrapper) and the ``canary_runtests_report`` hook
+    :meth:`~Reporter.final_table` wrapper) and the end-of-session summary
     call this function so the rendering logic lives in exactly one place.
 
     Jobs are grouped by status category in a fixed order (FAIL → ABORTED → NOTRUN →

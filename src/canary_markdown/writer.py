@@ -2,35 +2,24 @@
 #
 # SPDX-License-Identifier: MIT
 
-import argparse
+"""Markdown rendering of Canary jobs, updated in place across runs."""
+
 import dataclasses
+import json
 import os
-from argparse import Namespace
 from pathlib import Path
-from typing import TYPE_CHECKING
 from typing import TextIO
 
-from .. import config
-from ..plugins.hookspec import hookimpl
-from ..util import json_helper as json
-from ..util import logging
-from ..util.filesystem import mkdirp
-from .reporter import CanaryReporter
-from .reporter import enabled
+import canary
 
-if TYPE_CHECKING:
-    from ..config.argparsing import Parser
-    from ..core.job import Job
-    from ..execution.runtest import Runner
-
-logger = logging.get_logger(__name__)
+logger = canary.get_logger(__name__)
 
 MANIFEST = "manifest.json"
 
 
 @dataclasses.dataclass
 class MarkdownReportRequest:
-    jobs: list["Job"]
+    jobs: list[canary.Job]
     output_dir: Path
 
 
@@ -49,7 +38,7 @@ class MarkdownReportRecord:
     page: str
 
     @classmethod
-    def from_job(cls, job: "Job", reporter: "MarkdownReporter") -> "MarkdownReportRecord":
+    def from_job(cls, job: canary.Job, reporter: "MarkdownReporter") -> "MarkdownReportRecord":
         return cls(
             id=job.id,
             name=job.name,
@@ -65,67 +54,13 @@ class MarkdownReportRecord:
         )
 
 
-@hookimpl
-def canary_reporter() -> CanaryReporter:
-    return MarkdownReportCommand()
-
-
-@hookimpl(trylast=True)
-def canary_runtests_report(runner: "Runner") -> None:
-    """Create or update a Markdown report for completed jobs."""
-    if not enabled("markdown"):
-        return
-
-    reporter = MarkdownReporter()
-    markdown_request = MarkdownReportRequest(
-        jobs=runner.jobs, output_dir=runner.context.reports_dir / "markdown"
-    )
-    entrypoint = reporter.write(markdown_request)
-    link = link_summary(runner.context.root.parent / "Canary.md", entrypoint)
-    rel = os.path.relpath(link, config.invocation_dir)
-    logger.info(f"Markdown report written to {rel}")
-
-
-class MarkdownReportCommand(CanaryReporter):
-    type = "markdown"
-    description = "Markdown reporter"
-
-    def setup_parser(self, parser: "Parser") -> None:
-        parser.add_argument(
-            "_create", nargs="?", choices=("create",), metavar="", help=argparse.SUPPRESS
-        )
-        parser.add_argument(
-            "-o", "--output-dir", default="MARKDOWN", help="Output directory [default: %(default)s]"
-        )
-        parser.set_defaults(_markdown_report_handler=self.run_create)
-
-    def run_from_args(self, args: Namespace) -> int:
-        handler = getattr(args, "_markdown_report_handler", None)
-        if handler is None:
-            raise ValueError("canary report markdown: missing action")
-        handler(args)
-        return 0
-
-    def run_create(self, args: Namespace) -> None:
-        from ..workspace.workspace import Workspace
-
-        workspace = Workspace.load()
-        jobs = workspace.load_jobs()
-        output_dir = Path(args.output_dir).absolute()
-        request = MarkdownReportRequest(jobs=jobs, output_dir=output_dir)
-        MarkdownReporter().write(request)
-
-
 class MarkdownReporter:
-    type = "markdown"
-    description = "Markdown reporter"
-
     group_order = ("Not Run", "Timeout", "Fail", "Diff", "Pass", "Invalid", "Cancelled")
 
     def write(self, request: MarkdownReportRequest) -> Path:
         """Update a Markdown report in place and return its entry point."""
         final_dir = request.output_dir
-        mkdirp(final_dir)
+        canary.filesystem.mkdirp(final_dir)
 
         records = load_manifest(final_dir)
 
@@ -180,7 +115,7 @@ class MarkdownReporter:
         total_file = md_dir / "Total.md"
         self.write_all_tests_index_records(totals, file=total_file, md_dir=md_dir)
 
-    def generate_case_file(self, job: "Job", fh: TextIO) -> None:
+    def generate_case_file(self, job: canary.Job, fh: TextIO) -> None:
         fh.write(f"# {escape_markdown_text(job.display_name())}\n\n")
         self.render_test_info_table(job, fh)
         fh.write("## Test output\n\n")
@@ -193,7 +128,7 @@ class MarkdownReporter:
             fh.write("\n")
         fh.write(f"{fence}\n\n")
 
-    def render_test_info_table(self, job: "Job", fh: TextIO) -> None:
+    def render_test_info_table(self, job: canary.Job, fh: TextIO) -> None:
         info: dict[str, str] = {
             "Status": job.status.outcome.name,
             "Exit code": str(job.status.code),
@@ -227,7 +162,7 @@ class MarkdownReporter:
         fh.write("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 
         fh.write(f"| {escape_table_cell(os.uname().nodename)} ")
-        fh.write(f"| {escape_table_cell(str(config.get('cmake:project') or ''))} ")
+        fh.write(f"| {escape_table_cell(str(canary.config.get('cmake:project') or ''))} ")
 
         for group in self.group_order:
             group_records = totals.get(group, [])
@@ -243,7 +178,7 @@ class MarkdownReporter:
         relpath = os.path.relpath(total_file, index.parent)
         fh.write(f"| [{len(records)}]({escape_link_target(relpath)}) |\n")
 
-    def report_group(self, job: "Job") -> str:
+    def report_group(self, job: canary.Job) -> str:
         outcome = job.status.outcome.name
 
         if outcome == "NONE":
@@ -389,14 +324,3 @@ def code_fence_for(text: str) -> str:
             current = 0
 
     return "`" * max(3, longest + 1)
-
-
-def link_summary(summary: Path, entrypoint: Path) -> Path:
-    """Create or replace a workspace-level Canary.md symlink."""
-    target = os.path.relpath(entrypoint, summary.parent)
-    if summary.is_symlink() or summary.is_file():
-        summary.unlink()
-    elif summary.exists():
-        raise ValueError(f"{summary}: exists and is not a file or symlink")
-    summary.symlink_to(target)
-    return summary

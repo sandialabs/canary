@@ -355,7 +355,10 @@ class Engine:
             if view is not None:
                 ws.register_view(view)
         if is_parent and not s.reused:
-            config.pluginmanager.hook.canary_sessionfinish(session=s)
+            try:
+                config.pluginmanager.hook.canary_sessionfinish(session=s)
+            except Exception:
+                logger.exception("canary_sessionfinish failed for session %s", s.name)
             s.save()
         if is_parent:
             self.register_latest_session(s)
@@ -422,6 +425,7 @@ class Engine:
         session.prefix.mkdir(parents=True, exist_ok=True)
         ready = [job for job in session.jobs if job.is_runnable()]
         runner = Runner(ready, session.name, context=context)
+        session.ran = ready
 
         if not ready:
             exit_code = 0 if config.getoption("empty_ok") else notests_exit_status
@@ -458,11 +462,7 @@ class Engine:
                 logger.exception(f"Failed to update live view for job {job.id}")
 
         return ExecutionContext(
-            root=ws.root,
-            sessions_dir=ws.sessions_dir,
-            cache_dir=ws.cache_dir,
-            reports_dir=ws.reports_dir,
-            record=record,
+            root=ws.root, sessions_dir=ws.sessions_dir, cache_dir=ws.cache_dir, record=record
         )
 
 

@@ -414,3 +414,52 @@ def test_mute_does_not_touch_file_handlers():
         root.removeHandler(fh)
         fh.close()
         os.unlink(tmp.name)
+
+
+def test_fmt_secs_negative_is_placeholder():
+    from _canary.execution.console import fmt_secs
+
+    # Negative values (= "not yet measured") render as the HH:MM:SS placeholder.
+    assert fmt_secs(-1.0) == "--:--:--"
+    assert fmt_secs(-0.001) == "--:--:--"
+
+
+def test_fmt_secs_seconds_tier():
+    from _canary.execution.console import fmt_secs
+
+    # Below hhmmss threshold (2.0 s): sub-second precision included.
+    assert fmt_secs(0.0) == "00:00:00.00"
+    assert fmt_secs(1.0) == "00:00:01"
+    # At and above threshold: plain HH:MM:SS.
+    assert fmt_secs(2.0) == "00:00:02"
+    assert fmt_secs(59.0) == "00:00:59"
+    assert fmt_secs(123.0) == "00:02:03"
+    assert fmt_secs(599.0) == "00:09:59"
+
+
+def test_fmt_secs_minutes_tier():
+    from _canary.execution.console import fmt_secs
+
+    assert fmt_secs(600.0) == "00:10:00"
+    assert fmt_secs(723.0) == "00:12:03"
+    assert fmt_secs(3599.0) == "00:59:59"
+
+
+def test_fmt_secs_hours_tier():
+    from _canary.execution.console import fmt_secs
+
+    assert fmt_secs(3600.0) == "01:00:00"
+    assert fmt_secs(3900.0) == "01:05:00"
+    assert fmt_secs(7200.0) == "02:00:00"
+    assert fmt_secs(7215.0) == "02:00:15"
+    assert fmt_secs(45296.0) == "12:34:56"
+
+
+def test_fmt_secs_seconds_always_present():
+    from _canary.execution.console import fmt_secs
+
+    result = fmt_secs(3661.0)  # 1h 1m 1s
+    assert result == "01:01:01"
+    for secs in (5.0, 65.0, 3665.0, 36065.0):
+        r = fmt_secs(secs)
+        assert r.count(":") == 2, f"fmt_secs({secs}) = {r!r} missing seconds field"

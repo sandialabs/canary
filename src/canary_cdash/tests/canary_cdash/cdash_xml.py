@@ -36,7 +36,7 @@ def test_report_cdash(tmpdir):
         run_canary("init", ".")
         run_canary("select", "default", os.path.join(root, "docs/examples/basic"))
         run_canary("run", "default")
-        run_canary("report", "cdash", "create")
+        run_canary("cdash", "create")
         assert os.path.exists("TestResults/CDASH")
 
 
@@ -56,7 +56,7 @@ def test_report_cdash_missing_log_payload_is_valid_cdash_base64(tmpdir):
         assert os.path.exists(stdout_file), "expected a stdout file for the regression case"
         os.remove(stdout_file)
 
-        run_canary("report", "cdash", "create")
+        run_canary("cdash", "create")
 
         cdash_dir = os.path.join("TestResults", "CDASH")
         test_xml = sorted(
@@ -100,7 +100,7 @@ def test_report_cdash_skipped_log_payload_is_valid_cdash_base64(tmpdir):
         job.save()
         workspace.db.put_results(job)
 
-        run_canary("report", "cdash", "create")
+        run_canary("cdash", "create")
 
         cdash_dir = os.path.join("TestResults", "CDASH")
         test_xml = sorted(
@@ -143,7 +143,7 @@ def test_report_cdash_all_log_payloads_are_zlib(tmpdir):
         run_canary("init", ".")
         run_canary("select", "default", os.path.join(root, "docs/examples/basic"))
         run_canary("run", "default")
-        run_canary("report", "cdash", "create")
+        run_canary("cdash", "create")
 
         cdash_dir = os.path.join("TestResults", "CDASH")
         files = [os.path.join(cdash_dir, f) for f in os.listdir(cdash_dir) if f.startswith("Test")]

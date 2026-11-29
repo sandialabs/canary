@@ -19,7 +19,6 @@ workspace_breadcrumbs = (
     "sessions",
     "cache",
     "logs",
-    "reports",
 )
 
 

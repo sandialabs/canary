@@ -7,7 +7,7 @@
     },
     "merge_request_reporter": {
       "reporter_type": "gitlab-mr",
-      "command": "canary report gitlab-mr",
+      "command": "canary gitlab-mr",
       "capabilities": [
         "Post a success note to a GitLab merge request.",
         "Post a failed test summary to a GitLab merge request.",

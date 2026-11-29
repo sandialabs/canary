@@ -41,10 +41,6 @@ class _Recorder:
         if self.fail_finish:
             raise RuntimeError("finish failed")
 
-    @canary.hookimpl(tryfirst=True)
-    def canary_runtests_report(self, runner):
-        self.calls.append("report")
-
 
 @pytest.fixture
 def recorder_factory():
@@ -66,20 +62,20 @@ def test_hookspec_is_additive():
     assert impl["firstresult"] is False
 
 
-def test_finish_runs_between_runtests_and_report(recorder_factory):
+def test_finish_runs_after_runtests(recorder_factory):
     rec = recorder_factory()
     canary_runtests(_runner())
-    assert rec.calls == ["start", "runtests", "finish", "report"]
+    assert rec.calls == ["start", "runtests", "finish"]
 
 
 def test_finish_runs_when_runtests_raises(recorder_factory):
     rec = recorder_factory(fail_runtests=True)
     with pytest.raises(RuntimeError, match="runtests failed"):
         canary_runtests(_runner())
-    assert rec.calls == ["start", "runtests", "finish", "report"]
+    assert rec.calls == ["start", "runtests", "finish"]
 
 
-def test_finish_exception_does_not_block_report(recorder_factory):
+def test_finish_exception_is_logged_not_raised(recorder_factory):
     rec = recorder_factory(fail_finish=True)
     canary_runtests(_runner())
-    assert rec.calls == ["start", "runtests", "finish", "report"]
+    assert rec.calls == ["start", "runtests", "finish"]

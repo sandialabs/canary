@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased: reports are plugins
+
+Breaking changes:
+
+- **`canary report` is removed.** Each format has its own command, which reports the
+  latest result of every job in the workspace: `canary junit [-o FILE]`,
+  `canary json [-o FILE]`, `canary html [-o DIR] [--serve]`, `canary markdown [-o DIR]`,
+  `canary cdash create|post|summary|make-gitlab-issues ...` and
+  `canary gitlab-mr [--cdash-url URL] [-a TOKEN]`. The `create` and `serve` positionals are
+  gone (`canary html --serve` replaces `serve`). `canary report ...` now exits nonzero and
+  prints the replacement command.
+- **`canary run --report FORMAT` is replaced by `--junit`, `--json`, `--html` and
+  `--markdown`.** Each writes a report of the session just run into the directory canary was
+  run from, under the command's default name (`junit.xml`, `canary.json`, `HTML/`,
+  `MARKDOWN/`). Use the command for another path. `--report FORMAT` still works as a hidden
+  alias.
+- **The `.canary/reports` directory and the `Canary.html`/`Canary.md` links are gone**, as
+  are `Workspace.reports_dir` and `ExecutionContext.reports_dir`.
+- **`CanaryReporter`, the `canary_reporter` hook and the `canary_runtests_report` hook are
+  removed.** A plugin adds a command with `canary_addcommand` and writes automatic reports
+  from `canary_sessionfinish`, as `canary_junit` does.
+- **The JUnit, JSON, HTML and Markdown writers moved out of `_canary`** into the bundled
+  packages `canary_junit`, `canary_json`, `canary_html` and `canary_markdown`. They are
+  loaded by default through entry points and use only the public `canary` API.
+
+Other changes:
+
+- **The console summary and the reports run from `canary_sessionfinish`**, after the
+  database and the view are final, in the parent process only. An interrupted run, a reused
+  session and a nested (`canary hpc`) run print no summary and write no reports. Jobs are
+  still marked INTERRUPTED and their results saved.
+- **A failing `canary_sessionfinish` hook no longer changes the run.** It is logged; the
+  job results, the exit code, the saved session and `refs/latest` are unaffected. Canary's
+  own implementations (summary, archive, mail, captured output) log their own errors, and
+  a `--mail-to` without `--mail-from` is logged instead of raised.
+- **New public names for report writers:** `canary.xmlsafe` and `canary.serialize`.
+
 ## Unreleased: job measurements and records
 
 - **A job can add measurements and records from inside its own process.**

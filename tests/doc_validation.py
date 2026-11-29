@@ -188,7 +188,6 @@ KNOWN_PHANTOM_FREE_HOOKS = [
     "canary_generate_modifyitems",
     "canary_select_modifyitems",
     "canary_runtests",
-    "canary_reporter",
 ]
 
 

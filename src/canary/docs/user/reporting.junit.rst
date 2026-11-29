@@ -9,11 +9,11 @@ JUnit style reports
 
 Canary can generate `JUnit XML files <https://www.ibm.com/docs/en/developer-for-zos/16.0?topic=formats-junit-xml-format>`_ for a completed test session.  The JUnit XML report format is a standardized structure for representing the results of unit tests, commonly used in continuous integration and continuous deployment (CI/CD) pipelines. This format, which is based on XML (Extensible Markup Language), allows for the systematic recording of test outcomes, including details such as the number of tests run, passed, failed, and skipped, as well as specific error messages and stack traces for failed tests.
 
-A junit report of a test session can be generated after the session has completed:
+A JUnit report of the latest result of every job in the workspace can be generated with ``canary junit`` (default output ``junit.xml``).  ``canary run --junit`` writes ``junit.xml`` in the current directory when the session finishes:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./basic", "cwd": "examples", "ellipsis": 0}, {"args": "canary report junit -o junit.xml", "cwd": "examples"}, {"args": "cat junit.xml", "cwd": "examples"}]
+   :script: [{"args": "canary run ./basic", "cwd": "examples", "ellipsis": 0}, {"args": "canary junit -o junit.xml", "cwd": "examples"}, {"args": "cat junit.xml", "cwd": "examples"}]
 
 JUnit spec
 ----------

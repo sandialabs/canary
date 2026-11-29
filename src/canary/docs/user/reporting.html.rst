@@ -7,17 +7,16 @@
 Multi-page HTML report
 ======================
 
-A multi-page HTML report of a test session can be generated after the session has completed:
+A multi-page HTML report of a test session can be generated with ``canary html``.  ``canary run --html`` writes the report in the current directory when the session finishes.  Use ``-o DIR`` for another directory.  ``canary html --serve`` serves an existing report from a local HTTP server and prints the URL:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./basic", "cwd": "examples", "ellipsis": 0}, {"args": "canary report html", "cwd": "examples"}, {"args": "cat HTML/index.html", "cwd": "examples"}]
+   :script: [{"args": "canary run ./basic", "cwd": "examples", "ellipsis": 0}, {"args": "canary html", "cwd": "examples"}, {"args": "cat HTML/index.html", "cwd": "examples"}]
 
 Report structure
 ----------------
 
-The report is written to an ``HTML/`` directory (symlinked as ``Canary.html`` in the workspace
-parent).  It contains a summary index, one page per result group, and per-test detail pages:
+The report is written to an ``HTML/`` directory by default.  It contains a summary index, one page per result group, and per-test detail pages:
 
 .. list-table::
    :widths: 30 70

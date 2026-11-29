@@ -158,7 +158,7 @@ def test_env_json_is_redacted_and_private(tmp_path, monkeypatch):
 
 
 def test_html_does_not_embed_files_outside_workspace(tmp_path):
-    from _canary.reporters.html import embeddable
+    from canary_html.writer import embeddable
 
     ws = tmp_path / "ws"
     ws.mkdir()

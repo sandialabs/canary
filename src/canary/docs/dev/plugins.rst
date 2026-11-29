@@ -21,7 +21,7 @@ Loading order
 used:
 
 #. **Built-ins** (``register_builtins``). Every CLI command module is
-   registered as ``command.<name>``. The reporters and the core hook modules
+   registered as ``command.<name>``. The core hook modules
    are registered as ``builtin.<name>``: ``collect``, ``generate``, ``launcher``,
    ``runtest``, ``resource_pool``, ``select``, ``hooks``, ``canaryconf_impl``,
    ``user_execspace`` and ``api``.
@@ -80,8 +80,7 @@ item: per generator, per spec or per job.
      canary_runtest                       job.run()
      canary_runtest_finish                job.finish(), plugin post-processing
    canary_runtests_finish
-   canary_runtests_report                 console summary, canary_reporter outputs
-   canary_sessionfinish
+   canary_sessionfinish                   console summary, report plugins' files
    canary_finish                          main.main, always
 
 Per-job hooks run in the job's own process (see :doc:`executor`). Results

@@ -213,15 +213,7 @@ def make_api_docs(prefix: str):
         "_canary",
         os.path.join(canary, "../_canary"),
         skip_dirs=["third_party"],
-        exclude_members={
-            "_canary.engine.selector": ["rules"],
-            "_canary.core.expression": ["type"],
-            "_canary.reporters.html": ["type"],
-            "_canary.reporters.json": ["type"],
-            "_canary.reporters.junit": ["type"],
-            "_canary.reporters.markdown": ["type"],
-            "_canary.reporters.reporter": ["type"],
-        },
+        exclude_members={"_canary.engine.selector": ["rules"], "_canary.core.expression": ["type"]},
         no_index_modules=[
             "_canary.app.pathspec",
             "_canary.app.run",
@@ -271,11 +263,13 @@ def make_api_docs(prefix: str):
     )
 
     maker.add_package(
-        "canary_gitlab",
-        os.path.join(canary, "../canary_gitlab"),
-        skip_dirs=["tests"],
-        exclude_members={"canary_gitlab.reporter": ["type"]},
+        "canary_gitlab", os.path.join(canary, "../canary_gitlab"), skip_dirs=["tests"]
     )
+
+    for name in ("canary_html", "canary_json", "canary_junit", "canary_markdown"):
+        maker.add_package(
+            name, os.path.join(canary, f"../{name}"), skip_dirs=["tests", "templates"]
+        )
 
     maker.add_package(
         "canary_vvtest",

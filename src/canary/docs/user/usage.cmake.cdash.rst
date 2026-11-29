@@ -22,13 +22,13 @@ A CDash report of a test session can be generated after the session has complete
 .. code-block:: console
 
     $ cd TestResults
-    $ canary report cdash create --site=SITE --build=BUILD_NAME
+    $ canary cdash create --site=SITE --build=BUILD_NAME
 
 The report can be uploaded to a CDash server via
 
 .. code-block:: console
 
-    $ canary report cdash post --project=PROJECT_NAME --url=URL FILE [FILE ...]
+    $ canary cdash post --project=PROJECT_NAME --url=URL FILE [FILE ...]
 
 .. note::
 

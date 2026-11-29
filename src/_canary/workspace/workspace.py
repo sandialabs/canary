@@ -171,7 +171,6 @@ class Workspace:
         self.logs_dir: Path
 
         # Reports
-        self.reports_dir: Path
 
         self.db: WorkspaceDatabase
 
@@ -208,7 +207,6 @@ class Workspace:
         self.cache_dir = self.root / "cache"
         self.tmp_dir = self.root / "tmp"
         self.logs_dir = self.root / "logs"
-        self.reports_dir = self.root / "reports"
         self.canary_level = 0
         if var := os.getenv("CANARY_LEVEL_OVERRIDE"):
             self.canary_level = int(var)
@@ -393,7 +391,6 @@ class Workspace:
         cache_dir = tmp_root / "cache"
         tmp_dir = tmp_root / "tmp"
         logs_dir = tmp_root / "logs"
-        reports_dir = tmp_root / "reports"
 
         write_directory_tag(tmp_root / workspace_tag)
         refs_dir.mkdir(parents=True)
@@ -401,7 +398,6 @@ class Workspace:
         cache_dir.mkdir(parents=True)
         tmp_dir.mkdir(parents=True)
         logs_dir.mkdir(parents=True)
-        reports_dir.mkdir(parents=True)
         version = tmp_root / "VERSION"
         version.write_text(".".join(str(_) for _ in self.version_info))
 
@@ -671,7 +667,7 @@ class Workspace:
                     self._archive_add_file(tf, path, arc)
                     included_files.add(rel.as_posix())
 
-            for dirname in ("refs", "cache", "tmp", "logs", "reports"):
+            for dirname in ("refs", "cache", "tmp", "logs"):
                 path = self.root / dirname
                 if not path.exists():
                     continue

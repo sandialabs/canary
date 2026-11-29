@@ -37,7 +37,9 @@ def test_a_run_ends_done_with_its_exit_code(root, serving):
     assert bad["state"] == "done" and bad["data"]["exit_code"] != 0
     assert good["path"] == "/canary/run" and good["user"] == getpass.getuser()
     assert good["submitted"] <= good["started"] <= good["finished"] <= bad["started"]
-    assert "1 pass" in (request_dir(root, "good") / "stdout").read_text()
+    stdout = (request_dir(root, "good") / "stdout").read_text()
+    assert "1 pass" in stdout
+    assert "Finished session in" in stdout
     assert not list((server_dir(root) / "inbox").iterdir())
 
 

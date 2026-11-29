@@ -2,12 +2,10 @@
 #
 # SPDX-License-Identifier: MIT
 
-import inspect
 import os
 import pathlib
 import sys
 import warnings
-from typing import Any
 
 import pluggy
 
@@ -71,7 +69,6 @@ class CanaryPluginManager(pluggy.PluginManager):
     def register_builtins(self):
         from .. import api
         from .. import cli
-        from .. import reporters
         from ..execution import launcher
         from ..execution import runtest
         from ..generation import collect
@@ -85,9 +82,6 @@ class CanaryPluginManager(pluggy.PluginManager):
         for subcommand in cli.plugins:
             name = subcommand.__name__.split(".")[-1].lower()
             self.register(subcommand, name=f"command.{name}")
-        for p in reporters.plugins:
-            name = getname(p)
-            self.register(p, f"builtin.{name}")
         self.register(collect, "builtin.collect")
         self.register(hooks, "builtin.hooks")
         self.register(generate, "builtin.generate")
@@ -164,15 +158,6 @@ class CanaryPluginManager(pluggy.PluginManager):
                 msg = f"Plugin {name} already registered under the name {other}"
                 raise PluginAlreadyImportedError(msg)
             self.register(mod, name)
-
-
-def getname(obj: Any) -> str:
-    if inspect.ismodule(obj):
-        return obj.__name__.split(".")[-1].lower()
-    elif type(obj) is type:
-        return obj.__name__.lower()
-    else:
-        return type(obj).__name__.lower()
 
 
 class PluginAlreadyImportedError(Exception): ...

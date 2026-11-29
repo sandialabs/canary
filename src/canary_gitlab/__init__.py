@@ -7,12 +7,12 @@ from typing import Any
 import canary
 from _canary.util.query_data import load_query_data
 
-from .reporter import GitLabMRReporter
+from .reporter import GitLabMR
 
 
-@canary.hookimpl(specname="canary_reporter")
-def gitlab_mr_reporter() -> canary.CanaryReporter:
-    return GitLabMRReporter()
+@canary.hookimpl
+def canary_addcommand(parser: canary.Parser) -> None:
+    parser.add_command(GitLabMR())
 
 
 @canary.hookimpl

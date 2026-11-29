@@ -12,7 +12,6 @@ session timing and return-code aggregation.  The public
 * ``canary_runtests_start``
 * ``canary_runtests``
 * ``canary_runtests_finish``
-* ``canary_runtests_report``
 
 The default ``canary_runtests`` hook implementation, :func:`default_runtests`,
 executes jobs through :class:`~_canary.execution.queue_executor.ResourceQueueExecutor`.
@@ -152,12 +151,6 @@ def canary_runtests(runner: Runner, listeners: list[Callable[..., None]] | None 
             pm.canary_runtests_finish(runner=runner)
         except Exception:
             logger.exception("Unhandled exception in canary_runtests_finish")
-        #        logger.info(
-        #            f"[bold]Finished[/] session in {(runner.finish - runner.start):.2f} s. "
-        #            f"with returncode {runner.returncode}"
-        #        )
-        pm.canary_runtests_report(runner=runner)
-    return
 
 
 def reconcile_unfinished_jobs(runner: Runner, *, interrupted: bool = False) -> int:
@@ -448,38 +441,25 @@ def canary_addoption(parser: "Parser") -> None:
     )
 
 
-@hookimpl(specname="canary_runtests_report")
-def print_runtests_durations(runner: Runner) -> None:
-    if N := config.getoption("durations"):
-        return print_durations(runner.jobs, N)
+def print_session_summary(jobs: list["Job"], *, duration: float, returncode: int) -> None:
+    """Print the end-of-session console summary: slowest durations, then the results table.
 
-
-@hookimpl(specname="canary_runtests_report")
-def print_final_table(runner: Runner) -> None:
-    """Print the post-session grouped results table.
-
-    Builds a Rich table grouped by status category (FAIL first, PASS last) from
-    the completed job list and prints it to stdout.  At most 10 rows per category
-    are shown; an ellipsis row notes any remainder and points to ``canary status``.
-
-    The footer line summarises totals and elapsed time in the same format used by
-    the ``--debug`` session footer, so this is always shown (not gated on debug
-    mode).
-
-    Runs at default priority so plugin-registered ``tryfirst=True`` hooks can
-    inject output before the table, and ``trylast=True`` hooks (e.g. durations,
-    footer) fire after it.
+    At most 10 rows per status category are shown; an ellipsis row notes any remainder and
+    points to ``canary status``.  With ``--debug`` a one-line footer follows the table.
     """
     from rich import print as rprint
 
     from .console import build_final_table
 
-    footer = _build_footer_text(runner)
-    table_group = build_final_table(runner.jobs, footer_text=footer)
-    rprint(table_group)
+    if N := config.getoption("durations"):
+        print_durations(list(jobs), N)
+    footer = _build_footer_text(jobs, duration=duration, returncode=returncode)
+    rprint(build_final_table(jobs, footer_text=footer))
+    if config.get("debug"):
+        print_footer(jobs, "Session done", duration=duration)
 
 
-def _build_footer_text(runner: Runner) -> str:
+def _build_footer_text(jobs: list["Job"], *, duration: float, returncode: int) -> str:
     """Return a Rich-markup summary line for the session: totals + elapsed time."""
     from ..core import status as _status
 
@@ -487,13 +467,12 @@ def _build_footer_text(runner: Runner) -> str:
         n = 0 if x[0] == _status.Category.PASS else 2 if x[0] == _status.Category.FAIL else 1
         return (n, x[1])
 
-    duration = runner.finish - runner.start
     totals: dict[tuple[_status.Category, _status.Outcome], list["Job"]] = {}
-    for job in runner.jobs:
+    for job in jobs:
         key = (job.status.category, job.status.outcome)
         totals.setdefault(key, []).append(job)
 
-    N = len(runner.jobs)
+    N = len(jobs)
     parts = []
     for category, outcome in sorted(totals, key=sortkey):
         n = len(totals[(category, outcome)])
@@ -503,17 +482,10 @@ def _build_footer_text(runner: Runner) -> str:
             parts.append(f"[{color}]{n} {t.name.lower()}[/{color}]")
     elapsed = hhmmss(None if duration < 0 else duration)
     s = f"[bold blue]{N} total[/bold blue]: " + ", ".join(parts)
-    return f"{s}\n[bold]Finished[/] session in {elapsed} with returncode {runner.returncode}"
+    return f"{s}\n[bold]Finished[/] session in {elapsed} with returncode {returncode}"
 
 
-@hookimpl(specname="canary_runtests_report", trylast=True)
-def runtests_footer(runner: Runner) -> None:
-    """Return a short, high-level, summary of test results"""
-    if config.get("debug"):
-        print_footer(runner, "Session done")
-
-
-def print_footer(runner: Runner, title: str) -> None:
+def print_footer(jobs: list["Job"], title: str, *, duration: float) -> None:
     """Return a short, high-level, summary of test results"""
     from ..core import status
 
@@ -521,12 +493,11 @@ def print_footer(runner: Runner, title: str) -> None:
         n = 0 if x[0] == status.Category.PASS else 2 if x[0] == status.Category.FAIL else 1
         return (n, x[1])
 
-    duration = runner.finish - runner.start
     totals: dict[tuple[status.Category, status.Outcome], list["Job"]] = {}
-    for job in runner.jobs:
+    for job in jobs:
         key = (job.status.category, job.status.outcome)
         totals.setdefault(key, []).append(job)
-    N = len(runner.jobs)
+    N = len(jobs)
     summary = [f"[bold blue]{N} total[/bold blue]:"]
     for category, outcome in sorted(totals, key=sortkey):
         n = len(totals[(category, outcome)])

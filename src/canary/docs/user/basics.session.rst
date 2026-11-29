@@ -156,8 +156,8 @@ Session management commands
      - Query session and job status
    * - ``canary info``
      - Show workspace and session information
-   * - ``canary report``
-     - Generate reports from session results
+   * - ``canary junit``, ``canary json``, ``canary html``, ``canary markdown``
+     - Generate reports from the latest result of every job
 
 Session hooks
 -------------

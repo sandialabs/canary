@@ -10,7 +10,7 @@ Attach files to CDash tests as artifacts.
 Artifact Types
 --------------
 
-The CDash reporter handles several types of artifacts:
+The CDash XML generator handles several types of artifacts:
 
 1. **Job Output**: Captured stdout/stderr from job execution
 2. **Custom Artifacts**: Files added via ``canary_cdash_artifacts`` hook

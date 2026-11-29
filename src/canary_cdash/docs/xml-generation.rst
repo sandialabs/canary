@@ -12,7 +12,7 @@ Command Reference
 
 .. code-block:: console
 
-   $ canary report cdash create -h
+   $ canary cdash create -h
 
 Options:
 
@@ -31,7 +31,7 @@ Options:
 +------------------------------------+---------------------------------------------------------+
 | ``-f file``                        | Read from existing XML file                             |
 +------------------------------------+---------------------------------------------------------+
-| ``-d directory``                   | Output directory [default: ``$session/_reports/cdash``] |
+| ``-d directory``                   | Output directory [default: ``<view>/CDASH``]            |
 +------------------------------------+---------------------------------------------------------+
 | ``-n CHUNK_SIZE``                  | Chunk size (-1 for no chunking) [default: 500]          |
 +------------------------------------+---------------------------------------------------------+
@@ -47,19 +47,19 @@ Generate CDash XML from current workspace:
 
 .. code-block:: console
 
-   $ canary report cdash create --build MyBuild --site MySite
+   $ canary cdash create --build MyBuild --site MySite
 
 Generate with custom track:
 
 .. code-block:: console
 
-   $ canary report cdash create --build MyBuild --track Nightly
+   $ canary cdash create --build MyBuild --track Nightly
 
 Generate with custom build stamp:
 
 .. code-block:: console
 
-   $ canary report cdash create --build MyBuild --build-stamp 20240101-1200-Experimental
+   $ canary cdash create --build MyBuild --build-stamp 20240101-1200-Experimental
 
 Chunking
 --------
@@ -68,7 +68,7 @@ Large test suites are automatically split into chunks:
 
 .. code-block:: console
 
-   $ canary report cdash create --build MyBuild -n 200
+   $ canary cdash create --build MyBuild -n 200
 
 This creates multiple XML files with 200 tests each.
 
@@ -76,18 +76,18 @@ Disable chunking with ``-n -1``:
 
 .. code-block:: console
 
-   $ canary report cdash create --build MyBuild -n -1
+   $ canary cdash create --build MyBuild -n -1
 
 Output Directory
 ----------------
 
-Default output directory: ``CDASH/`` (relative to invocation directory, or within the session view)
+Default output directory: ``CDASH/`` in the latest view directory (or in the current directory if there is no workspace).
 
 Custom output directory:
 
 .. code-block:: console
 
-   $ canary report cdash create --build MyBuild -d /custom/output
+   $ canary cdash create --build MyBuild -d /custom/output
 
 Build Stamp Generation
 ----------------------

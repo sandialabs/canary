@@ -23,7 +23,7 @@ Generate a CDash report from the current workspace:
 
 .. code-block:: console
 
-   canary report cdash create --build MyBuild --site MySite
+   canary cdash create --build MyBuild --site MySite
 
 .. note::
 
@@ -50,6 +50,6 @@ See Also
 --------
 
 - :doc:`/user/basics.concepts`: Canary core concepts
-- :doc:`/user/commands/report`: Canary report command reference
+- :doc:`/user/commands/index`: Canary command reference
 - :doc:`/dev/flow`: Canary execution flow
 - :doc:`/user/usage.cmake.cdash`: User guide for CDash reporting

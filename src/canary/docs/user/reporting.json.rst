@@ -7,11 +7,11 @@
 JSON report
 ===========
 
-A JSON report of a test session can be generated after the session has completed:
+A JSON report of the latest result of every job in the workspace can be generated with ``canary json`` (default output ``canary.json``).  ``canary run --json`` writes ``canary.json`` in the current directory when the session finishes.  Use ``-o FILE`` for another path:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./basic", "ellipsis": 0, "cwd": "examples"}, {"args": "canary report json create", "cwd": "examples"}, {"args": "cat canary.json", "cwd": "examples"}]
+   :script: [{"args": "canary run ./basic", "ellipsis": 0, "cwd": "examples"}, {"args": "canary json", "cwd": "examples"}, {"args": "cat canary.json", "cwd": "examples"}]
 
 Schema
 ------

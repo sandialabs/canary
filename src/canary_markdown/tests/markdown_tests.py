@@ -1,0 +1,76 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+import json
+
+import pytest
+
+import canary
+from canary_markdown.writer import MarkdownReporter
+from canary_markdown.writer import MarkdownReportRequest
+
+PASSING = """\
+import canary
+
+def test():
+    pass
+
+if __name__ == "__main__":
+    test()
+"""
+
+
+@pytest.fixture(scope="module")
+def workspace(tmp_path_factory):
+    root = tmp_path_factory.mktemp("canary-markdown")
+    for name in ("one", "two"):
+        (root / f"{name}.pyt").write_text(PASSING)
+    with canary.filesystem.working_dir(root):
+        cp = canary.CanaryCommand("run")("--markdown", "-k", "one", ".")
+    assert cp.returncode == 0, cp.stderr
+    return root
+
+
+def manifest(report_dir):
+    return json.loads((report_dir / "manifest.json").read_text())
+
+
+def job_names(report_dir):
+    return sorted(record["name"] for record in manifest(report_dir).values())
+
+
+def test_run_writes_a_report_of_the_session_into_the_invocation_dir(workspace):
+    assert (workspace / "MARKDOWN" / "index.md").exists()
+    assert job_names(workspace / "MARKDOWN") == ["one"]
+
+
+def test_command_reports_the_latest_result_of_every_job(workspace):
+    with canary.filesystem.working_dir(workspace):
+        cp = canary.CanaryCommand("run")("-k", "two", ".")
+        assert cp.returncode == 0, cp.stderr
+        cp = canary.CanaryCommand("markdown")("-o", "ALL")
+    assert cp.returncode == 0, cp.stderr
+    assert (workspace / "ALL" / "Total.md").exists()
+    assert job_names(workspace / "ALL") == ["one", "two"]
+
+
+def test_writer_updates_in_place(workspace, tmp_path):
+    jobs = canary.Workspace.load(workspace).load_jobs()
+    output_dir = tmp_path / "UPDATE"
+
+    reporter = MarkdownReporter()
+    reporter.write(MarkdownReportRequest(jobs=jobs, output_dir=output_dir))
+    before = manifest(output_dir)
+    assert len(before) == len(jobs)
+
+    updated = jobs[0]
+    updated.status = canary.Status.FAILED(reason="synthetic failure for report update test")
+    reporter.write(MarkdownReportRequest(jobs=[updated], output_dir=output_dir))
+
+    after = manifest(output_dir)
+    assert len(after) == len(before)
+    assert after[updated.id]["status"] == "FAILED"
+    assert after[updated.id]["group"] == "Fail"
+    for job in jobs[1:]:
+        assert after[job.id]["status"] == before[job.id]["status"]

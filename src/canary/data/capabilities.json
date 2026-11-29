@@ -137,14 +137,13 @@
       }
     },
     "workspace": {
-      "summary": "A Canary workspace is a persistent .canary directory containing generated specs, sessions, logs, cache, reports, temporary files, and a SQLite database.",
+      "summary": "A Canary workspace is a persistent .canary directory containing generated specs, sessions, logs, cache, temporary files, and a SQLite database.",
       "layout": {
         ".canary/workspace.sqlite3": "SQLite index/result/state store.",
         ".canary/sessions/<session>/session.lock": "Session manifest and session-level state.",
         ".canary/sessions/<session>/<job-path>/testcase.lock": "Serialized job state.",
         ".canary/sessions/<session>/batches/<id>/batch.lock": "HPC batch execution record (written by canary_hpc extension).",
         ".canary/logs": "JSON log files.",
-        ".canary/reports": "Generated reports.",
         ".canary/cache": "Runtime caches: job timing cache, the registered view, and the view lock.",
         ".canary/tmp": "Temporary files.",
         ".canary/var/spool": "Result spool: job results waiting for the parent process to write them to the database."
@@ -662,24 +661,16 @@
           "agent_use": "Inspect outputs, perform post-processing, add measurements, and attach metadata."
         },
         "canary_runtests_finish": {
-          "purpose": "Runs once after every job in the session has a terminal status and before any canary_runtests_report implementation. Fires in the process that executed the jobs (including nested runs such as canary hpc exec) from a finally block, so it also runs on exceptions, timeouts and interrupts.",
+          "purpose": "Runs once after every job in the session has a terminal status and before any canary_sessionfinish implementation. Fires in the process that executed the jobs (including nested runs such as canary hpc exec) from a finally block, so it also runs on exceptions, timeouts and interrupts.",
           "firstresult": false,
           "arguments": [
             "runner"
           ],
-          "default_behavior": "The built-in user_execspace plugin uses it to copy job directories back from --exec-prefix. Exceptions are logged and do not prevent reporting.",
+          "default_behavior": "The built-in user_execspace plugin uses it to copy job directories back from --exec-prefix. Exceptions are logged and do not prevent canary_sessionfinish.",
           "agent_use": "Session-level teardown that must complete before reports read job paths, e.g. migrating outputs from a temporary execution location."
         },
-        "canary_runtests_report": {
-          "purpose": "Runs after a test session to generate reports or summaries.",
-          "firstresult": false,
-          "arguments": [
-            "runner"
-          ],
-          "agent_use": "Create machine-readable reports or summarize structured measurements."
-        },
         "canary_sessionfinish": {
-          "purpose": "Runs after a non-reused session finishes.",
+          "purpose": "Runs after a new session finishes, in the parent process only and not for an interrupted session. The console summary and the --junit, --json, --html and --markdown report files are written from it. An exception from one implementation is logged and does not change results or the exit code, but pluggy skips the implementations after it, so catch and log your own errors.",
           "firstresult": false,
           "arguments": [
             "session"
@@ -693,7 +684,7 @@
         "canary_generate_report": "Report generation results."
       },
       "execution": {
-        "canary_runtests": "Override or provide a test-session execution backend (firstresult). The backend runs runner.jobs and reaches the workspace only through runner.context (_canary.execution.context.ExecutionContext: root, sessions_dir, cache_dir, reports_dir, record(job)); call record(job) whenever a job's state changes.",
+        "canary_runtests": "Override or provide a test-session execution backend (firstresult). The backend runs runner.jobs and reaches the workspace only through runner.context (_canary.execution.context.ExecutionContext: root, sessions_dir, cache_dir, record(job)); call record(job) whenever a job's state changes.",
         "canary_runtest_launcher": "Return a Launcher for an individual Job.",
         "canary_runteststart": "Setup phase for one Job.",
         "canary_runtest": "Execution phase for one Job. A firstresult hook: the built-in runner is registered trylast, so plugins (and the --repeat-* implementations) can override execution by returning a non-None value, or return None to fall through to the default runner.",
@@ -754,11 +745,11 @@
         ]
       },
       "reporters": {
-        "purpose": "Generate structured reports from jobs and sessions.",
+        "purpose": "Generate structured reports from jobs and sessions. A reporter is a command (canary_addcommand + CanarySubcommand, loading jobs with Workspace.load().load_jobs()) and/or a canary_sessionfinish hook that writes from session.jobs, gated by a canary run option added with canary_addoption (group reports). See canary_junit.",
         "interfaces": [
-          "CanaryReporter",
-          "canary_reporter",
-          "canary_runtests_report"
+          "canary_addcommand",
+          "canary_addoption",
+          "canary_sessionfinish"
         ]
       },
       "query_data": {
@@ -870,13 +861,13 @@
           "canary exec JOBID"
         ]
       },
-      "report": {
-        "purpose": "Create reports from stored Canary results.",
+      "reports": {
+        "purpose": "Create reports from the latest result of every job in the workspace. canary run also takes --junit, --json, --html and --markdown to write a report of the session just run into the current directory.",
         "typical": [
-          "canary report json",
-          "canary report junit",
-          "canary report html",
-          "canary report markdown"
+          "canary json",
+          "canary junit",
+          "canary html",
+          "canary markdown"
         ]
       },
       "config": {

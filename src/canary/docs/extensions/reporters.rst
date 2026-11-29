@@ -7,259 +7,146 @@
 Reporters
 =========
 
-Reporters generate custom output formats from Canary's execution data. Reporter extensions enable integration with external systems and specialized analysis tools.
+A reporter writes Canary's execution data in another format or sends it to another system.  A reporter is an ordinary plugin.  It has two parts, and a plugin can provide either or both:
 
-Reporter Extension Model
-------------------------
+- a command that reports the latest result of every job in the workspace, and
+- a ``canary_sessionfinish`` hook that reports the jobs of the session that just ran.
 
-Implement ``CanaryReporter`` to create custom reporters:
-
-.. code-block:: python
-
-   from canary import CanaryReporter
-
-   class MyReporter(CanaryReporter):
-       type = "myformat"
-       description = "Custom report format"
-
-       def create(self, output=None):
-           # Generate report
-           result = generate_report()
-           if output:
-               with open(output, "w") as f:
-                   f.write(result)
-           else:
-               print(result)
-
-Reporter Registration
----------------------
-
-Register reporters using the ``canary_reporter`` hook:
-
-.. code-block:: python
-
-   @canary.hookimpl
-   def canary_reporter():
-       return MyReporter()
+``src/canary_junit/__init__.py`` is the reference implementation.
 
 Built-in Reporters
 ------------------
 
-Canary includes several built-in reporters:
+These plugins are loaded by default.
 
-- **JSON**: Structured JSON output
-- **JUnit**: JUnit XML format
-- **HTML**: Web-based reports
-- **Text**: Simple text format
-- **Markdown**: Markdown reports
+.. list-table::
+   :header-rows: 1
 
-Custom Report Creation
-----------------------
+   * - Command
+     - ``canary run`` option
+     - Default output
+   * - ``canary junit [-o FILE]``
+     - ``--junit``
+     - ``junit.xml``
+   * - ``canary json [-o FILE]``
+     - ``--json``
+     - ``canary.json``
+   * - ``canary markdown [-o DIR]``
+     - ``--markdown``
+     - ``MARKDOWN/``
+   * - ``canary html [-o DIR] [--serve]``
+     - ``--html``
+     - ``HTML/``
 
-Create reporters with custom formats:
+The ``canary run`` options write to the directory ``canary`` was invoked from, under the default name.  Use the commands for another path.  ``canary html --serve`` serves an existing report from a local HTTP server instead of writing one.  ``canary cdash`` and ``canary gitlab-mr`` are also ordinary commands.
 
-.. code-block:: python
+Report Command
+--------------
 
-   class CSVReporter(CanaryReporter):
-       type = "csv"
-       description = "CSV report format"
-
-       def create(self, output=None):
-           workspace = canary.Workspace.load()
-           jobs = workspace.load_jobs()
-
-           # Generate CSV
-           csv_data = generate_csv(jobs)
-
-           if output:
-               with open(output, "w") as f:
-                   f.write(csv_data)
-           else:
-               print(csv_data)
-
-Session and Job Data Access
-----------------------------
-
-Access execution data in reporters:
+Add the command with ``canary_addcommand`` and a ``canary.CanarySubcommand`` subclass.  Load the jobs from the workspace:
 
 .. code-block:: python
 
-   def create(self, output=None):
-       workspace = canary.Workspace.load()
-       jobs = workspace.load_jobs()  # latest result of each job
-
-       # Process job data
-       for job in jobs:
-           name = job.spec.name
-           status = job.status
-           duration = job.timekeeper.total()
-           measurements = job.measurements.data
-
-Artifacts and Measurements
---------------------------
-
-Access test artifacts and measurements:
-
-.. code-block:: python
-
-   def create(self, output=None):
-       workspace = canary.Workspace.load()
-       jobs = workspace.load_jobs()
-
-       for job in jobs:
-           # Access artifacts
-           artifacts = job.spec.artifacts
-
-           # Access measurements (a dict of name -> value)
-           metrics = job.measurements.data
-           custom_metric = metrics.get("custom_metric", 0)
-
-CDash/GitLab Integration
-------------------------
-
-Create reporters for CI systems:
-
-.. code-block:: python
-
-   class CDashReporter(CanaryReporter):
-       type = "cdash"
-       description = "CDash upload format"
-
-       def create(self, output=None):
-           workspace = canary.Workspace.load()
-           jobs = workspace.load_jobs()
-
-           # Generate CDash XML
-           cdash_xml = generate_cdash_xml(jobs)
-
-           if output:
-               with open(output, "w") as f:
-                   f.write(cdash_xml)
-           else:
-               upload_to_cdash(cdash_xml)
-
-Reporter Best Practices
------------------------
-
-**Output Format**:
-
-- Use standard formats where possible
-- Document custom format specifications
-- Provide format validation
-
-**Error Handling**:
-
-- Validate output paths
-- Handle file permissions
-- Provide meaningful error messages
-
-**Performance**:
-
-- Stream large outputs
-- Minimize memory usage
-- Optimize data processing
-
-Reporter Examples
------------------
-
-**JSON Reporter**:
-
-.. code-block:: python
-
-   import json
-   import canary
-
-   class JSONReporter(CanaryReporter):
-       type = "json"
-       description = "JSON report format"
-
-       def create(self, output=None):
-           workspace = canary.Workspace.load()
-           jobs = workspace.load_jobs()
-
-           data = {
-               "session": "latest",
-               "jobs": [{
-                   "name": job.spec.name,
-                   "status": job.status.category.value,
-                   "duration": job.timekeeper.total(),
-                   "measurements": job.measurements.data
-               } for job in jobs]
-           }
-
-           result = json.dumps(data, indent=2)
-
-           if output:
-               with open(output, "w") as f:
-                   f.write(result)
-           else:
-               print(result)
-
-**HTML Reporter**:
-
-.. code-block:: python
+   import argparse
+   from pathlib import Path
 
    import canary
 
-   class HTMLReporter(CanaryReporter):
-       type = "html"
-       description = "HTML report format"
+   @canary.hookimpl
+   def canary_addcommand(parser: canary.Parser) -> None:
+       parser.add_command(Csv())
 
-       def create(self, output=None):
-           workspace = canary.Workspace.load()
-           jobs = workspace.load_jobs()
 
-           html = generate_html_report(jobs)
+   class Csv(canary.CanarySubcommand):
+       name = "csv"
+       description = "Write a CSV report of the latest result of every job"
 
-           if output:
-               with open(output, "w") as f:
-                   f.write(html)
-           else:
-               print(html)
+       def setup_parser(self, parser: canary.Parser) -> None:
+           parser.add_argument("-o", "--output", default="canary.csv")
 
-Reporter Integration
---------------------
-
-**Command Integration**:
+       def execute(self, args: argparse.Namespace) -> int:
+           jobs = canary.Workspace.load().load_jobs()  # latest result of each job
+           with open(Path(args.output), "w") as fh:
+               fh.write("name,status,duration\n")
+               for job in jobs:
+                   fh.write(f"{job.name},{job.status.outcome.name},{job.timekeeper.total()}\n")
+           return 0
 
 .. code-block:: console
 
-   $ canary report myformat -h
-   $ canary report myformat create -o report.myformat
+   $ canary csv -h
+   $ canary csv -o report.csv
 
-**Configuration Integration**:
+Report at the End of a Session
+------------------------------
+
+Write the report from ``canary_sessionfinish`` and gate it with an option of your own.  Add the option to the ``reports`` group of ``canary run``:
 
 .. code-block:: python
 
+   logger = canary.get_logger(__name__)
+
    @canary.hookimpl
-   def canary_addoption(parser):
-       parser.add_argument("--report-format", choices=["myformat", "csv", "json"])
+   def canary_addoption(parser: canary.Parser) -> None:
+       parser.add_argument(
+           "--csv",
+           action="store_true",
+           default=False,
+           command="run",
+           group="reports",
+           help="Write a CSV report of this session's jobs to ./canary.csv",
+       )
 
-Reporter Troubleshooting
-------------------------
+   @canary.hookimpl
+   def canary_sessionfinish(session: canary.Session) -> None:
+       if not canary.config.getoption("csv"):
+           return
+       try:
+           write_csv(session.jobs, Path(canary.config.invocation_dir, "canary.csv"))
+       except Exception:
+           logger.exception("Failed to write the CSV report")
 
-**Reporter Not Found**:
+``canary_sessionfinish`` runs only in the parent process, for a new session that was not interrupted.  An exception from one implementation is logged and does not change results or the exit code.  Pluggy skips the implementations after it, so catch and log your own errors.
 
-- Verify ``canary_session_reporter`` hook registration
-- Check reporter type uniqueness
-- Ensure plugin is loaded
+``canary_runtests_finish`` still runs before ``canary_sessionfinish``.  Use it for executor-level teardown, not for reports.
 
-**Output Issues**:
+Session and Job Data
+--------------------
 
-- Validate output paths
-- Check file permissions
-- Test with different formats
+.. code-block:: python
 
-**Data Access Problems**:
+   for job in jobs:
+       name = job.name
+       status = job.status
+       duration = job.timekeeper.total()
+       measurements = job.measurements.data  # a dict of name -> value
+       artifacts = job.spec.artifacts
 
-- Verify workspace state
-- Check session availability
-- Validate job data
+Writer Helpers
+--------------
+
+- ``canary.xmlsafe``: ``xml_safe``, ``cdata_nodes``, ``text_node``, ``set_attribute`` and ``strip_ansi`` for XML writers.
+- ``canary.serialize(obj)``: expand an object to JSON primitives using its ``__serialize__`` method.
+
+Best Practices
+--------------
+
+- Use standard formats where possible.
+- Validate output paths and report file errors with a clear message.
+- Stream large outputs.
+- In ``canary_sessionfinish``, catch and log errors.
+
+Troubleshooting
+---------------
+
+**Command not found**: Ensure the plugin is loaded and ``canary_addcommand`` is implemented.
+
+**No file after** ``canary run``: Check that the run option was passed.  The hook does not run for an interrupted session or in a nested process.
 
 See Also
 --------
 
-- :doc:`plugins`: Reporter plugin registration
-- :doc:`hooks`: Reporter-related hooks
+- :doc:`plugins`: Plugin registration
+- :doc:`hooks`: Session hooks
 - :doc:`../user/reporting`: Result data structure
-- :doc:`../user/extending.report`: Report command
+- :doc:`../user/extending.report`: User defined reports

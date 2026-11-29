@@ -20,6 +20,7 @@ import rich
 
 from .. import config
 from ..config.argparsing import Parser
+from ..execution import runtest
 from ..generation.generator import AbstractTestGenerator
 from ..third_party.monkeypatch import monkeypatch
 from ..util import logging
@@ -167,7 +168,13 @@ def archive_on_completion(session: Session) -> None:
     f = config.getoption("archive_name")
     if f is None:
         return
-    dest = Path(f)
+    try:
+        _archive(session, Path(f))
+    except Exception:
+        logger.exception("Failed to archive session %s to %s", session.name, f)
+
+
+def _archive(session: Session, dest: Path) -> None:
     mode: Literal["w:gz", "w"] = "w:gz" if str(dest).endswith((".tgz", ".tar.gz")) else "w"
     prefix = Path(session.prefix)
     dest.parent.mkdir(exist_ok=True, parents=True)
@@ -193,6 +200,19 @@ def archive_on_completion(session: Session) -> None:
                     tf.add(path, arcname=str(relpath), recursive=True)
 
 
+@hookimpl(specname="canary_sessionfinish")
+def print_session_summary(session: Session) -> None:
+    try:
+        duration = -1.0
+        if session.started_on > datetime.min and session.finished_on > datetime.min:
+            duration = (session.finished_on - session.started_on).total_seconds()
+        runtest.print_session_summary(
+            session.ran or session.jobs, duration=duration, returncode=session.returncode
+        )
+    except Exception:
+        logger.exception("Failed to print the summary of session %s", session.name)
+
+
 # ---- OUTPUT CAPTURING
 @hookimpl(specname="canary_addoption")
 def add_show_capture_options(parser: "Parser") -> None:
@@ -214,6 +234,13 @@ def show_capture(session: "Session") -> None:
     what = config.getoption("show_capture")
     if what in ("no", None):
         return
+    try:
+        _show_failed_captures(session, what)
+    except Exception:
+        logger.exception("Failed to show captured output for session %s", session.name)
+
+
+def _show_failed_captures(session: "Session", what: str) -> None:
     jobs = session.jobs
     failed = [job for job in jobs if job.status.is_failure()]
     if failed:
@@ -263,6 +290,27 @@ def get_canary_prefix() -> Path | None:
     return None
 
 
+# ---- REPORTS
+@hookimpl(specname="canary_addoption")
+def add_report_alias_option(parser: Parser) -> None:
+    parser.add_argument(
+        "--report", action=ReportAlias, metavar="FORMAT", command="run", help=argparse.SUPPRESS
+    )
+
+
+class ReportAlias(argparse.Action):
+    """``--report FORMAT`` sets ``args.FORMAT`` as if ``--FORMAT`` had been given."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if values == "none":
+            return
+        flag = next((a for a in parser._actions if a.dest == values and a.option_strings), None)
+        if flag is None:
+            parser.error(f"--report: unknown report format {values!r}")
+        else:
+            setattr(namespace, flag.dest, flag.const)
+
+
 # ---- EMAIL
 @hookimpl(specname="canary_addoption")
 def add_mail_to_options(parser: Parser) -> None:
@@ -281,12 +329,15 @@ def mail_on_finish(session: "Session") -> None:
         return
     sendaddr = config.getoption("mail_from")
     if sendaddr is None:
-        raise RuntimeError("missing required argument --mail-from")
+        logger.error("--mail-to requires --mail-from; no summary sent")
+        return
     recvaddrs = [_.strip() for _ in mail_to.split(",") if _.split()]
-    html_report = generate_html_report(session)
-    subject = "Canary Summary"
-    logger.info(f"Sending summary to {', '.join(recvaddrs)}")
-    sendmail(sendaddr, recvaddrs, subject, html_report, subtype="html")
+    try:
+        html_report = generate_html_report(session)
+        logger.info(f"Sending summary to {', '.join(recvaddrs)}")
+        sendmail(sendaddr, recvaddrs, "Canary Summary", html_report, subtype="html")
+    except Exception:
+        logger.exception("Failed to mail session summary to %s", ", ".join(recvaddrs))
 
 
 def generate_html_report(session: "Session") -> str:

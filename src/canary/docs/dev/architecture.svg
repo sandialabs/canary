@@ -53,10 +53,10 @@
   <text x="542" y="146" class="sub">carl client</text>
 
   <rect x="666" y="75" width="114" height="90" class="box" fill="#e8f0fe"/>
-  <text x="676" y="97" class="pkg">reporters/</text>
-  <text x="676" y="116" class="sub">html · json</text>
-  <text x="676" y="131" class="sub">junit · markdown</text>
-  <text x="676" y="146" class="sub">canary_reporter</text>
+  <text x="676" y="97" class="pkg">report plugins</text>
+  <text x="676" y="116" class="sub">canary_junit · json</text>
+  <text x="676" y="131" class="sub">html · markdown</text>
+  <text x="676" y="146" class="sub">sessionfinish</text>
 
   <!-- service hands requests to api.dispatch.accept -->
   <path d="M532,120 L514,120" class="edge"/>

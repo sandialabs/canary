@@ -45,7 +45,7 @@ def run_the_thing_and_check():
     env["CANARY_DISABLE_KB"] = "1"
     exe = find_canary()
     subprocess.run([exe, "-m", "canary", "-p", "baz", "run", "."], env=env)
-    subprocess.run([exe, "-m", "canary", "-d", "-p", "baz", "report", "cdash", "create"], env=env)
+    subprocess.run([exe, "-m", "canary", "-d", "-p", "baz", "cdash", "create"], env=env)
     file = "TestResults/CDASH/Test-0.xml"
     doc = xml.parse(open(file))
     names = get_subproject_labels(doc)

@@ -6,7 +6,7 @@
 
 Higher layers may import lower ones, never the reverse::
 
-    cli, tui, api, service, reporters  ->  app  ->  engine  ->  execution, workspace
+    cli, tui, api, service  ->  app  ->  engine  ->  execution, workspace
                                                     ->  persistence, generation  ->  core, util
 
 ``execution`` and ``workspace`` are siblings that must not import each other.
@@ -26,6 +26,8 @@ Run ``python tests/layering.py`` to print the current violations in that format.
 import ast
 import pathlib
 
+import pytest
+
 ROOT = pathlib.Path(__file__).parent.parent / "src" / "_canary"
 
 # Rank of each top-level package.  A module may import a package of lower rank, or of
@@ -37,7 +39,6 @@ RANK = {
     "tui": 6,
     "api": 6,
     "service": 6,
-    "reporters": 6,
     "agent": 6,
     "main": 6,
     "<root>": 6,
@@ -192,7 +193,7 @@ def test_known_violations_still_occur():
     )
 
 
-EDGES = {"cli", "tui", "api", "reporters", "agent", "main", "<root>"}
+EDGES = {"cli", "tui", "api", "agent", "main", "<root>"}
 
 
 def test_edges_use_the_engine_class_not_its_internals():
@@ -212,6 +213,26 @@ def test_locator_imports_only_util():
     """``config`` imports ``workspace.locator``, so the locator must stay a leaf."""
     imported = {target for target, _ in _imports(ROOT / "workspace" / "locator.py")}
     assert all(_package(target) == "util" for target in imported), imported
+
+
+REPORT_PACKAGES = ("canary_html", "canary_json", "canary_junit", "canary_markdown")
+
+
+@pytest.mark.parametrize("package", REPORT_PACKAGES)
+def test_report_packages_use_only_the_public_api(package):
+    """Report plugins import ``canary``, never ``_canary``."""
+    found = set()
+    for path in sorted((ROOT.parent / package).rglob("*.py")):
+        tree = ast.parse(path.read_text(), str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            else:
+                continue
+            found.update((path.name, n) for n in names if n.split(".")[0] == "_canary")
+    assert not found, sorted(found)
 
 
 def test_checker_sees_type_checking_and_function_imports():

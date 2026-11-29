@@ -99,7 +99,7 @@ every implementation runs.
    * - ``canary_sessionfinish``
      - False
      - —
-     - Session finished
+     - Session finished; console summary and report files are written here
    * - ``canary_collectstart``
      - False
      - —
@@ -155,11 +155,7 @@ every implementation runs.
    * - ``canary_runtests_finish``
      - False
      - —
-     - Run executor-level teardown before reporting
-   * - ``canary_runtests_report``
-     - False
-     - —
-     - Session-level reporting
+     - Run executor-level teardown before ``canary_sessionfinish``
    * - ``canary_runtest_launcher``
      - **True**
      - —
@@ -258,8 +254,13 @@ Session Hooks
 
 ``canary_sessionfinish`` and ``canary_runtests_finish`` are close in timing but
 serve different purposes.  Use ``canary_sessionfinish`` for session metadata and
-result aggregation.  Use ``canary_runtests_finish`` for executor-level teardown
-that must happen before reporting starts.
+result aggregation.  It runs only in the parent process, for a new session that
+was not interrupted.  The console summary and the ``--junit``, ``--json``,
+``--html`` and ``--markdown`` report files are written from this hook.  An
+exception from one implementation is logged and does not change results or the
+exit code, but pluggy skips the implementations after it, so catch and log your
+own errors.  Use ``canary_runtests_finish`` for executor-level teardown that
+must happen before ``canary_sessionfinish``.
 
 **canary_sessionstart**: Called when session begins
 
@@ -277,7 +278,7 @@ that must happen before reporting starts.
    def canary_sessionfinish(session):
        session.add_measurement("session_duration", calculate_duration())
 
-**canary_runtests_finish**: Called after execution and before reporting
+**canary_runtests_finish**: Called after execution and before ``canary_sessionfinish``
 
 .. code-block:: python
 

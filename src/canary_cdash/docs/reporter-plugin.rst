@@ -2,15 +2,15 @@
 
    SPDX-License-Identifier: MIT
 
-CDash Reporter Plugin
-======================
+CDash Command and Plugin Hooks
+==============================
 
-The ``canary_cdash`` extension uses Canary's plugin architecture to allow customization of CDash reporting behavior through hooks.
+The ``canary_cdash`` extension registers the ``canary cdash`` command (a ``canary.CanarySubcommand`` added through the ``canary_addcommand`` hook). It also defines hooks that let plugins customize the generated CDash XML.
 
 Plugin Architecture
 -------------------
 
-The CDash reporter calls several hooks during XML generation to allow plugins to customize behavior:
+``canary cdash create`` calls several hooks during XML generation to allow plugins to customize behavior:
 
 +------------------------------------+--------------------------------------------------+
 | Hook                                | Purpose                                         |
@@ -89,7 +89,7 @@ canary_cdash_labels_for_subproject
 
 Define sets of labels that should be treated as subprojects.
 
-**When Called**: During reporter initialization
+**When Called**: During XML generation setup
 
 **Arguments**: None
 
@@ -165,7 +165,7 @@ Enable the plugin using Canary's plugin system:
 
 .. code-block:: console
 
-   $ canary --plugins my_cdash_plugin.py report cdash create --build MyBuild
+   $ canary --plugins my_cdash_plugin.py cdash create --build MyBuild
 
 Hook Interaction
 ----------------

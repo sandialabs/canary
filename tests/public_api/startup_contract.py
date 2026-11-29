@@ -31,7 +31,8 @@ LAZY_ONLY_MODULES = frozenset(
         "_canary.engine.selector",
         "_canary.execution.runtest",
         "_canary.execution.queue_executor",
-        "_canary.reporters.reporter",
+        "_canary.util.xmlsafe",
+        "_canary.util.serialize",
         "_canary.cli.run",
     }
 )

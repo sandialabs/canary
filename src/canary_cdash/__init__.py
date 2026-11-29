@@ -22,8 +22,8 @@ from .xmlreporter import CDashXMLReporter
 
 
 @canary.hookimpl
-def canary_reporter() -> canary.CanaryReporter:
-    return CDashReporter()
+def canary_addcommand(parser: canary.Parser) -> None:
+    parser.add_command(CDash())
 
 
 @canary.hookimpl
@@ -36,9 +36,9 @@ def canary_skills() -> dict[str, Any] | None:
     return load_query_data("canary_cdash.data", "skills.json")
 
 
-class CDashReporter(canary.CanaryReporter):
-    type = "cdash"
-    description = "CDash reporter"
+class CDash(canary.CanarySubcommand):
+    name = "cdash"
+    description = "Create, post and summarize CDash reports"
 
     def setup_parser(self, parser: "canary.Parser") -> None:
         sp = parser.add_subparsers(dest="action", metavar="subcommands", required=True)
@@ -59,10 +59,8 @@ class CDashReporter(canary.CanaryReporter):
         self.setup_make_gitlab_issues_parser(p)
         p.set_defaults(_cdash_handler=self.run_make_gitlab_issues)
 
-    def run_from_args(self, args: Namespace) -> int:
-        handler: Callable[[Namespace], None] | None = getattr(args, "_cdash_handler", None)
-        if handler is None:
-            raise ValueError("canary report cdash: missing action")
+    def execute(self, args: Namespace) -> int:
+        handler: Callable[[Namespace], None] = args._cdash_handler
         handler(args)
         return 0
 
@@ -93,7 +91,7 @@ class CDashReporter(canary.CanaryReporter):
             "-d",
             dest="dest",
             metavar="directory",
-            help="Write reports to this directory [default: $session/_reports/cdash]",
+            help="Write reports to this directory [default: CDASH in the latest view directory]",
         )
 
         group = parser.add_mutually_exclusive_group()
@@ -268,7 +266,7 @@ class CDashReporter(canary.CanaryReporter):
         if files:
             url = CDashXMLReporter.post(cdash_url, cdash_project, *files, done=done)
             # Write URL to stdout so tools can do:
-            #   cdash_url=$(canary report cdash post ...)
+            #   cdash_url=$(canary cdash post ...)
             sys.stdout.write(f"{url}\n")
             return
 
@@ -276,7 +274,7 @@ class CDashReporter(canary.CanaryReporter):
         files.extend(glob.glob(os.path.join(reporter.dest, "*.xml")))
 
         if not files:
-            raise ValueError("canary report cdash post: no xml files to post")
+            raise ValueError("canary cdash post: no xml files to post")
 
         url = reporter.post(cdash_url, cdash_project, *files, done=done)
         sys.stdout.write(f"{url}\n")

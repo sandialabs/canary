@@ -235,3 +235,43 @@ def test_alias_expansion_with_dollar_at(monkeypatch):
         result = canary_cmdline_parse(parser=parser, args=["rw", "--extra=hello"])
         assert result.command == "run"
         assert result.extra == "hello"
+
+
+# ---------------------------------------------------------------------------
+# session-finish implementations log their own errors instead of raising
+# ---------------------------------------------------------------------------
+
+
+def test_session_finish_hooks_log_instead_of_raising(monkeypatch, tmp_path):
+    from typing import cast
+
+    from _canary.plugins import hooks
+    from _canary.workspace.session import Session
+
+    options = {
+        "archive_name": str(tmp_path / "a.tgz"),
+        "show_capture": "oe",
+        "mail_to": "someone@example.com",
+        "mail_from": None,
+    }
+    monkeypatch.setattr(hooks.config, "getoption", lambda name, *a: options.get(name))
+
+    class _Broken:
+        name = "s"
+        prefix = tmp_path
+
+        @property
+        def jobs(self):
+            raise RuntimeError("boom")
+
+    session = cast(Session, _Broken())
+    errors: list[str] = []
+    monkeypatch.setattr(hooks.logger, "exception", lambda msg, *a: errors.append(msg % a))
+    monkeypatch.setattr(hooks.logger, "error", lambda msg, *a: errors.append(msg % a))
+    hooks.archive_on_completion(session)
+    hooks.show_capture(session)
+    hooks.mail_on_finish(session)
+    options["mail_from"] = "me@example.com"
+    hooks.mail_on_finish(session)
+    assert len(errors) == 4
+    assert "--mail-from" in errors[2]

@@ -73,3 +73,10 @@ def test_extension_author_helpers():
     """Knowledge-base loading and the command test-harness are part of the contract."""
     assert callable(canary.load_query_data)
     assert isinstance(canary.CanaryCommand, type)
+
+
+def test_report_writer_helpers():
+    assert callable(canary.serialize)
+    assert callable(canary.xmlsafe.xml_safe)
+    assert callable(canary.xmlsafe.cdata_nodes)
+    assert callable(canary.xmlsafe.set_attribute)

@@ -10,7 +10,7 @@ CDash metadata collection and usage in ``canary_cdash`` reports.
 Automatically Collected Metadata
 ---------------------------------
 
-The CDash reporter automatically collects system and build metadata:
+The CDash XML generator automatically collects system and build metadata:
 
 +----------------------------+--------------------------------------------------+
 | Metadata Field             | Source                                           |
@@ -62,7 +62,7 @@ Provide custom build stamp with ``--build-stamp``:
 
 .. code-block:: console
 
-   $ canary report cdash create \
+   $ canary cdash create \
        --build MyBuild \
        --build-stamp 20240101-1200-Nightly
 
@@ -129,7 +129,7 @@ Command-line options override automatic metadata:
 Metadata Validation
 -------------------
 
-The CDash reporter validates metadata:
+The CDash XML generator validates metadata:
 
 - **Build Name**: Must be non-empty string
 - **Site Name**: Must be non-empty string

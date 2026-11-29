@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from ..generation.collect import Collector
     from ..generation.generate import Generator
     from ..generation.generator import AbstractTestGenerator
-    from ..reporters.reporter import CanaryReporter
     from ..resource_pool.rpool import Outcome
     from ..workspace.session import Session
     from .pluginmanager import CanaryPluginManager
@@ -412,8 +411,15 @@ def canary_sessionstart(session: "Session") -> None:
 def canary_sessionfinish(session: "Session") -> None:
     """Called after all jobs in a session have finished.
 
-    Use this hook to aggregate results, notify external systems, or archive
-    outputs::
+    Runs only in the parent process, for a new (not reused) session that was not
+    interrupted.  Job results, the database and the view are final by then.
+    Canary prints its console summary from this hook, and report plugins write
+    their files here.  An exception from an implementation is logged; it does
+    not change job results or the exit code, but pluggy skips the
+    implementations after it, so catch and log your own errors.
+
+    Use this hook to aggregate results, notify external systems, write reports
+    or archive outputs::
 
         @canary.hookimpl
         def canary_sessionfinish(session):
@@ -594,25 +600,16 @@ def canary_runtests_finish(runner: "Runner") -> None:
     from the ``finally`` block of the session driver, so it runs on normal
     completion as well as on exceptions, session timeouts, and interrupts.
     Unfinished jobs have already been given a terminal status when this hook is
-    called, and every ``canary_runtests_report`` implementation runs *after*
-    it.  Use it for session-level teardown that must happen before results are
-    reported (for example, migrating job outputs from a temporary execution
+    called, and :func:`canary_sessionfinish` (where reports are written) runs
+    after it.  Use it for session-level teardown that must happen before results
+    are reported (for example, migrating job outputs from a temporary execution
     location back to the session directory).
 
-    Exceptions raised by implementations are logged and do not prevent
-    reporting.
+    Exceptions raised by implementations are logged and do not stop the session
+    from finishing.
 
     Args:
         runner: The runner whose jobs were executed.
-    """
-
-
-@hookspec
-def canary_runtests_report(runner: "Runner") -> None:
-    """Reports the test results.
-
-    Args:
-        runner: The runner to report on.
     """
 
 
@@ -764,37 +761,3 @@ def canary_resource_pool_types() -> list[str]:
 def canary_resource_pool_describe() -> str:
     """Return a string describing the resource pool"""
     raise NotImplementedError
-
-
-# -------------------------------------------------------------------------
-# Reporter hooks
-# -------------------------------------------------------------------------
-
-
-@hookspec
-def canary_reporter() -> "CanaryReporter | None":
-    """Return a reporter instance contributed by this plugin.
-
-    Implement this hook to register a custom reporter that ``canary report``
-    can invoke.  Return a :class:`~canary.CanaryReporter` instance, or
-    ``None`` if the plugin does not provide a reporter.
-
-    All non-``None`` return values are collected; ``canary report <type>``
-    selects the reporter whose ``type`` attribute matches the requested format.
-
-    Example::
-
-        from canary import CanaryReporter
-
-        class MyReporter(CanaryReporter):
-            type = "myformat"
-            description = "Custom report format"
-
-            def create(self, output=None):
-                ...
-
-        @canary.hookimpl
-        def canary_reporter():
-            return MyReporter()
-
-    """
