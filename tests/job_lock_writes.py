@@ -15,6 +15,10 @@ import pytest
 
 from _canary.app.queries import job_document
 
+# The job's 2 s timeout is the subject of one case; under parallel load the job's startup alone
+# can exceed it.
+pytestmark = pytest.mark.serial
+
 BODY = """\
 import sys
 import time

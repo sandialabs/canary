@@ -15,7 +15,7 @@ authors = [
 ]
 # The version is a plain, static string of the form YY.M.D (year minus 2000).
 # It is maintained by `canary pre-commit`
-version = "26.11.29"
+version = "26.11.30"
 requires-python = ">=3.10"
 classifiers = [
     "Development Status :: 6 - Mature",
@@ -51,6 +51,7 @@ optional-dependencies.dev = [
     "mypy",
     "pydata-sphinx-theme",
     "pytest",
+    "pytest-xdist",
     "ruff",
     "bandit",
     "semgrep",
@@ -163,6 +164,7 @@ python_files = "*.py"
 filterwarnings = [ "ignore::DeprecationWarning" ]
 markers = [
   "integration: marks tests that require external tools or full end-to-end execution",
+  "serial: run alone after the parallel (xdist) session; for tests that need the machine to themselves",
 ]
 
 [tool.coverage.xml]

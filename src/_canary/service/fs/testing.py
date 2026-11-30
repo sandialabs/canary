@@ -99,7 +99,7 @@ class Serving:
             self.srv = self.thread = None
 
 
-def start_server_process(cwd, timeout=15.0, *, stdout=None, args=(), options=()):
+def start_server_process(cwd, timeout=60.0, *, stdout=None, args=(), options=()):
     """``canary [options] server start [args] &``: start the server and wait for it."""
     proc = subprocess.Popen(
         [sys.executable, "-m", "canary", *options, "server", "start", *args],

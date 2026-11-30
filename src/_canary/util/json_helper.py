@@ -14,6 +14,7 @@ import json
 import json.decoder
 import os
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -147,14 +148,14 @@ def safesave(file: str | os.PathLike[str], state: Any, *, indent: int | None = 2
     """
     path = os.fspath(file)
     dirname, basename = os.path.split(path)
-    # Include the pid in the temp name so concurrent writers (e.g. separate
-    # batch subprocesses) do not clobber or remove each other's temp files.
-    tmp = os.path.join(dirname, f".{basename}.{os.getpid()}.tmp")
-
     mkdirp(dirname)
+    # A unique temp file per call: concurrent writers, whether separate processes or
+    # threads of one process, must not share (and truncate) each other's temp file.
+    # (mkstemp would also do, but creates the file 0600 regardless of umask.)
+    tmp = os.path.join(dirname, f".{basename}.{os.getpid()}.{uuid.uuid4().hex[:12]}.tmp")
 
     try:
-        with open(tmp, "w") as fh:
+        with open(tmp, "x") as fh:
             dump(state, fh, indent=indent)
         os.replace(tmp, path)
     finally:

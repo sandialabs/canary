@@ -10,7 +10,6 @@ import sys
 
 import pytest
 
-import _canary.config
 import _canary.util.executable as ex
 import _canary.util.filesystem as fs
 
@@ -18,19 +17,6 @@ f1 = fs.which("gcc") or os.getenv("CC")
 f2 = fs.which("cmake")
 nvf = str(importlib.resources.files("_canary").joinpath("../canary/tools/Canary.cmake"))
 good = f1 is not None and f2 is not None and os.path.exists(nvf)
-
-
-@pytest.fixture(scope="function", autouse=True)
-def config(request):
-    try:
-        env_copy = os.environ.copy()
-        os.environ.pop("CANARYCFG64", None)
-        os.environ["CANARY_DISABLE_KB"] = "1"
-        _canary.config._config = _canary.config.Config()
-        yield
-    except:
-        os.environ.clear()
-        os.environ.update(env_copy)
 
 
 @pytest.mark.skipif(not good, reason="gcc and/or cmake not on PATH")

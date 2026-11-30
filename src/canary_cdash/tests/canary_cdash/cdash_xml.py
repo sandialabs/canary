@@ -10,24 +10,8 @@ import xml.dom.minidom as dom
 import zlib
 from base64 import b64decode
 
-import pytest
-
-import _canary.config
 import canary
 from _canary.util.filesystem import working_dir
-
-
-@pytest.fixture(scope="function", autouse=True)
-def config(request):
-    try:
-        env_copy = os.environ.copy()
-        os.environ.pop("CANARYCFG64", None)
-        os.environ["CANARY_DISABLE_KB"] = "1"
-        _canary.config._config = _canary.config.Config()
-        yield
-    except:
-        os.environ.clear()
-        os.environ.update(env_copy)
 
 
 def test_report_cdash(tmpdir):

@@ -45,6 +45,7 @@ class FSQueue:
         durable: bool = False,
         file_mode: int = 0o664,
         dir_mode: int = 0o775,
+        make_parents: bool = True,
     ) -> None:
         """
         Args:
@@ -56,6 +57,8 @@ class FSQueue:
                 leave False if records can be reconstructed from job output.
             file_mode / dir_mode: creation modes (subject to umask), so a listener
                 running as a different user/group can read and remove items.
+            make_parents: create missing ancestors of *root*.  If False and *root*'s
+                parent is gone, raise FileNotFoundError rather than recreate it.
         """
         self.root = Path(root)
         self.shards = max(1, int(shards))
@@ -68,6 +71,7 @@ class FSQueue:
         self.claimed = self.root / "claimed"
         self.failed = self.root / "failed"
 
+        self.root.mkdir(parents=make_parents, exist_ok=True, mode=dir_mode)
         for d in (self.tmp, self.ready, self.claimed, self.failed):
             self._mkdir(d)
         if self.shards > 1:
@@ -80,7 +84,7 @@ class FSQueue:
     # ------------------------------------------------------------------ helpers
 
     def _mkdir(self, path: Path) -> None:
-        path.mkdir(parents=True, exist_ok=True, mode=self.dir_mode)
+        path.mkdir(exist_ok=True, mode=self.dir_mode)
 
     def _ready_dir_for(self, name: str) -> Path:
         """Shard by producer (host+pid) so per-producer order is preserved."""

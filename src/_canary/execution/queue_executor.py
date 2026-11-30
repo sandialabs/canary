@@ -511,34 +511,8 @@ class ResourceQueueExecutor:
     def __enter__(self) -> "ResourceQueueExecutor":
         self._store.clear()
         self._start_mp_logging()
-
-        logging_queue: mp.Queue = self._store["logging_queue"]
-        config_snapshot = config.snapshot()
-
-        common_kwargs: dict[str, Any] = {}
-
-        # Workers are always spawned.  Their queues must come from the same context: a
-        # queue made in the default context fails to pickle when the default is fork.
-        ctx = mp.get_context("spawn")
-        for wid in range(self.max_workers):
-            parent_conn, child_conn = Pipe(duplex=False)
-            task_q = mp.Queue(-1, ctx=ctx)
-            proc = ctx.Process(  # type: ignore
-                target=_MainWorker(
-                    worker_id=wid,
-                    task_q=task_q,
-                    event_conn=child_conn,
-                    logging_queue=logging_queue,
-                    config_snapshot=config_snapshot,
-                    executor=self.executor,
-                    common_kwargs=common_kwargs,
-                )
-            )
-            proc.start()
-            self.worker_connections.append(parent_conn)
-            self.workers.append({"id": wid, "task_q": task_q, "proc": proc})
-            self.idle_workers.append(wid)
-
+        # Workers start on demand (see _run), all from this one snapshot.
+        self._store["config_snapshot"] = config.snapshot()
         self.entered = True
         self.started_on = time.time()
         return self
@@ -663,8 +637,7 @@ class ResourceQueueExecutor:
                     self._check_for_leaks()
                     reporter.poll()
 
-                    # Wait for an idle worker
-                    while not self.idle_workers:
+                    while not self.idle_workers and len(self.workers) >= self.max_workers:
                         self._check_finished_processes()
                         self._check_for_leaks()
                         if session_timeout >= 0.0 and time.time() - start > session_timeout:
@@ -679,7 +652,9 @@ class ResourceQueueExecutor:
                     job = self.queue.get()
                     qrank += 1
 
-                    wid = self.idle_workers.pop()
+                    # Started only once a job is ready, so the pool never exceeds the
+                    # number of jobs that actually run at once.
+                    wid = self.idle_workers.pop() if self.idle_workers else self._start_worker()
                     self.busy_workers[wid] = job.id
                     slot = ExecutionSlot(job=job, qrank=qrank, qsize=qsize, worker_id=wid)
                     self.slots_by_id[job.id] = slot
@@ -982,6 +957,36 @@ class ResourceQueueExecutor:
         # Make the executor robust: retire the worker and optionally restart it
         self._retire_and_restart_worker(wid)
 
+    def _start_worker(self, wid: int | None = None) -> int:
+        """Start worker *wid* (replacing a retired one), or a new worker; return its id."""
+        if wid is None:
+            wid = len(self.workers)
+        # Workers are always spawned.  Their queues must come from the same context: a
+        # queue made in the default context fails to pickle when the default is fork.
+        ctx = mp.get_context("spawn")
+        parent_conn, child_conn = Pipe(duplex=False)
+        task_q = mp.Queue(-1, ctx=ctx)
+        proc = ctx.Process(  # type: ignore
+            target=_MainWorker(
+                worker_id=wid,
+                task_q=task_q,
+                event_conn=child_conn,
+                logging_queue=self._store["logging_queue"],
+                config_snapshot=self._store["config_snapshot"],
+                executor=self.executor,
+                common_kwargs={},
+            )
+        )
+        proc.start()
+        worker = {"id": wid, "task_q": task_q, "proc": proc}
+        if wid < len(self.workers):
+            self.worker_connections[wid] = parent_conn
+            self.workers[wid] = worker
+        else:
+            self.worker_connections.append(parent_conn)
+            self.workers.append(worker)
+        return wid
+
     def _retire_and_restart_worker(self, wid: int) -> None:
         # remove old conn from wait list by replacing it
         old = self.workers[wid]
@@ -998,29 +1003,7 @@ class ResourceQueueExecutor:
         except Exception as e:
             logger.debug("worker_connection.close failed: %s", e)
 
-        # start new worker
-        logging_queue: mp.Queue = self._store["logging_queue"]
-        config_snapshot = config.snapshot()
-        common_kwargs: dict[str, Any] = {}
-
-        ctx = mp.get_context("spawn")
-        parent_conn, child_conn = Pipe(duplex=False)
-        task_q = mp.Queue(-1, ctx=ctx)
-        proc = ctx.Process(  # type: ignore
-            target=_MainWorker(
-                worker_id=wid,
-                task_q=task_q,
-                event_conn=child_conn,
-                logging_queue=logging_queue,
-                config_snapshot=config_snapshot,
-                executor=self.executor,
-                common_kwargs=common_kwargs,
-            )
-        )
-        proc.start()
-
-        self.worker_connections[wid] = parent_conn
-        self.workers[wid] = {"id": wid, "task_q": task_q, "proc": proc}
+        self._start_worker(wid)
 
         # ensure wid is available again
         self.busy_workers.pop(wid, None)

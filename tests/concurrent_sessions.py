@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from _canary.persistence.database import WorkspaceDatabase
 from _canary.persistence.listener import ResultListener
 
@@ -129,6 +131,7 @@ def canary(*args: str, cwd: Path) -> subprocess.Popen:
     )
 
 
+@pytest.mark.serial  # needs both sessions to start within a fixed overlap window
 def test_two_sessions_run_at_once(tmp_path: Path) -> None:
     for name, text in {"slow": SLOW, "fast": FAST}.items():
         (tmp_path / name).mkdir()

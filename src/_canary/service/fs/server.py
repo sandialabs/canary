@@ -223,6 +223,12 @@ class Server:
                 else:
                     self._start_next()
                 self._stop.wait(TICK)
+        except FileNotFoundError:
+            # The workspace was removed mid-write (e.g. during startup); nothing here
+            # recreates it.
+            if self._workspace_exists():
+                raise
+            self._workspace_gone()
         finally:
             if reads is not None:
                 reads.shutdown(record=self._workspace_exists())
@@ -533,7 +539,7 @@ def install_carl(workspace_root: Path) -> Path:
 
     script = resources.files("_canary.service.fs").joinpath("carl.sh").read_text()
     path = Path(workspace_root) / "share" / "carl"
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(exist_ok=True)
     atomic_write(path, script)
     os.chmod(path, 0o755)  # nosec B103: callers run it; it holds no secret
     return path

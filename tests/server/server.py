@@ -15,6 +15,7 @@ import pytest
 
 from _canary.service.fs import server
 from _canary.service.fs.testing import start_server_process
+from _canary.util.filesystem import atomic_write
 
 
 def _wait_for(predicate, timeout=10.0):
@@ -114,6 +115,25 @@ def test_server_exits_when_its_workspace_disappears(tmp_path, monkeypatch):
     assert not root.exists()  # nothing was recreated
 
 
+def test_server_started_as_its_workspace_disappears_does_not_recreate_it(tmp_path, monkeypatch):
+    # The workspace is removed as the server starts; recovering the work queue must not
+    # rebuild it.
+    monkeypatch.setattr(server, "TICK", 0.05)
+    root = _tag(tmp_path / "ws")
+    recover = server.Server._recover
+
+    def removed_first(self):
+        root.rename(tmp_path / "moved")
+        recover(self)
+
+    monkeypatch.setattr(server.Server, "_recover", removed_first)
+    thread = threading.Thread(target=server.Server(root).run, daemon=True)
+    thread.start()
+    thread.join(10)
+    assert not thread.is_alive()
+    assert not root.exists()
+
+
 def _write_info(root, pid=1, host="elsewhere", **fields):
     """What a server writes: ``pid@host`` in the lock, the public fields in server.json."""
     directory = server.server_dir(root)
@@ -121,7 +141,8 @@ def _write_info(root, pid=1, host="elsewhere", **fields):
     (directory / "server.lock").write_text(f"{pid}@{host}\n")
     info = {"version": 1, "started": 0.0, "heartbeat": time.time(), "canary_version": "0"}
     info.update(fields)
-    (directory / "server.json").write_text(json.dumps(info))
+    # Atomic, as the server writes it: live_server polls this file while a test rewrites it.
+    atomic_write(directory / "server.json", json.dumps(info))
 
 
 def test_same_host_dead_pid_is_not_alive(tmp_path):

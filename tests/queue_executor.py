@@ -490,8 +490,8 @@ import multiprocessing
 from typing import Any, cast
 from _canary.execution.queue_executor import ResourceQueueExecutor
 multiprocessing.set_start_method("fork", force=True)
-with ResourceQueueExecutor(cast(Any, None), executor=print, max_workers=1):
-    pass
+with ResourceQueueExecutor(cast(Any, None), executor=print, max_workers=1) as ex:
+    ex._start_worker()
 """
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr

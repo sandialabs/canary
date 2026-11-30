@@ -21,8 +21,10 @@ from pathlib import Path
 import psutil
 import pytest
 
+# Signal and kill timing: run alone, outside the parallel session.
 pytestmark = [
     pytest.mark.integration,
+    pytest.mark.serial,
     pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups required"),
 ]
 

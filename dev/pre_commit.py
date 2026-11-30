@@ -24,9 +24,6 @@ import shutil
 import site
 import subprocess
 import sys
-from concurrent.futures import Future
-from concurrent.futures import ProcessPoolExecutor
-from concurrent.futures import as_completed
 from pathlib import Path
 from typing import Any
 from typing import Sequence
@@ -34,8 +31,6 @@ from typing import Sequence
 from _canary.cli.base import CanarySubcommand
 from _canary.util import logging
 from _canary.util.filesystem import working_dir
-from _canary.util.pytest_runner import PytestResult
-from _canary.util.pytest_runner import run_pytest_one
 
 stdout: Any = subprocess.PIPE
 stderr: Any = subprocess.PIPE
@@ -384,19 +379,7 @@ class Check(CanarySubcommand):
                 raise ValueError("No test paths discovered")
 
             if "t" in args.action:
-                results = run_pytests_parallel(Path(self.root), test_paths)
-                failed = [r for r in results if not r.ok]
-
-                if failed:
-                    for r in failed:
-                        if r.stdout:
-                            sys.stdout.write(r.stdout)
-                        if r.stderr:
-                            sys.stderr.write(r.stderr)
-
-                    raise ValueError(
-                        f"{len(failed)} pytest runs failed: {', '.join(r.path for r in failed)}"
-                    )
+                run_pytest_session(test_paths)
 
             else:
                 pm = logger.progress_monitor(f"Running coverage in {self.root}")
@@ -666,53 +649,26 @@ def typecheck(*args: str, **kwargs: Any) -> subprocess.CompletedProcess:
     return cp
 
 
-def pytest(*args: str, **kwargs: Any) -> subprocess.CompletedProcess:
-    """Run ``pytest`` with the given arguments, raising on non-zero exit."""
-    kwargs["stdout"] = stdout
-    kwargs["stderr"] = stderr
-    kwargs["encoding"] = "utf-8"
+def run_pytest_session(test_paths: Sequence[str]) -> None:
+    """Run every suite in one pytest-xdist session, then the ``serial`` tests on their own.
 
-    command = ["pytest", *args]
-    cp = subprocess.run(command, **kwargs)
-
-    if cp.returncode != 0:
-        if cp.stdout:
-            sys.stdout.write(cp.stdout)  # ty: ignore[no-matching-overload]
-        if cp.stderr:
-            sys.stderr.write(cp.stderr)  # ty: ignore[no-matching-overload]
-        raise ValueError(f"{' '.join(command)} failed!")
-
-    return cp
-
-
-def run_pytests_parallel(
-    root: Path,
-    test_paths: Sequence[str],
-    *,
-    max_workers: int | None = None,
-    pytest_args: tuple[str, ...] = (),
-) -> list[PytestResult]:
-    """Run pytest concurrently over multiple paths using a process pool."""
-    results: list[PytestResult] = []
-
-    with ProcessPoolExecutor(max_workers=max_workers or os.cpu_count()) as ex:
-        futures: dict[Future, str] = {}
-
-        for p in test_paths:
-            ap = os.path.abspath(p)
-            rp = os.path.relpath(ap, root)
-            logger.info(f"[bold]Submitting[/] tests in ./{rp} to pytest")
-            fut = ex.submit(run_pytest_one, str(root), str(p), pytest_args)
-            futures[fut] = str(p)
-
-        for fut in as_completed(futures):
-            res = fut.result()
-            results.append(res)
-            logger.info(
-                f"[bold]Finished[/] pytest: {res.path} ({res.elapsed_s:.1f}s) rc={res.returncode}"
-            )
-
-    return results
+    Output streams to the terminal.  ``--import-mode=importlib`` lets the suites share a
+    session: each plugin's tests live in a package named after the plugin itself.
+    """
+    common = ["pytest", "--import-mode=importlib", *test_paths]
+    # Half the CPUs: many tests start canary processes of their own, and -n <nproc> was
+    # slower.
+    workers = str(max(1, (os.cpu_count() or 2) // 2))
+    passes = (
+        ("parallel", [*common, "-n", workers, "-m", "not serial"], {0}),
+        # Exit code 5: nothing is marked serial.
+        ("serial", [*common, "-m", "serial"], {0, 5}),
+    )
+    for name, command, ok in passes:
+        logger.info(f"[bold]Running[/] {name} tests: {' '.join(command)}")
+        returncode = subprocess.run(command).returncode
+        if returncode not in ok:
+            raise ValueError(f"{name} pytest session failed with exit code {returncode}")
 
 
 def coverage(*args: str, **kwargs: Any) -> subprocess.CompletedProcess:

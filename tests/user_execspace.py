@@ -201,6 +201,7 @@ def test_exec_prefix_runs_below_prefix_and_copies_back(tmp_path):
         assert _load_job(session / job.name).workspace.dir == session / job.name
 
 
+@pytest.mark.serial  # 1 s job timeout
 def test_exec_prefix_failures_and_timeouts_are_copied(tmp_path):
     src = tmp_path / "src"
     src.mkdir()

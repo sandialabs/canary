@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import json
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -155,7 +156,38 @@ def test_safesave_removes_tmp_file(tmp_path: Path):
     path = tmp_path / "state.json"
     json_helper.safesave(str(path), {"ok": True})
 
-    assert not (tmp_path / ".state.json.tmp").exists()
+    assert [p.name for p in tmp_path.iterdir()] == ["state.json"]
+
+
+def test_safesave_concurrent_threads_do_not_share_a_temp_file(tmp_path: Path, monkeypatch):
+    # Both writers open their temp file, then the long state is written before the
+    # short one.  With a shared temp file the short write lands over the long one and
+    # leaves trailing garbage.
+    path = tmp_path / "batch.lock"
+    both_open = threading.Barrier(2, timeout=10)
+    long_written = threading.Event()
+    real_dump = json_helper.dump
+
+    def dump(state, fh, **kwargs):
+        both_open.wait()
+        if len(state["x"]) > 1:
+            real_dump(state, fh, **kwargs)
+            fh.flush()
+            long_written.set()
+        else:
+            assert long_written.wait(timeout=10)
+            real_dump(state, fh, **kwargs)
+
+    monkeypatch.setattr(json_helper, "dump", dump)
+    states = [{"x": "a" * 5000}, {"x": "b"}]
+    threads = [threading.Thread(target=json_helper.safesave, args=(path, s)) for s in states]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert json.loads(path.read_text()) in states
+    assert [p.name for p in tmp_path.iterdir()] == ["batch.lock"]
 
 
 @pytest.fixture

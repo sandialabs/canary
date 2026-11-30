@@ -43,7 +43,10 @@ def server_dir(workspace_root: Path) -> Path:
 
 def work_queue(workspace_root: Path) -> FSQueue:
     """The server's private queue of accepted work requests, in arrival order."""
-    return FSQueue(server_dir(workspace_root) / "queue", file_mode=0o600, dir_mode=0o700)
+    # Never recreate a removed workspace (the server's queue is made by the server).
+    return FSQueue(
+        server_dir(workspace_root) / "queue", file_mode=0o600, dir_mode=0o700, make_parents=False
+    )
 
 
 def dir_mode() -> int:

@@ -10,22 +10,8 @@ import subprocess
 
 import pytest
 
-import _canary.config
 from _canary.util.filesystem import working_dir
 from _canary.util.testing import CanaryCommand
-
-
-@pytest.fixture(scope="function", autouse=True)
-def config(request):
-    env_copy = os.environ.copy()
-    try:
-        os.environ.pop("CANARYCFG64", None)
-        os.environ["CANARY_DISABLE_KB"] = "1"
-        _canary.config._config = _canary.config.Config()
-        yield
-    finally:
-        os.environ.clear()
-        os.environ.update(env_copy)
 
 
 def glob_files_in_session(pattern):
