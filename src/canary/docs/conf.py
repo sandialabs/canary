@@ -371,12 +371,14 @@ def ensure_extension_docs() -> None:
         shutil.rmtree(exts_dir)
     exts_dir.mkdir(parents=True, exist_ok=True)
 
-    eps = entry_points(group="canary")
-    for ep in eps:
+    # Entry point values look like "my_package.module" or "my_package".
+    packages = {ep.name: ep.value.split(".")[0] for ep in entry_points(group="canary")}
+    # canary_amd and canary_nvidia are deliberately not entry points, but are documented.
+    for pkg_name in ("canary_amd", "canary_nvidia"):
+        packages.setdefault(pkg_name, pkg_name)
+
+    for name, pkg_name in packages.items():
         try:
-            # Resolve the top-level package name from the entry point value.
-            # Entry point values look like "my_package.module" or "my_package".
-            pkg_name = ep.value.split(".")[0]
             pkg_files = resources.files(pkg_name)
         except (ModuleNotFoundError, TypeError, ValueError):
             continue
@@ -389,7 +391,7 @@ def ensure_extension_docs() -> None:
         except (TypeError, FileNotFoundError, NotADirectoryError):
             continue
 
-        dest = exts_dir / ep.name
+        dest = exts_dir / name
         # resources.files() may return a Path-like object backed by a zip (wheel)
         # or a real filesystem path.  Resolve to a real path for shutil.copytree.
         try:
@@ -397,9 +399,9 @@ def ensure_extension_docs() -> None:
             if not real_docs.is_dir():
                 continue
             shutil.copytree(real_docs, dest, dirs_exist_ok=True)
-            print(f"Extension docs: {ep.name} -> extensions/exts/{ep.name}/")
+            print(f"Extension docs: {name} -> extensions/exts/{name}/")
         except Exception as exc:
-            print(f"Warning: could not copy docs for {ep.name}: {exc}")
+            print(f"Warning: could not copy docs for {name}: {exc}")
 
 
 # Ensure generated documentation is available

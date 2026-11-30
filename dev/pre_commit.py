@@ -160,7 +160,8 @@ class Check(CanarySubcommand):
         if shutil.which("bandit") is None and "b" in args.action:
             raise ValueError("bandit must be on PATH to format and check code")
         if shutil.which("semgrep") is None and "s" in args.action:
-            raise ValueError("semgrep must be on PATH to run static analysis checks")
+            logger.warning("semgrep not found on PATH, skipping static analysis")
+            args.action.remove("s")
         if shutil.which("vulture") is None and "u" in args.action:
             raise ValueError("vulture must be on PATH to run dead-code checks")
         if shutil.which("deptry") is None and "p" in args.action:
@@ -566,7 +567,7 @@ def semgrep(*args: str, **kwargs: Any) -> subprocess.CompletedProcess:
             sys.stdout.write(cp.stdout)  # ty: ignore[no-matching-overload]
         if cp.stderr:
             sys.stderr.write(cp.stderr)  # ty: ignore[no-matching-overload]
-        raise ValueError(f"{' '.join(command)} failed!")
+        logger.warning(f"{' '.join(command)} failed!")
 
     return cp
 

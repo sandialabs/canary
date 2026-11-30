@@ -2,18 +2,24 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""``canary report`` was removed; it only points to the command that replaced it."""
+"""``canary report FORMAT``: the old spelling of ``canary FORMAT``, kept for existing scripts.
+
+Frozen: new reporters are their own commands or ``canary_sessionfinish`` hooks; do not add
+formats here.
+"""
 
 import argparse
-import shlex
-import sys
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
+from ..util.logging import get_logger
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
     from ..config.argparsing import Parser
+
+
+logger = get_logger(__name__)
 
 
 @hookimpl
@@ -21,47 +27,56 @@ def canary_addcommand(parser: "Parser") -> None:
     parser.add_command(Report())
 
 
-# Options of each replacement command, and whether each takes a value.
-REPLACEMENTS: dict[str, dict[str, bool]] = {
-    "junit": {"-o": True, "--output": True},
-    "json": {"-o": True, "--output": True},
-    "markdown": {"-o": True, "--output-dir": True},
-    "html": {"-o": True, "--output-dir": True, "--serve": False},
-    "gitlab-mr": {"--cdash-url": True, "-a": True, "--access-token": True},
-    "cdash": {},
+def commands() -> dict[str, CanarySubcommand]:
+    import canary_cdash
+    import canary_gitlab
+    import canary_html
+    import canary_json
+    import canary_junit
+    import canary_markdown
+
+    return {
+        "cdash": canary_cdash.CDash(),
+        "gitlab-mr": canary_gitlab.GitLabMR(),
+        "html": canary_html.Html(),
+        "json": canary_json.Json(),
+        "junit": canary_junit.Junit(),
+        "markdown": canary_markdown.Markdown(),
+    }
+
+
+# The optional action word the old reporters took, e.g. ``canary report junit create``.
+# cdash keeps its actions as subcommands of ``canary cdash``.
+OLD_ACTIONS: dict[str, tuple[str, ...]] = {
+    "gitlab-mr": ("create",),
+    "html": ("create", "serve"),
+    "json": ("create",),
+    "junit": ("create",),
+    "markdown": ("create",),
 }
 
 
 class Report(CanarySubcommand):
     name = "report"
-    description = "Removed: use canary junit, json, html, markdown, cdash or gitlab-mr"
-    add_help = False
+    description = "Deprecated: use canary junit, json, html, markdown, cdash or gitlab-mr"
 
     def setup_parser(self, parser: "Parser") -> None:
-        parser.add_argument("argv", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
+        subparsers = parser.add_subparsers(dest="report_cmd", metavar="format", required=True)
+        for name, command in commands().items():
+            p = subparsers.add_parser(name, help=f"Same as canary {name}")
+            if name in OLD_ACTIONS:
+                p.add_argument(
+                    "report_action",
+                    nargs="?",
+                    choices=OLD_ACTIONS[name],
+                    metavar="",
+                    help=argparse.SUPPRESS,
+                )
+            command.setup_parser(p)
 
     def execute(self, args: argparse.Namespace) -> int:
-        print(f"canary report: removed. {suggestion(args.argv)}", file=sys.stderr)
-        return 2
-
-
-def suggestion(argv: list[str]) -> str:
-    """Return the replacement for ``canary report *argv``."""
-    if not argv or argv[0] not in REPLACEMENTS:
-        commands = ", ".join(f"canary {name}" for name in REPLACEMENTS)
-        return f"Use one of: {commands}"
-    fmt, rest = argv[0], argv[1:]
-    if fmt == "cdash":
-        return f"Use: {shlex.join(['canary', 'cdash', *rest])}"
-    options = REPLACEMENTS[fmt]
-    kept: list[str] = []
-    tokens = iter(rest)
-    for token in tokens:
-        flag, eq, _ = token.partition("=")
-        if fmt == "html" and token == "serve":
-            kept.append("--serve")
-        elif flag in options:
-            kept.append(token)
-            if options[flag] and not eq and (value := next(tokens, None)) is not None:
-                kept.append(value)
-    return f"Use: {shlex.join(['canary', fmt, *kept])}"
+        name = args.report_cmd
+        logger.warning(f"canary report {name} is deprecated; use canary {name}")
+        if getattr(args, "report_action", None) == "serve":
+            args.serve = True
+        return commands()[name].execute(args)

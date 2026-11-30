@@ -2,15 +2,11 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""``canary report`` is an error stub; ``canary run --report X`` aliases ``--X``."""
-
-import argparse
+"""``canary report FORMAT`` runs ``canary FORMAT``; ``canary run --report X`` aliases ``--X``."""
 
 import pytest
 
 import canary
-from _canary.cli.report import Report
-from _canary.cli.report import suggestion
 from _canary.util.filesystem import working_dir
 
 PASSING = """\
@@ -25,44 +21,34 @@ if __name__ == "__main__":
 
 
 @pytest.mark.parametrize(
-    "argv,expected",
+    "argv,output",
     [
-        ("junit create -o x.xml", "Use: canary junit -o x.xml"),
-        ("junit --output=x.xml", "Use: canary junit --output=x.xml"),
-        ("json create", "Use: canary json"),
-        ("markdown create --output-dir M --bogus", "Use: canary markdown --output-dir M"),
-        ("html serve -o H", "Use: canary html --serve -o H"),
-        ("html --serve", "Use: canary html --serve"),
-        (
-            "cdash post --url u --project p a.xml",
-            "Use: canary cdash post --url u --project p a.xml",
-        ),
-        ("gitlab-mr create -a TOKEN --cdash-url u", "Use: canary gitlab-mr -a TOKEN --cdash-url u"),
+        (["junit", "-o", "x.xml"], "x.xml"),
+        (["junit", "create", "-o", "x.xml"], "x.xml"),
+        (["json", "create", "--output=x.json"], "x.json"),
+        (["markdown", "create", "-o", "M"], "M"),
+        (["html", "create", "-o", "H"], "H/index.html"),
     ],
 )
-def test_stub_suggests_the_replacement_command(argv, expected):
-    assert suggestion(argv.split()) == expected
+def test_report_runs_the_format_command(tmp_path, argv, output):
+    (tmp_path / "a.pyt").write_text(PASSING)
+    with working_dir(tmp_path):
+        assert canary.CanaryCommand("run")(".").returncode == 0
+        cp = canary.CanaryCommand("report")(*argv, capture_output=True, text=True)
+    assert cp.returncode == 0, cp.stderr
+    assert (tmp_path / output).exists()
+    assert f"use canary {argv[0]}" in cp.stdout + cp.stderr
 
 
-@pytest.mark.parametrize("argv", [[], ["nope", "create"]])
-def test_stub_lists_the_replacements_without_a_known_format(argv):
-    hint = suggestion(argv)
-    for name in ("junit", "json", "html", "markdown", "cdash", "gitlab-mr"):
-        assert f"canary {name}" in hint
+def test_report_parses_every_format():
+    for argv in (["cdash", "create", "-h"], ["gitlab-mr", "create", "-h"], ["html", "serve", "-h"]):
+        cp = canary.CanaryCommand("report")(*argv, capture_output=True, text=True)
+        assert cp.returncode == 0, (argv, cp.stderr)
 
 
-def test_stub_fails_and_prints_the_suggestion(capsys):
-    rc = Report().execute(argparse.Namespace(argv=["junit", "create", "-o", "x.xml"]))
-    assert rc != 0
-    assert "canary junit -o x.xml" in capsys.readouterr().err
-
-
-def test_stub_from_the_command_line():
-    cp = canary.CanaryCommand("report")(
-        "junit", "create", "-o", "x.xml", capture_output=True, text=True
-    )
+def test_report_rejects_an_unknown_format():
+    cp = canary.CanaryCommand("report")("nope", capture_output=True, text=True)
     assert cp.returncode != 0
-    assert "canary junit -o x.xml" in cp.stderr
 
 
 def test_report_alias_sets_the_format_flag(tmp_path):
