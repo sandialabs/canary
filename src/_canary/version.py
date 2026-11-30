@@ -28,7 +28,6 @@ Module-level attributes ``version``, ``__version__``, ``version_info``, and
 """
 
 import os
-import re
 import shutil
 import subprocess
 from importlib import metadata as im
@@ -64,25 +63,13 @@ def _version_from_pyproject() -> str:
     root = _find_repo_root(os.path.dirname(__file__))
     if root is None:
         return "0.0.0"
-    pyproject = os.path.join(root, "pyproject.toml")
-    # Parse the static `version = "..."` line directly rather than importing a
-    # TOML library: this fallback runs only for an uninstalled source tree, and
-    # avoiding tomllib/tomli keeps it working on Python 3.10 with no extra deps.
+    import tomllib  # only for an uninstalled source tree; keep it off the startup path
+
     try:
-        with open(pyproject, encoding="utf-8") as fh:
-            in_project = False
-            for line in fh:
-                stripped = line.strip()
-                if stripped.startswith("["):
-                    in_project = stripped.startswith("[project]")
-                    continue
-                if in_project:
-                    m = re.match(r"""version\s*=\s*["'](?P<v>[^"']+)["']""", stripped)
-                    if m:
-                        return m.group("v")
-    except OSError:
-        pass
-    return "0.0.0"
+        with open(os.path.join(root, "pyproject.toml"), "rb") as fh:
+            return tomllib.load(fh)["project"]["version"]
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        return "0.0.0"
 
 
 def _find_repo_root(start_dir: str) -> str | None:

@@ -16,7 +16,7 @@ authors = [
 # The version is a plain, static string of the form YY.M.D (year minus 2000).
 # It is maintained by `canary pre-commit`
 version = "26.11.30"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 6 - Mature",
     "Intended Audience :: Developers",
@@ -26,10 +26,10 @@ classifiers = [
     "Operating System :: POSIX",
     "Operating System :: Unix",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries",
     "Topic :: Software Development :: Testing",
     "Topic :: Utilities",
@@ -109,7 +109,7 @@ canary_pyt = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
 canary_vvtest = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 
 [tool.ruff.format]
@@ -216,7 +216,7 @@ command_line = """-m pytest --import-mode=importlib
 directory = "html.cov"
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 exclude = [
     "src/canary/examples/*",
     "src/_canary/third_party/*",
@@ -296,7 +296,7 @@ module = [ "_canary.third_party.*" ]
 ignore_errors = true
 
 [tool.ty.environment]
-python-version = "3.10"
+python-version = "3.11"
 
 [tool.ty.src]
 exclude = [

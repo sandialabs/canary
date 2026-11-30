@@ -10,7 +10,7 @@ Installing canary
 
 .. note::
 
-   ``canary`` requires Python 3.10+
+   ``canary`` requires Python 3.11+
 
 Basic installation
 ------------------
