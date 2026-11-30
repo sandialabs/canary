@@ -20,8 +20,6 @@ survives ``Job.restore_workspace()`` between rerun attempts).
 import argparse
 from pathlib import Path
 
-import pytest
-
 import canary
 from _canary.engine.engine import Engine
 from _canary.util.filesystem import working_dir
@@ -165,7 +163,6 @@ def test_repeat_until_pass_does_not_rerun_a_passing_case(tmp_path):
     assert int(counter.read_text()) == 1
 
 
-@pytest.mark.serial  # its job's short timeout fails under parallel load
 def test_repeat_after_timeout_reruns_timed_out_case(tmp_path):
     root = tmp_path / "repeat-after-timeout"
     root.mkdir()

@@ -12,8 +12,8 @@ import pytest
 
 from _canary.persistence.database import NotASelection
 from _canary.persistence.database import WorkspaceDatabase
-from _canary.util.testing import generate_random_jobs
-from _canary.util.testing import generate_random_jobspecs
+from _canary.testing import generate_random_jobs
+from _canary.testing import generate_random_jobspecs
 
 if TYPE_CHECKING:
     from _canary.core.jobspec import JobSpec

@@ -5,8 +5,9 @@
 
 import json
 import subprocess
-import sys
 from pathlib import Path
+
+from _canary.testing import run_in_process
 
 A = """\
 import sys
@@ -28,8 +29,7 @@ if __name__ == "__main__":
 
 
 def canary(cwd: Path, *args: str) -> subprocess.CompletedProcess:
-    argv = [sys.executable, "-m", "canary", *args]
-    return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=120)
+    return run_in_process(cwd, *args)
 
 
 def test_a_rerun_records_the_earlier_session_its_upstream_ran_in(tmp_path):

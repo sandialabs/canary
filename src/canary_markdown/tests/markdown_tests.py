@@ -27,7 +27,7 @@ def workspace(tmp_path_factory):
     for name in ("one", "two"):
         (root / f"{name}.pyt").write_text(PASSING)
     with canary.filesystem.working_dir(root):
-        cp = canary.CanaryCommand("run")("--markdown", "-k", "one", ".")
+        cp = canary.CanaryCommand("run", in_process=True)("--markdown", "-k", "one", ".")
     assert cp.returncode == 0, cp.stderr
     return root
 
@@ -47,9 +47,9 @@ def test_run_writes_a_report_of_the_session_into_the_invocation_dir(workspace):
 
 def test_command_reports_the_latest_result_of_every_job(workspace):
     with canary.filesystem.working_dir(workspace):
-        cp = canary.CanaryCommand("run")("-k", "two", ".")
+        cp = canary.CanaryCommand("run", in_process=True)("-k", "two", ".")
         assert cp.returncode == 0, cp.stderr
-        cp = canary.CanaryCommand("markdown")("-o", "ALL")
+        cp = canary.CanaryCommand("markdown", in_process=True)("-o", "ALL")
     assert cp.returncode == 0, cp.stderr
     assert (workspace / "ALL" / "Total.md").exists()
     assert job_names(workspace / "ALL") == ["one", "two"]

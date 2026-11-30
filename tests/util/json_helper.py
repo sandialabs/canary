@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-import _canary.util.testing as testing
+import _canary.testing as testing
 from _canary.util import json_helper
 from _canary.util.json_helper import Encoder
 from _canary.util.json_helper import object_hook

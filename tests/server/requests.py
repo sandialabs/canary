@@ -66,8 +66,9 @@ def test_removing_the_workspace_kills_the_running_request(root):
     thread.start()
     drop(root, "slow", run(["slow"]))
     wait_for(lambda: status(root, "slow").get("state") == "running")
-    running = srv._running  # the pid is the server's own business (not in status.json)
-    assert running is not None
+    # The pid is the server's own business (not in status.json); it records the request
+    # just after publishing "running".
+    running = wait_for(lambda: srv._running)
     pid = running.proc.pid
     root.rename(root.parent / "moved")
     wait_for(lambda: not _pid_alive(pid), 15)

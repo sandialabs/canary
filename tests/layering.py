@@ -41,6 +41,7 @@ RANK = {
     "service": 6,
     "agent": 6,
     "main": 6,
+    "testing": 6,
     "<root>": 6,
     "app": 5,
     "engine": 4,
@@ -172,8 +173,6 @@ KNOWN_VIOLATIONS: dict[tuple[str, str], str] = {
     ("_canary.core.job", "_canary.resource_pool.rpool"): "function",
     ("_canary.core.rules", "_canary.resource_pool.rpool"): "type",
     # Test helpers that generate and collect random test files.
-    ("_canary.util.testing", "_canary.generation.collect"): "function",
-    ("_canary.util.testing", "_canary.generation.generate"): "function",
 }
 
 

@@ -6,8 +6,9 @@
 import getpass
 import json
 import subprocess
-import sys
 from pathlib import Path
+
+from _canary.testing import run_in_process
 
 JOB = """\
 import os
@@ -49,8 +50,7 @@ if __name__ == "__main__":
 
 
 def canary(cwd: Path, *args: str) -> subprocess.CompletedProcess:
-    argv = [sys.executable, "-m", "canary", *args]
-    return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=120)
+    return run_in_process(cwd, *args)
 
 
 def query_jobs(cwd: Path, *args: str) -> list[dict]:

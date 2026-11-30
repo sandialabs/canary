@@ -21,7 +21,7 @@ good = f1 is not None and f2 is not None and os.path.exists(nvf)
 
 @pytest.mark.skipif(not good, reason="gcc and/or cmake not on PATH")
 def test_cmake_integration(tmpdir):
-    from _canary.util.testing import CanaryCommand
+    from _canary.testing import CanaryCommand
 
     workdir = tmpdir.strpath
     with fs.working_dir(workdir, create=True):
@@ -63,7 +63,7 @@ good = good and f3 is not None
 def test_cmake_integration_parallel(tmpdir):
     assert f3 is not None
     mpi_home = os.path.dirname(os.path.dirname(f3))
-    from _canary.util.testing import CanaryCommand
+    from _canary.testing import CanaryCommand
 
     with fs.working_dir(tmpdir.strpath, create=True):
         with open("foo.c", "w") as fh:

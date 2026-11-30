@@ -8,8 +8,8 @@ import glob
 import os
 from pathlib import Path
 
+from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
-from _canary.util.testing import CanaryCommand
 
 BODY = """\
 import os
@@ -56,7 +56,7 @@ def test_hpc_run_forwards_exec_prefix(tmp_path, monkeypatch):
     src = tmp_path / "src"
     with working_dir(str(src), create=True):
         _write_tests(4)
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         # Quoted env var: expanded by the batch process, not the parent.
         cp = hpc(
             "run",
@@ -79,7 +79,7 @@ def test_legacy_run_forwards_exec_prefix(tmp_path):
     src = tmp_path / "src"
     with working_dir(str(src), create=True):
         _write_tests(2)
-        run = CanaryCommand("run")
+        run = CanaryCommand("run", in_process=True)
         cp = run("-w", "-b", "spec=count:1", "-b", "backend=shell", f"--exec-prefix={prefix}", ".")
         assert cp.returncode == 0, cp.stdout
         _check_jobs_ran_below_prefix(2, prefix)
@@ -89,7 +89,7 @@ def test_hpc_run_without_exec_prefix(tmp_path):
     src = tmp_path / "src"
     with working_dir(str(src), create=True):
         _write_tests(1)
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         cp = hpc("run", "-w", "--batch-spec=count:1", "--backend=shell", ".")
         assert cp.returncode == 0, cp.stdout
         for script in _batch_scripts():

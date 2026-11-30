@@ -53,6 +53,7 @@ optional-dependencies.dev = [
     "pytest",
     "pytest-xdist",
     "ruff",
+    "ty>=0.0.103",
     "bandit",
     "semgrep",
     "vulture",

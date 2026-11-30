@@ -190,6 +190,8 @@ class Server:
                 f"[bold]Canary server[/] running for {self.dir.parent.parent} (pid {os.getpid()})"
             )
             inbox.make_dirs(self.workspace_root, shared=auth.shared())
+            # Published only now, so a client that sees the server can post to its inbox.
+            self._heartbeat()
             self._write_config()
             install_carl(self.workspace_root)
             inbox.prune(self.workspace_root, config.get("server:retain_days", RETAIN_DAYS))
@@ -268,7 +270,6 @@ class Server:
         self.info = ServerInfo(
             os.getpid(), socket.gethostname(), now, now, version.__version__, build=source_build()
         )
-        self._heartbeat()  # visible at once to clients and to a competing server
 
     # ------------------------------------------------------------------ requests
 

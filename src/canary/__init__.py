@@ -226,7 +226,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "load_query_data": ("_canary.util.query_data", "load_query_data"),
     "serialize": ("_canary.util.serialize", "serialize"),
     "xmlsafe": ("_canary.util.xmlsafe", None),
-    "CanaryCommand": ("_canary.util.testing", "CanaryCommand"),
+    "CanaryCommand": ("_canary.testing", "CanaryCommand"),
     "app": ("_canary.app", None),
 }
 

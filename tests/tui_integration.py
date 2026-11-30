@@ -16,9 +16,9 @@ import canary
 from _canary import tui
 from _canary.app import queries
 from _canary.events import get_event_bus
+from _canary.testing import CanaryCommand
 from _canary.tui import views
 from _canary.util.filesystem import working_dir
-from _canary.util.testing import CanaryCommand
 
 PYT_BODY = """\
 import sys
@@ -38,7 +38,7 @@ if __name__ == "__main__":
 def _make_workspace(tmp_path):
     (tmp_path / "basic.pyt").write_text(PYT_BODY)
     with working_dir(str(tmp_path)):
-        run = CanaryCommand("run")
+        run = CanaryCommand("run", in_process=True)
         cp = run("-w", ".")
     assert cp.returncode == 0
 

@@ -80,6 +80,30 @@ def test_stop_sentinel_stops_the_server_and_removes_its_files(tmp_path, running)
     assert not left & {"server.json", "server.lock", "stop"}
 
 
+def test_clients_see_the_server_only_once_its_inbox_exists(tmp_path, monkeypatch):
+    # A client that finds a live server posts straight to its inbox (server.stop does).
+    from _canary.service.fs import inbox
+
+    seen_while_making_dirs = []
+    make_dirs = inbox.make_dirs
+
+    def checked(root, **kwargs):
+        seen_while_making_dirs.append(server.read_info(root))
+        make_dirs(root, **kwargs)
+
+    monkeypatch.setattr(inbox, "make_dirs", checked)
+    _tag(tmp_path)
+    srv = server.Server(tmp_path)
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    try:
+        assert _wait_for(lambda: server.read_info(tmp_path) is not None)
+        assert seen_while_making_dirs == [None]
+    finally:
+        srv.request_stop()
+        thread.join(5)
+
+
 def test_stop_without_a_server_reports_false(tmp_path):
     assert server.stop(tmp_path) is False
 

@@ -10,8 +10,8 @@ import subprocess
 
 import pytest
 
+from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
-from _canary.util.testing import CanaryCommand
 
 
 def glob_files_in_session(pattern):
@@ -111,7 +111,7 @@ def test_batched(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(12)
 
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         cp = hpc("run", "-w", "--batch-spec=count=4", "--scheduler=shell", ".", debug=True)
         assert_success(cp)
 
@@ -123,7 +123,7 @@ def test_batched_writes_meta(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(12)
 
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         cp = hpc("run", "-w", "--batch-spec=count=4", "--scheduler=shell", ".", debug=True)
         assert_success(cp)
 
@@ -142,7 +142,7 @@ def test_batched_extra_args(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(12)
 
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         args = ["run", "-w", "--batch-spec=count:4", "--scheduler=shell"]
         args.append("--scheduler-args='-l place=scatter:excl,-q debug,-A XYZ123'")
         args.append(".")
@@ -164,7 +164,7 @@ def test_batched_legacy(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(12)
 
-        run = CanaryCommand("run")
+        run = CanaryCommand("run", in_process=True)
         cp = run("-w", "-b", "spec=count:4", "-b", "backend=shell", ".")
         assert_success(cp)
 
@@ -177,7 +177,7 @@ def test_batched_extra_args_legacy(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(12)
 
-        run = CanaryCommand("run")
+        run = CanaryCommand("run", in_process=True)
         args = ["-w", "-b", "spec=count:4", "-b", "scheduler=shell"]
         args.extend(["-b", "args='-l place=scatter:excl,-q debug,-A XYZ123'"])
         args.append(".")
@@ -244,7 +244,7 @@ def test_hpc_rerun_not_pass_skips_passing_jobs(tmpdir):
         fail_names = [f"fail_{i}" for i in range(4)]
         write_mixed_tests(pass_names, fail_names, control)
 
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
 
         # First run: all 8 tests run; 4 pass, 4 fail
         cp1 = hpc(
@@ -334,7 +334,7 @@ def test_hpc_rejects_canary_resource_overrides(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         write_one_basic_test()
 
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         hpc.add_default_args("-r", "cpus=6")
         cp = hpc(
             "run",
@@ -356,7 +356,7 @@ def test_hpc_rejects_canary_resource_overrides_legacy(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         write_one_basic_test()
 
-        run = CanaryCommand("run")
+        run = CanaryCommand("run", in_process=True)
         run.add_default_args("-r", "cpus=6")
         cp = run(
             "-w",
@@ -451,7 +451,7 @@ def test_batched_hostile_environment_value_is_not_executed(tmpdir):
                 "    return env\n"
                 "be.HPCConnectRunner.rc_environ = rc_environ\n"
             )
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         hpc.add_default_args("-p", os.path.abspath("hostile_plugin.py"))
         cp = hpc("run", "-w", "--scheduler=shell", "t.pyt", debug=True)
         assert_success(cp)
@@ -491,7 +491,7 @@ def test_rerun_batches_a_failed_aggregate_without_its_passed_upstreams(tmpdir):
         with open("agg.pyt", "w") as fh:
             fh.write(FAILING_AGGREGATE)
 
-        hpc = CanaryCommand("hpc")
+        hpc = CanaryCommand("hpc", in_process=True)
         hpc("run", "-w", "--batch-spec=count=2", "--scheduler=shell", ".", debug=True)
         first = {r["spec_name"]: r for r in Workspace.load().db.get_results().values()}
         assert first["agg"]["status"].outcome.name == "FAILED"

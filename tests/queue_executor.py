@@ -495,3 +495,50 @@ with ResourceQueueExecutor(cast(Any, None), executor=print, max_workers=1) as ex
 """
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
+
+
+def _worker() -> Any:
+    import os
+    from multiprocessing import Pipe
+
+    from _canary.execution.queue_executor import _MainWorker
+
+    _, child = Pipe(duplex=False)
+    worker = _MainWorker(
+        worker_id=0,
+        task_q=cast(Any, None),
+        event_conn=child,
+        logging_queue=cast(Any, None),
+        config_snapshot={},
+        executor=print,
+        common_kwargs={},
+    )
+    worker._worker_pid = os.getpid()
+    return worker
+
+
+def test_a_second_termination_signal_does_not_interrupt_the_workers_cleanup() -> None:
+    import signal
+
+    import pytest
+
+    from _canary.execution.queue_executor import ParentGone
+
+    worker = _worker()
+    with pytest.raises(ParentGone):
+        worker._on_terminate(signal.SIGTERM, None)
+    worker._on_terminate(signal.SIGTERM, None)  # stopping: no second interrupt
+
+
+def test_a_broken_pipe_marks_the_worker_stopping() -> None:
+    import signal
+
+    import pytest
+
+    from _canary.execution.queue_executor import ParentGone
+
+    worker = _worker()
+    worker.event_conn.close()
+    with pytest.raises(ParentGone):
+        worker.send({"event": "x"})
+    worker._on_terminate(signal.SIGTERM, None)  # the parent-death signal that follows

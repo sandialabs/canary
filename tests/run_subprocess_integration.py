@@ -17,8 +17,8 @@ from _canary.app import RunOptions
 from _canary.app import list_jobs
 from _canary.app import run_in_subprocess
 from _canary.events import get_event_bus
+from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
-from _canary.util.testing import CanaryCommand
 
 PYT_BODY = """\
 import sys

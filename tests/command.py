@@ -33,11 +33,11 @@ from _canary.cli.query import Query
 from _canary.cli.status import Status
 from _canary.cli.tree import Tree
 from _canary.engine.engine import Engine
+from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
 from _canary.util.query_data import list_json_object_paths
 from _canary.util.query_data import query_json
 from _canary.util.query_data import skill_to_markdown
-from _canary.util.testing import CanaryCommand
 from _canary.workspace.workspace import Workspace
 
 EXPECTED_CORE_SKILLS = {

@@ -27,7 +27,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.13"
       - name: Verify pyproject.toml version matches the commit date
         run: |
           set -euo pipefail
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
 
     steps:
       - uses: actions/checkout@v4
@@ -74,23 +74,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Pytest
+        # One session over every suite in [tool.pytest.ini_options] testpaths (core and
+        # all bundled plugins), as `canary pre-commit` runs them.  Tests marked serial
+        # run alone afterwards; exit code 5 means none are marked.
         run: |
           pip install .[dev]
-          pytest src/canary_amd/tests
-          pytest src/canary_cdash/tests
-          pytest src/canary_cmake/tests
-          pytest src/canary_dist/tests
-          pytest src/canary_flux/tests
-          pytest src/canary_gitlab/tests
-          pytest src/canary_hpc/tests
-          pytest src/canary_html/tests
-          pytest src/canary_json/tests
-          pytest src/canary_junit/tests
-          pytest src/canary_markdown/tests
-          pytest src/canary_nvidia/tests
-          pytest src/canary_pyt/tests
-          pytest src/canary_vvtest/tests
-          pytest tests
+          pytest -n auto -m "not serial"
+          pytest -m serial || [ $? -eq 5 ]
 
       - name: Clone and test canary-notebook
         run: |
@@ -153,7 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10"]
+        python-version: ["3.13"]
 
     steps:
       - uses: actions/checkout@v4
@@ -165,44 +155,28 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install dependencies
-        run: |
-          pip install mypy mypy-gitlab-code-quality
-
       - name: Ruff
         run: |
           ruff format --check --diff
           ruff check --extend-select S324 --show-fixes --exclude=src/canary/__init__.py
 
-      - name: MyPy type checking
+      - name: Type checking (ty)
+        # As `canary pre-commit` runs it.  ty is pointed at this interpreter, where the
+        # package and its dependencies are installed; without that it reports
+        # spurious import-not-found errors.
         run: |
           pip install .[dev]
-          mypy ./src --no-error-summary > mypy-out.txt || true
-          mypy-gitlab-code-quality < mypy-out.txt > codequality.json
-
-      - name: Upload Ruff report
-        uses: actions/upload-artifact@v4
-        with:
-          name: ruff-report-${{ matrix.python-version }}
-          path: ruff.xml
-          retention-days: 30
-
-      - name: Upload CodeQuality report
-        uses: actions/upload-artifact@v4
-        with:
-          name: codequality-report-${{ matrix.python-version }}
-          path: codequality.json
-          retention-days: 30
+          ty check --python "$(which python)" ./src
 
   docs:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Python 3.10
+      - name: Set up Python 3.13
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.13"
 
       - name: Install dependencies
         run: |
@@ -224,7 +198,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10"]
+        python-version: ["3.13"]
 
     steps:
       - uses: actions/checkout@v4
@@ -236,11 +210,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          if [ "$(python -c 'import sys; print(sys.version_info.major * 100 + sys.version_info.minor)')" -lt "311" ]; then
-            pip install bandit[toml]
-          else
-            pip install bandit
-          fi
+          pip install bandit
 
       - name: Bandit
         run: |

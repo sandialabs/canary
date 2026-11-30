@@ -20,9 +20,14 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Iterable
 
+from . import config as _config_module
+
 if TYPE_CHECKING:
-    from ..core.job import Job
-    from ..core.jobspec import JobSpec
+    from .core.job import Job
+    from .core.jobspec import JobSpec
+
+#: What ``_canary.config`` holds before any test touches it (see :func:`reset_config`).
+_CONFIG_MODULE_NAMES = frozenset(_config_module.__dict__)
 
 
 class CanaryCommand:
@@ -31,11 +36,13 @@ class CanaryCommand:
     Attributes:
         command_name: The canary sub-command to invoke (e.g. ``"run"``).
         default_args: Arguments prepended to every call.
+        in_process: Run in this process (:func:`run_in_process`) rather than a subprocess.
     """
 
-    def __init__(self, command_name: str) -> None:
+    def __init__(self, command_name: str, *, in_process: bool = False) -> None:
         self.command_name = command_name
         self.default_args: list[str] = []
+        self.in_process = in_process
 
     def add_default_args(self, *args: str) -> None:
         """Append ``args`` to the list of default arguments for every call.
@@ -89,8 +96,108 @@ class CanaryCommand:
         cmd.extend(self.default_args)
         cmd.append(self.command_name)
         cmd.extend(args)
-        cp = subprocess.run(cmd, env=env, **kwargs)
+        if not self.in_process:
+            return subprocess.run(cmd, env=env, **kwargs)
+        cwd = kwargs.pop("cwd", None) or os.getcwd()
+        text = any(kwargs.pop(k, None) for k in ("text", "universal_newlines", "encoding"))
+        check = kwargs.pop("check", False)
+        kwargs.pop("capture_output", None)
+        kwargs.pop("stdout", None)
+        merge = kwargs.pop("stderr", None) == subprocess.STDOUT
+        if kwargs:
+            raise TypeError(f"not supported in process: {', '.join(kwargs)}")
+        ran = run_in_process(cwd, *cmd[3:], env=env)
+        out: str | bytes = ran.stdout
+        err: str | bytes | None = ran.stderr
+        if merge:  # not interleaved as a real stderr=STDOUT would be
+            out, err = ran.stdout + ran.stderr, None
+        if not text:
+            out = out.encode() if isinstance(out, str) else out
+            err = err.encode() if isinstance(err, str) else err
+        cp: subprocess.CompletedProcess[Any] = subprocess.CompletedProcess(
+            ran.args, ran.returncode, stdout=out, stderr=err
+        )
+        if check:
+            cp.check_returncode()
         return cp
+
+
+def reset_config() -> None:
+    """Install a fresh configuration singleton, as a new canary process would have."""
+    import types
+
+    from . import config
+
+    # ``_canary.config`` serves attributes (get, set, invocation_dir, ...) via a module
+    # __getattr__ proxy that forwards to the live Config singleton.  Tests that
+    # monkeypatch these names leave real module attributes behind (monkeypatch restores
+    # them as real attributes bound to a now-stale Config), which would shadow the proxy
+    # for later tests.  Submodules bound by later imports stay.
+    for name, value in list(config.__dict__.items()):
+        if name not in _CONFIG_MODULE_NAMES and not isinstance(value, types.ModuleType):
+            del config.__dict__[name]
+    config._config = config.config.Config()
+
+
+def run_in_process(
+    cwd: str | os.PathLike[str], *args: str, env: dict[str, str] | None = None
+) -> "subprocess.CompletedProcess[str]":
+    """``canary *args`` run in this process, as ``python -m canary`` would run it in *cwd*.
+
+    *env*, if given, is the command's whole environment (as for ``subprocess.run``).
+
+    For tests whose subject is what a command does, not that it runs in its own process.
+    Keep real subprocesses for signals, process cleanup and environment isolation.
+    Process-wide state a command sets (configuration, logging, color, workspace
+    override, cwd, environment, ``sys.argv``) is reset before and restored after.
+    """
+    import contextlib
+
+    from . import main as canary_main
+    from .config import config as config_mod
+    from .util import logging
+    from .util import rich
+    from .workspace import workspace
+
+    saved_cwd, saved_argv, saved_env = os.getcwd(), sys.argv, os.environ.copy()
+    saved_invocation_dir = config_mod.invocation_dir
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        os.chdir(cwd)
+        if env is not None:
+            os.environ.clear()
+            os.environ.update(env)
+        os.environ.pop("CANARYCFG64", None)
+        os.environ["CANARY_DISABLE_KB"] = "1"
+        config_mod.invocation_dir = os.getcwd()
+        reset_config()
+        canary_main.reraise = False
+        workspace._override_workspace_dir = None
+        rich.set_color_when(os.getenv("COLOR_WHEN", "auto"))
+        sys.argv = ["canary", *args]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            # Handlers bind sys.stderr when made; make them inside the redirect.
+            logging.clear_handlers()
+            logging.setup_logging()
+            logging.set_level(logging.INFO)
+            try:
+                returncode = canary_main.console_main()
+            except SystemExit as e:
+                returncode = e.code if isinstance(e.code, int) else 1
+            finally:
+                logging.clear_handlers()
+    finally:
+        os.chdir(saved_cwd)
+        sys.argv = saved_argv
+        os.environ.clear()
+        os.environ.update(saved_env)
+        config_mod.invocation_dir = saved_invocation_dir
+        workspace._override_workspace_dir = None
+        logging.setup_logging()
+        reset_config()
+    return subprocess.CompletedProcess(
+        ["canary", *args], returncode, stdout=out.getvalue(), stderr=err.getvalue()
+    )
 
 
 def generate_random_jobs(
@@ -110,10 +217,10 @@ def generate_random_jobs(
     Returns:
         List of ``Job`` objects in topological order.
     """
-    from ..core.execspace import ExecutionSpace
-    from ..core.job import Dependency
-    from ..core.job import Job
-    from ..core.jobspec_graph import make_spec_graph
+    from .core.execspace import ExecutionSpace
+    from .core.job import Dependency
+    from .core.job import Job
+    from .core.jobspec_graph import make_spec_graph
 
     session = root / "session"
     lookup: dict[str, Job] = {}
@@ -148,8 +255,8 @@ def generate_random_jobspecs(
     Returns:
         List of ``JobSpec`` objects.
     """
-    from ..generation.collect import Collector
-    from ..generation.generate import Generator
+    from .generation.collect import Collector
+    from .generation.generate import Generator
 
     generate_random_test_files(
         root / "tests", count=count, max_params=max_params, max_rows=max_rows

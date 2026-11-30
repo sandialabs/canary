@@ -231,6 +231,7 @@ class _MainWorker:
         try:
             self.event_conn.send(payload)
         except (BrokenPipeError, EOFError, OSError) as e:
+            self._stopping = True
             raise ParentGone from e
 
     def _on_terminate(self, signum: int, frame: Any) -> None:
@@ -241,6 +242,11 @@ class _MainWorker:
         """
         if os.getpid() != self._worker_pid:
             raise KeyboardInterrupt(f"Received signal {signum}")
+        if self._stopping:
+            # Already stopping (the parent's death is often seen twice: a broken pipe,
+            # then the parent-death signal).  Raising again would abort the cleanup that
+            # kills the job, leaving it running and this worker waiting on it forever.
+            return
         self._stopping = True
         raise ParentGone(f"worker {self.worker_id} received signal {signum}")
 

@@ -363,7 +363,7 @@ def test_canary_dir_propagates_to_child_jobs(tmp_path):
     The workspace is relocated so upward ``.canary`` discovery from the job's
     exec dir cannot find it; the job only succeeds if the override propagates.
     """
-    from _canary.util.testing import CanaryCommand
+    from _canary.testing import CanaryCommand
 
     tests = tmp_path / "tests"
     tests.mkdir()
