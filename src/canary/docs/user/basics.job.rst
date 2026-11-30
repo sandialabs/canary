@@ -130,8 +130,12 @@ The job object defines the following attributes and methods:
 ``gpus: int``:
   Number of gpus.
 
-``get_dependency(**params) -> Job``:
-  Returns the dependency having parameters equal to ``params``.
+``get_dependency(name=None, /, **params) -> Job | None``:
+  Returns the dependency whose name or family is ``name`` and whose parameters include
+  ``params``.  Parameters not given, such as ``cpus``, are ignored.  Returns ``None`` if
+  none match; raises ``ValueError`` if more than one does.  Numbers and numeric strings
+  compare by value within a small tolerance, so ``ns=1`` matches a vvtest ``ns="1"``
+  and ``dt=0.1`` matches ``dt=".1"``.
 
 Job identity
 ------------
@@ -234,8 +238,12 @@ The job object defines the following attributes and methods:
 ``gpus: int``:
   Number of gpus.
 
-``get_dependency(**params) -> Job``:
-  Returns the dependency having parameters equal to ``params``.
+``get_dependency(name=None, /, **params) -> Job | None``:
+  Returns the dependency whose name or family is ``name`` and whose parameters include
+  ``params``.  Parameters not given, such as ``cpus``, are ignored.  Returns ``None`` if
+  none match; raises ``ValueError`` if more than one does.  Numbers and numeric strings
+  compare by value within a small tolerance, so ``ns=1`` matches a vvtest ``ns="1"``
+  and ``dt=0.1`` matches ``dt=".1"``.
 
 .. [1] The CPU and GPU ids are IDs used internally in ``canary`` and may, or may not, correspond to the actual hardware IDs.
 

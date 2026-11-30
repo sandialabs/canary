@@ -21,6 +21,7 @@ from .job import LOCKFILE_ENV
 from .job import JobState
 from .job import MeasurementExists
 from .job import default_author
+from .job import find_dependency
 from .job import make_record
 from .jobspec import BaselineAction
 from .status import Status
@@ -114,11 +115,10 @@ class TestInstance:
         finally:
             writer.flush()
 
-    def get_dependency(self, **params: Any) -> "TestInstance | None":
-        for dep in self.dependencies:
-            if dep.parameters == params:
-                return dep
-        return None
+    def get_dependency(self, name: str | None = None, /, **params: Any) -> "TestInstance | None":
+        """The dependency named *name* (name or family) whose parameters include *params*."""
+        candidates = [(d, (d.name, d.family), d.parameters.asdict()) for d in self.dependencies]
+        return find_dependency(self.name, candidates, name, params)
 
 
 class LockWriter:
@@ -317,7 +317,7 @@ class MissingTestInstance:
     def open(self) -> Any:
         return self._raise("open")
 
-    def get_dependency(self, **params: Any):
+    def get_dependency(self, name: str | None = None, /, **params: Any):
         return self._raise("get_dependency")
 
     @property

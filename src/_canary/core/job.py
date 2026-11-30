@@ -10,6 +10,7 @@ import hashlib
 import io
 import json as rawjson
 import math
+import numbers
 import os
 import traceback
 import uuid
@@ -23,7 +24,10 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Generator
 from typing import Literal
+from typing import Mapping
 from typing import MutableMapping
+from typing import Sequence
+from typing import TypeVar
 from typing import cast
 
 from .. import config
@@ -400,6 +404,65 @@ class BaseJob(ABC):
         self.measurements.add_measurement(name, value)
 
 
+T = TypeVar("T")
+
+
+def as_number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, numbers.Real):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return None
+    return None
+
+
+def same_parameter(actual: Any, wanted: Any) -> bool:
+    """Whether a dependency's parameter value *actual* is *wanted*.
+
+    vvtest parameters are strings (``ns="1"``, ``dt="1e-3"``) while callers often pass
+    numbers, possibly computed with different rounding, so numeric values, including
+    numeric strings, compare with :func:`math.isclose`.
+    """
+    if actual == wanted:
+        return True
+    a, w = as_number(actual), as_number(wanted)
+    return a is not None and w is not None and math.isclose(a, w, rel_tol=1e-9, abs_tol=1e-12)
+
+
+def find_dependency(
+    owner: str,
+    candidates: Sequence[tuple[T, tuple[str, ...], Mapping[str, Any]]],
+    name: str | None,
+    params: dict[str, Any],
+) -> T | None:
+    """The candidate whose names include *name* and whose parameters include *params*.
+
+    *candidates* are ``(dependency, names, parameters)``.  Parameters not in *params*
+    (``cpus``, ``runtime``, or any the caller does not vary) do not take part; values
+    compare with :func:`same_parameter`.
+
+    Raises:
+        ValueError: if more than one candidate matches.
+    """
+    matches = [
+        dep
+        for dep, names, parameters in candidates
+        if (name is None or name in names)
+        and all(
+            key in parameters and same_parameter(parameters[key], v) for key, v in params.items()
+        )
+    ]
+    if len(matches) > 1:
+        args = ([repr(name)] if name else []) + [f"{k}={v!r}" for k, v in params.items()]
+        query = ", ".join(args)
+        raise ValueError(f"{owner}: {len(matches)} dependencies match get_dependency({query})")
+    return matches[0] if matches else None
+
+
 class Job(BaseJob):
     def __init__(
         self,
@@ -501,6 +564,14 @@ class Job(BaseJob):
     @property
     def upstreams(self) -> list["Job"]:
         return [d.job for d in self.dependencies]
+
+    def get_dependency(self, name: str | None = None, /, **params: Any) -> "Job | None":
+        """The dependency named *name* (name or family) whose parameters include *params*."""
+        candidates = [
+            (d.job, (d.job.name, d.job.family), d.job.spec.parameters | d.job.spec.meta_parameters)
+            for d in self.dependencies
+        ]
+        return find_dependency(self.name, candidates, name, params)
 
     @property
     def stdout(self) -> str:
