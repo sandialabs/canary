@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Literal
 
+from ..core.jobspec import Mask
 from ..generation.collect import Collector
 from ..generation.generate import Generator
 from ..util import logging
@@ -41,12 +42,28 @@ def collect_specs(
     collector.add_scanpaths(scanpaths)
     collector.parsing_policy = parsing_policy
     generators = collector.run()
-    resolved = Generator(generators, workspace=root, on_options=on_options or []).run()
+    scanned = {Path(g.file).resolve() for g in generators}
+
+    def stored_specs() -> list["JobSpec"]:
+        return [spec for spec in db.load_specs() if Path(spec.file).resolve() not in scanned]
+
+    generator = Generator(
+        generators, workspace=root, on_options=on_options or [], stored_specs=stored_specs
+    )
+    resolved = generator.run()
+    if generator.borrowed:
+        # A borrowed upstream with no result has nothing to supply, so it runs too.
+        never_run = {
+            p.id for p in db.get_partial_specs() if p.id in generator.borrowed and p.started_at <= 0
+        }
+        for spec in resolved:
+            if spec.id in never_run:
+                spec.mask = Mask.unmasked()
     logger.trace(
         f"collect_specs: {len(generators)} generator(s) -> {len(resolved)} spec(s), "
         f"on_options={on_options} policy={parsing_policy}"
     )
     pm = logger.progress_monitor("[bold]Caching[/] test specs")
-    db.put_specs(resolved)
+    db.put_specs([spec for spec in resolved if spec.id not in generator.borrowed])
     pm.done()
     return resolved

@@ -411,6 +411,9 @@ class RuntimeRule:
     Rules may also define a default_reason explaining why a spec is rejected when the rule fails.
     """
 
+    #: A job this rule masks still runs when one of its upstreams runs this session.
+    yields_to_upstream: bool = False
+
     def __init__(self, priority: int = 0) -> None:
         self.priority = priority
 

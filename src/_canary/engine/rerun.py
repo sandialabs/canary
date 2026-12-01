@@ -252,7 +252,7 @@ def compute_rerun_closure(db: WorkspaceDatabase, roots: Iterable[str]) -> list["
     resolved = db.load_specs(ids=list(getspecs))
     for spec in resolved:
         if spec.id not in runspecs:
-            spec.mask = Mask(True, reason="Skip upstream specs")
+            spec.mask = Mask.upstream()
     return resolved
 
 
@@ -324,6 +324,9 @@ class RerunRule(RuntimeRule):
         else:
             self.strategy = strategy
             self._impl = get_strategy(strategy)
+            # A rerun invalidates its dependents' results.  The explicit ids: list stays
+            # exact: batch runs execute precisely the jobs they were given.
+            self.yields_to_upstream = True
 
     def __repr__(self) -> str:
         return f"RerunRule(strategy={self.strategy})"

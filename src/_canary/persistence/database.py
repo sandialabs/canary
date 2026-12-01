@@ -960,6 +960,16 @@ class WorkspaceDatabase:
             self.connection.execute("DELETE FROM selections WHERE tag = ?", (tag,))
         return True
 
+    def delete_session(self, session: str) -> int:
+        """Delete the results recorded by *session*; return how many rows were removed.
+
+        A job's latest result is its newest remaining row, so the jobs *session* ran fall
+        back to their previous results.
+        """
+        with self.transaction():
+            cur = self.connection.execute("DELETE FROM results WHERE session = ?", (session,))
+        return cur.rowcount
+
     def get_updownstream_ids(self, seeds: list[str] | None = None) -> tuple[set[str], set[str]]:
         """Return both the upstream prerequisites and downstream dependants of *seeds*.
 

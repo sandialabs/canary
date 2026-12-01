@@ -183,8 +183,8 @@ class Selector:
         return kept
 
     def propagate(self) -> None:
-        # Propagate masks
-        queue = deque([spec for spec in self.specs if spec.mask])
+        # Propagate masks.  An upstream mask keeps the spec's results, so dependents still run.
+        queue = deque([spec for spec in self.specs if spec.mask and not spec.mask.is_upstream])
         spec_map: dict[str, "JobSpec"] = {spec.id: spec for spec in self.specs}
         graph = make_spec_graph(self.specs)
         dependents = graph.dependents_by_id
@@ -245,6 +245,7 @@ class RuntimeSelector:
         self.masked.clear()
         pm = logger.progress_monitor("[bold]Selecting[/] test jobs based on runtime environment")
         config.pluginmanager.hook.canary_rtselectstart(selector=self)
+        yielding: set[str] = set()
         for job in self.jobs:
             if job.mask:
                 continue
@@ -253,7 +254,10 @@ class RuntimeSelector:
                 if not outcome:
                     job.mask = Mask.masked(reason=outcome.reason or rule.default_reason)
                     self.masked.add(job.id)
+                    if rule.yields_to_upstream:
+                        yielding.add(job.id)
                     break
+        self.unmask_dependents_of_running(yielding)
         self.propagate()
         config.pluginmanager.hook.canary_rtselect_modifyitems(selector=self)
         for job in self.jobs:
@@ -266,6 +270,26 @@ class RuntimeSelector:
         pm.done()
         config.pluginmanager.hook.canary_rtselect_report(selector=self)
         return
+
+    def unmask_dependents_of_running(self, yielding: set[str]) -> None:
+        """Unmask the jobs in *yielding* that depend, transitively, on a job that runs."""
+        if not yielding:
+            return
+        job_map: dict[str, "Job"] = {job.id: job for job in self.jobs}
+        dependents = make_job_graph(self.jobs).dependents_by_id
+        queue = deque(job for job in self.jobs if not job.mask)
+        unmasked = 0
+        while queue:
+            running = queue.popleft()
+            for child_id in dependents[running.id]:
+                if child_id in yielding:
+                    yielding.discard(child_id)
+                    self.masked.discard(child_id)
+                    child = job_map[child_id]
+                    child.mask = Mask.unmasked()
+                    queue.append(child)
+                    unmasked += 1
+        logger.trace(f"rerun: {unmasked} dependent job(s) run because an upstream runs")
 
     def propagate(self) -> None:
         # Propagate skipped/broken tests

@@ -464,6 +464,30 @@ class Workspace:
         self.db = WorkspaceDatabase.load(self.root)
         return self
 
+    def remove_session(self, name: str) -> int:
+        """Delete session *name*: its results, its directory, and ``refs/latest`` if it pointed there.
+
+        Jobs the session ran fall back to their previous results, and the view is rebuilt
+        from them.  Returns the number of results removed.
+        """
+        session_dir = self.sessions_dir / name
+        if not session_dir.is_dir():
+            raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
+        with inuse.removing(self.root, what=f"session {name} from the workspace"):
+            was_latest = self.latest_session() == name
+            removed = self.db.delete_session(name)
+            force_remove(session_dir)
+            if was_latest:
+                latest = self.refs_dir / "latest"
+                remaining = sorted(p for p in self.sessions_dir.iterdir() if p.is_dir())
+                if remaining:
+                    atomic_write(latest, os.path.relpath(remaining[-1], self.refs_dir))
+                else:
+                    latest.unlink(missing_ok=True)
+            if self.latest_view() is not None:
+                self.rebuild_view()
+        return removed
+
     def rebuild_view(self, view_t: ViewSettings | None = None) -> None:
         if view_t is None:
             last = self.latest_view()

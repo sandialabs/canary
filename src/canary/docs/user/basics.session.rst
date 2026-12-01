@@ -87,6 +87,20 @@ The most recently completed session is referenced by ``.canary/refs/latest``:
 This relative symlink is updated automatically after every run.  Commands such as
 ``canary status`` and ``canary log`` use it when no specific session is requested.
 
+Removing a session
+------------------
+
+``canary rm --session NAME`` deletes one session: its directory and the results it
+recorded.  ``NAME`` is a session name, a unique prefix, or ``latest``, and the option
+can be repeated.  The jobs the session ran fall back to their previous results,
+``refs/latest`` moves to the newest remaining session, and the ``TestResults`` view is
+rebuilt.  Like ``canary rm``, it refuses while another ``canary`` command or the request
+server is using the workspace.
+
+.. code-block:: console
+
+   canary rm --session latest
+
 Session lifecycle
 -----------------
 

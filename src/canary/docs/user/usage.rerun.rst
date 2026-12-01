@@ -76,6 +76,14 @@ previously known jobs.  The ``--only`` option chooses which subset:
      - Run only jobs whose source file changed since their last run (a job that
        has never run counts as changed)
 
+A job that runs invalidates the results of the jobs that depend on it, so those
+dependents run too, whatever the strategy says about them.  (Explicit ID lists used
+by batch runs are exact.)
+
+Running a single file in an existing workspace (``canary run b.pyt``) still finds
+the jobs it depends on in other files: their existing results are used, and an
+upstream that has never run runs first.
+
 When you re-run specific tests **by ID or by view path**, ``--only`` defaults to
 ``all`` instead of ``not_pass`` — asking for a specific test by name means you
 want it to run even if it already passed.  Pass ``--only`` explicitly to

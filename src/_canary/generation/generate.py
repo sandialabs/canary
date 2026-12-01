@@ -38,12 +38,15 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Callable
 from typing import Iterable
 
 if TYPE_CHECKING:
     pass
 
 from .. import config
+from ..core.jobspec import Mask
+from ..core.resolve_dependency import UnresolvedDependenciesErrors
 from ..core.resolve_dependency import resolve
 from ..plugins.hookspec import hookimpl
 from ..util import logging
@@ -65,10 +68,15 @@ class Generator:
         generators: list["AbstractTestGenerator"],
         workspace: Path,
         on_options: Iterable[str] = (),
+        stored_specs: Callable[[], list["JobSpec"]] | None = None,
     ) -> None:
         self.generators = generators
         self.workspace = workspace
         self.on_options = list(on_options)
+        # Specs already known from files outside this scan; tried when a dependency
+        # does not resolve among the generated specs.
+        self.stored_specs = stored_specs
+        self.borrowed: set[str] = set()
         self.specs: list["JobSpec"] = []
         self.ready: bool = False
 
@@ -114,7 +122,13 @@ class Generator:
         return None
 
     def resolve(self, arg_specs: list["JobSpecIR | JobSpec"]) -> list["JobSpec"]:
-        specs = resolve(arg_specs)
+        try:
+            specs = resolve(arg_specs)
+        except UnresolvedDependenciesErrors:
+            stored = self.stored_specs() if self.stored_specs else []
+            if not stored:
+                raise
+            specs = self.resolve_against_stored(arg_specs, stored)
         counts: dict[str, int] = {}
         for spec in specs:
             counts[str(spec.exec_path)] = counts.get(str(spec.exec_path), 0) + 1
@@ -136,6 +150,28 @@ class Generator:
                     )
             raise ValueError("Duplicate test exec paths in test suite")
         return specs
+
+    def resolve_against_stored(
+        self, arg_specs: list["JobSpecIR | JobSpec"], stored: list["JobSpec"]
+    ) -> list["JobSpec"]:
+        """Resolve *arg_specs* with *stored* as extra dependency targets.
+
+        Only the stored specs the generated ones depend on (transitively) are kept.  They
+        are masked: like the upstreams of a rerun, they supply their existing results.
+        """
+        own = {spec.id for spec in arg_specs}
+        specs = resolve([*arg_specs, *stored])
+        by_id = {spec.id: spec for spec in specs}
+        stack = [by_id[id] for id in own]
+        while stack:
+            for dep in stack.pop().dependencies:
+                if dep.spec.id not in own and dep.spec.id not in self.borrowed:
+                    self.borrowed.add(dep.spec.id)
+                    stack.append(dep.spec)
+        for id in self.borrowed:
+            by_id[id].mask = Mask.upstream()
+        logger.debug(f"Resolved dependencies on {len(self.borrowed)} spec(s) from other files")
+        return [spec for spec in specs if spec.id in own or spec.id in self.borrowed]
 
 
 @hookimpl

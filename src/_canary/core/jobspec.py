@@ -110,6 +110,9 @@ class Artifact:
         return cls(**d)
 
 
+UPSTREAM_REASON = "Skip upstream specs"
+
+
 @dataclasses.dataclass(frozen=True)
 class Mask:
     value: bool
@@ -138,6 +141,15 @@ class Mask:
     @classmethod
     def unmasked(cls) -> "Mask":
         return cls(False, None)
+
+    @classmethod
+    def upstream(cls) -> "Mask":
+        """Not run, but its existing results feed the dependents that do run."""
+        return cls(True, UPSTREAM_REASON)
+
+    @property
+    def is_upstream(self) -> bool:
+        return self.value and self.reason == UPSTREAM_REASON
 
 
 @dataclasses.dataclass(slots=True)

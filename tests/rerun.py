@@ -595,3 +595,56 @@ if __name__ == "__main__":
         assert not strat.selects_root(pspec)
         _set_mtime(tmp_path / "data.txt", pspec.started_at + 10.0)
         assert strat.selects_root(pspec)
+
+
+# ---------------------------------------------------------------------------
+# Dependents of jobs that rerun
+# ---------------------------------------------------------------------------
+
+
+def _changed_upstream_and_unchanged_downstream(tmp_path: Path) -> tuple[Job, Job]:
+    for name in ("upstream", "downstream"):
+        write(tmp_path / f"{name}.pyt", "")
+    upstream = make_job(tmp_path, "upstream", outcome="SUCCESS", started_at=1.0)
+    future = time.time() + 1000
+    downstream = make_job(tmp_path, "downstream", outcome="SUCCESS", started_at=future)
+    downstream.dependencies.append(Dependency(job=upstream, when="on_success"))
+    return upstream, downstream
+
+
+def test_rerun_changed_runs_dependents_of_a_changed_job(tmp_path):
+    upstream, downstream = _changed_upstream_and_unchanged_downstream(tmp_path)
+    selector = RuntimeSelector([upstream, downstream], workspace=tmp_path)
+    selector.add_rule(RerunRule("changed"))
+    selector.run()
+    assert not upstream.mask
+    assert not downstream.mask
+    assert not selector.masked
+
+
+def test_rerun_ids_does_not_add_dependents(tmp_path):
+    upstream, downstream = _changed_upstream_and_unchanged_downstream(tmp_path)
+    selector = RuntimeSelector([upstream, downstream], workspace=tmp_path)
+    selector.add_rule(RerunRule(f"ids:{upstream.id}"))
+    selector.run()
+    assert not upstream.mask
+    assert downstream.mask
+
+
+def test_other_rules_masks_survive_an_upstream_rerun(tmp_path):
+    from _canary.core.rules import RuleOutcome
+    from _canary.core.rules import RuntimeRule
+
+    class NoDownstream(RuntimeRule):
+        default_reason = "not here"
+
+        def __call__(self, job):
+            return RuleOutcome(job.name != "downstream", reason="not here")
+
+    upstream, downstream = _changed_upstream_and_unchanged_downstream(tmp_path)
+    selector = RuntimeSelector([upstream, downstream], workspace=tmp_path)
+    selector.add_rule(NoDownstream(priority=10))
+    selector.add_rule(RerunRule("changed"))
+    selector.run()
+    assert not upstream.mask
+    assert downstream.mask.reason == "not here"

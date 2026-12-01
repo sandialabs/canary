@@ -37,14 +37,18 @@ def using(workspace_root: str | Path) -> Generator[None, None, None]:
 
 
 @contextlib.contextmanager
-def removing(workspace_root: str | Path) -> Generator[None, None, None]:
-    """Hold the exclusive lock while the body removes the workspace, or refuse at once."""
-    with _flock(workspace_root, exclusive=True):
+def removing(
+    workspace_root: str | Path, what: str = "the workspace"
+) -> Generator[None, None, None]:
+    """Hold the exclusive lock while the body removes *what*, or refuse at once."""
+    with _flock(workspace_root, exclusive=True, what=what):
         yield
 
 
 @contextlib.contextmanager
-def _flock(workspace_root: str | Path, *, exclusive: bool) -> Generator[None, None, None]:
+def _flock(
+    workspace_root: str | Path, *, exclusive: bool, what: str = "the workspace"
+) -> Generator[None, None, None]:
     try:
         import fcntl
     except ImportError:
@@ -62,7 +66,7 @@ def _flock(workspace_root: str | Path, *, exclusive: bool) -> Generator[None, No
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise WorkspaceInUseError(
-                    f"cannot remove the workspace at {Path(workspace_root).parent}: a canary "
+                    f"cannot remove {what} at {Path(workspace_root).parent}: a canary "
                     "command or server is using it; stop it first (a server: "
                     "'canary server stop')"
                 ) from None
