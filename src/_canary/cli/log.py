@@ -11,10 +11,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..app.failure_analysis import list_existing_logs
-from ..app.failure_analysis import tail_lines
 from ..plugins.hookspec import hookimpl
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -106,6 +103,10 @@ class Log(CanarySubcommand):
 
     def execute(self, args: argparse.Namespace) -> int:
         """Display the session log or a specific job log file, paging if needed."""
+        from ..app.failure_analysis import list_existing_logs
+        from ..app.failure_analysis import tail_lines
+        from ..workspace.workspace import Workspace
+
         workspace = Workspace.load()
 
         if not args.testspec:

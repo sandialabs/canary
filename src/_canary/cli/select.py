@@ -7,9 +7,6 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from .. import app
-from ..app.options import add_arguments
-from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
 from ..util import logging
 from .base import CanarySubcommand
@@ -30,8 +27,12 @@ class Select(CanarySubcommand):
     description = "Create tagged selection of tests"
 
     def setup_parser(self, parser: "Parser") -> None:
-        add_arguments(parser, app.SelectOptions)
-        group = parser.get_group(app.selection.GROUP)
+        from ..app.options import add_arguments
+        from ..app.selection import GROUP
+        from ..app.selection import SelectOptions
+
+        add_arguments(parser, SelectOptions)
+        group = parser.get_group(GROUP)
         group.add_argument(
             "-d", "--delete", dest="delete_tag", action="store_true", help="Delete tag"
         )
@@ -47,6 +48,9 @@ class Select(CanarySubcommand):
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
+        from .. import app
+        from ..app.options import from_namespace
+
         if args.delete_tag:
             app.delete_selection(args.tag)
         elif args.move_tag:

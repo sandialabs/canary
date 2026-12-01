@@ -10,8 +10,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import canary
-from _canary.app.options import add_arguments
-from _canary.app.options import from_namespace
 from _canary.plugins.hookspec import hookimpl
 from _canary.util.rich import bold
 from _canary.util.time import time_in_seconds
@@ -21,8 +19,6 @@ if TYPE_CHECKING:
     from _canary.config.config import Config as CanaryConfig
     from _canary.execution.runtest import Runner
 
-
-from . import app
 
 logger = canary.get_logger(__name__)
 
@@ -71,6 +67,10 @@ class FluxRun:
 
     @staticmethod
     def setup_parser(parser: "Parser") -> None:
+        from _canary.app.options import add_arguments
+
+        from . import app
+
         parser.set_defaults(flux_direct_run=True)
         add_arguments(parser.add_argument_group("flux options"), app.FluxOptions)
 
@@ -93,6 +93,10 @@ Flux timeout types:\n\n
         )
 
     def execute(self, args: argparse.Namespace) -> int:
+        from _canary.app.options import from_namespace
+
+        from . import app
+
         return app.run(from_namespace(app.FluxRunOptions, args))
 
 
@@ -111,6 +115,8 @@ class FluxExec:
         parser.add_argument("spec", help="Run this spec ID")
 
     def execute(self, args: argparse.Namespace) -> int:
+        from . import app
+
         return app.exec_job(args.spec, args.session)
 
 

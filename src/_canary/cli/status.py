@@ -11,21 +11,16 @@ import sys
 from typing import TYPE_CHECKING
 from typing import Any
 
-from rich import box
-from rich.console import Console
-from rich.table import Table
-
-from ..app.failure_analysis import collect_failure_groups
-from ..app.query_helpers import row_to_job_entry
 from ..core.job import JobState
 from ..core.status import Status as _Status
 from ..plugins.hookspec import hookimpl
 from ..util import glyphs
 from ..util import logging
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
+    from rich.table import Table
+
     from ..config.argparsing import Parser
 
 logger = logging.get_logger(__name__)
@@ -145,10 +140,13 @@ class Status(CanarySubcommand):
 
     def execute(self, args: "argparse.Namespace") -> int:
         """Load workspace results and print the status table or JSON output, returning 0."""
+        from rich.console import Console
+
         from .. import tui
         from ..stop import StopExecution
         from ..util.pager import page_rich
         from ..workspace.workspace import NotAWorkspaceError
+        from ..workspace.workspace import Workspace
 
         if getattr(args, "interactive", False):
             try:
@@ -218,6 +216,9 @@ class Status(CanarySubcommand):
 
     def print_json(self, results: dict[str, Any], args: "argparse.Namespace") -> None:
         """Emit the matching jobs' records (see ``row_to_job_entry``) as a JSON array."""
+        from ..app.query_helpers import row_to_job_entry
+        from ..workspace.workspace import Workspace
+
         rows = filter_by_status(sorted(results.values(), key=sortkey), args.report_chars)
         workspace = Workspace.load()
         out = [row_to_job_entry(workspace, row, details=False) for row in rows]
@@ -227,14 +228,17 @@ class Status(CanarySubcommand):
         json.dump(out, sys.stdout, indent=2)
         sys.stdout.write("\n")
 
-    def get_status_table(self, results: dict[str, Any], args: "argparse.Namespace") -> Table:
+    def get_status_table(self, results: dict[str, Any], args: "argparse.Namespace") -> "Table":
         """Build a Rich ``Table`` of test results filtered and sorted per *args*."""
         rows = sorted(results.values(), key=sortkey)
         rows = filter_by_status(rows, args.report_chars)
         return self.get_status_table_from_rows(rows, args)
 
-    def get_status_table_from_rows(self, rows: list[dict], args: "argparse.Namespace") -> Table:
+    def get_status_table_from_rows(self, rows: list[dict], args: "argparse.Namespace") -> "Table":
         """Build a Rich ``Table`` from a pre-filtered list of result rows."""
+        from rich import box
+        from rich.table import Table
+
         cols = args.format_cols.split(",")
 
         table = Table(expand=True, box=box.SQUARE)
@@ -263,6 +267,12 @@ class Status(CanarySubcommand):
 
     def print_spec_status_history(self, ids: list[str], args: "argparse.Namespace") -> None:
         """Print the full history of results across sessions for each spec ID in *ids*."""
+        from rich import box
+        from rich.console import Console
+        from rich.table import Table
+
+        from ..workspace.workspace import Workspace
+
         table = Table(expand=False, box=box.SQUARE)
         for col in ["Name", "ID", "Session", "Exit Code", "Duration", "Status", "Details"]:
             table.add_column(col)
@@ -407,6 +417,9 @@ def _build_failure_summary(rows: list[dict]) -> str:
     Groups failures by ``(outcome, reason)`` and shows the job names in each
     group.  Includes hint lines for the next actions an analyst should take.
     """
+    from ..app.failure_analysis import collect_failure_groups
+    from ..workspace.workspace import Workspace
+
     workspace = Workspace.load()
     groups = collect_failure_groups(workspace, rows)
     total = len(rows)

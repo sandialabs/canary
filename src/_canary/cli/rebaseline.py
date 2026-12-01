@@ -5,9 +5,6 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from .. import app
-from ..app.options import add_arguments
-from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
@@ -25,6 +22,9 @@ class Rebaseline(CanarySubcommand):
     description = "Update baseline files from existing test results"
 
     def setup_parser(self, parser: "Parser") -> None:
+        from .. import app
+        from ..app.options import add_arguments
+
         add_arguments(parser, app.RebaselineOptions)
         parser.add_argument(
             "targets",
@@ -38,5 +38,8 @@ class Rebaseline(CanarySubcommand):
         )
 
     def execute(self, args: argparse.Namespace) -> int:
+        from .. import app
+        from ..app.options import from_namespace
+
         app.rebaseline(from_namespace(app.RebaselineOptions, args))
         return 0

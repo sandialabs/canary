@@ -113,25 +113,22 @@ def recommended_start_method() -> StartMethod:
 
 
 def initialize() -> None:
-    """Set the multiprocessing start method and warm-start the process pool.
+    """Set the multiprocessing start method, and start the forkserver if that is it.
 
-    Idempotent: subsequent calls are no-ops.  Calls ``recommended_start_method``
-    to choose the start method and spawns a no-op child process to pre-initialize
-    the forkserver (if applicable).
+    Idempotent: subsequent calls are no-ops.  The forkserver starts in the background
+    (``ensure_running`` does not wait for it), so it is up by the time the first child
+    is wanted.
     """
     global _initialized
     if _initialized:
         return
     start_method: str = recommended_start_method()
     multiprocessing.set_start_method(start_method, force=True)
-    p = multiprocessing.Process(target=_noop)
-    p.start()
-    p.join()
+    if start_method == "forkserver":
+        import multiprocessing.forkserver as forkserver
+
+        forkserver.ensure_running()
     _initialized = True
-
-
-def _noop():
-    pass
 
 
 class SimpleQueue(multiprocessing.queues.SimpleQueue):

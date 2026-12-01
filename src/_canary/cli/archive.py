@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 logger = logging.get_logger(__name__)
@@ -63,6 +62,8 @@ class Archive(CanarySubcommand):
         )
 
     def execute(self, args: argparse.Namespace) -> int:
+        from ..workspace.workspace import Workspace
+
         workspace = Workspace.load()
         dest = Path(args.dest) if args.dest else Path.cwd() / f"{workspace.root.name}.tar.gz"
         archive = workspace.archive(

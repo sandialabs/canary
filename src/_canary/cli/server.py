@@ -15,9 +15,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..agent import TARGETS as BOOTSTRAP_TARGETS
 from ..plugins.hookspec import hookimpl
-from ..service.fs import server
 from ..util import logging
 from .base import CanarySubcommand
 
@@ -33,6 +31,8 @@ class ServerCommand(CanarySubcommand):
     description = "Run and manage this workspace's request server"
 
     def setup_parser(self, parser: "Parser") -> None:
+        from ..agent import TARGETS as BOOTSTRAP_TARGETS
+
         sub = parser.add_subparsers(dest="server_cmd", metavar="", title="subcommands")
         p = sub.add_parser(
             "start", help="Run the server for this workspace (blocks; background it with the shell)"
@@ -65,6 +65,8 @@ class ServerCommand(CanarySubcommand):
         sub.add_parser("stop", help="Stop the server (interrupts the running request)")
 
     def execute(self, args: argparse.Namespace) -> int:
+        from ..service.fs import server
+
         if args.server_cmd == "start":
             root = _start_root(args)
             for target in dict.fromkeys(args.skills):

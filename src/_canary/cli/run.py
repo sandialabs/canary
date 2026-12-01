@@ -7,9 +7,6 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from .. import app
-from ..app.options import add_arguments
-from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
 from ..util.rich import bold
 from .base import CanarySubcommand
@@ -36,6 +33,9 @@ class Run(CanarySubcommand):
     epilog = "See canary help --pathspec for help on the path specification"
 
     def setup_parser(self, parser: "Parser") -> None:
+        from .. import app
+        from ..app.options import add_arguments
+
         parser.set_defaults(banner_default=True)
         add_arguments(parser, app.RunOptions)
         parser.add_argument(
@@ -48,6 +48,9 @@ class Run(CanarySubcommand):
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
+        from .. import app
+        from ..app.options import from_namespace
+
         return app.run(from_namespace(app.RunOptions, args))
 
 

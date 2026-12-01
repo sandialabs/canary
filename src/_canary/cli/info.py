@@ -10,13 +10,9 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-import rich
-import rich.console
-import rich.table
 import yaml
 
 from ..plugins.hookspec import hookimpl
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -61,6 +57,8 @@ class Info(CanarySubcommand):
 
     def print_tag_info_json(self, tag: str) -> None:
         """Emit JSON with spec count, creation date, and metadata for *tag* to stdout."""
+        from ..workspace.workspace import Workspace
+
         info = Workspace.load().tag_info(tag)
         specs = info["specs"]
         out = {
@@ -75,6 +73,10 @@ class Info(CanarySubcommand):
 
     def print_tag_info(self, tag: str) -> None:
         """Print a rich table of tag metadata and the specs it contains."""
+        import rich.table
+
+        from ..workspace.workspace import Workspace
+
         info = Workspace.load().tag_info(tag)
         specs = info["specs"]
         selection = dict(info["metadata"])
@@ -98,6 +100,8 @@ class Info(CanarySubcommand):
 
     def print_workspace_info_json(self) -> None:
         """Emit JSON with root, version, spec count, test roots, sessions, and tags to stdout."""
+        from ..workspace.workspace import Workspace
+
         info = Workspace.load().info()
         out = {
             "root": info["root"],
@@ -113,6 +117,10 @@ class Info(CanarySubcommand):
 
     def print_workspace_info(self) -> None:
         """Print a rich summary table of the current workspace."""
+        import rich.table
+
+        from ..workspace.workspace import Workspace
+
         info = Workspace.load().info()
         table = rich.table.Table(show_header=False)
         table.add_row("Workspace", info["root"])

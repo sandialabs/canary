@@ -6,7 +6,6 @@ import argparse
 import json
 from typing import TYPE_CHECKING
 
-from ..app.paths import locate
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
@@ -60,6 +59,8 @@ If no options are give, -x is assumed."""
         parser.add_argument("testspec", nargs="+", help="Test name or test id")
 
     def execute(self, args: argparse.Namespace) -> int:
+        from ..app.paths import locate
+
         testspecs = args.testspec if isinstance(args.testspec, list) else [args.testspec]
         items = locate(
             testspecs,

@@ -38,6 +38,7 @@ from typing import Any
 from _canary import version
 from _canary.api.requests import server_dir
 from _canary.util import logging
+from _canary.util import procutil
 from _canary.util.filesystem import atomic_write
 from _canary.workspace import inuse
 from _canary.workspace.locator import workspace_tag
@@ -133,7 +134,7 @@ def live_server(workspace_root: Path, *, observe: float | None = None) -> Server
         return None
     if info.host == socket.gethostname():
         fresh = time.time() - info.heartbeat <= STALE_AFTER
-        return info if fresh and _pid_exists(info.pid) else None
+        return info if fresh and procutil.pid_exists(info.pid) else None
     deadline = time.monotonic() + (OBSERVE_FOR if observe is None else observe)
     while time.monotonic() < deadline:
         time.sleep(0.2)
@@ -581,13 +582,3 @@ def stop(workspace_root: Path, *, timeout: float = 3 * INTERRUPT_GRACE + 15.0) -
                 raise PermissionError(f"{result.get('status_code')} {result.get('error')}")
         time.sleep(0.1)
     raise RuntimeError(f"server (pid {info.pid} on {info.host}) did not stop within {timeout} s")
-
-
-def _pid_exists(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True

@@ -58,16 +58,20 @@ def _fresh_import_canary():
     Restores whatever was previously cached so later tests keep object identity
     with the live modules they imported at collection time.
     """
-    tracked = [m for m in sys.modules if m == "canary" or m.startswith("_canary")]
-    saved = {name: sys.modules[name] for name in tracked}
+
+    def ours(name: str) -> bool:
+        return name == "canary" or name.startswith("_canary")
+
+    saved = {name: module for name, module in sys.modules.items() if ours(name)}
     try:
-        for name in tracked:
+        for name in saved:
             sys.modules.pop(name, None)
         importlib.import_module("canary")
         return set(sys.modules)
     finally:
-        for name in tracked:
-            sys.modules.pop(name, None)
+        # Every module of ours imported here belongs to the discarded packages.
+        for name in [name for name in sys.modules if ours(name)]:
+            sys.modules.pop(name)
         sys.modules.update(saved)
 
 
@@ -82,3 +86,22 @@ def test_runtime_modules_are_eager():
     loaded = _fresh_import_canary()
     missing = sorted(EAGER_RUNTIME_MODULES - loaded)
     assert not missing, f"expected eager runtime modules were not imported: {missing}"
+
+
+def test_loading_the_plugins_does_not_import_the_application_layer():
+    """Every worker and collection child loads the plugins; none of them runs a command.
+
+    Subcommands and plugins import their application layer (``_canary.app``, the
+    engine) where they use it, so loading them stays cheap in every process.
+    """
+    import subprocess
+
+    code = (
+        "import sys\n"
+        "from _canary.plugins.pluginmanager import CanaryPluginManager\n"
+        "CanaryPluginManager.factory()\n"
+        "heavy = ('_canary.app', '_canary.engine')\n"
+        "print(sorted(m for m in sys.modules if m.startswith(heavy)))\n"
+    )
+    cp = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert cp.stdout.strip() == "[]", cp.stdout

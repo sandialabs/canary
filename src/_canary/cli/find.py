@@ -10,15 +10,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import rich
-import rich.console
-from rich.columns import Columns
-from rich.rule import Rule
-
-from .. import app
 from .. import config
-from ..app.options import add_arguments
-from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
 from ..stop import StopExecution
 from ..util import json_helper as json
@@ -51,6 +43,9 @@ class Find(CanarySubcommand):
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register output-mode flags and :class:`~_canary.app.find.FindOptions`' arguments."""
+        from .. import app
+        from ..app.options import add_arguments
+
         group = parser.add_mutually_exclusive_group()
         add_group_argument(group, "paths", "Print file paths, grouped by root", False)
         add_group_argument(group, "files", "Print file paths", False)
@@ -67,6 +62,9 @@ class Find(CanarySubcommand):
 
     def execute(self, args: argparse.Namespace) -> int:
         """Find the specs (``app.find``) and display them in the requested output mode."""
+        from .. import app
+        from ..app.options import from_namespace
+
         final = app.find(from_namespace(app.FindOptions, args))
         if not final:
             raise StopExecution("No tests to run", 7)
@@ -99,6 +97,10 @@ def add_group_argument(group, name, help_string, add_short_arg=True):
 
 def pprint_paths(specs: list["JobSpec"]) -> None:
     """Print spec file paths grouped by their scan root, one section per root."""
+    import rich.console
+    from rich.columns import Columns
+    from rich.rule import Rule
+
     unique_generators: dict[str, set[str]] = dict()
     for spec in specs:
         unique_generators.setdefault(str(spec.file_root), set()).add(str(spec.file_path))
@@ -116,6 +118,9 @@ def pprint_paths(specs: list["JobSpec"]) -> None:
 
 def pprint_files(specs: list["JobSpec"]) -> None:
     """Print deduplicated spec file paths in column format."""
+    import rich.console
+    from rich.columns import Columns
+
     from ..util.pager import page_rich
 
     names = sorted(set([str(spec.file) for spec in specs]))
@@ -126,6 +131,10 @@ def pprint_files(specs: list["JobSpec"]) -> None:
 
 def pprint_keywords(specs: list["JobSpec"]) -> None:
     """Print all unique keywords found across specs, grouped by scan root."""
+    import rich.console
+    from rich.columns import Columns
+    from rich.rule import Rule
+
     unique_kwds: dict[str, set[str]] = dict()
     for spec in specs:
         unique_kwds.setdefault(str(spec.file_root), set()).update(spec.keywords)
@@ -152,6 +161,10 @@ def pprint_graph(specs: list["JobSpec"]) -> None:
 
 def pprint(specs: list["JobSpec"]) -> None:
     """Print spec display names in column format, grouped by scan root."""
+    import rich.console
+    from rich.columns import Columns
+    from rich.rule import Rule
+
     tree: dict[str, list[str]] = {}
     for spec in specs:
         line = spec.display_name(style="rich", resolve=True)

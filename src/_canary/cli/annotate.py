@@ -8,16 +8,12 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-from ..app.annotate import AnnotateOptions
-from ..app.annotate import AnnotationRecord
-from ..app.annotate import annotate
-from ..app.options import add_arguments
-from ..app.options import from_namespace
 from ..core.job import MeasurementExists
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
+    from ..app.annotate import AnnotationRecord
     from ..config.argparsing import Parser
 
 
@@ -43,6 +39,9 @@ object ('-' reads it from stdin).  -m values are parsed as JSON, falling back to
 string.  A measurement added to a finished run also gets a `measurement` record."""
 
     def setup_parser(self, parser: "Parser") -> None:
+        from ..app.annotate import AnnotateOptions
+        from ..app.options import add_arguments
+
         parser.add_argument(
             "-r",
             "--record",
@@ -56,6 +55,10 @@ string.  A measurement added to a finished run also gets a `measurement` record.
         add_arguments(parser, AnnotateOptions)
 
     def execute(self, args: argparse.Namespace) -> int:
+        from ..app.annotate import AnnotateOptions
+        from ..app.annotate import annotate
+        from ..app.options import from_namespace
+
         try:
             args.records = [parse_record(arg) for arg in args.records]
             annotate(from_namespace(AnnotateOptions, args))
@@ -65,8 +68,10 @@ string.  A measurement added to a finished run also gets a `measurement` record.
         return 0
 
 
-def parse_record(arg: list[str]) -> AnnotationRecord:
+def parse_record(arg: list[str]) -> "AnnotationRecord":
     """``KIND [KEY=VALUE ...]`` or ``KIND JSON [KEY=VALUE ...]`` (``-`` reads JSON from stdin)."""
+    from ..app.annotate import AnnotationRecord
+
     kind, *rest = arg
     if "=" in kind:
         raise ValueError(f"-r needs a record kind first, got {kind!r}")

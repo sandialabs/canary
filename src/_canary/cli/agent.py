@@ -5,8 +5,6 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from ..agent import TARGETS
-from ..agent import write_agent_bootstrap
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
@@ -19,6 +17,8 @@ class Agent(CanarySubcommand):
     description = "Bootstrap agent-facing Canary guidance and skills"
 
     def setup_parser(self, parser: "Parser") -> None:
+        from ..agent import TARGETS
+
         sub = parser.add_subparsers(dest="agent_command", metavar="SUBCMD")
 
         bootstrap = sub.add_parser("bootstrap", help="Write repo-local agent guidance files")
@@ -51,6 +51,8 @@ class Agent(CanarySubcommand):
         return handler(args)
 
     def run_bootstrap(self, args: argparse.Namespace) -> int:
+        from ..agent import write_agent_bootstrap
+
         write_agent_bootstrap(args.target, brief=args.brief, force=args.force, append=args.append)
         return 0
 

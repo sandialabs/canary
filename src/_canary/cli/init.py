@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 logger = logging.get_logger(__name__)
@@ -37,5 +36,7 @@ class Init(CanarySubcommand):
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
+        from ..workspace.workspace import Workspace
+
         Workspace.create(Path(args.path).absolute(), force=args.w)
         return 0

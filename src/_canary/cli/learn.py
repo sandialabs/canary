@@ -5,14 +5,7 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from ..app import learn
-from ..app.learn import build_capabilities_tree
-from ..app.learn import build_skills_tree
-from ..app.learn import list_capability_paths
-from ..app.learn import list_skill_paths
 from ..plugins.hookspec import hookimpl
-from ..util.query_data import print_json
-from ..util.query_data import print_query_paths
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -91,6 +84,10 @@ class Learn(CanarySubcommand):
 
 
 def execute_capabilities_query(query: str, *, terse: bool = False, list_keys: bool = False) -> int:
+    from ..app import learn
+    from ..util.query_data import print_json
+    from ..util.query_data import print_query_paths
+
     if query == CAPABILITY_HELP_QUERY:
         if list_keys:
             query = "."
@@ -107,6 +104,10 @@ def execute_capabilities_query(query: str, *, terse: bool = False, list_keys: bo
 
 
 def execute_skills_query(query: str, *, terse: bool = False, list_keys: bool = False) -> int:
+    from ..app import learn
+    from ..util.query_data import print_json
+    from ..util.query_data import print_query_paths
+
     if query == SKILL_HELP_QUERY:
         if list_keys:
             query = "."
@@ -156,6 +157,9 @@ Examples:
 
 
 def print_capability_query_help() -> None:
+    from ..app.learn import build_capabilities_tree
+    from ..app.learn import list_capability_paths
+
     data = build_capabilities_tree()
     top_level = list_capability_paths(data, ".")
 
@@ -192,6 +196,9 @@ Tips:
 
 
 def print_skill_query_help() -> None:
+    from ..app.learn import build_skills_tree
+    from ..app.learn import list_skill_paths
+
     data = build_skills_tree()
     skills = list_skill_paths(data, ".")
 

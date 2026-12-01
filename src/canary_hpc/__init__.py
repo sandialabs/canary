@@ -13,20 +13,13 @@ from typing import Any
 import hpc_connect
 
 import canary
-from _canary.app.options import add_arguments
-from _canary.app.options import from_namespace
 from _canary.cli.run import Run
 from _canary.plugins.user_execspace import add_exec_prefix_option
-from _canary.util.query_data import load_query_data
 from _canary.util.rich import bold
 
-from . import app
 from .argparsing import CANARY_HPC_ALLOW_HYPERTHREADING_ENV
 from .argparsing import CanaryHPCBatchSpec
 from .argparsing import env_flag
-from .conductor import CanaryHPCConductor
-from .conductor import LegacyParserAdapter
-from .executor import CanaryHPCExecutor
 
 if TYPE_CHECKING:
     from .batchexec import HPCConnectRunner
@@ -34,6 +27,20 @@ if TYPE_CHECKING:
 
 
 __all__ = ["CanaryHPCBatchSpec", "CanaryHPCConductor", "CanaryHPCExecutor"]
+
+
+def __getattr__(name: str) -> Any:
+    # Imported on first use: loading the plugin (as every worker does) need not import them.
+    if name == "CanaryHPCConductor":
+        from .conductor import CanaryHPCConductor
+
+        return CanaryHPCConductor
+    if name == "CanaryHPCExecutor":
+        from .executor import CanaryHPCExecutor
+
+        return CanaryHPCExecutor
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 logger = canary.get_logger(__name__)
 
@@ -69,6 +76,11 @@ def canary_cmdline_modifyargs(parser: "canary.Parser", args: argparse.Namespace)
 
 @canary.hookimpl
 def canary_addoption(parser: "canary.Parser") -> None:
+    from _canary.app.options import add_arguments
+
+    from . import app
+    from .conductor import LegacyParserAdapter
+
     parser.add_argument(
         "--hpc-backend",
         dest="hpc_backend",
@@ -190,11 +202,15 @@ def canary_query_execute(args: "argparse.Namespace") -> "int | None":
 
 @canary.hookimpl
 def canary_capabilities() -> dict[str, Any] | None:
+    from _canary.util.query_data import load_query_data
+
     return load_query_data("canary_hpc.data", "capabilities.json")
 
 
 @canary.hookimpl
 def canary_skills() -> dict[str, Any] | None:
+    from _canary.util.query_data import load_query_data
+
     return load_query_data("canary_hpc.data", "skills.json")
 
 
@@ -204,6 +220,11 @@ class HPC(canary.CanarySubcommand):
     description = "Manage and run job batches on an HPC scheduler"
 
     def setup_parser(self, parser: canary.Parser):
+        from _canary.app.options import add_arguments
+
+        from . import app
+        from .executor import CanaryHPCExecutor
+
         subparsers = parser.add_subparsers(dest="hpc_cmd", title="subcommands", metavar="")
 
         p = subparsers.add_parser("run", help="Batch jobs and submit to HPC scheduler")
@@ -235,6 +256,11 @@ Slurm timeout types:\n\n
         )
 
     def execute(self, args: argparse.Namespace) -> int:
+        from _canary.app.options import from_namespace
+
+        from . import app
+        from .executor import CanaryHPCExecutor
+
         if args.hpc_cmd == "run":
             return app.run(from_namespace(app.HPCRunOptions, args))
         elif args.hpc_cmd == "info":

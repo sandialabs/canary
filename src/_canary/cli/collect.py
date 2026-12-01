@@ -7,9 +7,6 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from .. import app
-from ..app.options import add_arguments
-from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
@@ -29,6 +26,9 @@ class Collect(CanarySubcommand):
     description = "Find and generate test cases"
 
     def setup_parser(self, parser: "Parser") -> None:
+        from .. import app
+        from ..app.options import add_arguments
+
         add_arguments(parser, app.CollectOptions)
         parser.add_argument(
             "pathspec",
@@ -38,5 +38,8 @@ class Collect(CanarySubcommand):
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
+        from .. import app
+        from ..app.options import from_namespace
+
         app.collect(from_namespace(app.CollectOptions, args))
         return 0

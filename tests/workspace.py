@@ -1021,7 +1021,7 @@ def test_archive_command_passes_only_and_exclude(tmp_path, monkeypatch):
     ws = Workspace.create(root)
     called = {}
 
-    monkeypatch.setattr("_canary.cli.archive.Workspace.load", lambda: ws)
+    monkeypatch.setattr("_canary.workspace.workspace.Workspace.load", lambda: ws)
 
     def fake_archive(dest, *, only="all", exclude=None):
         called["dest"] = dest

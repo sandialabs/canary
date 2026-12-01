@@ -5,9 +5,6 @@
 import argparse
 from typing import TYPE_CHECKING
 
-from .. import app
-from ..app.options import add_arguments
-from ..app.options import from_namespace
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
@@ -33,6 +30,9 @@ class RunHook(CanarySubcommand):
     )
 
     def setup_parser(self, parser: "Parser") -> None:
+        from .. import app
+        from ..app.options import add_arguments
+
         sub = parser.add_subparsers(dest="runhook_command", metavar="HOOK")
 
         finish = sub.add_parser("canary_runtest_finish", help="Replay the per-job finish hook")
@@ -54,6 +54,9 @@ class RunHook(CanarySubcommand):
         )
 
     def execute(self, args: argparse.Namespace) -> int:
+        from .. import app
+        from ..app.options import from_namespace
+
         if args.runhook_command == "canary_runtest_finish":
             return app.run_finish_hook(from_namespace(app.RunHookOptions, args))
         if args.runhook_command == "canary_sessionfinish":

@@ -11,11 +11,9 @@ from typing import Any
 import yaml
 
 from .. import config
-from ..generation.collect import Collector
 from ..plugins.hookspec import hookimpl
 from ..util.rich import colorize
 from ..util.serialize import serialize
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -50,6 +48,9 @@ class Describe(CanarySubcommand):
 
     def execute(self, args: argparse.Namespace) -> int:
         """Describe the generator or job identified by ``args.testspec`` and return 0."""
+        from ..generation.collect import Collector
+        from ..workspace.workspace import Workspace
+
         collector = Collector()
         config.pluginmanager.hook.canary_collectstart(collector=collector)
         for type in collector.types:

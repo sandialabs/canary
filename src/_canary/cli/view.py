@@ -6,8 +6,6 @@ import argparse
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
-from ..workspace.view import ViewSettings
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -41,6 +39,9 @@ class View(CanarySubcommand):
         p.add_argument("--name", default="TestResults", help="View name [default: %(default)s]")
 
     def execute(self, args: argparse.Namespace) -> int:
+        from ..workspace.view import ViewSettings
+        from ..workspace.workspace import Workspace
+
         if args.view_subcommand in ("refresh", "create"):
             view_t = ViewSettings(when="always", only=args.only, mode=args.mode, name=args.name)
             workspace = Workspace.load()

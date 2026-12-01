@@ -65,37 +65,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
-import canary
-
-from ..app.queries import failure_groups
-from ..app.queries import job_history
-from ..app.queries import session_summaries
-from ..app.query_helpers import apply_with_fields
-from ..app.query_helpers import build_compare_row
-from ..app.query_helpers import clean
-from ..app.query_helpers import compare_digest
-from ..app.query_helpers import db_results_for_session
-from ..app.query_helpers import find_cache_path
-from ..app.query_helpers import job_blockers
-from ..app.query_helpers import job_lockfile
-from ..app.query_helpers import job_result_history
-from ..app.query_helpers import parse_where
-from ..app.query_helpers import resolve_session_dir as _resolve_session_dir
-from ..app.query_helpers import row_to_job_entry
-from ..app.query_helpers import rows_for_named_session
 from ..core.job import unnest_measurements
 from ..plugins.hookspec import hookimpl
-from ..util.query_data import list_json_object_paths
-from ..util.query_data import print_json
-from ..util.query_data import print_query_paths
-from ..util.query_data import query_json
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 from .learn import execute_capabilities_query
 from .learn import execute_skills_query
 
 if TYPE_CHECKING:
     from ..config.argparsing import Parser
+    from ..workspace.workspace import Workspace
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +130,8 @@ class Query(CanarySubcommand):
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register built-in and extension subparsers under ``canary query``."""
+        import canary
+
         parser.add_argument(
             "-c",
             "--capabilities",
@@ -465,6 +445,8 @@ class Query(CanarySubcommand):
 
     def execute(self, args: argparse.Namespace) -> int:
         """Dispatch to the first plugin that handles ``args.query_subcmd``."""
+        import canary
+
         shortcut = _query_shortcut_mode(args)
         if shortcut is not None:
             return shortcut
@@ -571,12 +553,14 @@ def _parse_shortcut_target(values: list[str], kind: str) -> tuple[str, str] | No
 # ---------------------------------------------------------------------------
 
 
-def _warn_if_superseded(workspace: Workspace, jobid: str) -> None:
+def _warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
     """Note on stderr when a job has results from more than one session.
 
     ``canary query job`` without ``--session`` shows the latest run; earlier
     sessions' results for the same job ID are easy to mistake for it.
     """
+    from ..app.query_helpers import job_result_history
+
     try:
         job = workspace.find_job(jobid)
         sessions = [row["session"] for row in job_result_history(workspace, job.id)]
@@ -608,6 +592,17 @@ def _warn_if_superseded(workspace: Workspace, jobid: str) -> None:
 
 def _exec_job(args: argparse.Namespace) -> int:
     """Query a single job's ``testcase.lock``, timing cache, or run history."""
+    from ..app.queries import job_history
+    from ..app.query_helpers import clean
+    from ..app.query_helpers import find_cache_path
+    from ..app.query_helpers import job_blockers
+    from ..app.query_helpers import job_lockfile
+    from ..util.query_data import list_json_object_paths
+    from ..util.query_data import print_json
+    from ..util.query_data import print_query_paths
+    from ..util.query_data import query_json
+    from ..workspace.workspace import Workspace
+
     workspace = Workspace.load()
 
     if getattr(args, "blockers", False):
@@ -685,6 +680,15 @@ def _exec_job(args: argparse.Namespace) -> int:
 
 def _exec_session(args: argparse.Namespace) -> int:
     """Query a session lock file or expand its jobs into result rows."""
+    from ..app.query_helpers import clean
+    from ..app.query_helpers import db_results_for_session
+    from ..app.query_helpers import resolve_session_dir as _resolve_session_dir
+    from ..util.query_data import list_json_object_paths
+    from ..util.query_data import print_json
+    from ..util.query_data import print_query_paths
+    from ..util.query_data import query_json
+    from ..workspace.workspace import Workspace
+
     workspace = Workspace.load()
     session_dir = _resolve_session_dir(workspace, args.session)
 
@@ -721,8 +725,16 @@ def _exec_session(args: argparse.Namespace) -> int:
     return 0
 
 
-def _exec_session_expand(workspace: Workspace, session_dir: Path, args: argparse.Namespace) -> int:
+def _exec_session_expand(
+    workspace: "Workspace", session_dir: Path, args: argparse.Namespace
+) -> int:
     """Join session job_ids to DB result rows and emit as a JSON array."""
+    from ..app.query_helpers import apply_with_fields
+    from ..app.query_helpers import db_results_for_session
+    from ..app.query_helpers import parse_where
+    from ..app.query_helpers import row_to_job_entry
+    from ..util.query_data import print_json
+
     lockfile = session_dir / "session.lock"
     if not lockfile.exists():
         raise FileNotFoundError(lockfile)
@@ -760,6 +772,10 @@ def _exec_session_expand(workspace: Workspace, session_dir: Path, args: argparse
 
 def _exec_sessions(args: argparse.Namespace) -> int:
     """List all sessions with per-outcome job counts as a JSON array."""
+    from ..app.queries import session_summaries
+    from ..app.query_helpers import parse_where
+    from ..util.query_data import print_json
+
     predicate = parse_where(args.where) if args.where else None
     out = [entry for entry in session_summaries() if not predicate or predicate(entry)]
     print_json(out, terse=args.terse)
@@ -784,6 +800,8 @@ def _all_terminal(out: list[dict[str, Any]]) -> bool:
 
 def _watch_render(out: list[dict[str, Any]], *, terse: bool, digest: bool) -> None:
     """Render one cycle of --watch output to stdout."""
+    from ..util.query_data import print_json
+
     if digest:
         _emit_digest(out)
     elif terse:
@@ -840,6 +858,14 @@ def _exec_jobs(args: argparse.Namespace) -> int:
     With ``--session S``: scopes to that single session only, equivalent to
     ``canary query session S --expand-jobs``.
     """
+    from ..app.query_helpers import apply_with_fields
+    from ..app.query_helpers import db_results_for_session
+    from ..app.query_helpers import parse_where
+    from ..app.query_helpers import resolve_session_dir as _resolve_session_dir
+    from ..app.query_helpers import row_to_job_entry
+    from ..util.query_data import print_json
+    from ..workspace.workspace import Workspace
+
     workspace = Workspace.load()
     predicate = parse_where(args.where) if args.where else None
     session_arg = getattr(args, "session", None)
@@ -884,6 +910,9 @@ def _exec_jobs(args: argparse.Namespace) -> int:
 
 
 def _exec_failures(args: argparse.Namespace) -> int:
+    from ..app.queries import failure_groups
+    from ..util.query_data import print_json
+
     groups = failure_groups(
         session=args.session,
         where=args.where,
@@ -897,6 +926,13 @@ def _exec_failures(args: argparse.Namespace) -> int:
 
 
 def _exec_compare(args: argparse.Namespace) -> int:
+    from ..app.query_helpers import build_compare_row
+    from ..app.query_helpers import compare_digest
+    from ..app.query_helpers import parse_where
+    from ..app.query_helpers import rows_for_named_session
+    from ..util.query_data import print_json
+    from ..workspace.workspace import Workspace
+
     workspace = Workspace.load()
     base_rows = rows_for_named_session(workspace, args.base_session)
     new_rows = rows_for_named_session(workspace, args.new_session)
@@ -970,6 +1006,9 @@ def _exec_compare(args: argparse.Namespace) -> int:
 
 def _exec_db(args: argparse.Namespace) -> int:
     """Dispatch to ``schema``, ``stats``, or an arbitrary SQL SELECT statement."""
+    from ..util.query_data import print_json
+    from ..workspace.workspace import Workspace
+
     workspace = Workspace.load()
     db_args: list[str] = args.db_args or []
 

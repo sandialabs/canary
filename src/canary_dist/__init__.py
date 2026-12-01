@@ -4,19 +4,14 @@
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
 
 import canary
-from _canary.app.options import add_arguments
-from _canary.app.options import from_namespace
 from _canary.cli.run import Run
-from _canary.util.query_data import load_query_data
 
-from . import app
-from .batchexec import HPCConnectDistRunner
-from .conductor import DistributedPoolConductor
-from .executor import DistributedPoolExecutor
-from .status import print_resource_pool_status
+if TYPE_CHECKING:
+    from .batchexec import HPCConnectDistRunner
 
 logger = canary.get_logger(__name__)
 
@@ -26,6 +21,11 @@ class Distributed(canary.CanarySubcommand):
     description = "Manage testing across a distributed pool of machines"
 
     def setup_parser(self, parser: "canary.Parser") -> None:
+        from _canary.app.options import add_arguments
+
+        from . import app
+        from .executor import DistributedPoolExecutor
+
         subparsers = parser.add_subparsers(metavar="", dest="dist_cmd", title="subcommands")
 
         p = subparsers.add_parser("status", help="Show the status of machines in pool")
@@ -44,6 +44,13 @@ class Distributed(canary.CanarySubcommand):
         DistributedPoolExecutor.setup_parser(p)
 
     def execute(self, args):
+        from _canary.app.options import from_namespace
+
+        from . import app
+        from .conductor import DistributedPoolConductor
+        from .executor import DistributedPoolExecutor
+        from .status import print_resource_pool_status
+
         if args.dist_cmd == "status":
             server = from_namespace(app.DistServerOptions, args).server_url()
             state = DistributedPoolConductor(server_url=server).pool_state()
@@ -59,11 +66,15 @@ class Distributed(canary.CanarySubcommand):
 
 @canary.hookimpl
 def canary_capabilities() -> dict[str, Any] | None:
+    from _canary.util.query_data import load_query_data
+
     return load_query_data("canary_dist.data", "capabilities.json")
 
 
 @canary.hookimpl
 def canary_skills() -> dict[str, Any] | None:
+    from _canary.util.query_data import load_query_data
+
     return load_query_data("canary_dist.data", "skills.json")
 
 

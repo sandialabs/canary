@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 logger = logging.get_logger(__name__)
@@ -39,6 +38,8 @@ class RemoveWorkspace(CanarySubcommand):
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
+        from ..workspace.workspace import Workspace
+
         path = Path(args.rm_path) if args.rm_path else Path(os.getcwd())
         if not path.exists():
             logger.error(f"{path}: no such file or directory")

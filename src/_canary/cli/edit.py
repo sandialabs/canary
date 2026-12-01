@@ -10,8 +10,6 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util.editor import editor
-from ..workspace.workspace import NotAWorkspaceError
-from ..workspace.workspace import Workspace
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -45,6 +43,9 @@ class Edit(CanarySubcommand):
 
 def find_file(testspec: str) -> str | None:
     """Return the source file path for *testspec* from the current workspace, or ``None``."""
+    from ..workspace.workspace import NotAWorkspaceError
+    from ..workspace.workspace import Workspace
+
     try:
         workspace = Workspace.load()
     except NotAWorkspaceError:

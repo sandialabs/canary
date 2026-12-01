@@ -51,6 +51,7 @@ def test_app_is_not_on_the_eager_import_path():
     import importlib
 
     saved = {name: sys.modules[name] for name in ("canary", "_canary.app") if name in sys.modules}
+    before = set(sys.modules)
     try:
         for name in ("canary", "_canary.app"):
             sys.modules.pop(name, None)
@@ -63,5 +64,10 @@ def test_app_is_not_on_the_eager_import_path():
         assert canary.app is importlib.import_module("_canary.app")
     finally:
         # Restore the original module objects so later tests that captured
-        # ``_canary.app`` at import time keep identity with the live module.
+        # ``_canary.app`` at import time keep identity with the live module.  Drop
+        # the modules first imported here too: they belong to the discarded package,
+        # and left cached, the restored package would never get them as attributes.
+        for name in set(sys.modules) - before:
+            if name == "canary" or name.startswith(("canary.", "_canary.")):
+                sys.modules.pop(name)
         sys.modules.update(saved)

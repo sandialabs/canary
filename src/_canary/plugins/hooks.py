@@ -25,7 +25,6 @@ from ..generation.generator import AbstractTestGenerator
 from ..third_party.monkeypatch import monkeypatch
 from ..util import logging
 from ..util.query_data import load_query_data
-from ..util.sendmail import sendmail
 from ..util.string import pluralize
 from ..util.term import terminal_size
 from ..workspace.session import Session
@@ -335,6 +334,8 @@ def mail_on_finish(session: "Session") -> None:
     try:
         html_report = generate_html_report(session)
         logger.info(f"Sending summary to {', '.join(recvaddrs)}")
+        from ..util.sendmail import sendmail  # smtplib: only when mailing
+
         sendmail(sendaddr, recvaddrs, "Canary Summary", html_report, subtype="html")
     except Exception:
         logger.exception("Failed to mail session summary to %s", ", ".join(recvaddrs))

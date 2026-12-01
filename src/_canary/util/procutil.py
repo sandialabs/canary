@@ -135,6 +135,17 @@ def kill_session_leader(pid: int, *, grace: float | None = None) -> None:
     _signal_group(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
 
 
+def pid_exists(pid: int) -> bool:
+    """Whether process *pid* exists (it may belong to another user)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def set_parent_death_signal(signum: int = signal.SIGTERM) -> None:
     """Ask the kernel to send *signum* to this process when its parent exits (Linux only).
 

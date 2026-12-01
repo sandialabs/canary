@@ -2443,7 +2443,7 @@ def test_status_group_flag(setup, capsys):
 
 
 def test_query_compare_detects_fixed_and_regressions(setup, capsys):
-    import _canary.cli.query as query_mod
+    import _canary.app.query_helpers as query_helpers
     from _canary.cli.query import _exec_compare
     from _canary.core.job import JobPhase
     from _canary.core.job import JobState
@@ -2488,8 +2488,8 @@ def test_query_compare_detects_fixed_and_regressions(setup, capsys):
             "measurements": {},
             "state": JobState(phase=JobPhase.DONE),
         }
-        original_rows_for_named_session = query_mod.rows_for_named_session
-        query_mod.rows_for_named_session = lambda _ws, session: (
+        original_rows_for_named_session = query_helpers.rows_for_named_session
+        query_helpers.rows_for_named_session = lambda _ws, session: (
             [base_row] if session == "base" else [new_row, extra_row]
         )
         args = argparse.Namespace(
@@ -2503,7 +2503,7 @@ def test_query_compare_detects_fixed_and_regressions(setup, capsys):
             terse=False,
         )
         rc = _exec_compare(args)
-        query_mod.rows_for_named_session = original_rows_for_named_session
+        query_helpers.rows_for_named_session = original_rows_for_named_session
     assert rc == 0
     data = json.loads(capsys.readouterr().out)
     assert data["base"] == "base"
@@ -2513,7 +2513,7 @@ def test_query_compare_detects_fixed_and_regressions(setup, capsys):
 
 
 def test_query_compare_digest(setup, capsys):
-    import _canary.cli.query as query_mod
+    import _canary.app.query_helpers as query_helpers
     from _canary.cli.query import _exec_compare
     from _canary.core.job import JobPhase
     from _canary.core.job import JobState
@@ -2546,8 +2546,8 @@ def test_query_compare_digest(setup, capsys):
             "measurements": {},
             "state": JobState(phase=JobPhase.DONE),
         }
-        original_rows_for_named_session = query_mod.rows_for_named_session
-        query_mod.rows_for_named_session = lambda _ws, session: (
+        original_rows_for_named_session = query_helpers.rows_for_named_session
+        query_helpers.rows_for_named_session = lambda _ws, session: (
             [row_a] if session == "base" else [row_b]
         )
         args = argparse.Namespace(
@@ -2561,7 +2561,7 @@ def test_query_compare_digest(setup, capsys):
             terse=False,
         )
         rc = _exec_compare(args)
-        query_mod.rows_for_named_session = original_rows_for_named_session
+        query_helpers.rows_for_named_session = original_rows_for_named_session
     assert rc == 0
     lines = [line for line in capsys.readouterr().out.splitlines() if line.strip()]
     assert len(lines) > 0

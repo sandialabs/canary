@@ -492,7 +492,9 @@ def test_rebaseline_cli_accepts_multiple_targets_and_defaults_to_cwd(monkeypatch
     # target ("_canary.app.rebaseline") is resolved via the ``_canary.app``
     # package attribute, which earlier tests can leave pointing at a stale copy
     # of the module that differs from sys.modules["_canary.app"].
-    monkeypatch.setattr(cli_rebaseline.app, "rebaseline", lambda options: seen.append(options))
+    import _canary.app
+
+    monkeypatch.setattr(_canary.app, "rebaseline", lambda options: seen.append(options))
     cmd = cli_rebaseline.Rebaseline()
     cmd.execute(parser().parse_args(["rebaseline", "-k", "fast", "a", "b"]))
     cmd.execute(parser().parse_args(["rebaseline"]))

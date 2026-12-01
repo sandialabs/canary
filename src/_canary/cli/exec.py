@@ -7,9 +7,6 @@
 import argparse
 from typing import TYPE_CHECKING
 
-import rich
-
-from .. import app
 from .. import config
 from ..plugins.hookspec import hookimpl
 from ..util import logging
@@ -41,6 +38,8 @@ class Exec(CanarySubcommand):
 
     def execute(self, args: "argparse.Namespace") -> int:
         """Run the requested job through the app, rendering its live status."""
+        from .. import app
+
         renderer = _StatusRenderer()
         job = app.exec_job(args.spec, session=args.session, observer=renderer)
         renderer.print_final(job)
@@ -59,6 +58,8 @@ class _StatusRenderer:
         self._display_name: str | None = None
 
     def __call__(self, event: dict) -> None:
+        import rich
+
         name = event.get("event")
         job = event.get("job")
         if name == "job_staged" and job is not None:
@@ -67,6 +68,8 @@ class _StatusRenderer:
             rich.print(f"{self._name(job)}: [blue]RUNNING[/]")
 
     def print_final(self, job: "Job") -> None:
+        import rich
+
         status = job.status.display_name(style="rich")
         rich.print(f"{self._name(job)}: {status}")
 

@@ -33,8 +33,6 @@ To make a new asset fetchable::
 import argparse
 from typing import TYPE_CHECKING
 
-import canary
-
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
@@ -61,6 +59,8 @@ class Fetch(CanarySubcommand):
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register built-in and plugin-provided asset subparsers."""
+        import canary
+
         sub = parser.add_subparsers(dest="fetch_what", metavar="ASSET")
         # Let plugins (including the canary and canary_cmake builtins) register
         # their own sub-parsers.  The hook is additive (not firstresult) so
@@ -69,6 +69,8 @@ class Fetch(CanarySubcommand):
 
     def execute(self, args: argparse.Namespace) -> int:
         """Dispatch to the first plugin that handles ``args.fetch_what``."""
+        import canary
+
         epilog = (self.epilog or "").replace("[pad]", "  ")
         if not getattr(args, "fetch_what", None):
             print(f"{self.description}.\n\n{epilog}")
