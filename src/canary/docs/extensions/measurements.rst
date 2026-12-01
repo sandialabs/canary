@@ -147,6 +147,24 @@ Canary stamps each record with an ``id``, the ``date`` and its ``author``:
 ``run``, ``description``, ``note``, ``software``, ``file``, ``dependency``, ``measurement``,
 or a plugin's own (``myplugin.kind``).  ``record`` is a JSON-serializable dict.
 
+Give every job a ``description`` record saying what it checks and why, and a ``note``
+with its overall result in words (and a verdict, or headline numbers), so the results
+explain themselves to whoever reads them later.  Write them from the job or, for every
+job at once, from a project plugin:
+
+.. code-block:: python
+
+   # in the job
+   with canary.get_instance().open() as f:
+       f.add_record("description", {"text": "convergence of the rod problem under refinement"})
+       f.add_record("note", {"text": f"observed order {order:.2f}", "verdict": verdict})
+
+   # in canaryhooks.py
+   @canary.hookimpl(trylast=True)
+   def canary_runtest_finish(case):
+       outcome = case.status.outcome.name
+       case.add_record("note", {"text": f"{outcome}: {case.status.reason or 'ok'}"}, author="myproject")
+
 Canary itself adds a ``dependency`` record, by ``canary``, for each upstream job when a job
 starts: which run of it the job used.  Its ``session`` is the session that produced the
 upstream result, which is an earlier one when only the downstream job is rerun:
@@ -166,6 +184,9 @@ job's result in the workspace database, so they outlive the session's lock files
 
    $ canary query db "SELECT spec_name, session FROM records
        WHERE kind = 'software' AND json_extract(record, '$.version') = '2026.2'"
+
+Through the request server, ``/canary/query/job/ID/records`` gives one run's records and
+``/canary/query/db`` runs the same SQL (:doc:`/user/usage.server.endpoints`).
 
 .. warning::
 

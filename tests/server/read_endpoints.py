@@ -15,6 +15,14 @@ from _canary.api.auth import Principal
 from _canary.api.dispatch import accept
 
 PASSING = 'import sys\nif __name__ == "__main__":\n    sys.exit(0)\n'
+# ok.pyt says what it is for and what it found, from its own process (as the skills advise)
+RECORDING = """\
+import canary
+if __name__ == "__main__":
+    with canary.get_instance().open() as f:
+        f.add_record("description", {"text": "checks that ok runs"}, author="ok.pyt")
+        f.add_record("note", {"text": "ran clean", "verdict": "pass"}, author="ok.pyt")
+"""
 FAILING = 'import sys\nif __name__ == "__main__":\n    sys.exit(1)\n'
 
 
@@ -22,7 +30,7 @@ FAILING = 'import sys\nif __name__ == "__main__":\n    sys.exit(1)\n'
 def root(tmp_path_factory):
     """A workspace whose one session ran ok/ok.pyt (passes) and failing/failing.pyt."""
     anchor = tmp_path_factory.mktemp("ws")
-    for name, body in (("ok", PASSING), ("failing", FAILING)):
+    for name, body in (("ok", RECORDING), ("failing", FAILING)):
         (anchor / name).mkdir()
         (anchor / name / f"{name}.pyt").write_text(body)
     run = subprocess.run(
@@ -140,6 +148,23 @@ def test_job_log_returns_what_the_job_printed(root, get):
 def test_job_records_carry_measurements(get):
     for path in ("/canary/status", "/canary/query/jobs", "/canary/query/failures"):
         assert all(isinstance(v["measurements"], dict) for v in _done(get(path))), path
+
+
+def test_records_a_job_wrote_read_back_per_job_and_across_jobs(get):
+    records = _done(get("/canary/query/job/ok/records"))
+    assert [(r["kind"], r["author"]) for r in records] == [
+        ("description", "ok.pyt"),
+        ("note", "ok.pyt"),
+    ]
+    assert records[1]["record"] == {"text": "ran clean", "verdict": "pass"}
+    assert _done(get("/canary/query/job/ok"))["records"] == records
+
+    sql = "SELECT spec_name, kind, record FROM records WHERE kind IN ('description', 'note')"
+    rows = _done(get("/canary/query/db", sql=sql, parse_json=True))["rows"]
+    assert [(row["spec_name"], row["kind"], row["record"]) for row in rows] == [
+        ("ok", "description", {"text": "checks that ok runs"}),
+        ("ok", "note", {"text": "ran clean", "verdict": "pass"}),
+    ]
 
 
 def test_location_gives_a_jobs_paths_relative_to_the_workspace(root, get):

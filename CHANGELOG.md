@@ -60,6 +60,9 @@ Other changes:
   result is from an earlier session gets a relative symlink at its own path in the new
   session directory, so `../NAME.p=1/...` (vvtest analyze jobs, `.vcomp` files) resolves
   on a rerun as on the first run.
+- **The skills and the agent bootstrap advise recording each job's purpose and result:**
+  a `description` and a `note` record, from the job or a project plugin. The server skill
+  says how to read records (`/canary/query/job/ID/records`, SQL on the `records` view).
 - **A job name finds the job of that name first.** `canary log rod` showed `rod.N=1`, a
   job of family `rod`, before the analyze job named `rod`.
 - **A job's `PWD` is its own directory**, not the directory canary was started in.

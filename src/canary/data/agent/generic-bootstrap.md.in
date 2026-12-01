@@ -8,6 +8,8 @@ This repository uses Canary as its workflow and execution layer.
 - Use Canary for parameterized runs and generated job families.
 - Use Canary for dependency-aware workflows and post-processing jobs.
 - Use Canary for structured measurements instead of log scraping.
+- Record each job's purpose (`description`) and overall result (`note`) with
+  `add_record`, from the job or a project plugin, so results explain themselves.
 - Use Canary for resource-aware or HPC-oriented execution.
 - Use Canary when cross-run failure triage or result comparison matters.
 
