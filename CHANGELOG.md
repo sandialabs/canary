@@ -1,6 +1,75 @@
 # Changelog
 
-## Unreleased: reports are plugins
+## 26.12.1: failure triage, session and batch records, reruns, grouped help
+
+Breaking changes:
+
+- **`.canary/refs` is gone; "latest" is derived.** The latest session is the one whose
+  `session.lock` has the newest `finished_on`; running sessions are skipped, so concurrent
+  runs no longer race on a pointer. An old `refs` directory is ignored.
+  `Engine.register_latest_session` and `Workspace.refs_dir` are removed.
+- **`session.lock` says how the session went.** New `state` (`running`, `finished`,
+  `crashed`); `returncode`, `started_on`, `finished_on` and `duration` are null until
+  known. Once finished, `summary` has outcome counts and every job that did not pass (its
+  outcome, reason and directory). `excluded` counts selected jobs that did not run, by
+  reason; `request` is the command and its options; `environment` is the canary version,
+  host, user, pid and cwd. `jobs` is a list of `{id, name}` (replaces `job_ids`).
+- **`batch.lock` says how the batch did:** `state`, `scheduler` (backend, scheduler job
+  ID, why the allocation ended), `times`, a `summary` like the session's, `files`, and
+  `jobs` as `{id, name}` (was bare IDs).
+- **The `-P` alias for `--no-pager` is removed.** It shadowed `collect -P`.
+- **Log prefixes are `[info]`, `[warning]`, ...** instead of `INFO: `.
+- **`canary query failures` and `canary status --group` list every job that did not
+  pass**, each in exactly one group: FAILED, DIFFED, ERROR, BROKEN, TIMEOUT, INVALID,
+  BLOCKED and PASS_WITH_ERRORS. A job with no signature is in `unattributed`; a BLOCKED
+  job takes the most common signature of its failed upstreams, else `blocked: no failing
+  upstream`. The summary header counts the jobs it lists. BLOCKED jobs follow
+  `--group-by`, and `--group-by reason` groups by the status reason.
+- **`--include-pass-with-errors` adds only passing jobs whose logs hold a traceback or
+  error line**; it used to add every clean pass as one `SUCCESS` group.
+- **`canary query job --recursive` and `--signatures` require `--blockers`** (exit 2).
+- **A job's status reason comes from its log.** A test that raises `canary.TestFailed`,
+  `TestDiffed`, `TestSkipped` or `TestTimedOut` with a message gets the message as its
+  reason; any other nonzero exit gets the first traceback, known error (`command not
+  found`, a segfault, an MPI abort) or `ERROR:`/`error:` line, capped at one line. Without
+  one the reason is still `Test exited with exit code = N`.
+
+Other changes:
+
+- **`canary.TestTimedOut` is public**, and a test that exits with its code (68) is
+  TIMEOUT; it was FAILED.
+- **A passing job whose log holds a traceback gets a `warning` record**, and
+  `canary query compare` lists PASS→PASS jobs whose warning appeared or went away under
+  `warnings_changed`.
+- **`canary query job ID --blockers` counts `blocked` and `skipped` upstreams.**
+- **Rerunning a job reruns its dependents.** `--only changed` (and the other strategies)
+  no longer keeps a dependent's result computed from stale inputs.
+- **`canary run FILE.pyt` resolves dependencies on jobs in other files** from the
+  workspace's stored specs.
+- **`canary rm --session NAME`** deletes one session's results and directory; jobs fall
+  back to their previous results.
+- **`canary -h` groups subcommands by topic.** Plugin commands without a group are listed
+  last. `canary report` is hidden from the listing.
+- **`-q` quiets the console** (it never did) and drops the default banner; `-v`/`-q`
+  step from the configured level, and `-vv` adds trace logging of the path taken through
+  run, collect, find and select. Piped progress output is one line per step.
+
+## 26.11.30: report dispatcher, dependency lookup, Python 3.11, faster setup
+
+- **`canary report FORMAT ...` works again** as a deprecated dispatcher: it runs
+  `canary FORMAT ...` (cdash, gitlab-mr, html, json, junit, markdown) with a warning, and
+  accepts the old `create`/`serve` words. The list is frozen; new formats are their own
+  commands.
+- **`get_dependency` matches on the parameters given.** Other parameters (`cpus`, ...) are
+  ignored, numbers compare by value (`ns=1` matches `ns="1"`), a positional name matches
+  the dependency's name or family, and more than one match raises `ValueError`.
+  `canary.Job.get_dependency` does the same.
+- **Python 3.11 or newer is required.** CI tests 3.11 through 3.14.
+- **`canary run` sets up faster** (100 files 0.97 → 0.39 s, 30000 files ~59 → ~49 s), and
+  `canary find` lists 100k specs in 0.2 s instead of 22 s, as plain text.
+- `JobSpec.display_name(resolve=True)` keeps the directory of specs without parameters.
+
+## 26.11.29: reports are plugins
 
 Breaking changes:
 
@@ -37,7 +106,7 @@ Other changes:
   a `--mail-to` without `--mail-from` is logged instead of raised.
 - **New public names for report writers:** `canary.xmlsafe` and `canary.serialize`.
 
-## Unreleased: job measurements and records
+## 26.11.28: job measurements and records
 
 - **A job can add measurements and records from inside its own process.**
   `canary.get_instance().open()` returns a handle with `add_measurement` and `add_record`.
@@ -64,12 +133,12 @@ Other changes:
   column of `results`. A `records` view has one row per record for SQL across jobs and
   sessions. Version-1 databases are migrated when opened; older canary refuses version 2.
 
-## Unreleased: one app layer under the CLI, the API and the TUI
+## 26.11.28: one app layer under the CLI, the API and the TUI
 
 Every operation that does real work now has one implementation in `_canary.app`, driven
 by an options dataclass. Its fields declare the CLI arguments and the request-server
-request together (`_canary.app.options`). Canary is not yet public, so old spellings were
-replaced rather than kept as aliases. This section lists what breaks.
+request together (`_canary.app.options`). Old spellings were replaced rather than kept
+as aliases. This section lists what breaks.
 
 Plugins that add options with `canary_addoption` and read them with
 `config.getoption(...)` keep working unchanged.
