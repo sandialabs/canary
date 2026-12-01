@@ -6,8 +6,8 @@
 
 This module provides the infrastructure to scan various sources—including local filesystem paths
 and version control systems (Git and Google Repo)—to find files that match registered test
-generator patterns. Once discovered, these files are processed in parallel using a process pool to
-instantiate AbstractTestGenerator objects.
+generator patterns. Once discovered, each file is instantiated as an AbstractTestGenerator in this
+process (a worker pool costs more in startup and pickling than it saves).
 
 Usage patterns:
     1. Programmatic usage: Use `find_generators_in_path(path)` for a simple way to retrieve all
@@ -20,11 +20,8 @@ Usage patterns:
 import fnmatch
 import os
 import subprocess
-from concurrent.futures import ProcessPoolExecutor
-from concurrent.futures import as_completed
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
 from typing import Iterable
 from typing import Iterator
 from typing import Literal
@@ -75,19 +72,13 @@ class Collector:
         return self.generators
 
     def finalize(self) -> None:
-        """Instantiates generators from the collected files using a process pool."""
+        """Instantiates generators from the collected files."""
         pm = logger.progress_monitor("[bold]Instantiating[/] generators from collected files")
         errors = 0
         self.generators.clear()
-        allpaths = (
-            (self.types, root, p, self.parsing_policy)
-            for root, paths in self.files.items()
-            for p in paths
-        )
-        with ProcessPoolExecutor(initializer=worker_init, initargs=(config.snapshot(),)) as ex:
-            futures = [ex.submit(generate_one, arg) for arg in allpaths]
-            for future in as_completed(futures):
-                success, result = future.result()
+        for root, paths in self.files.items():
+            for p in paths:
+                success, result = generate_one(self.types, root, p, self.parsing_policy)
                 if not success:
                     errors += 1
                 elif result is not None:
@@ -283,15 +274,6 @@ class Collector:
         return False
 
 
-def worker_init(snapshot: dict[str, Any]):
-    """Initializes a worker process with a configuration snapshot.
-
-    Args:
-        snapshot: The configuration snapshot.
-    """
-    config.load_snapshot(snapshot)
-
-
 @hookimpl
 def canary_collectstart(collector: "Collector") -> None:
     """Hook to configure the collector at the start of collection.
@@ -370,16 +352,17 @@ def repo_ls(root: str, patterns: Iterable[str]) -> list[str]:
     return files
 
 
-def generate_one(args) -> tuple[bool, "AbstractTestGenerator | None"]:
-    """Attempts to create a generator for a single file.
-
-    Args:
-        args: A tuple containing (generator_types, root, file_path).
+def generate_one(
+    types: Iterable[Type["AbstractTestGenerator"]],
+    root: str,
+    f: str,
+    parsing_policy: Literal["pedantic", "permissive"],
+) -> tuple[bool, "AbstractTestGenerator | None"]:
+    """Attempts to create a generator for the file *f* under *root*.
 
     Returns:
         A tuple of (success_boolean, generator_instance_or_none).
     """
-    types, root, f, parsing_policy = args
     try:
         for type in types:
             if gen := type.factory(root=root, path=f):

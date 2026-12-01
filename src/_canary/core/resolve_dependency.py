@@ -289,14 +289,15 @@ def resolve(specs: Sequence["JobSpecIR | JobSpec"]) -> list["JobSpec"]:
     spec_map: dict[str, JobSpecIR | JobSpec] = {}
 
     for spec in specs:
-        spec_map[spec.id] = spec
         if isinstance(spec, JobSpec):
             resolved_specs.append(spec)
         elif not spec.dependencies:
             # no dependencies -> can finalize immediately
-            resolved_specs.append(spec.finalize({}, []))
+            spec = spec.finalize({}, [])
+            resolved_specs.append(spec)
         else:
             ir_specs.append(spec)
+        spec_map[spec.id] = spec
 
     # Build initial dependency graph from already-resolved specs
     graph: dict[str, list[str]] = {

@@ -14,11 +14,13 @@ from _canary.core import job as cj
 from _canary.core import rules
 from _canary.engine import selector as select
 from _canary.generation import collect
+from _canary.generation import generate
 from _canary.generation.generate import Generator
 from _canary.plugins.hookspec import hookimpl
 from _canary.resource_pool.rpool import Outcome
 from _canary.util.filesystem import mkdirp
 from _canary.util.filesystem import working_dir
+from _canary.util.rich import cstrip
 
 
 def select_specs(
@@ -378,7 +380,7 @@ def test_resource_capacity_rule_tolerates_empty_exception_args(tmpdir, monkeypat
         outcome = rule(job)
 
         assert not outcome.ok
-        assert "AssertionError" in outcome.reason
+        assert "AssertionError" in (outcome.reason or "")
 
 
 def test_generate_rejects_duplicate_exec_paths(tmpdir):
@@ -391,3 +393,42 @@ def test_generate_rejects_duplicate_exec_paths(tmpdir):
     generators = collect.find_generators_in_path(workdir)
     with pytest.raises(ValueError, match="Duplicate test exec paths in test suite"):
         generate_specs(generators)
+
+
+def test_lock_serial_and_pool_agree(tmpdir):
+    # Above multiprocess_threshold so starmap really uses its pool.
+    workdir = tmpdir.strpath
+    with working_dir(workdir, create=True):
+        for i in range(120):
+            with open(f"t{i}.pyt", "w") as fh:
+                fh.write("import canary_pyt\n")
+                fh.write("canary_pyt.directives.keywords('fast')\n")
+                if i % 3:
+                    fh.write(f"canary_pyt.directives.parameterize('cpus', [1, {i % 4 + 2}])\n")
+                    if i % 5 == 0:
+                        fh.write("canary_pyt.directives.aggregate()\n")
+    with config.override():
+        generators = collect.find_generators_in_path(workdir)
+        serial = generate.generate_jobspecs_serial(generators, [])
+        pooled = generate.generate_jobspecs_parallel(generators, [])
+    # 40 plain + 80 files x 2 cpus + 16 aggregates
+    assert len(serial) == 216
+    assert sorted(s.id for s in serial) == sorted(s.id for s in pooled)
+
+
+def test_display_name_resolve_keeps_directory(tmpdir):
+    workdir = tmpdir.strpath
+    with working_dir(workdir, create=True):
+        mkdirp("sub")
+        with open("sub/plain.pyt", "w") as fh:
+            fh.write("import canary_pyt\n")
+        with open("sub/param.pyt", "w") as fh:
+            fh.write("import canary_pyt\n")
+            fh.write("canary_pyt.directives.parameterize('a,b', [(1, 2)])\n")
+    generators = collect.find_generators_in_path(workdir)
+    specs = {spec.family: spec for spec in generate_specs(generators)}
+    for spec in specs.values():
+        for style in ("rich", "legacy-color", "ansi"):
+            assert spec.display_name(style=style, resolve=True).startswith("sub/")
+    ansi = specs["param"].display_name(style="ansi", resolve=True)
+    assert cstrip(ansi) == specs["param"].fullname == "sub/param.a=1.b=2"

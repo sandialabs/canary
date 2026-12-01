@@ -438,30 +438,25 @@ class JobSpec:
 
     @lru_cache
     def display_name(
-        self, style: Literal["none", "rich", "legacy-color"] = "none", resolve: bool = False
+        self, style: Literal["none", "rich", "legacy-color", "ansi"] = "none", resolve: bool = False
     ) -> str:
         if style == "none":
             return self.name if not resolve else self.fullname
-        elif not self.parameters:
-            return self.family
-
-        colors = ["blue", "magenta", "green", "yellow", "cyan", "red"]
-        color_cycler: itertools.cycle
-        if style == "legacy-color":
-            color_cycler = itertools.cycle([_[0] for _ in colors])
-        else:
-            color_cycler = itertools.cycle(colors)
-        parts = []
-        params = [(p, stringify(self.parameters[p])) for p in sorted(self.parameters)]
-        for key, value in params:
-            value = stringify(self.parameters[key])
-            color = next(color_cycler)
-            if style == "legacy-color":
-                part = f"@{color}{{{key}={value}}}"
-            else:
-                part = f"[{color}]{key}={value}[/{color}]"
-            parts.append(part)
-        name = f"{self.family}.{'.'.join(parts)}"
+        name = self.family
+        if self.parameters:
+            colors = ["blue", "magenta", "green", "yellow", "cyan", "red"]
+            ansi = {"blue": 34, "magenta": 35, "green": 32, "yellow": 33, "cyan": 36, "red": 31}
+            parts = []
+            for key, color in zip(sorted(self.parameters), itertools.cycle(colors)):
+                value = stringify(self.parameters[key])
+                if style == "legacy-color":
+                    part = f"@{color[0]}{{{key}={value}}}"
+                elif style == "ansi":
+                    part = f"\033[{ansi[color]}m{key}={value}\033[0m"
+                else:
+                    part = f"[{color}]{key}={value}[/{color}]"
+                parts.append(part)
+            name = f"{name}.{'.'.join(parts)}"
         if resolve:
             name = f"{self.file_path.parent}/{name}"
         return name
@@ -543,18 +538,34 @@ class _GlobalSpecCache:
     _file_hash: dict[Path, bytes] = {}
     _repo_root: dict[Path, bytes] = {}
     _rel_repo: dict[Path, bytes] = {}
+    _dir_root: dict[Path, Path] = {}
+    """Maps a directory to its repo root"""
     _lock = threading.Lock()
 
     @classmethod
+    def clear(cls) -> None:
+        for cache in (cls._key, cls._file_hash, cls._repo_root, cls._rel_repo, cls._dir_root):
+            cache.clear()
+
+    @classmethod
     def _compute_repo_root(cls, path: Path) -> Path:
-        d = path.parent
-        while d.parent != d:
-            if (d / ".git").exists() or (d / ".repo").exists() or (d / ".canary-root").exists():
-                root = d
-                break
-            d = d.parent
-        else:
+        return cls._dir_repo_root(path.parent)
+
+    @classmethod
+    def _dir_repo_root(cls, d: Path) -> Path:
+        """Nearest of *d* and its ancestors holding ``.git``, ``.repo`` or ``.canary-root``.
+
+        Cached per directory: every file in a tree would otherwise stat its way up to ``/``.
+        """
+        if (root := cls._dir_root.get(d)) is not None:
+            return root
+        if d.parent == d:
             root = d
+        elif (d / ".git").exists() or (d / ".repo").exists() or (d / ".canary-root").exists():
+            root = d
+        else:
+            root = cls._dir_repo_root(d.parent)
+        cls._dir_root[d] = root
         return root
 
     @classmethod

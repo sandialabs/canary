@@ -5,8 +5,8 @@
 """Implements the ``canary find`` subcommand for searching paths for test files and listing specs."""
 
 import argparse
-import io
 import shutil
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -97,57 +97,24 @@ def add_group_argument(group, name, help_string, add_short_arg=True):
 
 def pprint_paths(specs: list["JobSpec"]) -> None:
     """Print spec file paths grouped by their scan root, one section per root."""
-    import rich.console
-    from rich.columns import Columns
-    from rich.rule import Rule
-
-    unique_generators: dict[str, set[str]] = dict()
+    groups: dict[str, set[str]] = {}
     for spec in specs:
-        unique_generators.setdefault(str(spec.file_root), set()).add(str(spec.file_path))
-    width = shutil.get_terminal_size().columns
-    file = io.StringIO()
-    console = rich.console.Console(file=file, width=width)
-    for root, paths in unique_generators.items():
-        console.print(Rule(title=f"[magenta]{root}[/magenta]"))
-        columns = Columns(sorted(paths))
-        console.print(columns)
-    from ..util.pager import page
-
-    page(file.getvalue())
+        groups.setdefault(str(spec.file_root), set()).add(str(spec.file_path))
+    page_columns({root: [(p, p) for p in sorted(paths)] for root, paths in groups.items()})
 
 
 def pprint_files(specs: list["JobSpec"]) -> None:
     """Print deduplicated spec file paths in column format."""
-    import rich.console
-    from rich.columns import Columns
-
-    from ..util.pager import page_rich
-
     names = sorted(set([str(spec.file) for spec in specs]))
-    console = rich.console.Console()
-    columns = Columns(names)
-    page_rich(console, columns, len(names))
+    page_columns({"": [(name, name) for name in names]})
 
 
 def pprint_keywords(specs: list["JobSpec"]) -> None:
     """Print all unique keywords found across specs, grouped by scan root."""
-    import rich.console
-    from rich.columns import Columns
-    from rich.rule import Rule
-
-    unique_kwds: dict[str, set[str]] = dict()
+    groups: dict[str, set[str]] = {}
     for spec in specs:
-        unique_kwds.setdefault(str(spec.file_root), set()).update(spec.keywords)
-    width = shutil.get_terminal_size().columns
-    file = io.StringIO()
-    console = rich.console.Console(file=file, width=width)
-    for root, kwds in unique_kwds.items():
-        console.print(Rule(title=f"[magenta]{root}[/magenta]"))
-        columns = Columns(sorted(kwds))
-        console.print(columns)
-    from ..util.pager import page
-
-    page(file.getvalue())
+        groups.setdefault(str(spec.file_root), set()).update(spec.keywords)
+    page_columns({root: [(k, k) for k in sorted(kwds)] for root, kwds in groups.items()})
 
 
 def pprint_graph(specs: list["JobSpec"]) -> None:
@@ -161,21 +128,45 @@ def pprint_graph(specs: list["JobSpec"]) -> None:
 
 def pprint(specs: list["JobSpec"]) -> None:
     """Print spec display names in column format, grouped by scan root."""
-    import rich.console
-    from rich.columns import Columns
-    from rich.rule import Rule
-
-    tree: dict[str, list[str]] = {}
+    style = "ansi" if sys.stdout.isatty() else "none"
+    groups: dict[str, list[tuple[str, str]]] = {}
     for spec in specs:
-        line = spec.display_name(style="rich", resolve=True)
-        tree.setdefault(str(spec.file_root), []).append(line)
-    width = shutil.get_terminal_size().columns
-    file = io.StringIO()
-    console = rich.console.Console(file=file, width=width)
-    for root, lines in tree.items():
-        console.print(Rule(f"[magenta]{root}[/magenta]"))
-        columns = Columns(lines, expand=True)
-        console.print(columns)
+        item = (spec.display_name(resolve=True), spec.display_name(style=style, resolve=True))
+        groups.setdefault(str(spec.file_root), []).append(item)
+    page_columns(groups)
+
+
+def page_columns(groups: dict[str, list[tuple[str, str]]]) -> None:
+    """Page *groups* of ``(plain, shown)`` items under a rule per non-empty group key.
+
+    On a terminal, items are laid out in columns sized from the plain text (``shown`` may
+    carry ANSI color); otherwise one plain item per line, for piping.  The layout is done
+    here because ``rich.columns.Columns`` costs ~0.2 ms per item (~20 s for 100k specs).
+    """
     from ..util.pager import page
 
-    page(file.getvalue())
+    lines: list[str] = []
+    if not sys.stdout.isatty():
+        for root, items in groups.items():
+            if root:
+                lines.append(f"# {root}")
+            lines.extend(plain for plain, _ in items)
+        page("\n".join(lines))
+        return
+    width = shutil.get_terminal_size().columns
+    for root, items in groups.items():
+        if root:
+            pad = max(width - len(root) - 2, 0)
+            left = "─" * (pad // 2)
+            right = "─" * (pad - pad // 2)
+            lines.append(f"{left} \033[35m{root}\033[0m {right}")
+        if not items:
+            continue
+        colwidth = max(len(plain) for plain, _ in items) + 2
+        ncols = max(1, width // colwidth)
+        for i in range(0, len(items), ncols):
+            row = items[i : i + ncols]
+            cells = [shown + " " * (colwidth - len(plain)) for plain, shown in row[:-1]]
+            cells.append(row[-1][1])
+            lines.append("".join(cells))
+    page("\n".join(lines))

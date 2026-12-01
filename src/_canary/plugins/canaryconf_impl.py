@@ -212,6 +212,8 @@ def _inject_conftest_jobs(generator: "Generator") -> None:
     # sentinel file to the specs it governs.
     conftest_to_specs: dict[Path, list[JobSpec]] = {}
     file_root_for_conftest: dict[Path, Path] = {}
+    # Many specs share a directory; stat each directory once.
+    canaryconf_in: dict[Path, Path | None] = {}
 
     for spec in specs:
         # Skip specs that are themselves synthetic conftest jobs (safety guard
@@ -225,7 +227,9 @@ def _inject_conftest_jobs(generator: "Generator") -> None:
         current = test_dir
         root = spec.file_root
         while True:
-            if cf := _find_canaryconf(current):
+            if current not in canaryconf_in:
+                canaryconf_in[current] = _find_canaryconf(current)
+            if cf := canaryconf_in[current]:
                 conftest_to_specs.setdefault(cf, []).append(spec)
                 file_root_for_conftest[cf] = root
             if current == root:

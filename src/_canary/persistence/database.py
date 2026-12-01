@@ -33,8 +33,6 @@ import dataclasses
 import datetime
 import os
 import sqlite3
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import as_completed
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -298,8 +296,7 @@ class WorkspaceDatabase:
         rebuilds the ``spec_deps`` edges for the given specs.
 
         Args:
-            specs: The specs to store.  Serialisation is parallelised over a
-                thread pool for large collections.
+            specs: The specs to store.
         """
 
         def process_one_spec(spec: JobSpec) -> tuple[str, str, str, str, list[str]]:
@@ -309,11 +306,8 @@ class WorkspaceDatabase:
             dep_ids = [dep.spec.id for dep in spec.dependencies]
             return spec.id, blob, source.as_posix(), view.as_posix(), dep_ids
 
-        data = []
-        with ThreadPoolExecutor() as ex:
-            futures = [ex.submit(process_one_spec, spec) for spec in specs]
-            for future in as_completed(futures):
-                data.append(future.result())
+        # Not a thread pool: serialisation holds the GIL, so threads only add overhead (3x).
+        data = [process_one_spec(spec) for spec in specs]
 
         with self._temp_ids([row[0] for row in data]):
             # 2. Bulk insert/update specs

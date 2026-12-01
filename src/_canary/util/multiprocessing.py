@@ -277,7 +277,7 @@ def map(
         with pool(
             processes=num_processes(max_processes=processes),
             initializer=initializer,
-            intargs=initargs,
+            initargs=initargs,
         ) as p:
             results = p.map(task_wrapper, args)
     raise_if_errors(*results, debug=debug)

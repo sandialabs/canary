@@ -173,7 +173,8 @@ def generate_from_one(
 def generate_jobspecs(
     generators: list["AbstractTestGenerator"], on_options: list[str]
 ) -> list["JobSpecIR | JobSpec"]:
-    if config.get("debug"):
+    # Measured on 96 cores: the pool's startup outweighs the work below ~1000 generators.
+    if config.get("debug") or len(generators) < 1000:
         return generate_jobspecs_serial(generators, on_options)
     return generate_jobspecs_parallel(generators, on_options)
 

@@ -64,21 +64,12 @@ def test_baseline_script_requires_nonempty():
 
 
 def test_artifact_active():
-    # Use a tiny stub status with a .category like the real one
-    class Cat:
-        PASS = object()
-        FAIL = object()
+    from _canary.core.status import Status
 
-    class Status:
-        def __init__(self, category):
-            self.category = category
-
-    # Monkeypatch the imported Category inside Artifact.active by mimicking the module import.
-    # Easiest: just assert the always/never cases which don't import Category.
     a_always = Artifact("*.txt", when="always")
     a_never = Artifact("*.txt", when="never")
-    assert a_always.active(Status(Cat.PASS)) is True
-    assert a_never.active(Status(Cat.FAIL)) is False
+    assert a_always.active(Status.SUCCESS()) is True
+    assert a_never.active(Status.FAILED()) is False
 
 
 def test_jobspec_post_init_sets_family(repo: Path):
@@ -169,20 +160,14 @@ def test_build_spec_id_stable_across_file_content_changes(tmp_path):
     (root / "suite").mkdir(parents=True)
     f = root / "suite" / "t.pyt"
 
-    def clear_cache():
-        _GlobalSpecCache._key.clear()
-        _GlobalSpecCache._file_hash.clear()
-        _GlobalSpecCache._rel_repo.clear()
-        _GlobalSpecCache._repo_root.clear()
-
     f.write_text("# version 1\nprint(1)\n")
-    clear_cache()
+    _GlobalSpecCache.clear()
     id1 = build_spec_id("t", f, a=1)
     content1 = _GlobalSpecCache.content_hash(f)
 
     # An incidental edit (comment) must NOT change the id...
     f.write_text("# version 2 (edited comment)\nprint(1)\n")
-    clear_cache()
+    _GlobalSpecCache.clear()
     id2 = build_spec_id("t", f, a=1)
     content2 = _GlobalSpecCache.content_hash(f)
 
@@ -205,12 +190,6 @@ def test_build_spec_id_uses_canary_root_anchor(tmp_path):
     from _canary.core.jobspec import _GlobalSpecCache
     from _canary.core.jobspec import build_spec_id
 
-    def clear_cache():
-        _GlobalSpecCache._key.clear()
-        _GlobalSpecCache._file_hash.clear()
-        _GlobalSpecCache._rel_repo.clear()
-        _GlobalSpecCache._repo_root.clear()
-
     # Workflow tree with a .canary-root marker at the root.
     root = tmp_path / "workflow"
     (root / "suite").mkdir(parents=True)
@@ -218,13 +197,13 @@ def test_build_spec_id_uses_canary_root_anchor(tmp_path):
     f = root / "suite" / "test_x.py"
     f.write_text("# test")
 
-    clear_cache()
+    _GlobalSpecCache.clear()
     id_with_marker = build_spec_id("fam", f)
 
     # Without the marker the root falls back to the filesystem root ("/"),
     # so the repo-relative path is longer and the ID differs.
     (root / ".canary-root").unlink()
-    clear_cache()
+    _GlobalSpecCache.clear()
     id_without_marker = build_spec_id("fam", f)
 
     assert id_with_marker != id_without_marker
