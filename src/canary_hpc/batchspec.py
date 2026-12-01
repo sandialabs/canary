@@ -5,6 +5,7 @@ import copy
 import dataclasses
 import datetime
 import time
+from collections import Counter
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -141,6 +142,8 @@ class TestBatch(BaseJob):
         #: arguments at submission time (the global/command-line options take
         #: precedence on conflicting flags).
         self.submit_options: list[str] = []
+        #: Name of the hpc_connect backend the batch was submitted with.
+        self.backend_name: str | None = None
 
     def add_submit_option(self, *args: str) -> None:
         """Append raw scheduler submit option(s) for this batch.
@@ -423,6 +426,7 @@ class TestBatch(BaseJob):
         )
         rc: int | None = -1
         failure_reason: str | None = None
+        self.backend_name = getattr(backend, "name", None)
 
         try:
             hpc_connect.config.export()
@@ -672,6 +676,57 @@ class TestBatch(BaseJob):
                 time_in_queue = max(duration - running, 0)
         return duration, running, time_in_queue
 
+    def report(self) -> dict[str, Any]:
+        """How the batch is doing: the ``batch.lock`` fields recomputed on every save."""
+        tk = self.timekeeper
+
+        def iso(t: float) -> str | None:
+            return None if t < 0 else datetime.datetime.fromtimestamp(t).isoformat()
+
+        if tk._finished >= 0:
+            state = "finished"
+        elif tk._started >= 0:
+            state = "running"
+        elif tk._submitted >= 0:
+            state = "queued"
+        else:
+            state = "pending"
+        total, running, queued = self.times()
+        report: dict[str, Any] = {
+            "state": state,
+            "scheduler": {
+                "backend": self.backend_name,
+                "jobid": self.jobid,
+                "termination": self.scheduler_termination,
+            },
+            "times": {
+                "submitted_on": iso(tk._submitted),
+                "started_on": iso(tk._started),
+                "finished_on": iso(tk._finished),
+                "queued": queued,
+                "running": running,
+                "total": total,
+            },
+            "summary": None,
+        }
+        if state == "finished":
+            report["summary"] = {
+                "total": len(self.jobs),
+                "outcomes": dict(sorted(Counter(j.status.outcome.name for j in self.jobs).items())),
+                "not_passed": [
+                    {
+                        "id": job.id,
+                        "name": job.name,
+                        "outcome": job.status.outcome.name,
+                        "reason": job.status.reason,
+                        "dir": str(job.workspace.dir),
+                    }
+                    for job in self.jobs
+                    if not job.status.is_success()
+                ],
+            }
+        return report
+
     @staticmethod
     def loadconfig(workspace: str) -> dict[str, Any]:
         file = Path(workspace) / "batch.lock"
@@ -683,13 +738,18 @@ class TestBatch(BaseJob):
             "id": self.id,
             "session": self.session,
             "workspace": str(self.workspace.dir),
-            "jobs": [job.id for job in self],
+            "jobs": [{"id": job.id, "name": job.name} for job in self],
+            "files": {
+                "script": str(self.workspace.dir / self.script),
+                "stdout": str(self.workspace.dir / self.stdout),
+            },
             "estimated_runtime": self.runtime,
             "schedule_metadata": self.spec.schedule_metadata,
             "status": serialize(self.status)["base"],
             "timekeeper": serialize(self.timekeeper),
             "measurements": serialize(self.measurements),
             "allocation": serialize(self.allocation),
+            **self.report(),
         }
         self.lockfile.write_text(json.dumps(config, indent=2))
         return
@@ -710,6 +770,7 @@ class TestBatch(BaseJob):
         cfg["timekeeper"] = serialize(self.timekeeper)
         cfg["measurements"] = serialize(self.measurements)
         cfg["allocation"] = serialize(self.allocation)
+        cfg.update(self.report())
         try:
             json.safesave(self.lockfile, cfg)
         except FileNotFoundError:

@@ -26,6 +26,7 @@ from canary_hpc.batchspec import TestBatch as HPCBatch
 
 class FakeWorkspace:
     session = "fake-session"
+    dir = Path("/sessions/fake-session/job")
 
 
 class FakeState:
@@ -53,6 +54,7 @@ class FakeJob:
         outcome: Outcome | None = None,
     ) -> None:
         self.id = id
+        self.name = id
         self.cpus = cpus
         self.gpus = gpus
         self.runtime = runtime
@@ -207,7 +209,31 @@ def test_batch_setup_writes_allocation_to_lockfile(tmp_path):
     assert data["allocation"]["state"] == "active"
     assert data["id"] == batch.id
     assert data["session"] == batch.session
-    assert data["jobs"] == ["job-1"]
+    assert data["jobs"] == [{"id": "job-1", "name": "job-1"}]
+    assert data["state"] == "pending"
+    assert data["summary"] is None
+    assert data["files"]["script"].endswith("canary-inp.sh")
+
+
+def test_finished_batch_lock_reports_times_and_what_did_not_pass(tmp_path):
+    jobs = [FakeJob(id="ok", outcome=Outcome.SUCCESS), FakeJob(id="bad", outcome=Outcome.FAILED)]
+    batch = make_batch(tmp_path, jobs)
+    batch.setup()
+    batch.jobid = "12345"
+    batch.scheduler_termination = "hit the --time limit"
+    batch.timekeeper._submitted = 100.0
+    batch.timekeeper._started = 130.0
+    batch.timekeeper._stopped = 190.0
+    batch.timekeeper._finished = 190.0
+    batch.save(children=False)
+
+    data = batch.loadconfig(str(batch.workspace.dir))
+    assert data["state"] == "finished"
+    assert data["scheduler"]["jobid"] == "12345"
+    assert data["scheduler"]["termination"] == "hit the --time limit"
+    assert data["times"]["total"] == 90.0
+    assert data["summary"]["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
+    assert [job["name"] for job in data["summary"]["not_passed"]] == ["bad"]
 
 
 def test_batch_required_resources_is_submission_resource_only(tmp_path):

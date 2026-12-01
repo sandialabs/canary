@@ -196,13 +196,10 @@ Each batch workspace contains:
 Batch Metadata
 ~~~~~~~~~~~~~~
 
-The ``batch.lock`` file contains:
-
-- Batch ID and configuration
-- Job list and dependencies
-- Resource allocation
-- Status information
-- Timestamps and execution data
+The ``batch.lock`` file is the batch's record: its jobs (by ID and name), state
+(``pending``, ``queued``, ``running``, ``finished``), scheduler job ID and backend, queue
+and run times, resource allocation, and once finished an outcome summary listing every
+job that did not pass.  See :doc:`batch-workspaces` for the format.
 
 Resource Pool File
 ~~~~~~~~~~~~~~~~~~

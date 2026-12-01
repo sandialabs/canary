@@ -378,11 +378,11 @@ def _batch_lock_for_job(
         if key not in cache:
             cache[key] = index = {}
             for data in _batch_locks(workspace, session):
-                for jid in data.get("jobs", []):
-                    index.setdefault(jid, data)
+                for job in data.get("jobs", []):
+                    index.setdefault(job["id"], data)
         return cache[key].get(job_id)
     for data in _batch_locks(workspace, session):
-        if job_id in data.get("jobs", []):
+        if any(job["id"] == job_id for job in data.get("jobs", [])):
             return data
     return None
 

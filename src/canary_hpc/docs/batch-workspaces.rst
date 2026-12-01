@@ -34,38 +34,56 @@ Batch Workspace Files
 batch.lock
 ~~~~~~~~~~
 
-**Purpose**: Batch metadata and state
-
-**Content**:
-
-- Batch ID and configuration
-- Job list and dependencies
-- Resource allocation information
-- Status and execution state
-- Timestamps and metadata
+**Purpose**: The batch's record: what it holds, and how it is doing.  Written when the
+batch is set up and rewritten on every state change, so it can be read on its own
+(``canary query batch``) while the batch waits, runs, and after it finishes.
 
 **Format**: JSON
 
-**Example**:
+**Example** (``schedule_metadata``, ``status``, ``timekeeper``, ``measurements`` and
+``allocation`` abbreviated):
 
 .. code-block:: json
 
    {
-     "batch_id": "abc1234",
-     "jobs": ["job1", "job2", "job3"],
-     "dependencies": {
-       "job2": ["job1"],
-       "job3": ["job2"]
+     "id": "16613fa5-cad5-4e09-8f9b-b2b1ed55dff8",
+     "session": "2026-12-01T08-03-35.645144",
+     "workspace": ".canary/sessions/2026-12-01T08-03-35.645144/hpc.batches/16613fa",
+     "jobs": [{"id": "d39455...", "name": "ok"}, {"id": "87d46b...", "name": "bad"}],
+     "files": {
+       "script": ".../hpc.batches/16613fa/canary-inp.sh",
+       "stdout": ".../hpc.batches/16613fa/canary-out.txt"
      },
-     "resources": {
-       "cpus": 8,
-       "nodes": 2,
-       "gpus": 1
+     "state": "finished",
+     "scheduler": {"backend": "slurm", "jobid": "260496", "termination": null},
+     "times": {
+       "submitted_on": "2026-12-01T08:03:35.991644",
+       "started_on": "2026-12-01T08:03:36.001135",
+       "finished_on": "2026-12-01T08:03:37.001758",
+       "queued": 0.01, "running": 0.12, "total": 1.01
      },
-     "status": "RUNNING",
-     "timestamp": "2024-01-01T00:00:00Z",
-     "workspace": "/path/to/workspace"
+     "summary": {
+       "total": 2,
+       "outcomes": {"FAILED": 1, "SUCCESS": 1},
+       "not_passed": [
+         {"id": "87d46b...", "name": "bad", "outcome": "FAILED",
+          "reason": "Test exited with exit code = 1", "dir": ".../2026-12-01T08-03-35.645144/bad"}
+       ]
+     },
+     "estimated_runtime": 225.0,
+     "schedule_metadata": {"...": "..."},
+     "status": {"category": "FAIL", "outcome": "FAILED", "reason": "One or more jobs did not pass"},
+     "timekeeper": {"...": "..."},
+     "measurements": {"scheduler": {}},
+     "allocation": {"...": "..."}
    }
+
+- ``state`` is ``pending`` (not yet submitted), ``queued``, ``running`` or ``finished``.
+  ``summary`` is ``null`` until the batch finishes.
+- ``scheduler.termination`` explains a scheduler-ended allocation (for example, the
+  ``--time`` limit) when the scheduler reports one.
+- ``times.queued`` and ``times.running`` are in seconds; ``summary.not_passed`` lists
+  every job in the batch that did not pass, with its reason and directory.
 
 resource_pool.json
 ~~~~~~~~~~~~~~~~~~

@@ -35,7 +35,7 @@ class CanaryHPCExecutor:
         if job is not None:
             self.jobs.append(job)
         else:
-            self.jobs.extend(cfg["jobs"])
+            self.jobs.extend(job["id"] for job in cfg["jobs"])
         if "CANARY_BATCH_ID" not in os.environ:
             os.environ["CANARY_BATCH_ID"] = self.batch
         elif self.batch != os.environ["CANARY_BATCH_ID"]:

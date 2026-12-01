@@ -2774,7 +2774,7 @@ def test_batch_timings_fallback_with_batch_lock(setup, tmp_path):
                 {
                     "id": "abc1234" * 9,
                     "session": session_name,
-                    "jobs": [fake_job_id],
+                    "jobs": [{"id": fake_job_id, "name": "fake"}],
                     "timekeeper": {
                         "_submitted": t_submitted,
                         "_staged": -1.0,
@@ -2875,7 +2875,7 @@ def test_query_jobs_last_activity_from_batch_lock(setup, tmp_path, capsys):
                 {
                     "id": "testbatch1" * 7,
                     "session": session_name,
-                    "jobs": [job_id],
+                    "jobs": [{"id": job_id, "name": "job"}],
                     "last_activity": expected_mtime,
                     "timekeeper": {},
                 }

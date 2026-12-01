@@ -23,7 +23,7 @@ def test_executor_resource_pool_fill_returns_batch_local_pool(tmp_path):
         "id": "batch-1",
         "session": "session-1",
         "workspace": str(workspace),
-        "jobs": ["job-1"],
+        "jobs": [{"id": "job-1", "name": "job-1"}],
     }
 
     (workspace / "batch.lock").write_text(json.dumps(config))
