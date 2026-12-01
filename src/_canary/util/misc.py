@@ -124,7 +124,7 @@ def argsort(sequence: Sequence) -> list[int]:
 
 
 @contextlib.contextmanager
-def paused_gc() -> Generator[None]:
+def paused_gc() -> Generator[None, None, None]:
     """Pause the cyclic garbage collector for a bounded burst of allocations.
 
     Building many long-lived objects (e.g. ``canary run`` setup) otherwise triggers
