@@ -394,7 +394,7 @@
           "summary": "List jobs as a JSON array. Default: latest run per distinct job across ALL sessions with session provenance. Use --session to scope to a single session.",
           "flags": {
             "--session": "Session name, prefix, or \"latest\". Default: cross-session latest-per-spec-id mode.",
-            "logs": "Each job record now includes a discovered `logs` array with name, path, size, and mtime for known workspace logs.",
+            "logs": "With --with logs (or --with logs:N for tails), each job record includes a `logs` array with name, path, size, and mtime for known workspace logs. Without it, records have no `logs`.",
             "--where": "Filter predicate. String: status.outcome==FAILED, status.category==PASS. Numeric: timings.running>60, timings.total<300. Operators: == != > < >= <=.",
             "--terse": "Compact single-line JSON.",
             "--digest": "Print a compact one-line-per-job summary: name CATEGORY. Combine with --where to filter.",
@@ -833,9 +833,12 @@
         ]
       },
       "log": {
-        "purpose": "Display session or job log files.",
+        "purpose": "Display session or job log files, list a job's logs, or search job logs.",
         "typical": [
-          "canary log JOBID"
+          "canary log JOBID",
+          "canary log JOBID --list",
+          "canary log --grep REGEX",
+          "canary log JOBID... --grep REGEX --context 2 --json"
         ]
       },
       "location": {

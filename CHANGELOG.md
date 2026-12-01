@@ -56,6 +56,11 @@ Other changes:
 - **`--snapshot-inputs` keys snapshots by destination** (`.canary/inputs/DEST`; two inputs
   with one name no longer collide), copies directories under the size limit, and
   inventories baseline files.
+- **`canary log --grep REGEX`** prints the matching lines of job logs as
+  `JOB:FILE:LINE:TEXT`: of the jobs named, or of every job's latest run. `--context N`,
+  `-f PATH`, `-e` and `--json` work with it; it exits 1 when nothing matched.
+- **`canary log JOB --list` prints the job's log paths**; it printed nothing without
+  `--json`.
 - **A job run below `--exec-prefix` gets `CANARY_SESSIONS_DIR`**, the workspace's sessions
   directory, so it finds upstreams that ran in earlier sessions.
 - **`canary.TestTimedOut` is public**, and a test that exits with its code (68) is

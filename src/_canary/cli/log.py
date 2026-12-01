@@ -10,6 +10,7 @@ import io
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Any
 
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
@@ -17,6 +18,7 @@ from .base import CanarySubcommand
 if TYPE_CHECKING:
     from ..config.argparsing import Parser
     from ..core.job import Job
+    from ..workspace.workspace import Workspace
 
 
 @hookimpl
@@ -32,7 +34,8 @@ class Log(CanarySubcommand):
     description = "Show the session or a job's log file"
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register ``testspec``, ``-e/--error``, ``-l/--lock``, ``-f/--file``, ``--tail``, and ``--raw`` arguments."""
+        """Register ``testspec``, ``-e/--error``, ``-l/--lock``, ``-f/--file``, ``--tail``,
+        ``--raw``, ``--json``, ``--list``, ``--grep`` and ``--context``."""
         group = parser.add_mutually_exclusive_group()
         group.add_argument(
             "-e",
@@ -79,6 +82,23 @@ class Log(CanarySubcommand):
             help="List known log-like files in the job workspace",
         )
         parser.add_argument(
+            "--grep",
+            metavar="REGEX",
+            default=None,
+            help=(
+                "Print the lines of the jobs' logs (or of -f PATH, or stderr with -e) that match "
+                "REGEX, as JOB:FILE:LINE:TEXT; with no job given, search every job's latest run. "
+                "Exits 1 if nothing matched"
+            ),
+        )
+        parser.add_argument(
+            "--context",
+            metavar="N",
+            type=int,
+            default=0,
+            help="With --grep, also print N lines before and after each match",
+        )
+        parser.add_argument(
             "testspec",
             nargs="*",
             help="Test name or TEST_ID.  If not given, the session log will be shown",
@@ -110,6 +130,11 @@ class Log(CanarySubcommand):
 
         workspace = Workspace.load()
 
+        if getattr(args, "grep", None) is not None:
+            if getattr(args, "list_logs", False):
+                raise ValueError("canary log: --grep and --list cannot be combined")
+            return grep(workspace, args)
+
         if not args.testspec:
             file = workspace.logs_dir / "canary.0.log"
             if file.exists():
@@ -131,6 +156,9 @@ class Log(CanarySubcommand):
             if getattr(args, "list_logs", False):
                 logs = list_existing_logs(job)
                 results.append({"id": job.id, "logs": logs})
+                if not getattr(args, "json", False):
+                    for log in logs:
+                        print(log["path"])
                 continue
             f = self.get_file_from_workspace(job, args)
             if f is None:
@@ -145,6 +173,60 @@ class Log(CanarySubcommand):
         if getattr(args, "json", False):
             print(json.dumps(results, indent=2))
         return 0
+
+
+def grep(workspace: "Workspace", args: argparse.Namespace) -> int:
+    """``canary log --grep``: matching log lines of the named jobs, or of every job."""
+    import re
+
+    from ..app.failure_analysis import grep_logs
+    from ..app.failure_analysis import job_from_result_row
+
+    pattern = re.compile(args.grep)
+    jobs: list[Any]
+    if args.testspec:
+        jobs = [workspace.find(job=testspec) for testspec in args.testspec]
+    else:
+        rows = sorted(workspace.db.get_results().values(), key=lambda row: row["spec_name"])
+        jobs = [job_from_result_row(workspace, row) for row in rows]
+    matches: list[dict[str, Any]] = []
+    for job in jobs:
+        names: list[str] | None = None
+        if args.workspace_file:
+            names = [args.workspace_file]
+        elif args.error:
+            if not getattr(job, "stderr", None):
+                continue
+            names = [job.stderr]
+        matches.extend(grep_logs(job, pattern, names=names, context=max(args.context, 0)))
+    if getattr(args, "json", False):
+        print(json.dumps(matches, indent=2))
+    else:
+        print_matches(matches, context=args.context > 0)
+    return 0 if matches else 1
+
+
+def print_matches(matches: list[dict[str, Any]], *, context: bool) -> None:
+    """Print *matches* as grep does: ``JOB:FILE:LINE:TEXT``, context lines as
+    ``JOB:FILE-LINE-TEXT``, overlapping context merged and runs separated by ``--``."""
+    files: dict[tuple[str, str], dict[int, tuple[str, str]]] = {}
+    for match in matches:
+        lines = files.setdefault((f"{match['name']}:{match['file']}", match["path"]), {})
+        first = match["line"] - len(match["before"])
+        for number, line in enumerate(match["before"], first):
+            lines.setdefault(number, ("-", line))
+        lines[match["line"]] = (":", match["text"])
+        for number, line in enumerate(match["after"], match["line"] + 1):
+            lines.setdefault(number, ("-", line))
+    started = False
+    for (where, _), lines in files.items():
+        previous: int | None = None
+        for number in sorted(lines):
+            if context and started and (previous is None or number != previous + 1):
+                print("--")
+            sep, line = lines[number]
+            print(f"{where}{sep}{number}{sep}{line}")
+            previous, started = number, True
 
 
 def reconstruct_log(file: str | Path) -> str:

@@ -41,6 +41,37 @@ def list_existing_logs(job: Any) -> list[dict[str, Any]]:
     return logs
 
 
+def grep_logs(
+    job: Any, pattern: re.Pattern[str], *, names: list[str] | None = None, context: int = 0
+) -> list[dict[str, Any]]:
+    """The lines of *job*'s logs (or of its files *names*) that *pattern* matches.
+
+    Each match gives the job, the file's name and path, the line number and text, and up to
+    *context* lines ``before`` and ``after`` it.
+    """
+    matches: list[dict[str, Any]] = []
+    for name in names or [log["name"] for log in list_existing_logs(job)]:
+        path = job.workspace.joinpath(name)
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        for index, line in enumerate(lines):
+            if pattern.search(line):
+                matches.append(
+                    {
+                        "id": job.id,
+                        "name": job.name,
+                        "file": name,
+                        "path": str(path),
+                        "line": index + 1,
+                        "text": line,
+                        "before": lines[max(0, index - context) : index],
+                        "after": lines[index + 1 : index + 1 + context],
+                    }
+                )
+    return matches
+
+
 def tail_lines(path: Path, n: int | None = None) -> list[str]:
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     if n is None or n <= 0 or len(lines) <= n:

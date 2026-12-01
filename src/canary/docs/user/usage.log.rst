@@ -30,3 +30,22 @@ Batch metadata and tails
 many-job triage, prefer structured metadata from ``canary query jobs --with logs`` or
 ``canary query session latest --expand-jobs --with logs:40`` so log paths and tails
 can be inspected without one subprocess per job.
+
+Searching logs
+--------------
+
+``canary log --grep REGEX`` prints the log lines that match, one per line as
+``JOB:FILE:LINE:TEXT``, so "which jobs logged X" is one command.  With no job given it
+searches the latest run of every job; ``-f PATH`` searches that file of each job instead,
+``-e`` its stderr, and ``--context N`` adds N lines around each match
+(``JOB:FILE-LINE-TEXT``).  ``--json`` prints the matches as objects.  It exits 1 when
+nothing matched:
+
+.. code-block:: console
+
+   $ canary log --grep 'MPI_ABORT|Segmentation fault'
+   solver.np=4:canary-out.txt:212:Segmentation fault (core dumped)
+   $ canary log --grep 'converged in' --context 2 solver.np=4
+
+``canary log JOB --list`` prints the paths of the job's log files.
+
