@@ -112,7 +112,7 @@ class Formatter(builtin_logging.Formatter):
             # \[ keeps Rich from reading the bracketed level name as markup
             name = record.levelname.lower()
             if color := level_color(record.levelno):
-                prefix = f"[bold {color}]\\[{name}][/] "
+                prefix = f"[bold]\\[[{color}]{name}[/{color}]][/bold] "
             else:
                 prefix = f"\\[{name}] "
             extra["prefix"] = prefix

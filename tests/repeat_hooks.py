@@ -82,15 +82,12 @@ if __name__ == "__main__":
 
 
 def _timeout_then_pass_case(counter: Path) -> str:
-    """First run sleeps past a tiny timeout; subsequent runs pass quickly."""
+    """First run times out; subsequent runs pass."""
     return f"""\
 import pathlib
 import sys
-import time
 
-import canary_pyt
-
-canary_pyt.directives.timeout("2s")
+import canary
 
 counter = pathlib.Path({str(counter)!r})
 
@@ -100,7 +97,7 @@ def test():
     n += 1
     counter.write_text(str(n))
     if n == 1:
-        time.sleep(30)
+        raise canary.TestTimedOut("first attempt")
 
 
 if __name__ == "__main__":

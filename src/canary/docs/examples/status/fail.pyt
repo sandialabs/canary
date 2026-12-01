@@ -11,7 +11,7 @@ canary_pyt.directives.keywords("fast")
 
 
 def test():
-    raise canary.TestFailed()
+    raise canary.TestFailed("This test fails by raising canary.TestFailed")
 
 
 if __name__ == "__main__":

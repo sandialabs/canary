@@ -17,11 +17,7 @@ from _canary.app.queries import job_document
 
 BODY = """\
 import sys
-import time
 import canary
-import canary_pyt
-
-canary_pyt.directives.timeout(2.0)
 
 def test():
     instance = canary.get_instance()
@@ -38,7 +34,7 @@ if __name__ == "__main__":
 AFTER = {
     "pass": "pass",
     "fail": "raise canary.TestFailed('on purpose')",
-    "timeout": "time.sleep(10)",
+    "timeout": "raise canary.TestTimedOut('on purpose')",
 }
 
 

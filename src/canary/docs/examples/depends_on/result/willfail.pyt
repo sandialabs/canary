@@ -6,6 +6,7 @@ import sys
 
 
 def willfail() -> int:
+    print("error: this test intentionally fails")
     sys.exit(1)
 
 

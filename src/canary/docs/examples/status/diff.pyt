@@ -11,7 +11,7 @@ canary_pyt.directives.keywords("fast")
 
 
 def test():
-    raise canary.TestDiffed()
+    raise canary.TestDiffed("This test intentionally diffs")
 
 
 if __name__ == "__main__":

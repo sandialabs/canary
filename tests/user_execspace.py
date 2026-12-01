@@ -49,14 +49,12 @@ if __name__ == "__main__":
 
 TIMEOUT_BODY = """\
 import sys
-import time
 import canary
-canary.directives.timeout(1)
 
 def test():
     with open("partial.dat", "w") as fh:
         fh.write("x")
-    time.sleep(30)
+    raise canary.TestTimedOut("on purpose")
 
 if __name__ == "__main__":
     sys.exit(test())

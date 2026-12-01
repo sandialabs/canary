@@ -30,9 +30,12 @@ pytestmark = [
 def _write_test(root: Path, marker: str, extra: str = "") -> None:
     (root / "tests").mkdir(parents=True)
     (root / "tests" / "t.pyt").write_text(
+        # canary is imported only while directives are read, so the job's own startup is
+        # quick and its grandchildren start well inside a short timeout.
         f"""import subprocess, sys, time
-import canary
-{extra}
+if __name__ != "__main__":
+    import canary
+    {extra}
 if __name__ == "__main__":
     py = sys.executable
     subprocess.Popen([py, "-c", "import time; time.sleep(300)", "{marker}"])

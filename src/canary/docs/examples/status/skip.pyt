@@ -11,7 +11,7 @@ canary_pyt.directives.keywords("fast")
 
 
 def test():
-    raise canary.TestSkipped()
+    raise canary.TestSkipped("This test is intentionally skipped by raising canary.TestSkipped")
 
 
 if __name__ == "__main__":

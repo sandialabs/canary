@@ -95,12 +95,16 @@ def test_two_listeners_share_the_spool_without_loss(tmp_path: Path) -> None:
     assert not any(db.queue.claimed.iterdir())
 
 
+# Runs until the test creates the release file, so the sessions overlap however slow the host
 SLOW = """\
-import sys, time
+import pathlib, sys, time
 import canary_pyt
 canary_pyt.directives.keywords("slow")
 def test():
-    time.sleep(4)
+    release = pathlib.Path({release!r})
+    deadline = time.time() + 60
+    while not release.exists() and time.time() < deadline:
+        time.sleep(0.05)
 if __name__ == "__main__":
     sys.exit(test())
 """
@@ -130,7 +134,8 @@ def canary(*args: str, cwd: Path) -> subprocess.Popen:
 
 
 def test_two_sessions_run_at_once(tmp_path: Path) -> None:
-    for name, text in {"slow": SLOW, "fast": FAST}.items():
+    release = tmp_path / "release"
+    for name, text in {"slow": SLOW.format(release=str(release)), "fast": FAST}.items():
         (tmp_path / name).mkdir()
         (tmp_path / name / f"{name}.pyt").write_text(text)
 
@@ -147,6 +152,7 @@ def test_two_sessions_run_at_once(tmp_path: Path) -> None:
     out2, _ = second.communicate(timeout=120)
     assert second.returncode == 0, out2
     assert first.poll() is None, "first session finished too early to overlap"
+    release.touch()
     out1, _ = first.communicate(timeout=120)
     assert first.returncode == 0, out1
 
