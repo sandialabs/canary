@@ -34,6 +34,7 @@ from ..persistence.listener import ResultListener
 from ..stop import StopExecution
 from ..util import logging
 from ..util.filesystem import atomic_write
+from ..util.misc import paused_gc
 from ..workspace import inuse
 from ..workspace.session import Session
 from ..workspace.view import ViewManager
@@ -210,7 +211,8 @@ class Engine:
         Returns:
             The resulting Session object.
         """
-        s = self.prepare(specs, session=session, inplace=inplace, only=only)
+        with paused_gc():
+            s = self.prepare(specs, session=session, inplace=inplace, only=only)
         return self.execute(s, view_t=view_t)
 
     def job_for(self, spec_id: str, *, session: str | None = None) -> Job:

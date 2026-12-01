@@ -5,14 +5,17 @@
 """Miscellaneous small utility functions used throughout canary.
 
 Includes type coercion (``boolean``), namespace conversion (``ns2dict``),
-sequence helpers (``dedup``, ``partition``, ``argsort``), and integer
-digit-counting (``digits``).
+sequence helpers (``dedup``, ``partition``, ``argsort``), integer
+digit-counting (``digits``), and ``paused_gc``.
 """
 
+import contextlib
+import gc
 from argparse import Namespace
 from types import SimpleNamespace
 from typing import Any
 from typing import Callable
+from typing import Generator
 from typing import Sequence
 
 
@@ -118,3 +121,21 @@ def argsort(sequence: Sequence) -> list[int]:
     """
     # http://stackoverflow.com/questions/3071415/efficient-method-to-calculate-the-rank-vector-of-a-list-in-python
     return sorted(range(len(sequence)), key=sequence.__getitem__)
+
+
+@contextlib.contextmanager
+def paused_gc() -> Generator[None]:
+    """Pause the cyclic garbage collector for a bounded burst of allocations.
+
+    Building many long-lived objects (e.g. ``canary run`` setup) otherwise triggers
+    collections that re-traverse everything built so far: ~25% of setup at 30000 files.
+    Reference counting still frees most garbage; reference cycles wait until exit.
+    Restores the previous state, so it nests and respects a caller's ``gc.disable()``.
+    """
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()

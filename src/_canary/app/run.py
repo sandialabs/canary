@@ -21,6 +21,7 @@ from ..engine import rerun
 from ..engine.engine import Engine
 from ..engine.rerun import StrategyType
 from ..util import logging
+from ..util.misc import paused_gc
 from ..util.rich import bold
 from ..util.string import pluralize
 from ..util.time import time_in_seconds
@@ -278,7 +279,8 @@ def run(options: RunOptions) -> int:
         workspace = open_workspace(work_tree)
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
-    specs = _resolve_specs(workspace, request, options)
+    with paused_gc():
+        specs = _resolve_specs(workspace, request, options)
     only = resolve_only(options.only, request.kind)
     inplace = request.kind == "viewpaths"
     session = Engine(workspace).run(specs, inplace=inplace, only=only, view_t=options.view)

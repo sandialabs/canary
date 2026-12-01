@@ -4,6 +4,7 @@
 
 """Tests for _canary.util.misc — pure utility functions."""
 
+import gc
 from argparse import Namespace
 from types import SimpleNamespace
 
@@ -15,6 +16,7 @@ from _canary.util.misc import dedup
 from _canary.util.misc import digits
 from _canary.util.misc import ns2dict
 from _canary.util.misc import partition
+from _canary.util.misc import paused_gc
 
 # ---------------------------------------------------------------------------
 # boolean
@@ -202,3 +204,28 @@ def test_argsort_strings():
     seq = ["banana", "apple", "cherry"]
     indices = argsort(seq)
     assert [seq[i] for i in indices] == ["apple", "banana", "cherry"]
+
+
+def test_paused_gc_disables_and_restores():
+    assert gc.isenabled()
+    with paused_gc():
+        assert not gc.isenabled()
+        with paused_gc():
+            assert not gc.isenabled()
+        assert not gc.isenabled()
+    assert gc.isenabled()
+
+    with pytest.raises(RuntimeError):
+        with paused_gc():
+            raise RuntimeError
+    assert gc.isenabled()
+
+
+def test_paused_gc_leaves_a_disabled_gc_disabled():
+    gc.disable()
+    try:
+        with paused_gc():
+            pass
+        assert not gc.isenabled()
+    finally:
+        gc.enable()
