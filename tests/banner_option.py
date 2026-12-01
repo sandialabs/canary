@@ -1,7 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""--banner/--no-banner before the subcommand wins over the subcommand's default."""
+"""--banner/--no-banner before the subcommand wins over the subcommand's default and -q."""
 
 import subprocess
 import sys
@@ -24,3 +24,5 @@ def test_global_banner_flag_overrides_the_subcommand_default(tmp_path):
     assert not _banner_shown(tmp_path, "--no-banner", "run", "--only", "all", ".")
     assert not _banner_shown(tmp_path, "info")  # other commands default to none
     assert _banner_shown(tmp_path, "--banner", "info")
+    assert not _banner_shown(tmp_path, "-q", "run", "--only", "all", ".")  # quiet drops it
+    assert _banner_shown(tmp_path, "-q", "--banner", "run", "--only", "all", ".")

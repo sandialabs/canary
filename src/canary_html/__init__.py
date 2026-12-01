@@ -55,6 +55,7 @@ def canary_addcommand(parser: canary.Parser) -> None:
 
 class Html(canary.CanarySubcommand):
     name = "html"
+    group = "reporting"
     description = (
         "Write or update an HTML report of the latest result of every job in the workspace"
     )

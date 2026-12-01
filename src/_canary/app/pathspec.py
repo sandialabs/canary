@@ -33,12 +33,15 @@ from ..generation.collect import vc_prefixes
 from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
 from ..generation.scanpaths import scanpath_from_item
+from ..util import logging
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 
 ScanPathPayload = dict[str, list[str]]  # root -> [files]; empty list means "scan all"
 ViewPathPayload = list[str]  # e.g. ["rel/path/%", ...]
 SpecIdPayload = list[str]  # full spec ids
+
+logger = logging.get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,12 +161,15 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
     """
     builder = builder if builder is not None else RequestBuilder()
     workspace = _load_workspace_or_none()
+    where = workspace.root if workspace else "no workspace"
+    logger.trace(f"classifying {len(items)} pathspec item(s) against {where}")
     possible_specs: list[str] = []
 
     for item in items:
         _classify_item(item, workspace, builder, possible_specs)
 
     _classify_possible_specs(possible_specs, workspace, builder)
+    logger.trace(f"pathspec classified as {builder.kind}")
     return builder
 
 

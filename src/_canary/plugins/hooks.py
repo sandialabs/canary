@@ -219,7 +219,7 @@ def add_show_capture_options(parser: "Parser") -> None:
         "--show-capture",
         nargs="?",
         choices=("o", "e", "oe", "no"),
-        group="console reporting",
+        group="output",
         command="run",
         default="no",
         const="oe",

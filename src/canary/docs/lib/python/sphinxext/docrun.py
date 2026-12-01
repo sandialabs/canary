@@ -40,7 +40,7 @@ Caching
 
 A single generational cache is stored at::
 
-    <sphinx-source-dir>/dccache.json
+    <sphinx-source-dir>/drcache.json
 
 The cache is split by the set of documents Sphinx is processing in the current
 build.
@@ -88,7 +88,7 @@ __version__ = "1.0"
 
 CACHE_SCHEMA = 2
 EXECUTION_MODEL = "temp-shell-json-v2"
-CACHE_FILENAME = "dccache.json"
+CACHE_FILENAME = "drcache.json"
 
 logger = sphinx_logging.getLogger("sphinxext.docrun")
 

@@ -42,6 +42,10 @@ def collect_specs(
     collector.parsing_policy = parsing_policy
     generators = collector.run()
     resolved = Generator(generators, workspace=root, on_options=on_options or []).run()
+    logger.trace(
+        f"collect_specs: {len(generators)} generator(s) -> {len(resolved)} spec(s), "
+        f"on_options={on_options} policy={parsing_policy}"
+    )
     pm = logger.progress_monitor("[bold]Caching[/] test specs")
     db.put_specs(resolved)
     pm.done()

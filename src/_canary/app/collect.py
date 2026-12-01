@@ -9,12 +9,15 @@ from typing import TYPE_CHECKING
 from typing import Literal
 
 from ..engine.engine import Engine
+from ..util import logging
 from ..workspace.workspace import Workspace
 from .options import field
 from .pathspec import resolve_scanpaths
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
+
+logger = logging.get_logger(__name__)
 
 
 @dataclass
@@ -52,4 +55,5 @@ def collect(options: CollectOptions, workspace: Workspace | None = None) -> list
     """Collect the specs under *options*' pathspec into *workspace* (the current one)."""
     scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
     workspace = workspace or Workspace.load()
+    logger.trace(f"collect: {len(scanpaths)} root(s) into {workspace.root}")
     return Engine(workspace).collect(scanpaths, options.on_options, options.parsing_policy)

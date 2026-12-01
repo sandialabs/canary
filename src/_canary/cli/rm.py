@@ -24,6 +24,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class RemoveWorkspace(CanarySubcommand):
     name = "rm"
+    group = "workspace"
     description = "Remove Canary workspace"
 
     def setup_parser(self, parser: "Parser"):

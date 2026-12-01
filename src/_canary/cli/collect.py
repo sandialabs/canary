@@ -23,6 +23,7 @@ class Collect(CanarySubcommand):
     """Scan paths for test generators, expand parametrized test cases, and store them in the workspace."""
 
     name = "collect"
+    group = "discovery"
     description = "Find and generate test cases"
 
     def setup_parser(self, parser: "Parser") -> None:

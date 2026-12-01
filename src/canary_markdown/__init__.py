@@ -55,6 +55,7 @@ def canary_addcommand(parser: canary.Parser) -> None:
 
 class Markdown(canary.CanarySubcommand):
     name = "markdown"
+    group = "reporting"
     description = (
         "Write or update a Markdown report of the latest result of every job in the workspace"
     )

@@ -28,6 +28,7 @@ logger = logging.get_logger(__name__)
 
 class ServerCommand(CanarySubcommand):
     name = "server"
+    group = "workspace"
     description = "Run and manage this workspace's request server"
 
     def setup_parser(self, parser: "Parser") -> None:

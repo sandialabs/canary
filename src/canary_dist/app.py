@@ -22,6 +22,8 @@ from _canary.app.run import run as run_session
 from .conductor import DistributedPoolConductor
 from .conductor import export_splitter
 
+logger = canary.get_logger(__name__)
+
 
 def parse_tags(value: str) -> list[str]:
     return [tag.strip() for tag in value.split(",") if tag.strip()]
@@ -123,6 +125,7 @@ def run(options: DistRunOptions) -> int:
     """Batch the selected jobs and run them across the pool; return the session's exit code."""
     server_url = options.server_url()
     install(options)
+    logger.trace(f"dist run: server {server_url}")
     conductor = DistributedPoolConductor(server_url=server_url)
     conductor.register(canary.config.pluginmanager)
     return run_session(options)

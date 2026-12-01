@@ -103,6 +103,10 @@ def run(options: HPCRunOptions) -> int:
     style = {"live_columns": LIVE_COLUMNS, **options.console_style}
     options = dataclasses.replace(options, console_style=style)
     install(options)
+    logger.trace(
+        f"hpc run: backend={backend} batchspec={options.hpc_batchspec} "
+        f"batch_workers={options.hpc_batch_workers}"
+    )
     forward_exec_prefix()
     conductor = CanaryHPCConductor(backend=backend)
     conductor.register(canary.config.pluginmanager)

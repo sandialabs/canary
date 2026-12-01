@@ -28,6 +28,7 @@ class Log(CanarySubcommand):
     """Display the session log or a specific job's stdout, stderr, or workspace file."""
 
     name = "log"
+    group = "results"
     description = "Show the session or a job's log file"
 
     def setup_parser(self, parser: "Parser") -> None:

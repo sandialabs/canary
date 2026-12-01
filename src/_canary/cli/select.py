@@ -24,6 +24,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Select(CanarySubcommand):
     name = "select"
+    group = "discovery"
     description = "Create tagged selection of tests"
 
     def setup_parser(self, parser: "Parser") -> None:

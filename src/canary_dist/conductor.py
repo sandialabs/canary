@@ -82,6 +82,9 @@ class DistributedPoolConductor:
 
         resource_capacity = self.dpool.max_capacity_by_type()
         resource_capacity["cpus"] = int(width)
+        logger.trace(
+            f"dist: batch width {width}, remote workers={workers}, capacity {resource_capacity}"
+        )
 
         batch_specs = create_batch_specs(
             jobs=runner.jobs,
@@ -129,6 +132,7 @@ class DistributedPoolConductor:
 
         executor = DistExecutor()
         max_workers = canary.config.getoption("workers") or -1
+        logger.trace(f"dist: dispatching {len(batches)} batch(es), max_workers={max_workers}")
 
         with ResourceQueueExecutor(queue, executor, max_workers=max_workers) as ex:
             ex.run(backend=self.backend.name)

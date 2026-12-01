@@ -37,6 +37,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Archive(CanarySubcommand):
     name = "archive"
+    group = "workspace"
     description = "Archive the current Canary workspace"
 
     def setup_parser(self, parser: "Parser") -> None:

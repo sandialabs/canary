@@ -177,7 +177,10 @@ class Selector:
         self.propagate()
         config.pluginmanager.hook.canary_select_modifyitems(selector=self)
         config.pluginmanager.hook.canary_select_report(selector=self)
-        return [spec for spec in self.specs if spec.id not in self.masked]
+        kept = [spec for spec in self.specs if spec.id not in self.masked]
+        names = ", ".join(type(rule).__name__ for rule in self.rules) or "none"
+        logger.trace(f"selected {len(kept)} of {len(self.specs)} spec(s); rules: {names}")
+        return kept
 
     def propagate(self) -> None:
         # Propagate masks

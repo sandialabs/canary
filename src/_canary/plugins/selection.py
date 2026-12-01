@@ -31,7 +31,7 @@ logger = logging.get_logger(__name__)
 def canary_addoption(parser: "Parser") -> None:
     """Register Selection-related command-line options.
 
-    This hook adds ``--show-excluded-tests`` to the console reporting
+    This hook adds ``--show-excluded-tests`` to the output
     group for the ``canary run`` command.
 
     Args:
@@ -39,7 +39,7 @@ def canary_addoption(parser: "Parser") -> None:
     """
     parser.add_argument(
         "--show-excluded-tests",
-        group="console reporting",
+        group="output",
         command=("run", "find", "select"),
         action="store_true",
         default=False,

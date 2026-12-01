@@ -16,6 +16,7 @@ logger = canary.get_logger(__name__)
 
 class GitLabMR(canary.CanarySubcommand):
     name = "gitlab-mr"
+    group = "reporting"
     description = (
         "Post a summary of the latest result of every job in the workspace "
         "to the current GitLab merge request"

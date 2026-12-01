@@ -31,6 +31,7 @@ class ConfigCmd(CanarySubcommand):
     """Display or modify Canary's layered configuration (local and global scopes)."""
 
     name = "config"
+    group = "help & configuration"
     description = "Get and set configuration options"
 
     def setup_parser(self, parser: "Parser") -> None:

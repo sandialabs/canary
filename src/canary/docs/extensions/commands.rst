@@ -29,6 +29,19 @@ The base class for all commands is ``CanarySubcommand``:
            print(f"Running with option: {args.option}")
            return 0
 
+``canary --help`` lists commands alphabetically under topic headings.  Set ``group`` to
+list a command with related commands.  The built-in headings are ``discovery``,
+``execution``, ``schedulers``, ``results``, ``reporting``, ``workspace`` and
+``help & configuration``; other headings follow them, and ungrouped
+commands are listed last under ``other commands``:
+
+.. code-block:: python
+
+   class MyReport(CanarySubcommand):
+       name = "my-report"
+       group = "reporting"
+       description = "Write my report"
+
 Command Registration
 --------------------
 

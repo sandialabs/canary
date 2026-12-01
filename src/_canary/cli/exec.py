@@ -28,6 +28,7 @@ class Exec(CanarySubcommand):
     """Execute a single job spec by ID, bypassing the normal session scheduler."""
 
     name = "exec"
+    group = "execution"
     description = "Execute a single job"
 
     def setup_parser(self, parser: "Parser") -> None:

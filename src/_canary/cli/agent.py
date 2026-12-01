@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 class Agent(CanarySubcommand):
     name = "agent"
+    group = "help & configuration"
     description = "Bootstrap agent-facing Canary guidance and skills"
 
     def setup_parser(self, parser: "Parser") -> None:

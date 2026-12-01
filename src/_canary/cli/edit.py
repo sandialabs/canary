@@ -25,7 +25,8 @@ class Edit(CanarySubcommand):
     """Look up the source file for a test spec and open it in the user's ``$EDITOR``."""
 
     name = "edit"
-    description = "open test files in $EDITOR"
+    group = "discovery"
+    description = "Open test files in $EDITOR"
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register the ``testspec`` positional argument."""

@@ -216,6 +216,7 @@ def canary_skills() -> dict[str, Any] | None:
 
 class HPC(canary.CanarySubcommand):
     name = "hpc"
+    group = "schedulers"
     aliases = ["batch"]
     description = "Manage and run job batches on an HPC scheduler"
 

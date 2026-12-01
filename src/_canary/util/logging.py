@@ -109,13 +109,12 @@ class Formatter(builtin_logging.Formatter):
         """Format a log record, injecting a colored level prefix and timestamp."""
         extra = {"timestamp": datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")}
         if not hasattr(record, "prefix"):
-            if level_color(record.levelno):
-                prefix = "[bold %s]%s[/]: " % (
-                    level_color(record.levelno),
-                    record.levelname.upper(),
-                )
+            # \[ keeps Rich from reading the bracketed level name as markup
+            name = record.levelname.lower()
+            if color := level_color(record.levelno):
+                prefix = f"[bold {color}]\\[{name}][/] "
             else:
-                prefix = f"{record.levelname.upper()}: "
+                prefix = f"\\[{name}] "
             extra["prefix"] = prefix
 
         record.__dict__.update(extra)
@@ -135,7 +134,7 @@ class JsonFormatter(builtin_logging.Formatter):
         extra = {"timestamp": datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")}
         if not hasattr(record, "prefix"):
             if record.levelno in (NOTSET, TRACE, DEBUG, INFO, WARNING, ERROR, CRITICAL):
-                prefix = f"{record.levelname.upper()}: "
+                prefix = f"[{record.levelname.lower()}] "
             else:
                 prefix = ""
             extra["prefix"] = prefix
@@ -198,7 +197,10 @@ class ProgressMonitor:
         # the stream between __init__ and done().  At DEBUG level other debug
         # statements fire between those two calls and corrupt the display, so we
         # fall back to a plain newline-terminated line just like CANARY_MAKE_DOCS.
-        self.enabled = os.getenv("CANARY_MAKE_DOCS") is None and get_level() > DEBUG
+        # Piped output can't be rewound either: the \r leaves both lines in the stream.
+        self.enabled = (
+            os.getenv("CANARY_MAKE_DOCS") is None and get_level() > DEBUG and _stream_isatty()
+        )
         self.message = message
         self.logger_name = logger_name
         self.start = time.monotonic()
@@ -218,8 +220,21 @@ class ProgressMonitor:
         get_logger(self.logger_name).log(self.levelno, self.message, extra=x)
 
 
+def _stream_isatty() -> bool:
+    """True if the root logger's console handler writes to a terminal."""
+    for handler in builtin_logging.getLogger().handlers:
+        if isinstance(handler, StreamHandler):
+            return bool(getattr(handler.stream, "isatty", lambda: False)())
+    return sys.stderr.isatty()
+
+
 class CanaryLogger(builtin_logging.Logger):
-    """Logger subclass that adds a ``progress_monitor`` convenience factory."""
+    """Logger subclass that adds ``trace`` and a ``progress_monitor`` convenience factory."""
+
+    def trace(self, msg: object, *args: object, **kwargs: Any) -> None:
+        """Log ``msg`` at ``TRACE`` level (shown with ``-vv``)."""
+        if self.isEnabledFor(TRACE):
+            self._log(TRACE, msg, args, **kwargs)
 
     def progress_monitor(self, message: str, levelno: int = INFO) -> ProgressMonitor:
         """Create and immediately start a ``ProgressMonitor`` for this logger.

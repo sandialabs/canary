@@ -164,6 +164,7 @@ class Engine:
             The created selection of JobSpecs.
         """
         specs = self.collect(scanpaths, on_options=on_options, parsing_policy=parsing_policy)
+        logger.trace(f"create_selection: {len(specs)} collected spec(s), tag={tag}")
         return self.selector.create_selection(
             tag,
             specs,
@@ -297,6 +298,10 @@ class Engine:
         jobs = self.build_jobs(specs, session_dir)
         self._select(jobs, only=only)
         ready = self._retarget(jobs, session_dir, inplace=inplace, reused=reuse_session)
+        logger.trace(
+            f"prepare: session {session_name} reused={reuse_session} parent={is_parent}: "
+            f"{len(specs)} spec(s), {len(jobs)} job(s), {len(ready)} unmasked"
+        )
 
         s = Session(name=session_dir.name, prefix=session_dir, jobs=ready, reused=reuse_session)
         if is_parent and not reuse_session:
@@ -326,6 +331,7 @@ class Engine:
         if view_t is None:
             last = ws.latest_view()
             view_t = last.settings if last is not None else ViewSettings.default()
+        logger.trace(f"execute: session {s.name} parent={is_parent} view={view_t}")
         view_manager = ViewManager(
             root=ws.root.parent,
             cache_dir=ws.cache_dir,
@@ -364,6 +370,7 @@ class Engine:
             s.save()
         if is_parent:
             self.register_latest_session(s)
+        logger.trace(f"execute: session {s.name} returncode={s.returncode}")
         return s
 
     def build_jobs(self, specs: list["JobSpec"], session_dir: Path) -> list[Job]:
@@ -385,6 +392,7 @@ class Engine:
             if fac := config.get_timeout_option("multiplier"):
                 timeout *= fac
             selector.add_rule(rules.SessionTimeoutRule(timeout=timeout))
+        logger.trace(f"runtime selection: only={only} session timeout={timeout}")
         selector.run()
 
     def _retarget(
@@ -428,6 +436,7 @@ class Engine:
         ready = [job for job in session.jobs if job.is_runnable()]
         runner = Runner(ready, session.name, context=context)
         session.ran = ready
+        logger.trace(f"{len(ready)} of {len(session.jobs)} job(s) runnable")
 
         if not ready:
             exit_code = 0 if config.getoption("empty_ok") else notests_exit_status

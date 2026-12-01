@@ -32,6 +32,7 @@ class Describe(CanarySubcommand):
     """Print YAML-formatted metadata for a test generator file or a workspace job/spec."""
 
     name = "describe"
+    group = "discovery"
     description = "Print information about a job file, job"
 
     def setup_parser(self, parser: "Parser") -> None:

@@ -29,6 +29,7 @@ class Run(CanarySubcommand):
     """
 
     name = "run"
+    group = "execution"
     description = "Find and run tests from a pathspec"
     epilog = "See canary help --pathspec for help on the path specification"
 

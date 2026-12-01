@@ -18,6 +18,7 @@ SKILL_HELP_QUERY = "__canary_skill_help__"
 
 class Learn(CanarySubcommand):
     name = "learn"
+    group = "help & configuration"
     description = "Query installed Canary capabilities and skills"
 
     def setup_parser(self, parser: "Parser") -> None:

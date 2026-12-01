@@ -24,6 +24,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Annotate(CanarySubcommand):
     name = "annotate"
+    group = "results"
     description = "Add records and measurements to a job's run"
     epilog = """\
 From inside a canary job (a shell script, a solver's wrapper), annotate that job; canary

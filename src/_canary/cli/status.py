@@ -43,6 +43,7 @@ class Status(CanarySubcommand):
     """Print a tabular or JSON summary of test results from the current workspace."""
 
     name = "status"
+    group = "results"
     description = "Print information about a test run"
 
     def setup_parser(self, parser: "Parser"):

@@ -28,6 +28,7 @@ class Info(CanarySubcommand):
     """Print a summary of the current workspace or of a named tag, with optional JSON output."""
 
     name = "info"
+    group = "results"
     description = "Print information about test session"
 
     def setup_parser(self, parser: "Parser") -> None:

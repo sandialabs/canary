@@ -30,6 +30,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Flux(canary.CanarySubcommand):
     name = "flux"
+    group = "schedulers"
     description = "Run Canary tests through Flux"
 
     def setup_parser(self, parser: "Parser") -> None:

@@ -49,6 +49,7 @@ class Fetch(CanarySubcommand):
     """Copy a bundled Canary asset into the current directory."""
 
     name = "fetch"
+    group = "help & configuration"
     description = "Fetch a Canary asset into the current directory"
     epilog = (
         "Available assets are contributed by installed plugins.\n\n"

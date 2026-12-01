@@ -19,6 +19,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class RunHook(CanarySubcommand):
     name = "runhook"
+    group = "execution"
     description = "Replay stored hooks against existing results"
     epilog = (
         "Examples:\n\n"

@@ -24,6 +24,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Init(CanarySubcommand):
     name = "init"
+    group = "workspace"
     description = "Initialize a Canary session"
 
     def setup_parser(self, parser: "Parser"):

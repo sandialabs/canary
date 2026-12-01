@@ -569,8 +569,9 @@ class ResourceQueueExecutor:
         # sub-INFO records it emits would write raw text directly to stderr
         # and corrupt the live table.  DEBUG records from worker processes
         # are therefore routed only to the JSON log file (below), which is
-        # the correct durable destination for per-job debug output.
-        handlers.append(logging.stream_handler(logging.INFO))
+        # the correct durable destination for per-job debug output.  -q still raises it.
+        self._store["stream_level"] = level = logging.get_level()
+        handlers.append(logging.stream_handler(max(logging.INFO, level)))
         for h in root.handlers:
             if isinstance(h, logging.FileHandler) and isinstance(
                 h.formatter, logging.JsonFormatter
@@ -588,7 +589,7 @@ class ResourceQueueExecutor:
         if listener := self._store.pop("logging_listener", None):
             listener.stop()
         logging.clear_handlers()
-        logging.add_handler(logging.stream_handler())
+        logging.add_handler(logging.stream_handler(self._store.pop("stream_level", logging.INFO)))
         for file in self._store.pop("json_file_handlers", []):
             h = logging.json_file_handler(file)
             logging.add_handler(h)

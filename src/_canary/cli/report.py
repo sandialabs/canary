@@ -58,6 +58,7 @@ OLD_ACTIONS: dict[str, tuple[str, ...]] = {
 
 class Report(CanarySubcommand):
     name = "report"
+    add_help = False
     description = "Deprecated: use canary junit, json, html, markdown, cdash or gitlab-mr"
 
     def setup_parser(self, parser: "Parser") -> None:

@@ -38,6 +38,7 @@ def canary_skills() -> dict[str, Any] | None:
 
 class CDash(canary.CanarySubcommand):
     name = "cdash"
+    group = "reporting"
     description = "Create, post and summarize CDash reports"
 
     def setup_parser(self, parser: "canary.Parser") -> None:

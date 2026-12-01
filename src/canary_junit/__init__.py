@@ -46,6 +46,7 @@ def canary_addcommand(parser: canary.Parser) -> None:
 
 class Junit(canary.CanarySubcommand):
     name = "junit"
+    group = "reporting"
     description = "Write a JUnit report of the latest result of every job in the workspace"
 
     def setup_parser(self, parser: canary.Parser) -> None:

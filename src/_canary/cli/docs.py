@@ -29,7 +29,8 @@ class Docs(CanarySubcommand):
     """Open the hosted Canary documentation in a browser, or build it locally with Sphinx."""
 
     name = "docs"
-    description = "open canary documentation in a web browser"
+    group = "help & configuration"
+    description = "Open canary documentation in a web browser"
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register ``open`` (default) and ``build`` subcommands with optional wipe/cache flags."""

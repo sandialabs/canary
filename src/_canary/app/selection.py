@@ -11,6 +11,7 @@ from typing import Any
 
 from ..engine.engine import Engine
 from ..persistence.database import NotASelection
+from ..util import logging
 from ..workspace.workspace import Workspace
 from .collect import CollectOptions
 from .options import field
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
 
 GROUP = "test spec selection"
+logger = logging.get_logger(__name__)
 
 
 class SelectionExists(ValueError):
@@ -118,14 +120,19 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
     filters = options.engine_filters()
     if options.pathspec or options.paths_file:
         scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
+        logger.trace(f"tag {options.tag!r}: choosing among {len(scanpaths)} scanned root(s)")
         return engine.create_selection(
             options.tag, scanpaths, options.on_options, options.parsing_policy, **filters
         )
     prefixes = [os.path.abspath(p) for p in options.from_root] or None
     if options.from_tag is None:
+        logger.trace(f"tag {options.tag!r}: choosing among all specs, prefixes={prefixes}")
         return engine.select(options.tag, prefixes, **filters)
     if not workspace.is_tag(options.from_tag):
         raise NotASelection(f"no selection {options.from_tag!r}")
+    logger.trace(
+        f"tag {options.tag!r}: choosing within tag {options.from_tag!r}, prefixes={prefixes}"
+    )
     return engine.select_from_tag(options.tag, options.from_tag, prefixes, **filters)
 
 

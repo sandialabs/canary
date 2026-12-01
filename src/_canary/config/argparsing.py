@@ -27,6 +27,16 @@ if TYPE_CHECKING:
 
 stat_names = pstats.Stats.sort_arg_dict_default
 
+COMMAND_GROUPS = (
+    "discovery",
+    "execution",
+    "schedulers",
+    "results",
+    "reporting",
+    "workspace",
+    "help & configuration",
+)
+
 
 def conditional_help(arg: str, suppress: bool = True) -> str:
     return arg if not suppress else argparse.SUPPRESS
@@ -196,6 +206,43 @@ class Parser(argparse.ArgumentParser):
 
         self.__subcommand_objects[command.name] = command
         self.__subcommand_parsers[command.name] = subparser
+
+    def format_help(self) -> str:
+        """List subcommands alphabetically under their ``group`` headings.
+
+        Built-in groups come first in :data:`COMMAND_GROUPS` order, then other groups
+        alphabetically, then ungrouped subcommands under ``other commands``.
+        """
+        subparsers = getattr(self, "subparsers", None)
+        if subparsers is None:
+            return super().format_help()
+        sections: dict[str, list[argparse.Action]] = {}
+        for choice in sorted(subparsers._choices_actions, key=lambda a: a.dest):
+            command = self.__subcommand_objects.get(choice.dest)
+            title = getattr(command, "group", None) or "other commands"
+            sections.setdefault(title, []).append(choice)
+
+        def rank(title: str) -> tuple[int, int, str]:
+            if title in COMMAND_GROUPS:
+                return (0, COMMAND_GROUPS.index(title), title)
+            return (1 if title != "other commands" else 2, 0, title)
+
+        ordered = sorted(sections.items(), key=lambda item: rank(item[0]))
+
+        formatter = self._get_formatter()
+        formatter.add_usage(self.usage, self._actions, self._mutually_exclusive_groups)
+        formatter.add_text(self.description)
+        for title, choices in ordered:
+            formatter.start_section(title)
+            formatter.add_arguments(choices)
+            formatter.end_section()
+        for action_group in self._action_groups:
+            formatter.start_section(action_group.title)
+            formatter.add_text(action_group.description)
+            formatter.add_arguments([a for a in action_group._group_actions if a is not subparsers])
+            formatter.end_section()
+        formatter.add_text(self.epilog)
+        return formatter.format_help()
 
     def get_command(self, cmdname: str) -> "CanarySubcommand | None":
         for name, command in self.__subcommand_objects.items():
@@ -414,40 +461,49 @@ def make_argument_parser(**kwargs):
         help="Load given plugin module name (multi-allowed). "
         "To avoid loading of plugins, use the `no:` prefix.",
     )
-    group = parser.add_argument_group("console reporting")
-    group.add_argument("-v", default=0, action="count", help="Increase console logging level by 1")
-    group.add_argument("-q", default=0, action="count", help="Decrease console logging level by 1")
+    group = parser.add_argument_group("output")
+    group.add_argument(
+        "-v",
+        default=0,
+        action="count",
+        help="More console output; repeat for more (-v debug, -vv trace)",
+    )
+    group.add_argument(
+        "-q",
+        default=0,
+        action="count",
+        help="Less console output; repeat for less (-q warnings, -qq errors, -qqq critical only)",
+    )
+    group.add_argument(
+        "-d", "--debug", action="store_true", default=None, help="Debug mode [default: %(default)s]"
+    )
+    group.add_argument(
+        "--color",
+        choices=("auto", "always", "never"),
+        default=None,
+        help="When to color output [default: auto]",
+    )
     group.add_argument(
         "--banner",
         dest="banner",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Print banner [default: on for run, off otherwise]",
+        help="Print banner [default: on for run unless -q, off otherwise]",
     )
-    parser.add_argument(
-        "-d", "--debug", action="store_true", default=None, help="Debug mode [default: %(default)s]"
+    group.add_argument(
+        "--no-pager",
+        dest="no_pager",
+        action="store_true",
+        default=None,
+        help="Do not page output (also settable via CANARY_NO_PAGER or config:no_pager)",
     )
-    parser.add_argument(
+    group.add_argument(
         "--echo",
         action="store_true",
         default=None,
         help=conditional_help(
             "Echo command line to the console [default: %(default)s]", suppress=not show_all
         ),
-    )
-    parser.add_argument(
-        "--color",
-        choices=("auto", "always", "never"),
-        default=None,
-        help="When to color output [default: auto]",
-    )
-    parser.add_argument(
-        "-P",
-        "--no-pager",
-        dest="no_pager",
-        action="store_true",
-        default=None,
-        help="Do not page output (also settable via CANARY_NO_PAGER or config:no_pager)",
     )
     group = parser.add_argument_group("profiling")
     group.add_argument(

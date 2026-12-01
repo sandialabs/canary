@@ -127,8 +127,7 @@ class Config:
         self.pluginmanager.hook.canary_addconfig(config=self)
         self.resource_manager.clear()
         self.data = validate_config(data, source="the merged configuration")
-        if self.get("debug"):
-            logging.set_level(logging.DEBUG)
+        Config._set_log_level(self)
 
     @staticmethod
     def factory() -> "Config":
@@ -224,9 +223,10 @@ class Config:
 
     @staticmethod
     def _set_log_level(config: "Config") -> None:
-        log_level = config.get("log_level")
-        if logging.get_level_name(logger.level) != log_level:
-            logging.set_level(log_level)
+        levelno = logging.get_levelno(config.get("log_level"))
+        if config.get("debug"):
+            levelno = min(levelno, logging.DEBUG)
+        logging.set_level(levelno, only="stream")
 
     def dump(self, file: IO[Any]) -> None:
         file.write(json.dumps(self.snapshot(), indent=2))
@@ -339,24 +339,11 @@ class Config:
             if fd := read_config_file(args.config_file):
                 data = validate_config(fd, source=f"configuration file {args.config_file}")
 
-        logging.set_level(logging.INFO)
         if args.color is not None:
             set_color_when(args.color)
 
-        if args.q or args.v:
-            level_index: int = log_levels.index(logging.INFO)
-            if args.q:
-                level_index = min(len(log_levels) - 1, level_index + args.q)
-            if args.v:
-                level_index = max(0, level_index - args.v)
-            levelno = log_levels[level_index]
-            data["log_level"] = logging.get_level_name(levelno)
-            logging.set_level(levelno)
-
         if args.debug:
             data["debug"] = True
-            data["log_level"] = "DEBUG"
-            logging.set_level(logging.DEBUG)
 
         if getattr(args, "no_pager", None):
             data["no_pager"] = True
@@ -366,6 +353,15 @@ class Config:
             data.update(validated_mods)
             if envmods := validated_mods.get("environment"):
                 self.apply_environment_mods(envmods)
+
+        # -v/-q step from the configured level; debug means at least DEBUG.
+        base = data.get("log_level") or self.get("log_level") or "INFO"
+        index = log_levels.index(logging.get_levelno(base)) + (args.q or 0) - (args.v or 0)
+        if data.get("debug") or self.get("debug"):
+            index = min(index, log_levels.index(logging.DEBUG))
+        levelno = log_levels[max(0, min(len(log_levels) - 1, index))]
+        data["log_level"] = logging.get_level_name(levelno)
+        logging.set_level(levelno, only="stream")
 
         persistent_plugins = data.get("plugins") or []
         session_plugins = normalize_plugin_specs(
@@ -392,9 +388,6 @@ class Config:
         self.data = merge(self.data, data)  # type: ignore
         self.options = args
         self.resource_manager.clear()
-
-        if self.data["debug"]:
-            logging.set_level(logging.DEBUG)
 
     def apply_environment_mods(self, envmods: dict[str, Any]) -> None:
         """Apply modifications to the environment

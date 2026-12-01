@@ -20,6 +20,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Location(CanarySubcommand):
     name = "location"
+    group = "results"
     description = "Print locations of test files and directories"
     epilog = """\
 If no options are give, -x is assumed."""

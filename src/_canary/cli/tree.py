@@ -21,6 +21,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Tree(CanarySubcommand):
     name = "tree"
+    group = "results"
     add_help = False
     description = "list contents of directories in a tree-like format"
 

@@ -59,6 +59,7 @@ Add the command with ``canary_addcommand`` and a ``canary.CanarySubcommand`` sub
 
    class Csv(canary.CanarySubcommand):
        name = "csv"
+       group = "reporting"
        description = "Write a CSV report of the latest result of every job"
 
        def setup_parser(self, parser: canary.Parser) -> None:

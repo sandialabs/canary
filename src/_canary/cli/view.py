@@ -19,6 +19,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class View(CanarySubcommand):
     name = "view"
+    group = "workspace"
     description = "Manage a workspace's view"
 
     def setup_parser(self, parser: "Parser") -> None:

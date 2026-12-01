@@ -19,6 +19,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Rebaseline(CanarySubcommand):
     name = "rebaseline"
+    group = "results"
     description = "Update baseline files from existing test results"
 
     def setup_parser(self, parser: "Parser") -> None:

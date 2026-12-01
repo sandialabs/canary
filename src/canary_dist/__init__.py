@@ -18,6 +18,7 @@ logger = canary.get_logger(__name__)
 
 class Distributed(canary.CanarySubcommand):
     name = "dist"
+    group = "schedulers"
     description = "Manage testing across a distributed pool of machines"
 
     def setup_parser(self, parser: "canary.Parser") -> None:

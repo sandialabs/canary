@@ -27,6 +27,9 @@ class CanarySubcommand:
       setup_parser: Called when the subcommand parser is initialized
       epilog: Epilog printed for ``canary my-subcommand --help``
       add_help: Whether to add subcommand to ``canary --help``
+      group: Heading the subcommand is listed under in ``canary --help``; built-in
+        headings are in :data:`~_canary.config.argparsing.COMMAND_GROUPS`.  Ungrouped
+        subcommands are listed under ``other commands``.
 
     """
 
@@ -34,6 +37,7 @@ class CanarySubcommand:
     description: str
     epilog: str | None = None
     add_help: bool = True
+    group: str | None = None
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register subcommand-specific arguments on *parser*."""

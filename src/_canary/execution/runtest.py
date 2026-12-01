@@ -130,6 +130,7 @@ def canary_runtests(runner: Runner, listeners: list[Callable[..., None]] | None 
         for name, file in user_hook_modules():
             logger.info(f"Using hooks from {file} ({name})")
         pm.canary_runtests_start(runner=runner)
+        logger.trace(f"canary_runtests: {len(runner.jobs)} job(s)")
         with runner.timeit():
             pm.canary_runtests(runner=runner)
     except TimeoutError:
@@ -224,6 +225,7 @@ def default_runtests(runner: Runner) -> bool:
         raise
     executor = JobExecutor()
     max_workers = config.getoption("workers") or -1
+    logger.trace(f"default_runtests: local process pool, max_workers={max_workers}")
     with ResourceQueueExecutor(
         queue, executor, max_workers=max_workers, event_bus=get_event_bus()
     ) as ex:
@@ -428,7 +430,7 @@ def canary_runtest_rebaseline(case: "Job") -> None:
 @hookimpl
 def canary_addoption(parser: "Parser") -> None:
     def add_group_argument(p: "Parser", *args: Any, **kwargs: Any):
-        p.add_argument(*args, group="console reporting", command="run", **kwargs)
+        p.add_argument(*args, group="output", command="run", **kwargs)
 
     add_group_argument(
         parser,

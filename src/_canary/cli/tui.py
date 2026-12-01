@@ -23,6 +23,7 @@ class Tui(CanarySubcommand):
     """Interactive terminal explorer for the current workspace's jobs and results."""
 
     name = "tui"
+    group = "results"
     description = "Explore the current workspace interactively in the terminal"
 
     def setup_parser(self, parser: "Parser") -> None:

@@ -376,7 +376,8 @@ def test_global_no_pager_flag_parses():
 
     ap = make_argument_parser()
     assert ap.parse_args(["--no-pager"]).no_pager is True
-    assert ap.parse_args(["-P"]).no_pager is True
+    with pytest.raises(SystemExit):
+        ap.parse_args(["-P"])
     assert ap.parse_args([]).no_pager is None
 
 

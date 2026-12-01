@@ -38,6 +38,7 @@ class Find(CanarySubcommand):
     """
 
     name = "find"
+    group = "discovery"
     description = "Search paths for test files"
     epilog = "See canary help --pathspec for help on the path specification"
 

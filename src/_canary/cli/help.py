@@ -19,6 +19,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 class Help(CanarySubcommand):
     name = "help"
+    group = "help & configuration"
     description = "Get help on canary and its commands"
 
     def setup_parser(self, parser: "Parser") -> None:

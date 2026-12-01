@@ -50,17 +50,19 @@ def main(argv: list[str] | None = None) -> int:
         config.pluginmanager.hook.canary_addcommand(parser=parser)
         config.pluginmanager.hook.canary_addoption(parser=parser)
         args = cmdline_parse(parser=parser, args=m.argv)
-        if args.banner is None:
-            # --banner/--no-banner before the subcommand wins; otherwise the subcommand's
-            # preference (set_defaults(banner_default=...)), else no banner.  (A subparser's
-            # set_defaults(banner=...) would silently override the global flag.)
-            args.banner = bool(getattr(args, "banner_default", False))
         if args.echo:
             a = [os.path.join(sys.prefix, "bin/canary")] + [_ for _ in m.argv if _ != "--echo"]
             sys.stderr.write(shlex.join(a) + "\n")
         if args.color:
             set_color_when(args.color)
         config.set_main_options(args)
+        if args.banner is None:
+            # --banner/--no-banner before the subcommand wins; otherwise the subcommand's
+            # preference (set_defaults(banner_default=...)) unless -q raised the level above
+            # INFO, else no banner.  (A subparser's set_defaults(banner=...) would silently
+            # override the global flag.)
+            default = bool(getattr(args, "banner_default", False))
+            args.banner = default and logging.get_level() <= logging.INFO
         print_banner()
         config.pluginmanager.hook.canary_configure(config=config)
         command = parser.get_command(args.command)
@@ -204,8 +206,7 @@ def determine_plugin_from_tb(tb: traceback.StackSummary) -> None | Any:
 def print_banner() -> None:
     if os.getenv("CANARY_MAKE_DOCS"):
         return
-    print_the_banner = config.getoption("banner") and logging.get_level() <= logging.INFO
-    if print_the_banner:
+    if config.getoption("banner"):
         print(colorize(banner()), file=sys.stderr)
 
 

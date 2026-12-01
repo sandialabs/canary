@@ -95,6 +95,7 @@ class Query(CanarySubcommand):
     """Structured inspection of Canary workspace data via job, session, sessions, jobs, compare, failures, and db subcommands."""
 
     name = "query"
+    group = "results"
     description = "Query workspace data"
     epilog = (
         "Agent shortcuts: -c QUERY, --skills QUERY, -j JOBID [PATH], -s SESSION [PATH]\n\n"

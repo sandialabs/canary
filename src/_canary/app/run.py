@@ -201,9 +201,12 @@ def resolve_only(requested: str | None, kind: str) -> str:
 def open_workspace(work_tree: str) -> Workspace:
     """The workspace at or enclosing *work_tree*, or a new one at *work_tree*."""
     try:
-        return Workspace.load(start=work_tree)
+        workspace = Workspace.load(start=work_tree)
     except NotAWorkspaceError:
+        logger.trace(f"no workspace at or above {work_tree}; creating one")
         return Workspace.create(path=work_tree)
+    logger.trace(f"reusing workspace {workspace.root}")
+    return workspace
 
 
 def wipe_workspace(work_tree: str) -> Workspace:
@@ -218,6 +221,7 @@ def wipe_workspace(work_tree: str) -> Workspace:
                 f"-w: {work_tree} is inside the workspace at {anchor}, which will not be "
                 f"wiped implicitly.  Run from {anchor} or use 'canary rm {anchor}' first."
             )
+    logger.trace(f"-w: replacing the workspace at {work_tree}")
     Workspace.detach(work_tree)
     return Workspace.create(path=work_tree)
 
@@ -227,6 +231,7 @@ def resolve_request(options: RunOptions) -> RequestNode:
     request = resolve_pathspec(options.pathspec, options.paths_file)
     if request is None or (isinstance(request, TagRequest) and not request.value):
         request = TagRequest(value=config.get("run:default_tag"))
+        logger.trace(f"no pathspec; running default tag {request.value!r}")
     return request
 
 
@@ -235,6 +240,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode, options: RunOptio
     kind, value = request.kind, request.value
     filters = options.engine_filters()
     if kind == "scanpaths":
+        logger.trace(f"scanning {len(value)} root(s) for a new selection")
         return Engine(workspace).create_selection(
             options.tag, value, options.on_options, options.parsing_policy, **filters
         )
@@ -256,6 +262,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode, options: RunOptio
         raise ValueError(f"Unknown run request kind: {kind!r}")
 
     Engine(workspace).apply_selection_rules(specs, **filters)
+    logger.trace(f"{kind} request resolved to {len(specs)} spec(s)")
     return specs
 
 
@@ -270,6 +277,7 @@ def run(options: RunOptions) -> int:
     if options.timeout:
         config.set("run:timeout", dict(options.timeout))
     request = resolve_request(options)
+    logger.trace(f"run: {request.kind} request, wipe={options.wipe}")
     work_tree = os.getcwd()
     if options.wipe:
         if request.kind != "scanpaths":
@@ -283,6 +291,7 @@ def run(options: RunOptions) -> int:
         specs = _resolve_specs(workspace, request, options)
     only = resolve_only(options.only, request.kind)
     inplace = request.kind == "viewpaths"
+    logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     session = Engine(workspace).run(specs, inplace=inplace, only=only, view_t=options.view)
     return session.returncode
 
@@ -299,6 +308,8 @@ def run_batch(spec_ids: list[str], session: str, workspace: Workspace) -> int:
     for spec in specs:
         if spec.id not in batch:
             spec.mask = Mask(True, reason="Job not in this batch")
+    n = len(specs) - len(batch)
+    logger.trace(f"run_batch: session {session}, {len(batch)} job(s), {n} masked upstream(s)")
     view_cfg = config.get("workspace:view")
     view = ViewSettings(**view_cfg) if view_cfg else ViewSettings.default()
     return Engine(workspace).run(specs, session=session, view_t=view, only="all").returncode

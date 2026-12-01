@@ -47,6 +47,9 @@ class CanaryHPCExecutor:
         n = len(self.jobs)
         logger.info(f"Selected {n} {canary.string.pluralize('test', n)} from batch {self.batch}")
         workspace = canary.Workspace.load(start=self.workspace)
+        logger.trace(
+            f"hpc exec: batch {self.batch[:7]} session {self.session} backend {self.backend.name}"
+        )
         f = workspace.logs_dir / f"canary.{self.batch[:7]}.log"
         canary.logging.add_handler(canary.logging.json_file_handler(f))
         return run_batch(self.jobs, self.session, workspace)

@@ -12,12 +12,15 @@ from ..engine.selection import filter_rules
 from ..engine.selector import Selector
 from ..generation.collect import Collector
 from ..generation.generate import Generator
+from ..util import logging
 from .collect import CollectOptions
 from .pathspec import resolve_scanpaths
 from .selection import SelectionFilters
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
+
+logger = logging.get_logger(__name__)
 
 
 @dataclass
@@ -29,7 +32,9 @@ def find(options: FindOptions) -> list["JobSpec"]:
     """The specs *options* finds, by name: collected, generated and selected, not stored."""
     collector = Collector()
     collector.parsing_policy = options.parsing_policy
-    collector.add_scanpaths(resolve_scanpaths(options.pathspec or ["."], options.paths_file))
+    scanpaths = resolve_scanpaths(options.pathspec or ["."], options.paths_file)
+    logger.trace(f"find: {len(scanpaths)} root(s), specs not stored")
+    collector.add_scanpaths(scanpaths)
     generator = Generator(collector.run(), workspace=Path.cwd(), on_options=options.on_options)
     specs = generator.run()
     selector = Selector(specs, Path.cwd())

@@ -431,3 +431,57 @@ def test_get_nested_subparser_raises_on_unknown_subcommand():
     parser = _make_parser_tree()
     with pytest.raises(KeyError, match=r"Unknown subcommand nope\. Available:"):
         parser.get_subparser("report::nope")
+
+
+def test_main_help_groups_commands_alphabetically():
+    from _canary.cli.base import CanarySubcommand
+
+    def command(name, group=None):
+        cls = type(name, (CanarySubcommand,), dict(name=name, description=f"{name} help"))
+        cls.group = group
+        return cls()
+
+    parser = make_argument_parser()
+    for cmd in (command("zeta"), command("json", "reporting"), command("alpha")):
+        parser.add_command(cmd)
+    parser.add_command(command("cdash", "reporting"))
+    parser.add_command(command("run", "execution"))
+    parser.add_command(command("mine", "custom"))
+    text = parser.format_help()
+    titles = [line for line in text.splitlines() if line and not line[0].isspace()]
+    order = ["execution:", "reporting:", "custom:", "other commands:"]
+    assert [t for t in titles if t in order] == order
+    assert text.index("alpha help") < text.index("zeta help")
+    assert text.index("cdash help") < text.index("json help")
+    assert text.count("zeta help") == 1
+
+
+@pytest.mark.parametrize(
+    "argv,level",
+    [
+        ([], "INFO"),
+        (["-v"], "DEBUG"),
+        (["-vvv"], "TRACE"),
+        (["-q"], "WARNING"),
+        (["-qq"], "ERROR"),
+        (["-qqqq"], "CRITICAL"),
+        (["-v", "-q"], "INFO"),
+        (["-d"], "DEBUG"),
+        (["-d", "-vv"], "TRACE"),
+        (["-d", "-q"], "DEBUG"),
+        (["-c", "log_level:ERROR"], "ERROR"),
+        (["-c", "log_level:ERROR", "-v"], "WARNING"),
+    ],
+)
+def test_verbosity_flags_set_console_level(argv, level):
+    from _canary.util import logging
+
+    logging.setup_logging()
+    held = logging.get_level()
+    try:
+        cfg = Config()
+        cfg.set_main_options(make_argument_parser().parse_args(argv))
+        assert cfg.get("log_level") == level
+        assert logging.get_level_name(logging.get_level()) == level
+    finally:
+        logging.set_level(held, only="stream")
