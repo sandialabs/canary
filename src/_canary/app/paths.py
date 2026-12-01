@@ -7,7 +7,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Callable
 
+from .. import config
 from ..workspace.workspace import Workspace
 from .failure_analysis import list_existing_logs
 
@@ -17,13 +19,53 @@ if TYPE_CHECKING:
 
 
 def remap_path(path: str | Path, *, root_at_creation: str | None, current_root: str | Path) -> str:
-    text = str(path)
+    """*path* moved from under *root_at_creation* to under *current_root*, if it was there."""
     if not root_at_creation:
-        return text
-    current = str(Path(current_root))
-    if text.startswith(root_at_creation):
-        return current + text[len(root_at_creation) :]
-    return text
+        return str(path)
+    return rebase(path, root_at_creation, current_root) or str(path)
+
+
+def rebase(path: str | Path, old: str | Path, new: str | Path) -> str | None:
+    """*path* under *new* instead of *old*, or None if *path* is not *old* or below it."""
+    text, old_text = str(path), str(Path(old))
+    if text == old_text:
+        return str(Path(new))
+    if text.startswith(old_text.rstrip("/") + "/"):
+        return str(Path(new) / text[len(old_text.rstrip("/")) + 1 :])
+    return None
+
+
+def source_remapper(workspace: Workspace) -> Callable[[str | Path, str | None], str]:
+    """A function giving where a source path recorded by a session is now.
+
+    The ``paths:remap`` rules (``[{from: OLD, to: NEW}]``) are tried first.  Otherwise a path
+    under the directory that held the workspace when the session ran (``root_at_creation``)
+    is moved with it: a workspace inside its source tree that moved with the tree.  Other
+    paths are returned as recorded.
+    """
+    rules = [(rule["from"], rule["to"]) for rule in config.get("paths:remap") or []]
+    anchor = workspace.root.parent
+    roots: dict[str, str | None] = {}
+
+    def root_of(session: str) -> str | None:
+        if session not in roots:
+            lock = workspace.sessions_dir / session / "session.lock"
+            try:
+                roots[session] = json.loads(lock.read_text()).get("root_at_creation")
+            except (OSError, ValueError):
+                roots[session] = None
+        return roots[session]
+
+    def remap(path: str | Path, session: str | None) -> str:
+        for old, new in rules:
+            if (moved := rebase(path, old, new)) is not None:
+                return moved
+        if session and (root := root_of(session)) and Path(root) != anchor:
+            if (moved := rebase(path, root, anchor)) is not None:
+                return moved
+        return str(path)
+
+    return remap
 
 
 def locate(
@@ -32,36 +74,29 @@ def locate(
     show_input: bool = False,
     show_source_dir: bool = False,
     show_log: bool = False,
+    remap: bool = True,
     start: Path | str | None = None,
 ) -> list[dict[str, str]]:
     """Return ``{"id", "path"}`` for each of *testspecs* in the current workspace.
 
     The path is the job's view entry if it exists, else its session directory;
     with *show_log* its first log file; with *show_input* / *show_source_dir* the
-    spec's input file or its directory.  Paths recorded under the workspace root
-    at session creation are remapped to the current root (the workspace may have
-    moved).  *start* is the workspace root or a path in it (default: the current directory).
+    spec's input file or its directory, where it is now (see :func:`source_remapper`)
+    unless *remap* is false.  *start* is the workspace root or a path in it (default:
+    the current directory).
     """
     workspace = Workspace.load(start) if start else Workspace.load()
-    root_at_creation = None
-    if latest := workspace.latest_session():
-        lock = workspace.sessions_dir / latest / "session.lock"
-        if lock.exists():
-            root_at_creation = json.loads(lock.read_text()).get("root_at_creation")
+    to_current = source_remapper(workspace)
     items = []
     for testspec in testspecs:
         f: Path | str
         if show_input or show_source_dir:
             spec: JobSpec = workspace.find(spec=testspec)
             f = spec.file if show_input else spec.file.parent
-            items.append(
-                {
-                    "id": spec.id,
-                    "path": remap_path(
-                        f, root_at_creation=root_at_creation, current_root=workspace.root.parent
-                    ),
-                }
-            )
+            if remap:
+                row = workspace.db.get_results([spec.id]).get(spec.id)
+                f = to_current(f, row["session"] if row else workspace.latest_session())
+            items.append({"id": spec.id, "path": str(f)})
         else:
             job: Job = workspace.find(job=testspec)
             if show_log:
@@ -72,12 +107,5 @@ def locate(
                     f = view.dir / job.view_path
                 else:
                     f = job.workspace.dir
-            items.append(
-                {
-                    "id": job.id,
-                    "path": remap_path(
-                        f, root_at_creation=root_at_creation, current_root=workspace.root.parent
-                    ),
-                }
-            )
+            items.append({"id": job.id, "path": str(f)})
     return items

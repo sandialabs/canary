@@ -112,6 +112,7 @@ config_schema = Schema(
         Optional("environment"): environment_schema,
         Optional("scratch"): any_schema,
         Optional("run"): run_schema,
+        Optional("paths"): {Optional("remap"): [{"from": str, "to": str}]},
         Optional("system"): any_schema,
         Optional("aliases"): {str: str},
     },

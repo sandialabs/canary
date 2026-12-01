@@ -12,6 +12,7 @@ import json as rawjson
 import math
 import numbers
 import os
+import shutil
 import traceback
 import uuid
 from abc import ABC
@@ -41,6 +42,7 @@ from .error import TestFailed
 from .error import TestSkipped
 from .error import TestTimedOut
 from .expression import Expression
+from .jobspec import BaselineCopyAction
 from .jobspec import BaselineScriptAction
 from .logscan import error_reason
 from .logscan import raised_reason
@@ -207,6 +209,8 @@ class Measurements:
 #: Set in a job's environment: its lock file, id and session (``canary annotate`` reads them).
 LOCKFILE_ENV = "CANARY_LOCKFILE"
 SESSIONS_DIR_ENV = "CANARY_SESSIONS_DIR"
+#: Largest input (file or directory, in bytes) ``--snapshot-inputs=small`` copies.
+SNAPSHOT_SMALL_LIMIT = 1_000_000
 JOB_ID_ENV = "CANARY_JOB_ID"
 SESSION_ENV = "CANARY_SESSION"
 
@@ -844,15 +848,11 @@ class Job(BaseJob):
             if copy_all_resources:
                 file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
                 self.workspace.copy(self.spec.file)
-                input_inventory.append(
-                    _input_record(self.spec.file, self.workspace.dir / self.spec.file.name, "copy")
-                )
+                input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))
             else:
                 file.write(f"[{prefix}] Linking {self.spec.file} to {self.workspace}\n")
                 self.workspace.link(self.spec.file)
-                input_inventory.append(
-                    _input_record(self.spec.file, self.workspace.dir / self.spec.file.name, "link")
-                )
+                input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "link"))
             for asset in self.spec.assets:
                 if asset.action not in ("copy", "link"):
                     continue
@@ -860,29 +860,28 @@ class Job(BaseJob):
                     raise MissingSourceError(asset.src)
                 try:
                     dest_name = asset.dst or asset.src.name
-                    dest_path = self.workspace.dir / dest_name
                     if asset.action == "copy" or copy_all_resources:
                         file.write(f"[{prefix}] Copying {asset.src} to {self.workspace}\n")
                         self.workspace.copy(asset.src, asset.dst)
-                        input_inventory.append(_input_record(asset.src, dest_path, "copy"))
+                        input_inventory.append(_input_record(asset.src, dest_name, "copy"))
                     else:
                         file.write(f"[{prefix}] Linking {asset.src} to {self.workspace}\n")
                         self.workspace.link(asset.src, asset.dst)
-                        input_inventory.append(_input_record(asset.src, dest_path, "link"))
+                        input_inventory.append(_input_record(asset.src, dest_name, "link"))
                 except Exception:
                     logger.exception("FAILED")
                     raise
+        for b in self.spec.baseline:
+            if isinstance(b, BaselineCopyAction):
+                input_inventory.append(
+                    _input_record(self.spec.file.parent / b.dst, str(b.src), "baseline")
+                )
         if snapshot_inputs != "none":
-            snapshot_dir = self.workspace.dir / ".canary" / "inputs"
-            snapshot_dir.mkdir(parents=True, exist_ok=True)
+            limit = SNAPSHOT_SMALL_LIMIT if snapshot_inputs == "small" else None
             for item in input_inventory:
-                src = Path(item["source"])
-                if not src.exists() or not src.is_file():
-                    continue
-                if snapshot_inputs == "small" and src.stat().st_size > 1_000_000:
-                    continue
-                target = snapshot_dir / src.name
-                target.write_bytes(src.read_bytes())
+                snapshot = Path(".canary/inputs") / item["dest"]
+                if _snapshot(Path(item["source"]), self.workspace.dir / snapshot, limit=limit):
+                    item["snapshot"] = str(snapshot)
         self.add_measurement("inputs", input_inventory, replace=True)
 
     def run(self) -> None:
@@ -1153,15 +1152,39 @@ class MissingSourceError(Exception):
     pass
 
 
-def _input_record(src: Path, dest: Path, kind: str) -> dict[str, Any]:
-    sha256 = None
-    if src.exists() and src.is_file():
-        sha256 = hashlib.sha256(src.read_bytes()).hexdigest()
+def _input_record(src: Path, dest: str, kind: str) -> dict[str, Any]:
+    """An ``inputs`` item: *src* placed at *dest* (relative to the job's directory).
+
+    Whether *src* still exists is asked when it matters (``--missing-inputs``), not here.
+    """
+    is_file = src.is_file()
     return {
         "source": str(src),
-        "dest": dest.name,
+        "dest": dest,
         "kind": kind,
-        "exists_now": src.exists(),
-        "size": src.stat().st_size if src.exists() and src.is_file() else None,
-        "sha256": sha256,
+        "size": src.stat().st_size if is_file else _tree_size(src) if src.is_dir() else None,
+        "sha256": hashlib.sha256(src.read_bytes()).hexdigest() if is_file else None,
+        "snapshot": None,
     }
+
+
+def _tree_size(path: Path) -> int:
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def _snapshot(src: Path, target: Path, *, limit: int | None) -> bool:
+    """Copy *src* (a file or directory) to *target* unless it is larger than *limit* bytes."""
+    if src.is_file():
+        size = src.stat().st_size
+    elif src.is_dir():
+        size = _tree_size(src)
+    else:
+        return False
+    if limit is not None and size > limit:
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_dir():
+        shutil.copytree(src, target, dirs_exist_ok=True)
+    else:
+        shutil.copyfile(src, target)
+    return True

@@ -82,6 +82,7 @@ def default_config_values() -> dict[str, Any]:
             "cache": {"dir": None},
         },
         "scratch": {},
+        "paths": {"remap": []},
         "system": {
             "sysname": uname.sysname,
             "nodename": uname.nodename,

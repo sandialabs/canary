@@ -625,11 +625,12 @@ def _exec_job(args: argparse.Namespace) -> int:
     session = getattr(args, "session", None)
 
     if getattr(args, "missing_inputs", False):
-        lockfile = job_lockfile(workspace, args.jobid, session=session)
-        data = json.loads(lockfile.read_text())
-        inputs = unnest_measurements(data.get("measurements") or {}).get("inputs", [])
-        missing = [item for item in inputs if not item.get("exists_now")]
-        print_json(missing, terse=args.terse)
+        from ..app.query_helpers import job_row
+        from ..app.query_helpers import missing_inputs
+
+        print_json(
+            missing_inputs(workspace, job_row(workspace, args.jobid, session)), terse=args.terse
+        )
         return 0
 
     if getattr(args, "all_runs", False):
@@ -719,13 +720,11 @@ def _exec_session(args: argparse.Namespace) -> int:
     if getattr(args, "missing_inputs", False):
         session_name = data.get("name", session_dir.name)
         rows = db_results_for_session(workspace, session_name)
-        missing: list[dict[str, Any]] = []
-        for row in rows:
-            job = workspace.find_job(row["id"])
-            lock_data = json.loads(job.lockfile.read_text())
-            inputs = unnest_measurements(lock_data.get("measurements") or {}).get("inputs", [])
-            missing.extend(item for item in inputs if not item.get("exists_now"))
-        result = missing
+        from ..app.paths import source_remapper
+        from ..app.query_helpers import missing_inputs
+
+        remap = source_remapper(workspace)
+        result = [item for row in rows for item in missing_inputs(workspace, row, remap)]
     if args.clean:
         result = clean(result)
     print_json(result, terse=args.terse)

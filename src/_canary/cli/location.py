@@ -55,7 +55,15 @@ If no options are give, -x is assumed."""
             default=False,
             help="Show the location of the test's source directory",
         )
-        parser.add_argument("--remap", default="auto", help="Path remapping mode")
+        parser.add_argument(
+            "--remap",
+            choices=("auto", "none"),
+            default="auto",
+            help=(
+                "Where -i and -s point: auto (default) applies the paths:remap rules and moves "
+                "paths that moved with the workspace; none shows them as recorded"
+            ),
+        )
         parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
         parser.add_argument("testspec", nargs="+", help="Test name or test id")
 
@@ -68,6 +76,7 @@ If no options are give, -x is assumed."""
             show_input=args.show_input,
             show_source_dir=args.show_source_dir,
             show_log=args.show_log,
+            remap=getattr(args, "remap", "auto") != "none",
         )
         if getattr(args, "json", False):
             json.dump(items, fp=__import__("sys").stdout, indent=2)

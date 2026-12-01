@@ -92,3 +92,76 @@ def test_exec_prefix_job_reads_an_upstream_from_an_earlier_session(moved, tmp_pa
     prefix.mkdir()
     run = canary(new, "run", "--only", "all", "--exec-prefix", str(prefix), "down.pyt")
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+INPUTS = """\
+import canary_pyt
+canary_pyt.directives.copy(src="a/data.txt", dst="a_data.txt")
+canary_pyt.directives.copy(src="b/data.txt", dst="b_data.txt")
+canary_pyt.directives.link("tree")
+canary_pyt.directives.baseline(src="out.txt", dst="gold.txt")
+if __name__ == "__main__":
+    open("out.txt", "w").write("ok\\n")
+"""
+
+
+def make_inputs_tree(root: Path) -> None:
+    root.mkdir(parents=True)
+    (root / "t.pyt").write_text(INPUTS)
+    for name in ("a", "b"):
+        (root / name).mkdir()
+        (root / name / "data.txt").write_text(f"{name}\n")
+    (root / "tree").mkdir()
+    (root / "tree" / "x.txt").write_text("x\n")
+    (root / "gold.txt").write_text("ok\n")
+
+
+def delete_sources(root: Path) -> None:
+    for item in root.iterdir():
+        if item.name not in (".canary", "TestResults"):
+            shutil.rmtree(item) if item.is_dir() else item.unlink()
+
+
+def test_inputs_of_a_moved_workspace_point_at_their_snapshots(tmp_path):
+    old, new = tmp_path / "old", tmp_path / "new"
+    make_inputs_tree(old)
+    run = canary(old, "run", "-w", "--snapshot-inputs", "all", ".")
+    assert run.returncode == 0, run.stdout + run.stderr
+    shutil.move(old, new)
+    assert json.loads(canary(new, "query", "job", "t", "--missing-inputs").stdout) == []
+
+    delete_sources(new)
+    missing = json.loads(canary(new, "query", "job", "t", "--missing-inputs").stdout)
+    by_dest = {item["dest"]: item for item in missing}
+    assert set(by_dest) == {"t.pyt", "a_data.txt", "b_data.txt", "tree", "out.txt"}
+    assert by_dest["out.txt"]["kind"] == "baseline"
+    for item in missing:
+        assert item["recorded_source"].startswith(str(old))
+        assert item["source"].startswith(str(new)), item  # moved with the workspace
+        assert Path(item["snapshot"]).exists(), item
+    assert Path(by_dest["a_data.txt"]["snapshot"]).read_text() == "a\n"
+    assert Path(by_dest["b_data.txt"]["snapshot"]).read_text() == "b\n"
+    assert (Path(by_dest["tree"]["snapshot"]) / "x.txt").read_text() == "x\n"
+
+    session = json.loads(canary(new, "query", "session", "latest", "--missing-inputs").stdout)
+    assert {(item["name"], item["dest"]) for item in session} == {("t", dest) for dest in by_dest}
+
+
+def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
+    src, ws = tmp_path / "src", tmp_path / "ws"
+    make_inputs_tree(src)
+    ws.mkdir()
+    assert canary(ws, "run", "-w", str(src)).returncode == 0
+    moved = tmp_path / "moved-src"
+    shutil.move(src, moved)
+
+    def location(*flags):
+        return Path(canary(ws, "location", *flags, "t").stdout.strip())
+
+    assert location("-i") == src / "t.pyt"  # not inferable: the workspace was not in it
+    rule = f"paths:\n  remap:\n  - from: {src}\n    to: {moved}\n"
+    (ws / ".canary" / "config.yaml").write_text(rule)
+    assert location("-i") == moved / "t.pyt"
+    assert location("-s") == moved
+    assert location("-i", "--remap", "none") == src / "t.pyt"
+    assert json.loads(canary(ws, "query", "job", "t", "--missing-inputs").stdout) == []

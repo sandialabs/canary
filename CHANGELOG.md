@@ -25,6 +25,9 @@ Breaking changes:
   `workspace`; its `files` and `not_passed` entries are relative too. Locks written by
   older canary, with absolute paths, still read: their paths are rebased to where the
   lock is now.
+- **`measurements.inputs` items no longer store `exists_now`**, which was always true;
+  `--missing-inputs` checks each source when asked. `dest` is the path relative to the
+  job directory (it was the last component only), and each item has `snapshot`.
 - **Log prefixes are `[info]`, `[warning]`, ...** instead of `INFO: `.
 - **`canary query failures` and `canary status --group` list every job that did not
   pass**, each in exactly one group: FAILED, DIFFED, ERROR, BROKEN, TIMEOUT, INVALID,
@@ -43,6 +46,16 @@ Breaking changes:
 
 Other changes:
 
+- **Source paths that moved can be remapped.** `paths:remap: [{from, to}]` in the workspace
+  config says where; paths under the old workspace root move with a workspace that was
+  inside its source tree. `canary location -i/-s` and `--missing-inputs` apply them on
+  path boundaries; `canary location --remap none` shows paths as recorded.
+- **`--missing-inputs` reports what is gone now**, with each input's job and session, the
+  source where it is now and as recorded, and its snapshot. `query session S
+  --missing-inputs` reads that session's runs, not each job's latest.
+- **`--snapshot-inputs` keys snapshots by destination** (`.canary/inputs/DEST`; two inputs
+  with one name no longer collide), copies directories under the size limit, and
+  inventories baseline files.
 - **A job run below `--exec-prefix` gets `CANARY_SESSIONS_DIR`**, the workspace's sessions
   directory, so it finds upstreams that ran in earlier sessions.
 - **`canary.TestTimedOut` is public**, and a test that exits with its code (68) is

@@ -2612,11 +2612,6 @@ def test_query_job_missing_inputs(setup, capsys):
     with working_dir(setup.results_path), canary.config.override():
         workspace = Workspace.load()
         job = next(job for job in workspace.load_jobs() if job.name == "f.a=1")
-        lock_data = json.loads(job.lockfile.read_text())
-        inputs = lock_data["measurements"].get("inputs", [])
-        if inputs:
-            inputs[0]["exists_now"] = False
-            job.lockfile.write_text(json.dumps(lock_data))
         args = argparse.Namespace(
             query_subcmd="job",
             jobid=job.id,
@@ -2633,8 +2628,7 @@ def test_query_job_missing_inputs(setup, capsys):
         )
         rc = _exec_job(args)
     assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert isinstance(rows, list)
+    assert json.loads(capsys.readouterr().out) == []  # its inputs are all there
 
 
 def test_location_json_uses_remapped_path(setup, capsys):

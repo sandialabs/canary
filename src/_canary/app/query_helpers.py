@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Callable
 
 from ..core.status import Outcome
 from ..util.query_data import parse_query
@@ -20,6 +21,7 @@ from .failure_analysis import list_existing_logs
 from .failure_analysis import normalize_signature
 from .failure_analysis import tail_lines
 from .paths import remap_path
+from .paths import source_remapper
 
 if TYPE_CHECKING:
     from ..core.job import Job
@@ -75,22 +77,62 @@ def resolve_job_id(workspace: Workspace, arg: str) -> str:
     return workspace.find_jobspec(arg).id
 
 
+def job_row(workspace: Workspace, jobid: str, session: str | None = None) -> dict[str, Any]:
+    """The result row of *jobid*'s latest run or, with *session* (a name, prefix, or
+    ``latest``), of that session's run; raises if there is none."""
+    job_id = resolve_job_id(workspace, jobid)
+    if session is None:
+        row = workspace.db.get_results([job_id]).get(job_id)
+        if row is None:
+            raise ValueError(f"{jobid}: no matching test job found in {workspace.root}")
+        return row
+    session_dir = resolve_session_dir(workspace, session)
+    row = job_row_in_session(workspace, job_id, session_dir.name)
+    if row is None:
+        raise ValueError(f"job {jobid!r} has no result in session {session_dir.name!r}")
+    return row
+
+
+def missing_inputs(
+    workspace: Workspace, row: dict[str, Any], remap: Callable[[str, str | None], str] | None = None
+) -> list[dict[str, Any]]:
+    """The inputs of the run in *row* whose source does not exist now, each with its job and
+    session, and its snapshot's path when the snapshot is there.
+
+    Sources are looked for where they are now (*remap*, default
+    :func:`~.paths.source_remapper`); ``recorded_source`` is the path as the run saw it.
+    """
+    remap = remap or source_remapper(workspace)
+    exec_dir = row_exec_dir(workspace, row)
+    inputs = _measurements(row.get("measurements")).get("inputs") or []
+    missing = []
+    for item in inputs:
+        source = remap(item["source"], row["session"])
+        if Path(source).exists():
+            continue
+        snapshot = exec_dir / item["snapshot"] if item.get("snapshot") else None
+        missing.append(
+            {
+                **item,
+                "source": source,
+                "recorded_source": item["source"],
+                "exists_now": False,
+                "snapshot": str(snapshot) if snapshot and snapshot.exists() else None,
+                "id": row["id"],
+                "name": row["spec_name"],
+                "session": row["session"],
+            }
+        )
+    return missing
+
+
 def job_lockfile(workspace: Workspace, jobid: str, session: str | None = None) -> Path:
     """Resolve *jobid* to its ``testcase.lock`` path, raising if not found.
 
     With *session* (a name, prefix, or ``latest``), return the lock file written
     by that session's run of the job rather than the job's latest run.
     """
-    job_id = resolve_job_id(workspace, jobid)
-    if session is None:
-        row = workspace.db.get_results([job_id]).get(job_id)
-        if row is None:
-            raise ValueError(f"{jobid}: no matching test job found in {workspace.root}")
-    else:
-        session_dir = resolve_session_dir(workspace, session)
-        row = job_row_in_session(workspace, job_id, session_dir.name)
-        if row is None:
-            raise ValueError(f"job {jobid!r} has no result in session {session_dir.name!r}")
+    row = job_row(workspace, jobid, session)
     lockfile = row_exec_dir(workspace, row) / "testcase.lock"
     if not lockfile.exists():
         raise FileNotFoundError(lockfile)

@@ -44,7 +44,8 @@ Useful job-focused options include:
 
 - ``--all-runs`` to show historical runs of the same job across sessions
 - ``--blockers`` to explain which dependency failures prevented the job from running
-- ``--missing-inputs`` to summarize staged-input problems
+- ``--missing-inputs`` to list the inputs whose source is gone, with their snapshots
+  (see :ref:`moving-a-workspace`)
 - ``--list`` to discover which child fields are available at the selected path
 
 Shortcut form:
@@ -129,6 +130,30 @@ traceback or known error line.
 When a passing job's log holds a traceback, canary adds a ``warning`` record to
 its result. ``compare`` lists passing jobs whose warning appeared or went away
 under ``warnings_changed``.
+
+.. _moving-a-workspace:
+
+Moving a workspace
+------------------
+
+A workspace can be moved or copied to another host: its lock files name sessions and jobs
+by relative path, so exec directories, logs and ``canary location`` resolve where the
+workspace is now.  Source paths (the test files and the inputs staged from them) are
+outside the workspace.  When the workspace was inside the source tree and the tree moved
+with it, canary moves them too.  Otherwise, say where they went in the workspace's
+``.canary/config.yaml``:
+
+.. code-block:: yaml
+
+   paths:
+     remap:
+     - from: /old/checkout
+       to: /new/checkout
+
+``canary location -i`` and ``-s`` (``--remap none`` shows paths as recorded) and
+``--missing-inputs`` use these rules.  Run with ``--snapshot-inputs=small`` (or ``all``)
+to keep a copy of each input in the job's ``.canary/inputs``; ``--missing-inputs`` names
+the copy of each input whose source is gone.
 
 Capabilities and skill shortcuts
 --------------------------------
