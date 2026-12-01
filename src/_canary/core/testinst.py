@@ -18,6 +18,7 @@ from ..util.filesystem import file_lock
 from ..util.paramview import MultiParameters
 from ..util.paramview import Parameters
 from .job import LOCKFILE_ENV
+from .job import SESSIONS_DIR_ENV
 from .job import JobState
 from .job import MeasurementExists
 from .job import default_author
@@ -266,7 +267,40 @@ def load_instance(
     if not file.exists():
         raise LockFileNotFoundError(file.as_posix())
     job = json.loads(file.read_text())
+    resolve_spaces(job, file)
     return from_job(job)
+
+
+def resolve_spaces(job: "Job", lockfile: Path) -> None:
+    """Point the execution spaces of *job*, loaded from *lockfile*, and its upstreams at
+    where they are now.
+
+    The job's own session directory is where its lock is, and so is that of upstreams run
+    in the same session.  Other sessions are siblings of it, unless ``CANARY_SESSIONS_DIR``
+    names the workspace's: below ``--exec-prefix`` a session's jobs run in the prefix while
+    earlier sessions stay in the workspace.
+    """
+    session_dir = lockfile.absolute().parent
+    for _ in job.workspace.path.parts:
+        session_dir = session_dir.parent
+    session = job.workspace.session
+    sessions_dir = Path(os.getenv(SESSIONS_DIR_ENV) or session_dir.parent)
+    seen: set[str] = set()
+
+    def rebase_upstreams(job: "Job") -> None:
+        for dep in job.dependencies:
+            if dep.job.id in seen:
+                continue
+            seen.add(dep.job.id)
+            if dep.job.workspace.session == session:
+                dep.job.workspace.root = session_dir
+            else:
+                dep.job.workspace.rebase(sessions_dir)
+            rebase_upstreams(dep.job)
+
+    if job.workspace.session is not None:
+        job.workspace.root = session_dir
+    rebase_upstreams(job)
 
 
 class MissingTestInstanceError(RuntimeError):

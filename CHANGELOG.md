@@ -18,6 +18,13 @@ Breaking changes:
   ID, why the allocation ended), `times`, a `summary` like the session's, `files`, and
   `jobs` as `{id, name}` (was bare IDs).
 - **The `-P` alias for `--no-pager` is removed.** It shadowed `collect -P`.
+- **Lock files name no path inside the workspace,** so a workspace can move.
+  `testcase.lock`'s `workspace` is `{path, session}` (no `root`); the session directory
+  is found from its name. `session.lock` drops `prefix`, and its `summary.not_passed`
+  entries give `exec_path` (relative to the session) instead of `dir`. `batch.lock` drops
+  `workspace`; its `files` and `not_passed` entries are relative too. Locks written by
+  older canary, with absolute paths, still read: their paths are rebased to where the
+  lock is now.
 - **Log prefixes are `[info]`, `[warning]`, ...** instead of `INFO: `.
 - **`canary query failures` and `canary status --group` list every job that did not
   pass**, each in exactly one group: FAILED, DIFFED, ERROR, BROKEN, TIMEOUT, INVALID,
@@ -36,6 +43,8 @@ Breaking changes:
 
 Other changes:
 
+- **A job run below `--exec-prefix` gets `CANARY_SESSIONS_DIR`**, the workspace's sessions
+  directory, so it finds upstreams that ran in earlier sessions.
 - **`canary.TestTimedOut` is public**, and a test that exits with its code (68) is
   TIMEOUT; it was FAILED.
 - **A passing job whose log holds a traceback gets a `warning` record**, and

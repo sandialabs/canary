@@ -27,6 +27,7 @@ from canary_hpc.batchspec import TestBatch as HPCBatch
 class FakeWorkspace:
     session = "fake-session"
     dir = Path("/sessions/fake-session/job")
+    path = Path("job")
 
 
 class FakeState:

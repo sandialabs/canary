@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from .. import config
+from ..core.job import SESSIONS_DIR_ENV
 from ..util import logging
 from ..util.hash import hashit
 from .hookspec import hookimpl
@@ -177,6 +178,7 @@ def canary_runtests_start(runner: "Runner") -> None:
         job.workspace.root = root
         exec_dir = Path(job.workspace.dir)
         _replace_dir_variables(job, old=host_dir, new=exec_dir)
+        job.variables[SESSIONS_DIR_ENV] = str(host_root.parent)
         redirects.append(
             _Redirect(job=job, host_root=host_root, host_dir=host_dir, exec_dir=exec_dir)
         )
@@ -212,6 +214,7 @@ def _restore(redirect: _Redirect, runner: "Runner") -> None:
     job = redirect.job
     job.workspace.root = redirect.host_root
     _replace_dir_variables(job, old=redirect.exec_dir, new=redirect.host_dir)
+    job.variables.pop(SESSIONS_DIR_ENV, None)
     if redirect.host_dir.exists():
         # Rewrite the lock so persisted paths refer to the session directory.
         try:

@@ -38,11 +38,22 @@ class ExecutionSpace:
         self.path = Path(self.path)
 
     def __serialize__(self) -> dict[str, Any]:
-        return {"root": self.root, "path": self.path, "session": self.session}
+        """``path`` and ``session`` only: a session's directory is found from its name, never
+        stored, so a workspace can move.  A space outside any session keeps its ``root``."""
+        if self.session is None:
+            return {"root": self.root, "path": self.path, "session": None}
+        return {"path": self.path, "session": self.session}
 
     @classmethod
     def __deserialize__(cls, d: dict) -> "ExecutionSpace":
-        return cls(**d)
+        """Without a stored ``root`` the space is unresolved until :meth:`rebase` is called;
+        a ``root`` stored by older canary is kept until then."""
+        return cls(root=d.get("root") or Path(), path=d["path"], session=d.get("session"))
+
+    def rebase(self, sessions_dir: Path) -> None:
+        """Put this space's session under *sessions_dir* (a workspace's ``sessions``)."""
+        if self.session is not None:
+            self.root = sessions_dir / self.session
 
     @classmethod
     def from_dict(cls, state: dict[str, Any]) -> "ExecutionSpace":

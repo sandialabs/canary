@@ -25,8 +25,7 @@ class DistributedPoolExecutor:
         self.config = TestBatch.loadconfig(workspace)
         self.session: str = self.config["session"]
         self.batch: str = self.config["id"]
-        assert workspace == self.config["workspace"]
-        self.workspace = Path(self.config["workspace"])
+        self.workspace = Path(workspace)
         self.jobs: list[str] = []
         if job is not None:
             self.jobs.append(job)

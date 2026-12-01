@@ -719,7 +719,7 @@ class TestBatch(BaseJob):
                         "name": job.name,
                         "outcome": job.status.outcome.name,
                         "reason": job.status.reason,
-                        "dir": str(job.workspace.dir),
+                        "exec_path": str(job.workspace.path),
                     }
                     for job in self.jobs
                     if not job.status.is_success()
@@ -737,12 +737,8 @@ class TestBatch(BaseJob):
         config = {
             "id": self.id,
             "session": self.session,
-            "workspace": str(self.workspace.dir),
             "jobs": [{"id": job.id, "name": job.name} for job in self],
-            "files": {
-                "script": str(self.workspace.dir / self.script),
-                "stdout": str(self.workspace.dir / self.stdout),
-            },
+            "files": {"script": str(self.script), "stdout": str(self.stdout)},
             "estimated_runtime": self.runtime,
             "schedule_metadata": self.spec.schedule_metadata,
             "status": serialize(self.status)["base"],

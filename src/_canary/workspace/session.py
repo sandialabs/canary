@@ -92,7 +92,6 @@ class Session:
         return {
             "name": self.name,
             "state": self.state,
-            "prefix": str(self.prefix),
             "root_at_creation": str(self.prefix.parent.parent.parent),
             "returncode": self.returncode if finished else None,
             "error": self.error,
@@ -112,7 +111,8 @@ class Session:
         }
 
     def summary(self) -> dict[str, Any]:
-        """Outcome counts, and every job that did not pass with why and where it ran."""
+        """Outcome counts, and every job that did not pass with why and where it ran (its
+        ``exec_path`` in this session)."""
         counts = Counter(job.status.outcome.name for job in self.jobs)
         not_passed = [
             {
@@ -120,7 +120,7 @@ class Session:
                 "name": job.name,
                 "outcome": job.status.outcome.name,
                 "reason": job.status.reason,
-                "dir": str(job.workspace.dir),
+                "exec_path": str(job.workspace.path),
             }
             for job in self.jobs
             if not job.status.is_success()

@@ -29,8 +29,7 @@ class CanaryHPCExecutor:
             raise ValueError(f"expected resource manager source to be 'hpc-batch' but got {src}")
         self.session: str = cfg["session"]
         self.batch: str = cfg["id"]
-        assert workspace == cfg["workspace"]
-        self.workspace = Path(cfg["workspace"])
+        self.workspace = Path(workspace)
         self.jobs: list[str] = []
         if job is not None:
             self.jobs.append(job)

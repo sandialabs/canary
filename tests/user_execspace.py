@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from _canary.core.testinst import load_instance
 from _canary.plugins import user_execspace as ues
 from _canary.testing import CanaryCommand
 from _canary.util import json_helper
@@ -198,7 +199,9 @@ def test_exec_prefix_runs_below_prefix_and_copies_back(tmp_path):
     for job in jobs:
         assert job.status.outcome.name == "SUCCESS"
         assert job.workspace.dir == session / job.name
-        assert _load_job(session / job.name).workspace.dir == session / job.name
+        lockfile = session / job.name / "testcase.lock"
+        assert str(prefix) not in lockfile.read_text()
+        assert Path(load_instance(lockfile).working_directory) == session / job.name
 
 
 def test_exec_prefix_failures_and_timeouts_are_copied(tmp_path):

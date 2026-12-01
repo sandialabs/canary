@@ -206,6 +206,7 @@ class Measurements:
 
 #: Set in a job's environment: its lock file, id and session (``canary annotate`` reads them).
 LOCKFILE_ENV = "CANARY_LOCKFILE"
+SESSIONS_DIR_ENV = "CANARY_SESSIONS_DIR"
 JOB_ID_ENV = "CANARY_JOB_ID"
 SESSION_ENV = "CANARY_SESSION"
 

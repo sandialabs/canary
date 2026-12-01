@@ -19,7 +19,7 @@ class DummyJob:
         self.mask = mask
         self.status = Status()
         self.status.set(outcome=outcome, reason=None if outcome == "SUCCESS" else "it broke")
-        self.workspace = types.SimpleNamespace(dir=Path("/sessions/s") / self.name)
+        self.workspace = types.SimpleNamespace(path=Path(self.name))
 
 
 def make_session(tmp_path: Path) -> Session:
@@ -74,7 +74,7 @@ def test_finished_session_summarizes_outcomes_and_what_did_not_pass(tmp_path: Pa
     assert data["summary"]["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
     [failed] = data["summary"]["not_passed"]
     assert failed["name"] == "b" and failed["outcome"] == "FAILED"
-    assert failed["reason"] == "it broke" and failed["dir"] == str(Path("/sessions/s/b"))
+    assert failed["reason"] == "it broke" and failed["exec_path"] == "b"
     assert data["excluded"] == {"previous result = SUCCESS": 3}
     assert data["environment"]["pid"] > 0 and data["environment"]["canary_version"]
 
@@ -97,7 +97,7 @@ def test_session_to_lock_data_lists_jobs_by_id_and_name(tmp_path: Path) -> None:
     data = session.to_lock_data()
 
     assert data["name"] == "session-1"
-    assert data["prefix"] == str(tmp_path / "sessions" / "session-1")
+    assert "prefix" not in data  # a session never names its own directory
     assert data["jobs"] == [{"id": "a" * 64, "name": "a"}, {"id": "b" * 64, "name": "b"}]
     assert "job_ids" not in data
 
