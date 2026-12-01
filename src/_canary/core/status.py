@@ -484,10 +484,10 @@ class Status:
         return self
 
     @classmethod
-    def TIMEOUT(cls, code: int = -1):
+    def TIMEOUT(cls, reason: str | None = None, code: int = -1):
         """Create a ``Status`` with outcome ``TIMEOUT``."""
         self = cls()
-        self.set(outcome=Outcome.TIMEOUT, code=code)
+        self.set(outcome=Outcome.TIMEOUT, reason=reason, code=code)
         return self
 
     @classmethod

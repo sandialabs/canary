@@ -207,9 +207,10 @@ class Status(CanarySubcommand):
             getattr(args, "group", False) or (not show_all and total > _AUTO_EXPAND_THRESHOLD)
         ) and not getattr(args, "output_json", False)
         if show_failure_summary:
-            non_pass = [r for r in all_rows if not r["status"].is_success()]
-            if non_pass:
-                console.print("\n" + _build_failure_summary(non_pass))
+            from ..app.failure_analysis import needs_triage
+
+            if triage := [r for r in all_rows if needs_triage(r)]:
+                console.print("\n" + _build_failure_summary(triage))
 
         if args.durations:
             console.print(format_durations(results, args.durations))
@@ -413,9 +414,9 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
 
 
 def _build_failure_summary(rows: list[dict]) -> str:
-    """Return a Rich-markup failure-summary block for *rows* (non-pass results).
+    """Return a Rich-markup failure-summary block for the failed and blocked jobs of *rows*.
 
-    Groups failures by ``(outcome, reason)`` and shows the job names in each
+    Groups them as ``canary query failures`` does and shows the job names in each
     group.  Includes hint lines for the next actions an analyst should take.
     """
     from ..app.failure_analysis import collect_failure_groups
@@ -423,7 +424,7 @@ def _build_failure_summary(rows: list[dict]) -> str:
 
     workspace = Workspace.load()
     groups = collect_failure_groups(workspace, rows)
-    total = len(rows)
+    total = sum(group["count"] for group in groups)
     noun = "job" if total == 1 else "jobs"
 
     lines: list[str] = [f"[bold]Failure summary[/bold] ({total} {noun}):"]

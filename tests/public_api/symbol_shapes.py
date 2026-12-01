@@ -21,7 +21,7 @@ def test_documented_aliases_point_at_their_targets():
 
 def test_test_script_exceptions_are_exception_types():
     """Test scripts raise these to signal outcomes, so they must be exceptions."""
-    for name in ("TestDiffed", "TestFailed", "TestSkipped"):
+    for name in ("TestDiffed", "TestFailed", "TestSkipped", "TestTimedOut"):
         cls = getattr(canary, name)
         assert isinstance(cls, type) and issubclass(cls, BaseException)
 

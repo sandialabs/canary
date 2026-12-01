@@ -173,6 +173,11 @@ Use Python exceptions for expected results:
 - ``canary.TestFailed``: Expected failure
 - ``canary.TestDiffed``: Expected difference
 - ``canary.TestSkipped``: Expected skip
+- ``canary.TestTimedOut``: The test ran out of time (``TIMEOUT``)
+
+The exception's message becomes the job's status reason.  A job that exits with any other
+nonzero code gets the first error in its log as its reason: a traceback's exception line, a
+known error such as ``command not found``, or the first ``ERROR:`` or ``error:`` line.
 
 Best Practices
 --------------

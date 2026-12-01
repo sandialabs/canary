@@ -422,8 +422,8 @@ class Query(CanarySubcommand):
             "--include-pass-with-errors",
             action="store_true",
             help=(
-                "Also include other PASS jobs whose logs contain a traceback or command error "
-                "(PASS_WITH_ERRORS jobs, whose finish hook failed, are always included)"
+                "Also include other PASS jobs whose logs contain a traceback or known error line "
+                "(failed, blocked and PASS_WITH_ERRORS jobs are always included)"
             ),
         )
         p_failures.add_argument("--terse", action="store_true", help="Compact single-line JSON")
@@ -604,9 +604,15 @@ def _exec_job(args: argparse.Namespace) -> int:
     from ..util.query_data import query_json
     from ..workspace.workspace import Workspace
 
+    blockers = getattr(args, "blockers", False)
+    for flag in ("recursive", "signatures"):
+        if getattr(args, flag, False) and not blockers:
+            sys.stderr.write(f"canary query job: --{flag} requires --blockers\n")
+            return 2
+
     workspace = Workspace.load()
 
-    if getattr(args, "blockers", False):
+    if blockers:
         info = job_blockers(
             workspace,
             args.jobid,
@@ -956,12 +962,14 @@ def _exec_compare(args: argparse.Namespace) -> int:
             "new_failures": 0,
             "still_failing": 0,
             "still_failing_signature_changed": 0,
+            "warnings_changed": 0,
             "missing_in_new": 0,
             "new_jobs": 0,
         },
         "fixed": [],
         "new_failures": [],
         "still_failing": [],
+        "warnings_changed": [],
         "missing_in_new": [],
         "new_jobs": [],
     }
@@ -987,6 +995,9 @@ def _exec_compare(args: argparse.Namespace) -> int:
             if compare_row.get("signature_changed"):
                 result["summary"]["still_failing_signature_changed"] += 1
             result["still_failing"].append(compare_row)
+        elif bucket == "warnings_changed":
+            result["summary"]["warnings_changed"] += 1
+            result["warnings_changed"].append(compare_row)
         elif bucket == "missing_in_new":
             result["summary"]["missing_in_new"] += 1
             result["missing_in_new"].append(compare_row)

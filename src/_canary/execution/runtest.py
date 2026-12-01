@@ -57,6 +57,7 @@ import rich
 
 from .. import config
 from ..core.job import Job
+from ..core.logscan import log_warning
 from ..events import get_event_bus
 from ..history import HistoryStore
 from ..plugins.hookspec import hookimpl
@@ -340,11 +341,27 @@ class JobExecutor:
 
             job.timekeeper.close(at=time.time())
             job.on_finish()
+            _record_log_warning(job)
 
             try:
                 job.save()
             except Exception:
                 logger.exception("Failed to save job %s", job.id[:7])
+
+
+def _record_log_warning(job: "Job") -> None:
+    """Add a ``warning`` record to a SUCCESS job whose log holds a traceback or error line.
+
+    XFAIL and XDIFF jobs are expected to log errors; PASS_WITH_ERRORS already says what went
+    wrong.
+    """
+    if job.status.outcome.name != "SUCCESS":
+        return
+    try:
+        if warning := log_warning(job):
+            job.add_record("warning", warning, author="canary")
+    except Exception:
+        logger.exception("Failed to scan the log of job %s for warnings", job.id[:7])
 
 
 def _record_finish_failure(job: "Job", exc: Exception) -> None:

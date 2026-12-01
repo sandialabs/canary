@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+from ..core.status import Outcome
 from ..util.query_data import parse_query
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
@@ -16,6 +17,7 @@ from .failure_analysis import collect_failure_groups
 from .failure_analysis import failure_signature_for_row
 from .failure_analysis import job_from_result_row
 from .failure_analysis import list_existing_logs
+from .failure_analysis import normalize_signature
 from .failure_analysis import tail_lines
 from .paths import remap_path
 
@@ -252,12 +254,21 @@ def job_blockers(
             "id": job.id,
             "name": job.name,
             "outcome": job.status.outcome.name,
-            "blocked_by": {"total_deps": 0, "failed": 0, "passed": 0, "root_signatures": []},
+            "blocked_by": {
+                "total_deps": 0,
+                "failed": 0,
+                "passed": 0,
+                "blocked": 0,
+                "skipped": 0,
+                "root_signatures": [],
+            },
         }
 
     dep_rows = workspace.db.get_results(list(dep_ids))
     failed_rows = [row for row in dep_rows.values() if row["status"].category.value == "FAIL"]
     passed_rows = [row for row in dep_rows.values() if row["status"].category.value == "PASS"]
+    not_run = [row for row in dep_rows.values() if row["status"].category.value == "NOTRUN"]
+    blocked = sum(1 for row in not_run if row["status"].outcome == Outcome.BLOCKED)
     root_signatures: list[dict[str, Any]] = []
     if signatures:
         grouped = collect_failure_groups(workspace, failed_rows)
@@ -274,6 +285,8 @@ def job_blockers(
             "total_deps": len(dep_ids),
             "failed": len(failed_rows),
             "passed": len(passed_rows),
+            "blocked": blocked,
+            "skipped": len(not_run) - blocked,
             "root_signatures": root_signatures,
         },
     }
@@ -675,14 +688,33 @@ def build_compare_row(
             )
         return compare_row
 
+    base_warning = log_warning_signature(workspace, base_row)
+    new_warning = log_warning_signature(workspace, new_row)
+    if base_warning != new_warning:
+        compare_row["kind"] = "warnings_changed"
+        compare_row["base_warning"] = base_warning
+        compare_row["new_warning"] = new_warning
+        return compare_row
     compare_row["kind"] = "unchanged_pass"
     return compare_row
+
+
+def log_warning_signature(workspace: Workspace, row: dict[str, Any]) -> str | None:
+    """The normalized signature of the ``warning`` record canary added to *row*'s run, if any."""
+    for record in row.get("records") or []:
+        if record.get("kind") == "warning" and record.get("author") == "canary":
+            return normalize_signature(record["record"]["signature"], workspace)
+    return None
 
 
 def compare_digest(compare_row: dict[str, Any]) -> str:
     base = compare_row.get("base") or "MISSING"
     new = compare_row.get("new") or "MISSING"
-    suffix = " [sig changed]" if compare_row.get("signature_changed") else ""
+    suffix = ""
+    if compare_row.get("signature_changed"):
+        suffix = " [sig changed]"
+    elif compare_row["kind"] == "warnings_changed":
+        suffix = " [warning changed]"
     return f"{compare_row['name']} {base}->{new}{suffix}"
 
 

@@ -42,6 +42,9 @@ from .error import TestSkipped
 from .error import TestTimedOut
 from .expression import Expression
 from .jobspec import BaselineScriptAction
+from .logscan import error_reason
+from .logscan import raised_reason
+from .logscan import read_log_tail
 from .status import Status
 from .timekeeper import Timekeeper
 
@@ -1019,11 +1022,37 @@ class Job(BaseJob):
         elif code == 0:
             self.status = Status.SUCCESS()
         elif code == Outcome.DIFFED.value:
-            self.status = Status.DIFFED(reason=f"Test exited with diff exit code = {code}")
+            reason = self.reason_from_log("TestDiffed")
+            self.status = Status.DIFFED(
+                reason=reason or f"Test exited with diff exit code = {code}"
+            )
         elif code == Outcome.SKIPPED.value:
-            self.status = Status.SKIPPED(reason=f"Test exited with skip exit code = {code}")
+            reason = self.reason_from_log("TestSkipped")
+            self.status = Status.SKIPPED(
+                reason=reason or f"Test exited with skip exit code = {code}"
+            )
+        elif code == Outcome.TIMEOUT.value:
+            reason = self.reason_from_log("TestTimedOut")
+            reason = reason or f"Test exited with timeout exit code = {code}"
+            self.status = Status.TIMEOUT(reason=reason)
         else:
-            self.status = Status.FAILED(code=code, reason=f"Test exited with exit code = {code}")
+            exception = "TestFailed" if code == Outcome.FAILED.value else None
+            reason = self.reason_from_log(exception) or f"Test exited with exit code = {code}"
+            self.status = Status.FAILED(code=code, reason=reason)
+
+    def reason_from_log(self, exception: str | None) -> str | None:
+        """Why the test exited, from its log: the message of the *exception* it raised, or with
+        no *exception*, its first error."""
+        for name in (self.stderr, self.stdout):
+            if not name or not (path := self.workspace.joinpath(name)).is_file():
+                continue
+            try:
+                text = read_log_tail(path)
+            except OSError:
+                continue
+            if reason := raised_reason(text, exception) if exception else error_reason(text):
+                return reason
+        return None
 
     def refresh(self) -> None:
         obj: Job

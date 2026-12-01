@@ -441,14 +441,14 @@
           ]
         },
         "failures": {
-          "summary": "Group failed and diffed jobs by normalized log-derived failure signature.",
+          "summary": "Group every failed, blocked and PASS_WITH_ERRORS job by normalized log-derived failure signature; each such job is in exactly one group.",
           "flags": {
             "--session": "Session name, prefix, or \"latest\".",
             "--where": "Optional job filter predicate applied before log analysis.",
             "--group-by": "Choose signature, exception, frame, reason, or file_path grouping.",
             "--frame-filter": "Regex used to prefer the most relevant traceback frame.",
             "--log": "Override which workspace log files are scanned. May be repeated.",
-            "--include-pass-with-errors": "Also include PASS jobs whose logs contain a traceback or command failure.",
+            "--include-pass-with-errors": "Also include other PASS jobs whose logs contain a traceback or known error line; clean passes are never listed.",
             "--terse": "Compact single-line JSON."
           },
           "output_fields": [
@@ -461,7 +461,7 @@
             "jobs",
             "secondary_errors"
           ],
-          "signature_sources": "Python tracebacks (including canary.TestFailed/TestDiffed raised by .pyt scripts, with the raising frame), shell command-not-found, segfaults, MPI aborts, and exodiff/vdiff messages; otherwise the job's status reason.",
+          "signature_sources": "Python tracebacks (including canary.TestFailed/TestDiffed raised by .pyt scripts, with the raising frame), shell command-not-found, segfaults, MPI aborts, and exodiff/vdiff messages; otherwise the job's status reason, else the group \"unattributed\". A BLOCKED job takes the most common signature of its failed upstreams, else \"blocked: no failing upstream\". --group-by applies to BLOCKED jobs too; --group-by reason groups by status.reason.",
           "examples": [
             "canary query failures",
             "canary query failures --group-by frame",
@@ -470,7 +470,7 @@
           ]
         },
         "compare": {
-          "summary": "Compare two sessions job-by-job and report fixed jobs, regressions, and still-failing signature changes.",
+          "summary": "Compare two sessions job-by-job and report fixed jobs, regressions, still-failing signature changes, and passing jobs whose logged warning (traceback) appeared or went away.",
           "flags": {
             "BASE_SESSION": "Baseline session name or prefix.",
             "NEW_SESSION": "New session name or prefix. Defaults to latest.",
@@ -487,6 +487,7 @@
             "fixed",
             "new_failures",
             "still_failing",
+            "warnings_changed",
             "missing_in_new",
             "new_jobs"
           ],

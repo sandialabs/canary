@@ -118,6 +118,18 @@ Use ``compare`` when you want to know what changed between two runs. Use
 ``failures`` when you want to collapse many failing jobs into a smaller number
 of likely root causes.
 
+Every failed (``TIMEOUT`` and ``INVALID`` included), blocked and
+``PASS_WITH_ERRORS`` job is in exactly one group. A job with no traceback, known
+error line or status reason goes to the ``unattributed`` group. A blocked job
+takes the most common signature among its failed upstreams, or goes to
+``blocked: no failing upstream`` when none failed (an upstream was skipped, say).
+``--include-pass-with-errors`` adds the other passing jobs whose logs hold a
+traceback or known error line.
+
+When a passing job's log holds a traceback, canary adds a ``warning`` record to
+its result. ``compare`` lists passing jobs whose warning appeared or went away
+under ``warnings_changed``.
+
 Capabilities and skill shortcuts
 --------------------------------
 

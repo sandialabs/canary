@@ -33,6 +33,7 @@ EXPECTED_PUBLIC_NAMES = frozenset(
         "TestDiffed",
         "TestFailed",
         "TestSkipped",
+        "TestTimedOut",
         "centered_parameter_space",
         "list_parameter_space",
         "random_parameter_space",

@@ -22,6 +22,7 @@ from _canary.config.config import Config
 from _canary.core.error import TestDiffed
 from _canary.core.error import TestFailed
 from _canary.core.error import TestSkipped
+from _canary.core.error import TestTimedOut
 from _canary.core.job import BaseJob
 from _canary.core.job import Job
 from _canary.core.jobspec import Artifact
@@ -102,6 +103,7 @@ __all__ = [
     "TestDiffed",
     "TestFailed",
     "TestSkipped",
+    "TestTimedOut",
     "AbstractSpecGenerator",
     "AbstractTestGenerator",
     "hookimpl",
