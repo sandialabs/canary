@@ -3,21 +3,27 @@
 # SPDX-License-Identifier: MIT
 
 import datetime
+import types
 from pathlib import Path
 from typing import Any
 from typing import cast
 
+from _canary.core.status import Status
 from _canary.workspace.session import Session
 
 
 class DummyJob:
-    def __init__(self, id: str, *, mask: Any = None) -> None:
+    def __init__(self, id: str, *, mask: Any = None, outcome: str = "SUCCESS") -> None:
         self.id = id
+        self.name = id[0]
         self.mask = mask
+        self.status = Status()
+        self.status.set(outcome=outcome, reason=None if outcome == "SUCCESS" else "it broke")
+        self.workspace = types.SimpleNamespace(dir=Path("/sessions/s") / self.name)
 
 
 def make_session(tmp_path: Path) -> Session:
-    jobs = [DummyJob("a" * 64), DummyJob("b" * 64)]
+    jobs = [DummyJob("a" * 64), DummyJob("b" * 64, outcome="FAILED")]
     session = Session(
         name="session-1", jobs=cast(Any, jobs), prefix=tmp_path / "sessions" / "session-1"
     )
@@ -40,7 +46,48 @@ def test_session_add_measurement(tmp_path: Path) -> None:
     assert session.measurements.data["score"] == 42
 
 
-def test_session_to_lock_data_stores_job_ids_not_jobs(tmp_path: Path) -> None:
+def finish(session: Session, returncode: int) -> None:
+    session.returncode = returncode
+    session.started_on = datetime.datetime(2026, 8, 20, 12, 0, 0)
+    session.finished_on = datetime.datetime(2026, 8, 20, 12, 1, 30)
+
+
+def test_unfinished_session_is_running_with_no_results_yet(tmp_path: Path) -> None:
+    data = make_session(tmp_path).to_lock_data()
+
+    assert data["state"] == "running"
+    assert data["returncode"] is None
+    assert data["started_on"] is None and data["finished_on"] is None
+    assert data["duration"] is None and data["summary"] is None
+
+
+def test_finished_session_summarizes_outcomes_and_what_did_not_pass(tmp_path: Path) -> None:
+    session = make_session(tmp_path)
+    session.excluded = {"previous result = SUCCESS": 3}
+    finish(session, 1)
+
+    data = session.to_lock_data()
+
+    assert data["state"] == "finished"
+    assert data["duration"] == 90.0
+    assert data["summary"]["total"] == 2
+    assert data["summary"]["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
+    [failed] = data["summary"]["not_passed"]
+    assert failed["name"] == "b" and failed["outcome"] == "FAILED"
+    assert failed["reason"] == "it broke" and failed["dir"] == str(Path("/sessions/s/b"))
+    assert data["excluded"] == {"previous result = SUCCESS": 3}
+    assert data["environment"]["pid"] > 0 and data["environment"]["canary_version"]
+
+
+def test_crashed_session_says_so(tmp_path: Path) -> None:
+    session = make_session(tmp_path)
+    finish(session, 1)
+    session.error = "RuntimeError: boom"
+
+    assert session.to_lock_data()["state"] == "crashed"
+
+
+def test_session_to_lock_data_lists_jobs_by_id_and_name(tmp_path: Path) -> None:
     session = make_session(tmp_path)
     session.returncode = 0
     session.started_on = datetime.datetime(2026, 8, 20, 12, 0, 0)
@@ -51,8 +98,8 @@ def test_session_to_lock_data_stores_job_ids_not_jobs(tmp_path: Path) -> None:
 
     assert data["name"] == "session-1"
     assert data["prefix"] == str(tmp_path / "sessions" / "session-1")
-    assert data["job_ids"] == ["a" * 64, "b" * 64]
-    assert "jobs" not in data
+    assert data["jobs"] == [{"id": "a" * 64, "name": "a"}, {"id": "b" * 64, "name": "b"}]
+    assert "job_ids" not in data
 
     assert data["returncode"] == 0
     assert data["started_on"] == "2026-08-20T12:00:00"
@@ -89,7 +136,7 @@ def test_session_save_writes_plain_json_manifest(tmp_path: Path) -> None:
     data = json.loads(lockfile.read_text())
 
     assert data["name"] == "session-1"
-    assert data["job_ids"] == ["a" * 64, "b" * 64]
+    assert [job["id"] for job in data["jobs"]] == ["a" * 64, "b" * 64]
     assert data["returncode"] == 3
     assert data["started_on"] == "2026-08-20T12:00:00"
     assert data["finished_on"] == "2026-08-20T12:01:30"
@@ -112,7 +159,7 @@ def test_session_save_creates_prefix_directory(tmp_path: Path) -> None:
 
 def test_session_load_lock_data_from_file(tmp_path: Path) -> None:
     session = make_session(tmp_path)
-    session.returncode = 9
+    finish(session, 9)
     session.add_measurement("agent", "sandi")
     session.save()
 
@@ -125,7 +172,7 @@ def test_session_load_lock_data_from_file(tmp_path: Path) -> None:
 
 def test_session_load_lock_data_from_directory(tmp_path: Path) -> None:
     session = make_session(tmp_path)
-    session.returncode = 4
+    finish(session, 4)
     session.save()
 
     data = Session.load_lock_data(session.prefix)

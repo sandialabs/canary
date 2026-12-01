@@ -177,9 +177,17 @@ def add_arguments(parser: Any, cls: Any) -> None:
 
 
 def install(options: Any) -> None:
-    """Make the fields of the dataclass *options* what ``config.getoption`` answers."""
+    """Make the fields of the dataclass *options* what ``config.getoption`` answers.
+
+    The set fields are also kept, as plain data, in ``run_request``; ``session.lock``
+    records them.
+    """
     for f in dataclasses.fields(options):
         setattr(config.options, f.name, getattr(options, f.name))
+    request = dataclasses.asdict(options)
+    config.options.run_request = {
+        k: v for k, v in request.items() if v not in (None, False, [], {})
+    }
 
 
 def from_namespace(cls: type[T], ns: argparse.Namespace) -> T:

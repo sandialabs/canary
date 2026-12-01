@@ -417,7 +417,7 @@ def test_set_workspace_dir_supports_relocated_workspace_dir(tmp_path):
     assert ws2.sessions_dir == moved / "sessions"
 
 
-def _finished_session(ws: Workspace, name: str, finished_on: str) -> None:
+def _finished_session(ws: Workspace, name: str, finished_on: str | None) -> None:
     (ws.sessions_dir / name).mkdir(parents=True)
     lock = {"name": name, "finished_on": finished_on}
     (ws.sessions_dir / name / "session.lock").write_text(json.dumps(lock))
@@ -428,7 +428,7 @@ def test_latest_session_is_the_one_that_finished_last(tmp_path):
     assert ws.latest_session() is None
     _finished_session(ws, "b-started-later", "2026-01-01T10:10:00")
     _finished_session(ws, "a-started-first", "2026-01-01T10:30:00")
-    _finished_session(ws, "c-still-running", "0001-01-01T00:00:00")
+    _finished_session(ws, "c-still-running", None)
     (ws.sessions_dir / "d-bad-lock").mkdir()
     (ws.sessions_dir / "d-bad-lock" / "session.lock").write_text("{not json")
     assert ws.latest_session() == "a-started-first"

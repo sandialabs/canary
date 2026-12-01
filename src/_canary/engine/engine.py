@@ -18,6 +18,7 @@ Session preparation and execution.
 import datetime
 import functools
 import os
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Callable
@@ -303,6 +304,8 @@ class Engine:
         )
 
         s = Session(name=session_dir.name, prefix=session_dir, jobs=ready, reused=reuse_session)
+        s.excluded = dict(Counter(job.mask.reason or "masked" for job in jobs if job.mask))
+        s.only = only
         if is_parent and not reuse_session:
             config.pluginmanager.hook.canary_sessionstart(session=s)
             s.save()

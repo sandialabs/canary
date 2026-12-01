@@ -51,27 +51,47 @@ human-readable creation time.
 session.lock
 ------------
 
-The ``session.lock`` file is the session manifest written at the end of each run.
-It records:
+The ``session.lock`` file is the session's record.  It is written when the session is
+prepared, so it fixes what was asked for before any job runs, and rewritten as the
+session starts and ends.  Like ``testcase.lock`` for a job, it can be read on its own
+(``canary query session latest``):
 
 .. code-block:: json
 
    {
-     "name": "2024-01-15T12-34-56.789012",
-     "prefix": ".canary/sessions/2024-01-15T12-34-56.789012",
-     "job_ids": ["job_id_1", "job_id_2", "job_id_3"],
-     "returncode": 0,
-     "started_on": "2024-01-15T12:34:56.789012",
-     "finished_on": "2024-01-15T12:35:12.345678",
+     "name": "2026-12-01T07-51-55.087502",
+     "state": "finished",
+     "returncode": 8,
+     "error": null,
+     "started_on": "2026-12-01T07:51:55.123275",
+     "finished_on": "2026-12-01T07:51:55.815927",
+     "duration": 0.69,
+     "summary": {
+       "total": 1,
+       "outcomes": {"FAILED": 1},
+       "not_passed": [
+         {"id": "787224...", "name": "bad", "outcome": "FAILED",
+          "reason": "Test exited with exit code = 1",
+          "dir": ".canary/sessions/2026-12-01T07-51-55.087502/bad"}
+       ]
+     },
+     "excluded": {"previous result = SUCCESS": 1},
+     "jobs": [{"id": "787224...", "name": "bad"}],
+     "request": {"command": "run", "pathspec": ["."], "only": "not_pass"},
+     "environment": {"canary_version": "26.12.1", "host": "node01", "user": "me",
+                     "pid": 210239, "cwd": "/work"},
      "argv": ["canary", "run", "."],
-     "config": {"canary": {"...": "..."}},
-     "measurements": {
-       "total_jobs": 42,
-       "successful": 40,
-       "failed": 2,
-       "runtime": 345.678
-     }
+     "config": {"...": "..."},
+     "measurements": {}
    }
+
+- ``state`` is ``running`` until the session ends, then ``finished``, or ``crashed`` if
+  canary itself raised (``error`` says what).  ``returncode``, ``finished_on``,
+  ``duration`` and ``summary`` are ``null`` while it runs.
+- ``summary.not_passed`` lists every job that did not pass, with its outcome, reason and
+  directory.  ``excluded`` counts the selected jobs that were not run, by reason.
+- ``request`` holds the options the command ran with (unset ones omitted);
+  ``environment`` says who ran the session, where, and with which canary.
 
 This file is written by ``canary`` and should not be edited manually.
 

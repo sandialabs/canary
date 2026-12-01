@@ -922,7 +922,7 @@ def test_query_session_whole_lock_file(setup, capsys):
 
     assert rc == 0
     assert data["name"] == setup.session.name
-    assert setup.f_a1_id in data["job_ids"]
+    assert setup.f_a1_id in [job["id"] for job in data["jobs"]]
 
 
 def test_query_session_field(setup, capsys):
@@ -937,7 +937,7 @@ def test_query_session_field(setup, capsys):
 
 def test_query_session_list_index(setup, capsys):
     with working_dir(setup.results_path), canary.config.override():
-        rc = run_query(session=setup.session.name, query=".job_ids[0]")
+        rc = run_query(session=setup.session.name, query=".jobs[0].id")
 
     captured = capsys.readouterr()
 
@@ -954,7 +954,7 @@ def test_query_latest_session_whole_lock_file_is_json(setup, capsys):
 
     assert rc == 0
     assert "name" in data
-    assert "job_ids" in data
+    assert "jobs" in data
 
 
 def _run_query_session_digest(setup, *, where=None):

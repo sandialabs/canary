@@ -9,11 +9,16 @@ A Session represents a specific execution run of a set of jobs within a workspac
 
 import dataclasses
 import datetime
+import getpass
+import os
+import socket
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from .. import config
+from .. import version
 from ..core.job import Job
 from ..core.job import Measurements
 from ..util import json_helper as json
@@ -35,6 +40,11 @@ class Session:
     finished_on: datetime.datetime = dataclasses.field(init=False, default=datetime.datetime.min)
     #: The jobs handed to the runner, a subset of ``jobs``.  Not persisted.
     ran: list[Job] = dataclasses.field(init=False, default_factory=list, repr=False)
+    #: Jobs selected but not run, counted by the reason they were excluded.
+    excluded: dict[str, int] = dataclasses.field(default_factory=dict)
+    #: The rerun strategy (``--only``) the session's jobs were chosen with.
+    only: str | None = None
+    environment: dict[str, Any] = dataclasses.field(default_factory=lambda: _environment())
 
     def __post_init__(self) -> None:
         """Validates session jobs.
@@ -62,25 +72,63 @@ class Session:
         """
         self.measurements.add_measurement(name, value)
 
+    @property
+    def state(self) -> str:
+        """``running`` until the session ends, then ``finished``, or ``crashed`` if canary
+        raised an exception that stopped it."""
+        if self.error:
+            return "crashed"
+        return "running" if self.finished_on == datetime.datetime.min else "finished"
+
     def to_lock_data(self) -> dict[str, Any]:
         """Return the session.lock manifest.
 
-        This is intentionally a manifest, not a full Session serialization.
-        Jobs are represented by ID only; authoritative job state lives in each
-        testcase.lock and in the workspace database.
+        Written when the session is prepared and rewritten as it starts and ends, so it
+        always says what was asked for and, once ``state`` is not ``running``, how it went.
+        Jobs appear by ID and name; each job's full record is its ``testcase.lock`` and its
+        row in the workspace database.
         """
+        finished = self.state != "running"
         return {
             "name": self.name,
+            "state": self.state,
             "prefix": str(self.prefix),
             "root_at_creation": str(self.prefix.parent.parent.parent),
-            "job_ids": [job.id for job in self.jobs],
-            "returncode": self.returncode,
+            "returncode": self.returncode if finished else None,
             "error": self.error,
-            "started_on": self.started_on.isoformat(),
-            "finished_on": self.finished_on.isoformat(),
+            "started_on": _iso(self.started_on),
+            "finished_on": _iso(self.finished_on),
+            "duration": (self.finished_on - self.started_on).total_seconds()
+            if finished and self.started_on != datetime.datetime.min
+            else None,
+            "summary": self.summary() if finished else None,
+            "excluded": dict(self.excluded),
+            "jobs": [{"id": job.id, "name": job.name} for job in self.jobs],
+            "request": {**_request(), **({"only": self.only} if self.only else {})},
+            "environment": self.environment,
             "argv": list(sys.argv),
             "config": config.snapshot(),
             "measurements": dict(self.measurements.data),
+        }
+
+    def summary(self) -> dict[str, Any]:
+        """Outcome counts, and every job that did not pass with why and where it ran."""
+        counts = Counter(job.status.outcome.name for job in self.jobs)
+        not_passed = [
+            {
+                "id": job.id,
+                "name": job.name,
+                "outcome": job.status.outcome.name,
+                "reason": job.status.reason,
+                "dir": str(job.workspace.dir),
+            }
+            for job in self.jobs
+            if not job.status.is_success()
+        ]
+        return {
+            "total": len(self.jobs),
+            "outcomes": dict(sorted(counts.items())),
+            "not_passed": not_passed,
         }
 
     def save(self) -> None:
@@ -97,3 +145,27 @@ class Session:
     @property
     def cases(self) -> list["Job"]:
         return self.jobs
+
+
+def _iso(when: datetime.datetime) -> str | None:
+    return None if when == datetime.datetime.min else when.isoformat()
+
+
+def _environment() -> dict[str, Any]:
+    """Who ran the session, where, and with which canary: what differs between sessions."""
+    try:
+        user = getpass.getuser()
+    except Exception:  # no login name in some containers
+        user = None
+    return {
+        "canary_version": version.__version__,
+        "host": socket.gethostname(),
+        "user": user,
+        "pid": os.getpid(),
+        "cwd": os.getcwd(),
+    }
+
+
+def _request() -> dict[str, Any]:
+    """The command and the options it ran with (``app.options.install``), unset ones left out."""
+    return {"command": config.getoption("command"), **(config.getoption("run_request") or {})}

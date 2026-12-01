@@ -542,8 +542,8 @@ class Workspace:
                 finished = json.loads(lockfile.read_text())["finished_on"]
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-            if not isinstance(finished, str) or finished.startswith("0001-"):
-                continue  # datetime.min: not finished
+            if not isinstance(finished, str):
+                continue  # still running
             if latest is None or (finished, lockfile.parent.name) > latest:
                 latest = (finished, lockfile.parent.name)
         return None if latest is None else latest[1]
