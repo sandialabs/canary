@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import json
 import os
 import tarfile
 from pathlib import Path
@@ -11,7 +12,6 @@ import pytest
 import _canary.workspace.workspace as _workspace_module
 from _canary.cli.archive import Archive
 from _canary.cli.rm import RemoveWorkspace
-from _canary.engine.engine import Engine
 from _canary.util.filesystem import working_dir
 from _canary.workspace.view import ResultsView
 from _canary.workspace.view import ViewSettings
@@ -92,7 +92,6 @@ def test_create_and_load_workspace(chdir_tmp):
     ws = Workspace.create(root)
     assert (ws.root / "WORKSPACE.TAG").exists()
     assert (ws.root / "VERSION").exists()
-    assert ws.refs_dir.exists()
     assert ws.sessions_dir.exists()
     assert ws.cache_dir.exists()
     assert ws.tmp_dir.exists()
@@ -415,37 +414,24 @@ def test_set_workspace_dir_supports_relocated_workspace_dir(tmp_path):
     ws2 = Workspace.load()
 
     assert ws2.root == moved
-    assert ws2.refs_dir == moved / "refs"
     assert ws2.sessions_dir == moved / "sessions"
 
 
-def test_register_latest_session_recreates_missing_refs_dir(tmp_path):
-    """register_latest_session() must not crash when .canary/refs is missing.
+def _finished_session(ws: Workspace, name: str, finished_on: str) -> None:
+    (ws.sessions_dir / name).mkdir(parents=True)
+    lock = {"name": name, "finished_on": finished_on}
+    (ws.sessions_dir / name / "session.lock").write_text(json.dumps(lock))
 
-    A workspace opened via Workspace.load() may lack the refs directory
-    (relocated snapshots, partially-deleted trees, or an older layout).  The
-    pointer write must self-heal the directory rather than raising
-    FileNotFoundError and losing an otherwise-successful run.
-    """
-    import types
 
-    proj = tmp_path / "project"
-    proj.mkdir()
-    ws = Workspace.create(proj)
-
-    # Simulate a workspace whose refs directory never existed / was removed.
-    import shutil
-
-    shutil.rmtree(ws.refs_dir)
-    assert not ws.refs_dir.exists()
-
-    session = types.SimpleNamespace(prefix=ws.sessions_dir / "sess-1")
-    Engine(ws).register_latest_session(session)  # type: ignore[arg-type]
-
-    assert ws.refs_dir.exists()
-    latest = ws.refs_dir / "latest"
-    assert latest.exists()
-    assert latest.read_text().strip() == "../sessions/sess-1"
+def test_latest_session_is_the_one_that_finished_last(tmp_path):
+    ws = Workspace.create(tmp_path)
+    assert ws.latest_session() is None
+    _finished_session(ws, "b-started-later", "2026-01-01T10:10:00")
+    _finished_session(ws, "a-started-first", "2026-01-01T10:30:00")
+    _finished_session(ws, "c-still-running", "0001-01-01T00:00:00")
+    (ws.sessions_dir / "d-bad-lock").mkdir()
+    (ws.sessions_dir / "d-bad-lock" / "session.lock").write_text("{not json")
+    assert ws.latest_session() == "a-started-first"
 
 
 def test_set_workspace_dir_accepts_anchor_dir(tmp_path):
@@ -563,28 +549,6 @@ def test_latest_view_ignores_corrupt_cache_file(tmp_path):
     cache.write_text("{not json")
 
     assert ws.latest_view() is None
-
-
-def test_register_latest_session_uses_atomic_write(tmp_path, monkeypatch):
-    import types
-
-    proj = tmp_path / "project"
-    proj.mkdir()
-    ws = Workspace.create(proj)
-    session = types.SimpleNamespace(prefix=ws.sessions_dir / "sess-1")
-
-    calls: list[tuple[Path, str]] = []
-
-    def fake_atomic_write(path: Path, text: str) -> None:
-        calls.append((path, text))
-
-    monkeypatch.setattr("_canary.engine.engine.atomic_write", fake_atomic_write)
-
-    Engine(ws).register_latest_session(session)  # type: ignore[arg-type]
-
-    assert calls == [
-        (ws.refs_dir / "latest", os.path.relpath(str(session.prefix), str(ws.refs_dir)))
-    ]
 
 
 def test_create_workspace_renames_temp_dir_atomically(tmp_path, monkeypatch):

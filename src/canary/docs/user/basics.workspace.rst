@@ -94,8 +94,6 @@ The ``.canary/`` directory has the following internal layout:
    ├── VERSION                # Workspace format version (do not edit)
    ├── config.yaml            # Workspace-specific configuration (safe to edit)
    ├── workspace.sqlite3      # Main database (do not edit manually)
-   ├── refs/
-   │   └── latest             # Relative symlink to most recent session
    ├── sessions/              # One subdirectory per execution run
    │   └── {session_name}/
    │       ├── session.lock   # Session manifest
@@ -120,10 +118,6 @@ Key files and directories:
   source-file/view mappings (``specs_meta`` table).  Use ``canary`` commands to
   query or modify this data — do not edit the file directly.
 
-``refs/latest``
-  A relative path reference pointing to the most recently completed session.
-  Updated automatically after each run.
-
 ``cache/jobs/``
   Per-job timing history files used for adaptive scheduling and runtime estimation.
   Organized by ID prefix for efficient lookup.
@@ -139,7 +133,6 @@ The following should only be modified through ``canary`` commands:
 
 - ``WORKSPACE.TAG``, ``VERSION`` — workspace metadata
 - ``workspace.sqlite3`` — use ``canary status``, ``canary query``, etc.
-- ``refs/latest`` — updated automatically by ``canary run``
 - ``session.lock``, ``testcase.lock`` — written by the execution engine
 - ``cache/`` — managed automatically for scheduling purposes
 - ``tmp/`` — transient files, cleaned automatically

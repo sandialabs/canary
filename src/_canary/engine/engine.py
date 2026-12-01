@@ -9,7 +9,7 @@ Session preparation and execution.
 * :meth:`Engine.prepare` -- specs -> Jobs, runtime selection, session-directory
   retargeting, and the :class:`~_canary.workspace.session.Session` manifest.
 * :meth:`Engine.execute` -- result listener, live view, the run itself, and
-  finalization (persist final state, reconcile, hooks, ``refs/latest``).
+  finalization (persist final state, reconcile, hooks).
 
 ``Engine.run()`` is ``execute(prepare(...))``.  The engine also collects and selects specs
 (:mod:`~_canary.engine.collection`, :mod:`~_canary.engine.selection`).
@@ -33,7 +33,6 @@ from ..execution.runtest import canary_runtests
 from ..persistence.listener import ResultListener
 from ..stop import StopExecution
 from ..util import logging
-from ..util.filesystem import atomic_write
 from ..util.misc import paused_gc
 from ..workspace import inuse
 from ..workspace.session import Session
@@ -368,8 +367,6 @@ class Engine:
             except Exception:
                 logger.exception("canary_sessionfinish failed for session %s", s.name)
             s.save()
-        if is_parent:
-            self.register_latest_session(s)
         logger.trace(f"execute: session {s.name} returncode={s.returncode}")
         return s
 
@@ -420,15 +417,6 @@ class Engine:
                     assert job.workspace.session == session_dir.name, f"{job}: unexpected workspace"
             ready.append(job)
         return ready
-
-    def register_latest_session(self, session: Session) -> None:
-        """Update latest results, view, and refs with results from ``session``"""
-        # Write meta data file refs/latest -> ../sessions/{session.root}
-        refs_dir = self.workspace.refs_dir
-        refs_dir.mkdir(parents=True, exist_ok=True)  # may be absent on a loaded workspace
-        file = refs_dir / "latest"
-        link = os.path.relpath(str(session.prefix), str(file.parent))
-        atomic_write(file, str(link))
 
     def _run_session(self, session: Session, context: ExecutionContext, *, parent: bool) -> None:
         """Run the runnable jobs of *session* through the ``canary_runtests`` hooks."""

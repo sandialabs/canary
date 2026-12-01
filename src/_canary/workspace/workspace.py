@@ -156,7 +156,6 @@ class Workspace:
         anchor = Path.cwd() if anchor is None else anchor
 
         # Storage for pointers to test sessions
-        self.refs_dir: Path
 
         # Storage for test sessions
         self.sessions_dir: Path
@@ -202,7 +201,6 @@ class Workspace:
                 relocated workspace snapshot such as ``canary.session``).
         """
         self.root = root
-        self.refs_dir = self.root / "refs"
         self.sessions_dir = self.root / "sessions"
         self.cache_dir = self.root / "cache"
         self.tmp_dir = self.root / "tmp"
@@ -386,14 +384,12 @@ class Workspace:
         tmp_root = path / f".{workspace_path}.tmp-{os.getpid()}-{int(time.time() * 1000)}"
         tmp_root.mkdir()
 
-        refs_dir = tmp_root / "refs"
         sessions_dir = tmp_root / "sessions"
         cache_dir = tmp_root / "cache"
         tmp_dir = tmp_root / "tmp"
         logs_dir = tmp_root / "logs"
 
         write_directory_tag(tmp_root / workspace_tag)
-        refs_dir.mkdir(parents=True)
         sessions_dir.mkdir(parents=True)
         cache_dir.mkdir(parents=True)
         tmp_dir.mkdir(parents=True)
@@ -465,7 +461,7 @@ class Workspace:
         return self
 
     def remove_session(self, name: str) -> int:
-        """Delete session *name*: its results, its directory, and ``refs/latest`` if it pointed there.
+        """Delete session *name*: its results and its directory.
 
         Jobs the session ran fall back to their previous results, and the view is rebuilt
         from them.  Returns the number of results removed.
@@ -474,16 +470,8 @@ class Workspace:
         if not session_dir.is_dir():
             raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
         with inuse.removing(self.root, what=f"session {name} from the workspace"):
-            was_latest = self.latest_session() == name
             removed = self.db.delete_session(name)
             force_remove(session_dir)
-            if was_latest:
-                latest = self.refs_dir / "latest"
-                remaining = sorted(p for p in self.sessions_dir.iterdir() if p.is_dir())
-                if remaining:
-                    atomic_write(latest, os.path.relpath(remaining[-1], self.refs_dir))
-                else:
-                    latest.unlink(missing_ok=True)
             if self.latest_view() is not None:
                 self.rebuild_view()
         return removed
@@ -543,12 +531,22 @@ class Workspace:
         return {"tag": tag, "created_on": created_on, "metadata": metadata, "specs": specs}
 
     def latest_session(self) -> str | None:
-        """The name of the latest session (``refs/latest``), or ``None`` if none has run."""
-        file = self.refs_dir / "latest"
-        if not file.exists():
-            return None
-        # A session's name holds a '.' (fractional seconds): it is the name, not the stem.
-        return (self.refs_dir / file.read_text().strip()).name
+        """The name of the session that finished last, or ``None`` if none has finished.
+
+        Sessions still running (or that never finished) are skipped, so concurrent runs
+        from different terminals don't hide each other's finished results.
+        """
+        latest: tuple[str, str] | None = None
+        for lockfile in self.sessions_dir.glob("*/session.lock"):
+            try:
+                finished = json.loads(lockfile.read_text())["finished_on"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if not isinstance(finished, str) or finished.startswith("0001-"):
+                continue  # datetime.min: not finished
+            if latest is None or (finished, lockfile.parent.name) > latest:
+                latest = (finished, lockfile.parent.name)
+        return None if latest is None else latest[1]
 
     def info(self) -> dict[str, Any]:
         """Returns summary information about the workspace.
@@ -691,7 +689,7 @@ class Workspace:
                     self._archive_add_file(tf, path, arc)
                     included_files.add(rel.as_posix())
 
-            for dirname in ("refs", "cache", "tmp", "logs"):
+            for dirname in ("cache", "tmp", "logs"):
                 path = self.root / dirname
                 if not path.exists():
                     continue

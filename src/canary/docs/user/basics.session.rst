@@ -75,27 +75,24 @@ It records:
 
 This file is written by ``canary`` and should not be edited manually.
 
-Latest session reference
-------------------------
+The latest session
+------------------
 
-The most recently completed session is referenced by ``.canary/refs/latest``:
-
-.. code-block:: text
-
-   ../sessions/2024-01-15T12-34-56.789012
-
-This relative symlink is updated automatically after every run.  Commands such as
-``canary status`` and ``canary log`` use it when no specific session is requested.
+``latest`` (as in ``canary query --session latest``) names the session that finished
+most recently, read from the ``finished_on`` time in each ``session.lock``.  Nothing
+else is stored.  Sessions still running are skipped, so runs started from several
+terminals at once each leave their finished results reachable as ``latest`` in turn.
+Commands such as ``canary status`` and ``canary log`` use it when no session is
+requested.
 
 Removing a session
 ------------------
 
 ``canary rm --session NAME`` deletes one session: its directory and the results it
 recorded.  ``NAME`` is a session name, a unique prefix, or ``latest``, and the option
-can be repeated.  The jobs the session ran fall back to their previous results,
-``refs/latest`` moves to the newest remaining session, and the ``TestResults`` view is
-rebuilt.  Like ``canary rm``, it refuses while another ``canary`` command or the request
-server is using the workspace.
+can be repeated.  The jobs the session ran fall back to their previous results, and
+the ``TestResults`` view is rebuilt.  Like ``canary rm``, it refuses while another
+``canary`` command or the request server is using the workspace.
 
 .. code-block:: console
 

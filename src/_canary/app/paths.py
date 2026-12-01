@@ -44,9 +44,8 @@ def locate(
     """
     workspace = Workspace.load(start) if start else Workspace.load()
     root_at_creation = None
-    latest = workspace.refs_dir / "latest"
-    if latest.exists():
-        lock = workspace.sessions_dir / latest.read_text().strip() / "session.lock"
+    if latest := workspace.latest_session():
+        lock = workspace.sessions_dir / latest / "session.lock"
         if lock.exists():
             root_at_creation = json.loads(lock.read_text()).get("root_at_creation")
     items = []

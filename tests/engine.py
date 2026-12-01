@@ -62,7 +62,7 @@ def test_prepare_does_not_execute_or_persist(tmp_path):
     assert session.reused is False
     assert all(job.workspace.session == session.name for job in session.jobs)
     assert session.lockfile.exists()
-    assert not (workspace.refs_dir / "latest").exists()
+    assert workspace.latest_session() is None  # prepared, not finished
     assert workspace.db.get_results() == {}
 
 
@@ -125,8 +125,7 @@ def test_execute_prepared_session(tmp_path):
         runner = Engine(workspace)
         session = runner.execute(runner.prepare(list(specs.values()), only="all"))
     assert session.returncode == 0
-    latest = (workspace.refs_dir / "latest").read_text()
-    assert latest.endswith(session.name)
+    assert workspace.latest_session() == session.name
     row = workspace.db.get_results()[specs["a"].id]
     assert row["session"] == session.name
     assert row["status"].outcome.name == "SUCCESS"
@@ -152,7 +151,7 @@ def test_raising_sessionfinish_hook_leaves_the_session_intact(tmp_path):
         finally:
             canary.config.pluginmanager.unregister(name="test.raising.sessionfinish")
     assert session.returncode != 0
-    assert (workspace.refs_dir / "latest").read_text().endswith(session.name)
+    assert workspace.latest_session() == session.name
     row = workspace.db.get_results()[specs["a"].id]
     assert row["session"] == session.name
     assert row["status"].outcome.name == "FAILED"

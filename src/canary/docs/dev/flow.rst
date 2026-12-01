@@ -47,7 +47,7 @@ describes the packages named here.
                canary_runtests_finish
            ResultListener.stop           put_results(final jobs), reconcile_running_jobs
            canary_sessionfinish
-           register_latest_session       refs/latest -> this session
+           Session.save                  session.lock with finished_on: now the latest session
      |
    session.returncode                    becomes canary's exit code
 
