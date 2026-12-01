@@ -72,6 +72,9 @@
     "copy_and_link/copy_and_link": {
       "outcome": "SUCCESS"
     },
+    "ctest/ctest_test": {
+      "outcome": "SUCCESS"
+    },
     "depends_on/basic/a": {
       "outcome": "SUCCESS"
     },

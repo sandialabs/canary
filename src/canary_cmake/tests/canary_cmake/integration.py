@@ -15,7 +15,7 @@ import _canary.util.filesystem as fs
 
 f1 = fs.which("gcc") or os.getenv("CC")
 f2 = fs.which("cmake")
-nvf = str(importlib.resources.files("_canary").joinpath("../canary/tools/Canary.cmake"))
+nvf = str(importlib.resources.files("canary_cmake").joinpath("Canary.cmake"))
 good = f1 is not None and f2 is not None and os.path.exists(nvf)
 
 
