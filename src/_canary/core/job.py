@@ -1077,6 +1077,8 @@ class Job(BaseJob):
         env[LOCKFILE_ENV] = str(Path(self.lockfile).absolute())
         env[JOB_ID_ENV] = self.id
         env[SESSION_ENV] = str(self.workspace.session or "")
+        # The job runs in its directory; a PWD left from canary's own cwd misleads shells.
+        env["PWD"] = str(self.workspace.dir)
         for key, val in self.variables.items():
             if val is None:
                 env.pop(key, None)

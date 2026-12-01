@@ -148,11 +148,11 @@ def _select_rebaseline_jobs_from_path(
         prefix = rel_view if resolved.is_file() else rel_view.rstrip("/") + "/%"
         return workspace.db.select_from_view([prefix]), None
 
+    if resolved in (workspace.root.absolute(), workspace.sessions_dir.absolute()):
+        return list(workspace.db.get_results().keys()), None
+
     if workspace.is_session_dir(resolved):
         return [], _select_rebaseline_result_rows_from_session_path(workspace, resolved)
-
-    if resolved == workspace.root.absolute():
-        return list(workspace.db.get_results().keys()), None
 
     return _select_rebaseline_job_ids_from_source_path(workspace, resolved), None
 

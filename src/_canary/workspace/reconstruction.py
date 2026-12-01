@@ -59,13 +59,22 @@ class JobReconstructor:
         from ..core.jobspec_graph import make_spec_graph
 
         lookup: dict[str, Job] = {}
+        # Upstreams with no result (``canary rm --session`` removed their only run) are
+        # still needed as dependencies; they are not jobs with results, so not returned.
+        unrun: dict[str, Job] = {}
         latest = self.db.get_results(ids, include_upstreams=True)
         specs = self.db.load_specs(ids, include_upstreams=True)
         graph = make_spec_graph(specs)
         for spec in graph.topo_order():
+            deps = [
+                Dependency(job=lookup.get(d.spec.id) or unrun[d.spec.id], when=d.when)
+                for d in spec.dependencies
+            ]
             if mine := latest.get(spec.id):
-                deps = [Dependency(job=lookup[d.spec.id], when=d.when) for d in spec.dependencies]
                 lookup[spec.id] = job_from_result(self.sessions_dir, spec, deps, mine)
+            else:
+                space = ExecutionSpace(root=self.sessions_dir, path=Path(spec.exec_path))
+                unrun[spec.id] = Job(spec=spec, workspace=space, dependencies=deps)
         if ids:
             return [job for job in lookup.values() if job.id in ids]
         return list(lookup.values())
@@ -105,15 +114,18 @@ class JobReconstructor:
                 return self.load_jobs([id])[0]
             except IndexError as exc:
                 raise ValueError(f"{id}: no matching test job found in {self.root}") from exc
+        named: list[Job] = []
         candidates: list[Job] = []
         jobs = self.load_jobs()
         for job in jobs:
             if job.spec.matches(root):
                 return job
             elif job.spec.matches(root, fuzzy=True):
-                candidates.append(job)
-        if candidates:
-            return candidates[0]
+                # A job named *root* beats one whose family or file it matches: the
+                # children of ``rod`` (``rod.N=1``, ...) are of family ``rod`` too.
+                (named if job.spec.name == root.strip() else candidates).append(job)
+        if named or candidates:
+            return (named or candidates)[0]
         raise ValueError(f"{root}: no matching test job found in {self.root}")
 
     def find_jobspec(self, root: str) -> "JobSpec":

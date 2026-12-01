@@ -60,6 +60,12 @@ Other changes:
   result is from an earlier session gets a relative symlink at its own path in the new
   session directory, so `../NAME.p=1/...` (vvtest analyze jobs, `.vcomp` files) resolves
   on a rerun as on the first run.
+- **A job name finds the job of that name first.** `canary log rod` showed `rod.N=1`, a
+  job of family `rod`, before the analyze job named `rod`.
+- **A job's `PWD` is its own directory**, not the directory canary was started in.
+- **`canary rm --session` works when a later session reran some of its jobs' dependents**
+  (it failed with a `KeyError`), and removes the links later sessions held to it.
+  `canary rebaseline .canary/sessions` rebaselines every job's latest run (it failed).
 - **`canary log --grep REGEX`** prints the matching lines of job logs as
   `JOB:FILE:LINE:TEXT`: of the jobs named, or of every job's latest run. `--context N`,
   `-f PATH`, `-e` and `--json` work with it; it exits 1 when nothing matched.

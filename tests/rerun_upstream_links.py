@@ -1,7 +1,8 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""A job rerun without its upstreams still reaches them as siblings (``../NAME.p=1``)."""
+"""A job rerun without its upstreams still reaches them as siblings (``../NAME.p=1``), and
+the workspace commands that met such reruns work."""
 
 import os
 import subprocess
@@ -41,18 +42,22 @@ def canary(cwd, *args, env):
     )
 
 
-def test_rerun_analyze_job_reaches_upstreams_from_an_earlier_session(tmp_path):
+def rerun_workspace(tmp_path):
+    """The analyze job failed in a first session and passed alone in a second."""
     root = tmp_path / "src"
     (root / "rod").mkdir(parents=True)
     (root / "rod" / "rod.vvt").write_text(ROD)
     flag = tmp_path / "fail-once"
     flag.touch()
     env = {**os.environ, "FAIL_ONCE": str(flag)}
-
     assert canary(root, "run", "-w", ".", env=env).returncode != 0  # the analyze job failed
     rerun = canary(root, "run", env=env)  # reruns only what did not pass
     assert rerun.returncode == 0, rerun.stdout + rerun.stderr
+    return root, env
 
+
+def test_rerun_analyze_job_reaches_upstreams_from_an_earlier_session(tmp_path):
+    root, _ = rerun_workspace(tmp_path)
     first, second = sorted((root / ".canary" / "sessions").iterdir())
     assert (second / "rod" / "rod").is_dir()
     for n in (1, 2):
@@ -82,3 +87,33 @@ def test_no_link_where_a_job_of_this_session_lives(tmp_path):
 
     assert made == [new / "b"]
     assert not (new / "a").is_symlink()
+
+
+def test_a_name_finds_the_job_of_that_name_not_one_of_its_family(tmp_path):
+    root, env = rerun_workspace(tmp_path)
+    path = Path(canary(root, "location", "-x", "rod", env=env).stdout.strip())
+    assert path.name == "rod"  # the analyze job, not rod.N=1 (also of family "rod")
+
+
+def test_removing_the_upstreams_session_removes_the_links_to_it(tmp_path):
+    root, env = rerun_workspace(tmp_path)
+    first, second = sorted((root / ".canary" / "sessions").iterdir())
+    run = canary(root, "rm", "--session", first.name, env=env)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert not first.exists()
+    assert sorted(p.name for p in (second / "rod").iterdir()) == ["rod"]
+    status = canary(root, "status", env=env)
+    assert status.returncode == 0 and "1 passed" in status.stdout
+
+
+def test_rebaseline_the_sessions_directory(tmp_path):
+    root, env = rerun_workspace(tmp_path)
+    run = canary(root, "rebaseline", ".canary/sessions", env=env)
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_a_job_sees_its_own_directory_as_pwd(tmp_path):
+    test = 'import os\nif __name__ == "__main__":\n    assert os.environ["PWD"] == os.getcwd()\n'
+    (tmp_path / "pwd.pyt").write_text(test)
+    run = canary(tmp_path, "run", "-w", ".", env=dict(os.environ, PWD=str(tmp_path)))
+    assert run.returncode == 0, run.stdout + run.stderr

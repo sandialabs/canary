@@ -6,6 +6,7 @@
 Ordering, exit codes and cancellation are in inbox.py.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -119,7 +120,9 @@ def test_requests_run_in_the_servers_environment(root, monkeypatch):
     assert all("SERVER_SIDE=loaded" in text for text in texts)
     assert all("CALLER_SIDE=-" in text for text in texts)
     assert sum("EXPLICIT=yes" in text for text in texts) == 1
-    assert all(f"PWD={workspace}\n" in text for text in texts)  # the request's cwd
+    for lock in root.glob("sessions/*/session.lock"):  # each ran from the request's cwd
+        assert json.loads(lock.read_text())["environment"]["cwd"] == str(workspace)
+    assert all(f"PWD={workspace}/" in text for text in texts)  # a job's PWD is its own dir
     assert all("SNAPSHOT=-" in text for text in texts)  # the server's start-up stays its own
 
 
