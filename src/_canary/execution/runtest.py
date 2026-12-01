@@ -155,6 +155,51 @@ def canary_runtests(runner: Runner, listeners: list[Callable[..., None]] | None 
             logger.exception("Unhandled exception in canary_runtests_finish")
 
 
+@hookimpl(trylast=True)
+def canary_runtests_start(runner: Runner) -> None:
+    link_upstreams_from_earlier_sessions(runner.jobs)
+
+
+def link_upstreams_from_earlier_sessions(jobs: list["Job"]) -> list[Path]:
+    """Link into this session the directories of *jobs*' upstreams that ran in earlier ones.
+
+    A job rerun without its upstreams runs in a new session directory, while the upstreams'
+    results stay in theirs.  Tests written for vvtest reach their upstreams as siblings
+    (``../NAME.p=1/out.exo``, from a ``.vcomp`` file say), so each such upstream gets a
+    relative symlink at its own path in this session.  Runs after ``--exec-prefix`` moved
+    the jobs (the link goes where they run), skips paths a job of this session uses, and
+    returns the links made.
+    """
+    running = [job.workspace.path for job in jobs]
+    made: list[Path] = []
+    for job in jobs:
+        for dep in job.dependencies:
+            upstream = dep.job.workspace
+            if upstream.session in (None, job.workspace.session) or not upstream.dir.is_dir():
+                continue
+            if any(_overlaps(upstream.path, path) for path in running):
+                continue
+            link = job.workspace.root / upstream.path
+            if link.is_symlink() or link.exists():
+                continue
+            link.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                link.symlink_to(
+                    os.path.relpath(upstream.dir, link.parent), target_is_directory=True
+                )
+            except FileExistsError:
+                continue
+            logger.debug(
+                f"Linked upstream {dep.job.display_name()} from session {upstream.session}"
+            )
+            made.append(link)
+    return made
+
+
+def _overlaps(a: Path, b: Path) -> bool:
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
 def reconcile_unfinished_jobs(runner: Runner, *, interrupted: bool = False) -> int:
     """Give any not-yet-terminal job in *runner* a terminal status.
 

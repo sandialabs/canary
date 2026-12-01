@@ -56,6 +56,10 @@ Other changes:
 - **`--snapshot-inputs` keys snapshots by destination** (`.canary/inputs/DEST`; two inputs
   with one name no longer collide), copies directories under the size limit, and
   inventories baseline files.
+- **A job rerun without its upstreams reaches them as siblings.** Each upstream whose
+  result is from an earlier session gets a relative symlink at its own path in the new
+  session directory, so `../NAME.p=1/...` (vvtest analyze jobs, `.vcomp` files) resolves
+  on a rerun as on the first run.
 - **`canary log --grep REGEX`** prints the matching lines of job logs as
   `JOB:FILE:LINE:TEXT`: of the jobs named, or of every job's latest run. `--context N`,
   `-f PATH`, `-e` and `--json` work with it; it exits 1 when nothing matched.

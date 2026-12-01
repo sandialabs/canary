@@ -55,7 +55,10 @@ selection options work too:
    :script: [{"args": "canary run -k diff", "returns": 2, "cwd": "examples"}]
 
 Each run is a new session. ``canary status`` and ``TestResults`` show each
-job's latest result, whichever session produced it.
+job's latest result, whichever session produced it. A job rerun without its
+upstreams finds them in its new session directory all the same: each upstream from
+an earlier session is linked in at its usual path, so a test that reads
+``../NAME.p=1/out.txt`` works on a rerun as on the first run.
 
 Save a selection
 ----------------
