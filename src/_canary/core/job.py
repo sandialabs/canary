@@ -32,6 +32,7 @@ from typing import TypeVar
 from typing import cast
 
 from .. import config
+from ..plugins import canaryconf
 from ..util import json_helper as json
 from ..util import logging
 from ..util.executable import Executable
@@ -488,6 +489,7 @@ class Job(BaseJob):
         # depends on the live resource pool (available slots per node), which is
         # transient during a run and would otherwise raise spuriously.
         self.rparameters = spec.rparameters if rparameters is None else rparameters
+        canaryconf.load_for_spec(config.pluginmanager, spec)
         pm = config.pluginmanager.hook
         self.launcher: "Launcher" = pm.canary_runtest_launcher(case=self)
         self._mask: Mask | None = None

@@ -23,7 +23,7 @@ used:
 #. **Built-ins** (``register_builtins``). Every CLI command module is
    registered as ``command.<name>``. The core hook modules
    are registered as ``builtin.<name>``: ``collect``, ``generate``, ``launcher``,
-   ``runtest``, ``resource_pool``, ``select``, ``hooks``, ``canaryconf_impl``,
+   ``runtest``, ``resource_pool``, ``select``, ``hooks``,
    ``user_execspace`` and ``api``.
 #. **Installed plugins.** These are the ``canary`` entry points
    (``load_setuptools_entrypoints``). Canary's own ``canary_*`` packages are
@@ -45,6 +45,12 @@ that configuration loads (``Config._load_plugins_from_data``). Such
 configuration includes the workspace ``config.yaml`` and the configuration
 snapshot a child process receives. Workers, HPC batches and server workers
 therefore run with the same plugins as the process that started them.
+
+A ``canaryconf.py`` (:ref:`user-canaryconf`) is registered as
+``canaryconf:<path>`` by :func:`_canary.plugins.canaryconf.load_for_spec` when a job
+under it is built (``Job.__init__``) or starts in a worker (``JobExecutor``).  It is not
+in the snapshot: each process finds it from the job's path.  Its hookimpls that take
+``case`` are wrapped to do nothing for jobs outside its directory.
 
 ``user_hook_modules()`` in :mod:`_canary.execution.runtest` lists the
 user-supplied modules a run loaded, and the session log prints them.

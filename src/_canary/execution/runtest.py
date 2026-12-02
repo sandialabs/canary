@@ -60,6 +60,7 @@ from ..core.job import Job
 from ..core.logscan import log_warning
 from ..events import get_event_bus
 from ..history import HistoryStore
+from ..plugins import canaryconf
 from ..plugins.hookspec import hookimpl
 from ..util import glyphs
 from ..util import logging
@@ -108,9 +109,10 @@ class Runner:
 def user_hook_modules() -> list[tuple[str, str]]:
     """``(name, file)`` of the hook modules this run loaded from the user.
 
-    ``canaryhooks.py``, ``-p`` and ``CANARY_PLUGINS`` modules: every plugin module but
-    canary's own, those installed as packages (entry points) and the checkout's ``dev/``.
-    Objects a plugin registers at run time (the HPC conductor, say) are not modules.
+    ``canaryhooks.py``, ``-p``, ``CANARY_PLUGINS`` and ``canaryconf.py`` modules: every
+    plugin module but canary's own, those installed as packages (entry points) and the
+    checkout's ``dev/``.  Objects a plugin registers at run time (the HPC conductor, say)
+    are not modules.
     """
     pm = config.pluginmanager
     installed = {id(plugin) for plugin, _ in pm.list_plugin_distinfo()}
@@ -118,7 +120,9 @@ def user_hook_modules() -> list[tuple[str, str]]:
     for name, plugin in pm.list_name_plugin():
         if name.startswith(("builtin.", "command.")) or id(plugin) in installed:
             continue
-        if not inspect.ismodule(plugin) or name == pm.developer_plugin:
+        if name == pm.developer_plugin:
+            continue
+        if not inspect.ismodule(plugin) and not name.startswith(canaryconf.PLUGIN_PREFIX):
             continue
         found.append((name, getattr(plugin, "__file__", None) or name))
     return sorted(found)
@@ -304,6 +308,8 @@ class JobExecutor:
     """Class for running ``AbstractJob``."""
 
     def __call__(self, job: "Job", queue, **kwargs: Any) -> None:
+        # A job pickled to a worker skips Job.__init__, where canaryconf.py files load.
+        canaryconf.load_for_spec(config.pluginmanager, job.spec)
         pm = config.pluginmanager.hook
 
         def mark_broken(phase: str, exc: Exception) -> None:

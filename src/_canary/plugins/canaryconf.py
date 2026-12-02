@@ -1,0 +1,138 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+"""Directory-scoped plugins from ``canaryconf.py`` files.
+
+A ``canaryconf.py`` is a plugin module, like pytest's ``conftest.py``, that applies only
+to jobs whose file is in its directory or below.  It needs no ``-p`` and no unique
+name: each file is imported by path and registered as ``canaryconf:<path>``.
+
+Every hookimpl taking a ``case`` argument is wrapped so it does nothing for jobs
+outside that subtree; sibling trees never see each other's hooks.  Other hookimpls
+(``canary_sessionfinish`` and the like) apply to the whole session once the file is
+loaded.  Hooks that fire before jobs exist (``canary_addoption``, ``canary_configure``,
+collection hooks) are never seen from a ``canaryconf.py``.
+
+Files are found when a :class:`~_canary.core.job.Job` is built and again when one
+starts in a worker, walking from the job's directory up to its ``file_root``.  That
+covers fresh runs, reruns, ``runhook``, ``rebaseline``, reports and batch children,
+none of which need collection to have run in the same process.
+"""
+
+from __future__ import annotations
+
+import functools
+import importlib.util
+import inspect
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Callable
+
+from ..util import logging
+from . import hookspec
+
+if TYPE_CHECKING:
+    import pluggy
+
+    from ..core.jobspec import JobSpec
+
+logger = logging.get_logger(__name__)
+
+CANARYCONF_FILENAME = "canaryconf.py"
+PLUGIN_PREFIX = "canaryconf:"
+
+#: Functions the setup/teardown jobs of 2026.10.01 called; warned about, not run.
+REMOVED_FUNCTIONS = ("canary_setup", "canary_teardown")
+
+
+def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec") -> None:
+    """Register every ``canaryconf.py`` governing *spec* that *pm* has not seen."""
+    for path in find_canaryconf_files(spec.file.parent, spec.file_root):
+        name = f"{PLUGIN_PREFIX}{path}"
+        # A file that failed to import is blocked so the error is reported once.
+        if pm.has_plugin(name) or pm.is_blocked(name):
+            continue
+        try:
+            module = import_canaryconf(path)
+        except Exception as e:
+            logger.error(f"failed to load {path}: {e.__class__.__name__}: {e}")
+            pm.set_blocked(name)
+            continue
+        pm.register(scoped_plugin(module, path.parent), name=name)
+
+
+def find_canaryconf_files(directory: Path, root: Path) -> list[Path]:
+    """``canaryconf.py`` files from *root* down to *directory*, outermost first."""
+    directory, root = Path(directory).absolute(), Path(root).absolute()
+    if not directory.is_relative_to(root):
+        return []
+    found: list[Path] = []
+    current = directory
+    while True:
+        if (candidate := current / CANARYCONF_FILENAME).is_file():
+            found.append(candidate)
+        if current == root:
+            break
+        current = current.parent
+    return found[::-1]
+
+
+def import_canaryconf(path: Path) -> Any:
+    name = f"_canaryconf_{abs(hash(str(path)))}"
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot import {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    if removed := [f for f in REMOVED_FUNCTIONS if callable(getattr(module, f, None))]:
+        logger.warning(
+            f"{path}: {', '.join(removed)} no longer run; make the setup a job and have "
+            "the other jobs depend on it"
+        )
+    return module
+
+
+def scoped_plugin(module: Any, scope: Path) -> SimpleNamespace:
+    """The hookimpls of *module*, those taking ``case`` limited to jobs under *scope*."""
+    marker = f"{hookspec.project_name}_impl"
+    plugin = SimpleNamespace(__file__=module.__file__)
+    for attr in dir(module):
+        func = getattr(module, attr)
+        if not callable(func) or not hasattr(func, marker):
+            continue
+        params = list(inspect.signature(func).parameters)
+        if "case" in params:
+            func = _limit_to_scope(func, params.index("case"), scope)
+        setattr(plugin, attr, func)
+    return plugin
+
+
+def _limit_to_scope(func: Callable[..., Any], index: int, scope: Path) -> Callable[..., Any]:
+    # pluggy passes hook arguments positionally, in the order of func's signature.
+    def in_scope(args: tuple[Any, ...]) -> bool:
+        file = getattr(args[index], "file", None)
+        return file is not None and Path(file).absolute().is_relative_to(scope)
+
+    if inspect.isgeneratorfunction(func):
+
+        @functools.wraps(func)
+        def wrapper(*args: Any) -> Any:
+            if not in_scope(args):
+                return (yield)
+            return (yield from func(*args))
+
+        return wrapper
+
+    @functools.wraps(func)
+    def scoped(*args: Any) -> Any:
+        return func(*args) if in_scope(args) else None
+
+    return scoped

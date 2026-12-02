@@ -74,7 +74,6 @@ class CanaryPluginManager(pluggy.PluginManager):
         from ..generation import collect
         from ..generation import generate
         from ..resource_pool import hooks as rp_hooks
-        from . import canaryconf_impl
         from . import hooks
         from . import selection
         from . import user_execspace
@@ -88,7 +87,6 @@ class CanaryPluginManager(pluggy.PluginManager):
         self.register(launcher, "builtin.launcher")
         self.register(runtest, "builtin.runtest")
         self.register(rp_hooks, "builtin.resource_pool")
-        self.register(canaryconf_impl, "builtin.canaryconf_impl")
         self.register(selection, "builtin.select")
         self.register(user_execspace, "builtin.user_execspace")
         self.register(api, "builtin.api")

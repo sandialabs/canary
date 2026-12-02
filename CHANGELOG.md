@@ -1,6 +1,19 @@
 # Changelog
 
-## 26.12.2: batches ask for whole nodes
+## 26.12.2: batches ask for whole nodes, directory-scoped plugins
+
+Breaking changes:
+
+- **`canaryconf.py` is a directory-scoped plugin, like pytest's `conftest.py`.** Its
+  `@canary.hookimpl` functions load without `-p` and apply only to jobs in its directory
+  and below: hooks taking `case` do nothing for jobs elsewhere, so each analysis
+  directory can carry its own `canary_runtest_finish` without unique module names or
+  checks on job names. `canary_setup` and `canary_teardown` no longer run (canary warns
+  when it finds them); make the setup a job the others depend on. Old workspaces still
+  load, but their synthetic `canaryconf.py::setup`/`::teardown` jobs no longer have an
+  in-process launcher.
+
+Other changes:
 
 - **Batches request exclusive nodes explicitly.** `canary_hpc` and `canary_dist` pass
   `exclusive=True` when they submit a batch. hpc-connect 26.12.2 changed its default to

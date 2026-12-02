@@ -19,7 +19,7 @@
         "workspace": "A persistent .canary directory containing specs, sessions, logs, cache, reports, a SQLite index, and temporary state.",
         "resource_pool": "Topology-aware model of available resources, organized by nodes and resource instances with slots.",
         "query": "A lightweight JSON path query command for job locks, session locks, capabilities, and skills.",
-        "directory_fixtures": "Directory-scoped setup/teardown jobs auto-injected from a canaryconf.py sentinel file (canary_setup/canary_teardown), governing every test in that directory subtree."
+        "directory_plugins": "Directory-scoped plugins from canaryconf.py files: hookimpls apply only to jobs in that directory subtree, with no -p needed."
       },
       "start_here": {
         "write_a_test": "tests.authoring",
@@ -257,42 +257,27 @@
         "Expecting a downstream job to run when an upstream dependency failed but the condition is on_success."
       ]
     },
-    "directory_fixtures": {
-      "summary": "Directory-scoped setup and teardown jobs are injected automatically from a canaryconf.py sentinel file. Any test at or below the directory containing canaryconf.py gains a shared setup job (run before it) and/or teardown job (run after it), wired via ordinary dependency edges. This is Canary's built-in equivalent of a per-directory fixture.",
-      "sentinel_file": {
+    "directory_plugins": {
+      "summary": "A canaryconf.py is a plugin module that applies only to jobs whose file is in its directory or below, like pytest's conftest.py. It needs no -p and no unique module name; sibling directories never see each other's hooks.",
+      "file": {
         "filename": "canaryconf.py",
-        "location": "Placed in any directory within the test tree. It governs that directory and every subdirectory beneath it (inherited by descendants).",
-        "functions": {
-          "canary_setup(ctx)": "Optional. Runs once before every governed test. ctx is the setup job's TestInstance (same object a test body gets from canary.get_instance()).",
-          "canary_teardown(ctx)": "Optional. Runs once after every governed test, regardless of test outcome. ctx is the teardown job's TestInstance."
-        },
-        "either_or_both": "A canaryconf.py may define only canary_setup, only canary_teardown, or both. If it defines neither known function it is ignored.",
-        "phase_dispatch": "The synthetic job is dispatched in-process by PythonFunctionLauncher: canary imports the canaryconf.py file and calls canary_setup(ctx) or canary_teardown(ctx) directly (per the job's role), rather than running it as a subprocess. The function runs with the working directory set to the session-tree location mirroring the canaryconf.py's governing directory.",
-        "safety": "canary parses canaryconf.py with ast at generation time to detect the functions; user code is NOT executed during generation."
+        "location": "Any directory between a test root and the job file. Every canaryconf.py on that path applies, outermost first.",
+        "loading": "Imported by path and registered as plugin 'canaryconf:<path>' when a job under it is built (fresh run, rerun, runhook, rebaseline, reports, batch children) and when the job starts in a worker. Collection need not have run in the same process.",
+        "errors": "A canaryconf.py that fails to import is reported once as an error and skipped; jobs still run."
       },
-      "scheduling_model": {
-        "setup_edge": "Every governed test gains a dependency on the setup job with condition on_success \u2014 the test will not run (is BLOCKED) if setup fails.",
-        "teardown_edge": "The teardown job depends on every governed test with condition always \u2014 teardown runs once all governed tests finish, whatever their outcome.",
-        "shared": "One setup job and one teardown job are created per canaryconf.py, shared by all governed tests (not one pair per test).",
-        "scope": "A canaryconf.py in a subdirectory governs only that subtree. A canaryconf.py in an ancestor directory is inherited by tests in descendant directories."
-      },
-      "synthetic_job_identity": {
-        "family": "canaryconf.py::setup and canaryconf.py::teardown",
-        "keywords": "Each synthetic job carries the keywords 'canary_conftest' and its role ('setup' or 'teardown'). Filter them out with: canary status -k 'not canary_conftest'.",
-        "attributes": "Each synthetic job's attributes['canary_conftest'] holds {role, scope_dir, source_file} so reporters and tooling can identify them.",
-        "rerun": "Synthetic jobs have stable spec IDs, so a setup that passed previously is skipped by rerun strategies like --only not_pass. Teardown re-runs whenever any governed test re-runs (its always edges keep it unready until those tests finish)."
+      "scoping": {
+        "case_hooks": "Every hookimpl with a 'case' argument (canary_runteststart, canary_runtest, canary_runtest_finish, canary_runtest_rebaseline, canary_runtest_launcher, plugin hooks such as canary_cdash_labels) does nothing for jobs outside the file's directory.",
+        "other_hooks": "Hookimpls without 'case' (canary_sessionstart, canary_sessionfinish, canary_runtests_finish, ...) apply to the whole session once any job under the file is loaded.",
+        "unavailable": "Hooks that fire before jobs exist (canary_addoption, canary_addcommand, canary_configure, canary_addconfig, collection and generation hooks) are never seen from a canaryconf.py; use -p, CANARY_PLUGINS or canaryhooks.py for those."
       },
       "implementation": {
-        "module": "_canary.plugins.canaryconf_impl (registered as builtin.canaryconf_impl plugin). In-process dispatch uses _canary.execution.launcher.PythonFunctionLauncher, selected via the canary_runtest_launcher hook for jobs carrying the canary_conftest attribute.",
-        "hook": "canary_generate_modifyitems, which runs after dependency resolution and injects the synthetic specs into generator.specs.",
-        "idempotent": "Re-running the hook does not add duplicate synthetic jobs or duplicate dependency edges."
+        "module": "_canary.plugins.canaryconf (load_for_spec, called from Job.__init__ and JobExecutor)."
       },
-      "example": "# tests/integration/canaryconf.py\nimport canary\n\ndef canary_setup(ctx):\n    # runs before every test in tests/integration/ and below\n    ctx  # TestInstance for the setup job\n    # ... prepare shared inputs, start a service, stage data ...\n\ndef canary_teardown(ctx):\n    # runs after all governed tests finish (even on failure)\n    # ... tear down the service, clean shared state ...\n",
+      "example": "# study/follow_up/canaryconf.py\nimport canary\n\n@canary.hookimpl\ndef canary_runtest_finish(case):\n    # runs for study/follow_up/** jobs only; cwd is the job's workspace\n    case.add_measurement(\"answer\", float(open(\"answer.txt\").read()))\n",
       "common_mistakes": [
-        "Expecting one setup/teardown pair per test \u2014 there is one shared pair per canaryconf.py.",
-        "Expecting teardown to be skipped when a governed test fails \u2014 teardown uses an always edge and still runs.",
-        "Putting per-test fixture logic in canaryconf.py \u2014 it is directory-scoped and shared, not per-test.",
-        "Forgetting that a canaryconf.py governs the whole subtree beneath it, not just its own directory."
+        "Defining canary_setup/canary_teardown: these no longer run (a warning says so). Make the setup a job and have the other jobs depend on it.",
+        "Implementing canary_addoption or a collection hook in canaryconf.py: it fires before the file is loaded.",
+        "Filtering on case.name inside the hook to limit scope: the directory already does that."
       ]
     },
     "execution": {
@@ -682,7 +667,7 @@
       },
       "generation": {
         "canary_collectstart": "Register job generator classes with the collector.",
-        "canary_generate_modifyitems": "Inspect or mutate generated JobSpecs before they are stored or run. The builtin canaryconf_impl plugin uses this hook to inject directory-scoped setup/teardown jobs from canaryconf.py \u2014 see the directory_fixtures capability.",
+        "canary_generate_modifyitems": "Inspect or mutate generated JobSpecs before they are stored or run.",
         "canary_generate_report": "Report generation results."
       },
       "execution": {

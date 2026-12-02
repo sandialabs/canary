@@ -4,140 +4,64 @@
 
 .. _user-canaryconf:
 
-Directory-scoped setup and teardown
-=====================================
+Directory-scoped plugins
+========================
 
-``canaryconf.py`` is a sentinel file you can place in any directory of your
-test tree.  When ``canary`` finds one, it automatically runs the
-``canary_setup`` and/or ``canary_teardown`` functions defined in that file
-before and after every test whose path falls at or below that directory.
-
-This is the preferred way to handle shared one-time setup — such as building
-a fixture binary, staging data files, or acquiring a resource — that is needed
-by every test in a sub-tree, without modifying individual test files.
-
-Quick start
------------
-
-Create a ``canaryconf.py`` next to the tests that need it:
-
-.. code-block:: python
-
-   # tests/integration/canaryconf.py
-
-   def canary_setup(ctx):
-       """Run before every test in tests/integration/ and its subdirectories."""
-       import subprocess
-       subprocess.run(["make", "-C", str(ctx.file_root), "fixture"], check=True)
-
-   def canary_teardown(ctx):
-       """Run after every test in tests/integration/, even on failure."""
-       import shutil
-       shutil.rmtree(ctx.exec_dir / "fixture-tmp", ignore_errors=True)
-
-Both functions are optional.  A ``canaryconf.py`` that defines only
-``canary_setup`` or only ``canary_teardown`` is valid.
-
-How it works
-------------
-
-``canaryconf.py`` files are discovered automatically during the generation
-phase; you do not need to register them or add any directives to your test
-files.
-
-When ``canary`` generates the job graph it:
-
-1. Scans each test's directory and all ancestor directories (up to the file
-   root) for a ``canaryconf.py``.
-2. Parses every ``canaryconf.py`` found with ``ast.parse`` to check which of
-   the two well-known functions are defined — **without executing user code**.
-3. Creates a synthetic *setup* job and/or *teardown* job for each
-   ``canaryconf.py`` file that defines at least one of them.
-4. Wires dependency edges so that:
-
-   - Every governed test depends on the setup job with ``when="on_success"``
-     (tests are skipped if setup fails).
-   - The teardown job depends on every governed test with ``when="always"``
-     (teardown runs regardless of individual test outcomes).
-
-The ``ctx`` argument
---------------------
-
-Both ``canary_setup`` and ``canary_teardown`` receive the synthetic job's
-:class:`~_canary.core.testinst.TestInstance` as their sole argument, identical to
-what a regular test body receives from ``canary.get_instance()``.  Useful
-attributes include:
-
-``ctx.file_root``
-    The root directory of the test collection that contains this
-    ``canaryconf.py``.
-
-``ctx.exec_dir``
-    The working directory for this synthetic job's execution (inside the
-    canary workspace).
-
-``ctx.environment``
-    The environment mapping for this execution.
-
-.. note::
-
-   Setup and teardown are dispatched *in-process*: canary imports the
-   ``canaryconf.py`` file and calls ``canary_setup(ctx)`` or
-   ``canary_teardown(ctx)`` directly.  The function runs with the working
-   directory set to the session-tree location mirroring the ``canaryconf.py``'s
-   governing directory.  There is no ``python canaryconf.py`` subprocess and no
-   ``CANARY_CONFTEST_PHASE`` environment variable.
-
-Scope and inheritance
----------------------
-
-A ``canaryconf.py`` in a parent directory automatically governs tests in all
-of its subdirectories:
+A ``canaryconf.py`` is a plugin module that applies only to jobs whose file is in its
+directory or below, like pytest's ``conftest.py``.  Put the hooks for one analysis
+beside its jobs; there is no ``-p`` to pass, no module name to keep unique, and no need
+to check ``case.name`` inside the hook.
 
 .. code-block:: text
 
-   tests/
-     canaryconf.py          ← governs tests/a.pyt, tests/sub/b.pyt, etc.
-     a.pyt
-     sub/
-       b.pyt
-       canaryconf.py        ← also governs tests/sub/b.pyt (nested)
+   study/
+     baseline/
+       baseline.pyt
+     follow_up/
+       follow_up.pyt
+       canaryconf.py        <- applies to study/follow_up/** only
 
-When a test falls under multiple ``canaryconf.py`` files (one from a parent
-and one in its own directory), it gets dependency edges from **all** of them.
-Each ``canaryconf.py`` generates its own independent setup/teardown pair.
+.. code-block:: python
 
-Filtering synthetic jobs
-------------------------
+   # study/follow_up/canaryconf.py
+   import canary
 
-Every synthetic setup and teardown job carries the keyword
-``canary_conftest``.  You can exclude them from ``canary status`` output or
-rerun filters:
+   @canary.hookimpl
+   def canary_runtest_finish(case):
+       # cwd is the job's workspace
+       case.add_measurement("answer", float(open("answer.txt").read()))
 
 .. code-block:: console
 
-   canary status -k 'not canary_conftest'
-   canary run --only failed -k 'not canary_conftest'
+   canary run study
 
-Rerun behaviour
----------------
+The hook runs for ``follow_up`` and never for ``baseline``.
 
-Synthetic jobs have stable IDs derived from the ``canaryconf.py`` path, so
-``--only not_pass`` and ``--only failed`` rerun strategies work correctly:
+Scope
+-----
 
-- A setup job that **passed** in a previous session is skipped on rerun.
-- A teardown job re-runs whenever any test it governs is re-run, because the
-  ``when="always"`` edges make it unready until those tests finish.
+* Every ``canaryconf.py`` between the test root and a job's file applies to that job,
+  outermost first.  A sibling directory's file never does.
+* Hooks that take a ``case`` argument (``canary_runteststart``, ``canary_runtest``,
+  ``canary_runtest_finish``, ``canary_runtest_rebaseline``, ``canary_runtest_launcher``,
+  and plugin hooks such as the CDash ones) do nothing for jobs outside the directory.
+* Other hooks (``canary_sessionstart``, ``canary_sessionfinish``, ...) apply to the whole
+  session once any job under the file is loaded.
+* Hooks that fire before jobs exist (``canary_addoption``, ``canary_addcommand``,
+  ``canary_configure``, ``canary_addconfig``, collection and generation hooks) are never
+  seen from a ``canaryconf.py``.  Use ``-p``, ``CANARY_PLUGINS`` or ``canaryhooks.py``
+  (see :ref:`usage-plugins`) for those.
 
-Caveats
+Loading
 -------
 
-- ``canaryconf.py`` itself is **never collected as a test**.  ``canary``'s
-  collector skips files with that exact name.
-- The two functions are located by name using ``ast.parse``.  If your file
-  uses conditional imports or dynamic ``exec`` to define them, they will not
-  be found.  Define ``canary_setup`` / ``canary_teardown`` as plain
-  top-level ``def`` statements.
-- Setup and teardown jobs are executed by the same launcher as regular tests.
-  They respect resource requests, timeouts, and environment settings if you
-  set them directly on ``ctx`` before returning.
+A ``canaryconf.py`` is imported when a job under it is built or starts in a worker, so
+reruns, ``canary runhook``, ``canary rebaseline``, reports and HPC batch children load it
+the same way a fresh run does.  A file that fails to import is reported once as an
+error and skipped; the jobs still run.
+
+.. note::
+
+   ``canary_setup`` and ``canary_teardown`` functions in a ``canaryconf.py`` no longer
+   run (2026.12); canary warns when it finds them.  Make the setup a job and have the
+   other jobs depend on it (:ref:`user-dependencies`).
