@@ -650,25 +650,19 @@ def typecheck(*args: str, **kwargs: Any) -> subprocess.CompletedProcess:
 
 
 def run_pytest_session(test_paths: Sequence[str]) -> None:
-    """Run every suite in one pytest-xdist session, then the ``serial`` tests on their own.
+    """Run every suite in one pytest-xdist session
 
     Output streams to the terminal.  ``--import-mode=importlib`` lets the suites share a
     session: each plugin's tests live in a package named after the plugin itself.
     """
-    common = ["pytest", "--import-mode=importlib", *test_paths]
     # Half the CPUs: many tests start canary processes of their own, and -n <nproc> was
     # slower.
     workers = str(max(1, (os.cpu_count() or 2) // 2))
-    passes = (
-        ("parallel", [*common, "-n", workers, "-m", "not serial"], {0}),
-        # Exit code 5: nothing is marked serial.
-        ("serial", [*common, "-m", "serial"], {0, 5}),
-    )
-    for name, command, ok in passes:
-        logger.info(f"[bold]Running[/] {name} tests: {' '.join(command)}")
-        returncode = subprocess.run(command).returncode
-        if returncode not in ok:
-            raise ValueError(f"{name} pytest session failed with exit code {returncode}")
+    command = ["pytest", "--import-mode=importlib", *test_paths, "-n", workers]
+    logger.info(f"[bold]Running[/] parallel tests: {' '.join(command)}")
+    returncode = subprocess.run(command).returncode
+    if returncode != 0:
+        raise ValueError(f"parallel pytest session failed with exit code {returncode}")
 
 
 def coverage(*args: str, **kwargs: Any) -> subprocess.CompletedProcess:
