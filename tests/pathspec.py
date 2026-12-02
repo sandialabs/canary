@@ -288,3 +288,16 @@ def test_testpaths_yaml_entry_with_root_only(tmp_path):
     file = tmp_path / "x_testpaths.yaml"
     file.write_text("testpaths:\n  - root: tests\n  - root: tests\n    paths:\n")
     assert read_testpaths_file(str(file)) == {str(tmp_path / "tests"): []}
+
+
+def test_find_with_only_a_testpaths_file_does_not_also_search_cwd(tmp_path):
+    from _canary.app.find import FindOptions
+    from _canary.app.find import find
+
+    touchp(tmp_path / "suite" / "a" / "a.pyt")
+    file = tmp_path / "t.json"
+    file.write_text(json.dumps({"testpaths": [{"root": "suite"}]}))
+    with working_dir(tmp_path), canary.config.override():
+        specs = find(FindOptions(paths_file=str(file)))
+
+    assert [str(spec.file_path) for spec in specs] == ["a/a.pyt"]

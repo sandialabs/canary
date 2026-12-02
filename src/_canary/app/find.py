@@ -25,14 +25,16 @@ logger = logging.get_logger(__name__)
 
 @dataclass
 class FindOptions(SelectionFilters, CollectOptions):
-    """Which test files to search (the current directory if none), and which specs to keep."""
+    """Which test files to search (the current directory if neither paths nor a paths file
+    is given), and which specs to keep."""
 
 
 def find(options: FindOptions) -> list["JobSpec"]:
     """The specs *options* finds, by name: collected, generated and selected, not stored."""
     collector = Collector()
     collector.parsing_policy = options.parsing_policy
-    scanpaths = resolve_scanpaths(options.pathspec or ["."], options.paths_file)
+    default = [] if options.paths_file else ["."]
+    scanpaths = resolve_scanpaths(options.pathspec or default, options.paths_file)
     logger.trace(f"find: {len(scanpaths)} root(s), specs not stored")
     collector.add_scanpaths(scanpaths)
     generator = Generator(collector.run(), workspace=Path.cwd(), on_options=options.on_options)

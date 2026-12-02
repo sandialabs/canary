@@ -13,8 +13,8 @@ Limitations
   only add variables (``env``).
 * **Shared filesystem.**  Until the HTTP binding exists, callers and the server meet in the
   workspace's files.
-* **Access control** is the permissions of ``inbox/``: anyone who can create files there can
-  submit requests, which run as the server's user.
+* **Single user, beta.**  Requests run as the server's user, so granting anyone else work
+  grants them code execution; see :doc:`usage.server.security`.
 * **A read cannot always be stopped.**  Past ``server:read_timeout`` a read gets its
   ``failed`` result and its database query is interrupted, but a read busy elsewhere keeps
   its thread until it returns.

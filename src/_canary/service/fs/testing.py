@@ -100,9 +100,18 @@ class Serving:
 
 
 def start_server_process(cwd, timeout=60.0, *, stdout=None, args=(), options=()):
-    """``canary [options] server start [args] &``: start the server and wait for it."""
+    """``canary [options] server start --accept-single-user [args] &``: start it and wait."""
     proc = subprocess.Popen(
-        [sys.executable, "-m", "canary", *options, "server", "start", *args],
+        [
+            sys.executable,
+            "-m",
+            "canary",
+            *options,
+            "server",
+            "start",
+            "--accept-single-user",
+            *args,
+        ],
         cwd=cwd,
         stdout=stdout if stdout is not None else subprocess.DEVNULL,
         stderr=subprocess.STDOUT if stdout is not None else subprocess.DEVNULL,

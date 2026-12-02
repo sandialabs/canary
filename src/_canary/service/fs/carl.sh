@@ -130,7 +130,7 @@ ns=""
 [ -n "$owner" ] && [ "$me" != "$owner" ] && ns="u$me~"
 qualify() { case $1 in *~*) printf '%s' "$1" ;; *) printf '%s%s' "$ns" "$1" ;; esac; }
 
-[ -f "$S/server.json" ] || fail 7 "no canary server is running for $anchor (canary server start)"
+[ -f "$S/server.json" ] || fail 7 "no canary server is running for $anchor (canary server start --accept-single-user)"
 
 emit() {  # FILE: the response
     if [ -n "$output" ]; then cat "$1" > "$output"; else cat "$1"; fi

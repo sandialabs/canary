@@ -26,3 +26,5 @@ For full details, refer to the `commit logs <https://github.com/sandialabs/canar
     2026.08.01.rst
     2026.09.01.rst
     2026.10.01.rst
+    2026.11.01.rst
+    2026.12.02.rst

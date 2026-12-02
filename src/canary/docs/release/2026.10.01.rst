@@ -26,10 +26,8 @@ Highlights
 * Improved workspace and job persistence:
   * persist in-progress job state;
   * reconcile unfinished jobs to terminal outcomes;
-  * save state atomically;
   * resolve workspace/plugin paths more portably.
-* Expanded query and analyst workflows with status-table improvements, ``log --tail``, blocked-job root-cause reporting, cross-session compare, triage helpers, and agent knowledge shortcuts.
-* Added ``canary agent bootstrap`` plus bundled skills/capabilities guidance for agent workflows.
+* Expanded query and analyst workflows with status-table improvements and ``log --tail``.
 * Greatly expanded the packaged docs set, including ported user/developer guides and workflow-focused usage documentation.
 
 Detailed changes
@@ -40,16 +38,12 @@ Application and CLI architecture
 
 * Added the ``_canary.app`` backend and started moving CLI operations behind a dedicated facade.
 * Flattened and cleaned up CLI/subcommand behavior around query, fetch, learn, and agent-oriented workflows.
-* Added the ``canary agent bootstrap`` command and query shortcuts for capability/skill discovery.
 
 Workspace, persistence, and status
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 * Persisted in-progress job status and reconciled unfinished jobs to terminal results at session end.
 * Updated interrupted/cancelled handling so jobs do not remain stuck in ``NONE``.
-* Wrote workspace state atomically and tightened anchor discovery / explicit workspace resolution.
-* Stopped relying on session-string lexical order in database logic.
-* Reaped stale queue temporary files and hardened listener error handling.
 
 Setup/teardown and execution model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -63,9 +57,6 @@ Query, status, and analyst workflows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 * Added analyst-friendly status table improvements and ``canary log --tail``.
-* Added blocked-job root-cause explanations and cross-session ``canary query compare`` support.
-* Added failure-triage and bulk-log metadata workflows.
-* Added path remapping and input inventory tracking for workspaces.
 
 Docs, tests, and packaging
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

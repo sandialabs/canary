@@ -4,7 +4,7 @@
   "capabilities": {
     "overview": {
       "summary": "canary server runs a request server for a workspace. The operator starts it once on the machine that should do the work; callers need nothing installed (a POSIX shell is enough): they drop typed requests into .canary/var/server/inbox/ and read requests/<id>/result.json. Routes are HTTP-style (/canary/run, /canary/status, ...); an HTTP binding is planned with the same routes and documents.",
-      "start": "canary server start   (blocks; e.g. `nohup canary server start > server.log 2>&1 &`)",
+      "start": "canary server start --accept-single-user   (blocks; e.g. `nohup canary server start --accept-single-user > server.log 2>&1 &`). Without --accept-single-user it warns that the server is a beta for single-user use and exits 1.",
       "submit": "write inbox/<id>.json.tmp, then mv it to inbox/<id>.json; body {\"path\": ROUTE, \"request\": {...}, \"cwd\": \".\", \"env\": {}}",
       "result": "requests/<id>/result.json (written once, last): state done|rejected|cancelled|failed, status_code 200|400/403/404/409|499|500, data, error",
       "carl": "<workspace>/.canary/share/carl (installed at server start; POSIX sh): carl POST file://<workspace>/canary/<endpoint> -d JSON submits, waits and prints result.json; GET .../requests/ID, GET .../server, POST .../requests/ID/cancel, POST .../server/stop; -H 'Idempotency-Key: ID', -f, -m SECONDS, --cwd, --env; exit 7 = no server."
@@ -39,14 +39,23 @@
       "protected": "canary rm and canary run -w are refused while the workspace is in use (a server, or any canary run/collect/select/rebaseline, holds a shared flock on .canary/in-use; it is released when the holder exits, even by SIGKILL). If the workspace disappears the server exits.",
       "recovery": "On restart, work a dead server was running ends failed; queued work and inbox files dropped while it was down run in order.",
       "retention": "At start, finished requests and rejected/ entries older than server:retain_days (7) are removed.",
-      "allowed_roots": "Paths in a request body (pathspec, roots, from_root, rebaseline targets) must resolve inside the workspace or under server:allowed_roots (name -> path), else 403. Results show the absolute record paths (file_root, exec_dir) relative to the workspace, as name:path under an allowed root, or as …/name; file_path and exec_path are relative and shown as they are.",
+      "allowed_roots": "Paths in a request body (pathspec, roots, from_root, rebaseline targets) must resolve inside the workspace or under server:allowed_roots (name -> path), else 403. Results show the absolute record paths (file_root, exec_dir) relative to the workspace, as name:path under an allowed root, or as \u2026/name; file_path and exec_path are relative and shown as they are.",
       "access": "Callers are identified by the uid owning their inbox file. The server's own user may do everything; anyone else only what server:principals grants (keys: a user name, a uid, or @group; values: read, work, admin). Not admitted: 401 in rejected/, no id claimed. Admitted without the route's scope (read for reads, work for work): 403 result. Work runs tests and canaryhooks.py as the server's user, so granting work grants running code as that user. A queued request is authorized again when it starts. In shared mode, chgrp the server directory to a group holding exactly the admitted callers: its members read every result."
+    },
+    "security": {
+      "summary": "Beta, for single-user use. canary server start requires --accept-single-user. Work is code execution as the server's user.",
+      "work_is_code": "A work request runs tests, canaryhooks.py, canaryconf.py and plugins as the server's user: granting 'work' grants running any code as that user. Whoever can write the test tree or workspace directory can also run code as that user; the server does not yet refuse to start in such a tree.",
+      "authentication": "A caller is the uid owning its inbox file (fd owner, kernel-backed). The server's user has every scope.",
+      "principals": "server:principals maps a user name, uid or @group to scopes: read (read routes), work (work routes; includes read), admin (everything: stop the server, read or cancel anyone's request). No scope: 401 and the file goes to rejected/. Missing the route's scope: 403. Non-server callers name ids u<uid>~ID (carl adds it); routes show or cancel a request only to its owner or an admin.",
+      "modes": "Private (no server:principals): directories 0700, files 0600. Shared (any server:principals entry): directories 2750 (inbox/ 1770, sticky), status and result files 0640, request.json 0600; every member of the directory's group reads every request's status, result and output. A rejected envelope, env included, is currently group-readable in shared mode.",
+      "env_denylist": "A request's env may not set loader, interpreter, shell start-up or search-path variables (LD_*, PYTHON*, PATH, HOME, BASH_ENV, CANARY_*, ...); server:env_deny adds patterns, server:env_allow permits names. Hardening, not a boundary.",
+      "not_yet": "No tokens or HTTP binding; no check that refuses to start in a tree others can write; /canary/query/db accepts one SELECT but not on a read-only sandboxed connection; caller text in the server log is not escaped."
     },
     "limitations": [
       "One work request at a time: hpc run holds the lane while its batches wait on the scheduler.",
       "Fixed environment: changing modules means restarting the server.",
       "Requires a shared filesystem until the HTTP binding exists.",
-      "Access control is inbox/'s permissions; requests run as the server's user.",
+      "Beta, single user: requests run as the server's user, so granting anyone else work grants code execution (see security).",
       "A read busy outside SQLite cannot be stopped at its time limit (it gets its failed result; its thread runs on)."
     ]
   }

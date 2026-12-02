@@ -1,0 +1,196 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+canary 2026.12.02 release notes
+===============================
+
+.. contents::
+
+* This release covers commits from 2026-11-02 through 2026-12-02.
+* It adds a request server (beta), job records, an application layer shared by the
+  command line, the request server and the TUI, and much fuller session, batch and failure
+  reporting.  **It has many breaking changes**; read `Breaking changes`_ before upgrading.
+  ``CHANGELOG.md`` in the repository lists every change by version.
+
+Authors
+-------
+
+* Tim Fuller (141)
+
+A total of 1 author contributed 141 commits to this release.
+
+Highlights
+----------
+
+* **A request server, in beta, for single-user use.**  ``canary server start
+  --accept-single-user`` serves a workspace; callers with only a POSIX shell (another
+  machine on the shared filesystem, CI, an agent) submit typed requests as files and read
+  results, through the bundled ``carl`` client or by hand.  See :ref:`canary_server` and
+  :ref:`canary_server_security`.
+* **Job records.**  Jobs, plugins and ``canary annotate`` attach append-only records
+  (``description``, ``note``, ``file``, ``dependency``, ...) to a run.  They are stored in
+  the workspace database, with a ``records`` view for SQL across jobs and sessions.
+* **Directory-scoped plugins.**  A ``canaryconf.py`` is a plugin, like pytest's
+  ``conftest.py``, that applies only to jobs in its directory and below.  See
+  :ref:`user-canaryconf`.
+* **One application layer** (``_canary.app``) under the command line, the request server
+  and the TUI, driven by options dataclasses.
+* **Better answers after a run:** ``session.lock`` and ``batch.lock`` say how the session
+  or batch went; every job that did not pass lands in exactly one failure group; a job's
+  status reason comes from its log; ``canary log --grep`` searches job logs.
+* **Reruns that keep their context:** rerunning a job reruns its dependents, reaches
+  upstreams from earlier sessions as siblings, and resolves dependencies across files.
+* **Faster:** ``canary run`` setup (100 files 0.97 s to 0.39 s), ``canary find`` listings
+  (100k specs in 0.2 s), and ``status``/``query`` answered from stored results.
+
+Breaking changes
+----------------
+
+Workspaces and files
+~~~~~~~~~~~~~~~~~~~~
+
+* Python 3.11 or newer is required.
+* The workspace database is at schema version 2 (job records).  Version-1 databases are
+  migrated when opened; older canary refuses version 2.
+* ``.canary/refs`` is gone; the latest session is derived from ``session.lock`` files.
+* Lock files name no path inside the workspace, so a workspace can move.  Older locks
+  still read.
+* ``session.lock`` and ``batch.lock`` have new fields; ``job_ids`` is replaced by ``jobs``
+  (``{id, name}``).
+* Options a generator consumes take part in job IDs, so some job IDs differ from earlier
+  releases.
+* ``.canary/reports`` and the ``Canary.html``/``Canary.md`` links are gone.
+
+Command line
+~~~~~~~~~~~~
+
+* Reports are their own commands: ``canary junit``, ``json``, ``html``, ``markdown``,
+  ``cdash`` and ``gitlab-mr``.  ``canary report FORMAT`` still runs them, deprecated.
+  ``canary run --junit/--json/--html/--markdown`` replaces ``--report FORMAT``.
+* ``canary selection`` is folded into ``canary select``; ``canary record`` is
+  ``canary annotate``.
+* Removed options include ``canary run -d/--work-tree``, ``--no-incremental``, the
+  deprecated timeout, ``-e``, ``--capture`` and ``--format`` options, ``-r PATH`` of
+  ``collect`` and ``find``, the ``-P`` alias for ``--no-pager``, and the GPU backend flag
+  (load ``canary_nvidia`` or ``canary_amd`` with ``-p``).
+* ``canary query failures`` and ``canary status --group`` list every job that did not
+  pass; ``--include-pass-with-errors`` adds only passing jobs whose logs show an error.
+* ``canary status --json`` emits the shared job record (the shape of
+  ``canary query jobs``).
+* Log prefixes are ``[info]``, ``[warning]``, ...
+* ``canary server start`` requires ``--accept-single-user``.
+
+Plugins and the Python API
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* ``canaryconf.py`` no longer runs ``canary_setup``/``canary_teardown`` (canary warns);
+  make the setup a job the others depend on.
+* ``CanaryReporter`` and the ``canary_reporter`` and ``canary_runtests_report`` hooks are
+  removed; add a command with ``canary_addcommand`` and report from
+  ``canary_sessionfinish``.
+* Several ``_canary`` modules moved into the packages that own them (``_canary.rerun``,
+  ``_canary.select``, ``_canary.scanpaths``, ``_canary.view``, ``_canary.testinst``,
+  ``_canary.error``).  ``canary.*`` names are unchanged.
+* ``_canary.app`` functions take options dataclasses; ``app.query`` and ``app.status``
+  are replaced by ``app.queries``.
+* ``TestInstance.set_attribute`` is removed (it never worked).
+
+Detailed changes
+----------------
+
+Request server (beta)
+~~~~~~~~~~~~~~~~~~~~~
+
+* ``canary server start`` / ``stop`` serve a workspace from files under
+  ``.canary/var/server``; routes are HTTP-style (``/canary/run``, ``/canary/hpc/run``,
+  ``/canary/query/...``, ``/canary/annotate``, ``/canary/help``) with typed JSON bodies.
+* ``carl``, a curl-like POSIX shell client, is installed in ``.canary/share`` at start;
+  ``--skills TARGET`` also installs the agent bootstrap files.
+* Callers are authenticated by the uid owning their inbox file and authorized by
+  ``server:principals`` scopes (``read``, ``work``, ``admin``); request ids are
+  per-caller; cancel and stop are authorized requests.
+* Inbox files are read safely (no links, FIFOs, oversize files or swaps); a request may
+  not set environment variables that change how a process starts.
+* The server refuses a second server, protects its workspace from ``canary rm`` and
+  ``canary run -w``, and stops when the workspace disappears.
+
+Records and measurements
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+* ``canary.get_instance().open()`` lets a job add measurements and records from its own
+  process; they survive pass, failure and timeout.
+* Each job records the run of each upstream it used; ``canary_git`` adds a ``file``
+  record with the file's ``sha256``.
+* ``canary annotate`` adds records and measurements from inside any job, or to a finished
+  run with ``--job ID``.
+* A passing job whose log holds a traceback gets a ``warning`` record;
+  ``canary query compare`` lists warnings that appeared or went away.
+
+Runs, reruns and sessions
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* Several canary sessions can run concurrently in one workspace.
+* ``--fail-fast`` works again.
+* Rerunning a job reruns its dependents; a rerun job reaches upstreams from earlier
+  sessions as siblings (``../NAME/...``); ``canary run FILE.pyt`` resolves dependencies
+  on jobs in other files.
+* ``canary rm --session NAME`` removes one session; jobs fall back to their previous
+  results.
+* A job's ``PWD`` is its own directory; jobs below ``--exec-prefix`` get
+  ``CANARY_SESSIONS_DIR``.
+* ``canary.TestTimedOut`` is public.
+* ``paths:remap`` maps moved source paths; ``--missing-inputs`` reports what is gone now;
+  ``--snapshot-inputs`` keys snapshots by destination.
+
+Plugins
+~~~~~~~
+
+* ``canaryhooks.py`` in the invocation directory, or an importable ``canaryhooks``
+  module, is loaded automatically.
+* ``canaryconf.py`` files are directory-scoped plugins.
+* ``canary runhook`` replays finish hooks (``canary_runtest_finish`` and
+  ``canary_sessionfinish``) on stored results, and saves what the hook changes to the
+  database.
+* ``-p`` and ``CANARY_PLUGINS`` plugins apply to the current session only; workspace
+  plugins are stored as structured import specs.
+* A failing ``canary_sessionfinish`` hook is logged and no longer changes the run.
+
+Selection and search
+~~~~~~~~~~~~~~~~~~~~
+
+* Scan paths accept ``file::family.p1=v1.p2=v2`` job selectors.
+* Testpaths files (``-f FILE``) make ``paths`` optional and are accepted by ``select``;
+  ``canary find -f FILE`` no longer also searches the current directory.
+* Generator files are collected once per root, and listed files are not searched.
+* Permissive parsing also covers test files whose imports fail.
+* ``get_dependency`` matches on the parameters given and compares numbers by value.
+
+HPC
+~~~
+
+* ``batch.lock`` records the scheduler, times and a summary of the batch.
+* Batches request exclusive nodes; automatic wall limits are at least 5 minutes;
+  rerunning a failed aggregate no longer fails batching.
+* ``--canary-dir`` reaches child workers.
+* Batch scripts are submitted as ``submit.sh``; batch job names follow configurable
+  templates.
+
+Command line and output
+~~~~~~~~~~~~~~~~~~~~~~~
+
+* ``canary -h`` groups subcommands by topic; ``-q`` quiets the console; ``-vv`` traces
+  run, collect, find and select.
+* ``canary log --grep REGEX`` searches job logs; ``canary log JOB --list`` prints log
+  paths.
+* ``canary archive`` archives a workspace, filtered by result and path.
+* ``canary rebaseline`` accepts several targets and resolves jobs from workspace metadata.
+* Secrets are redacted more thoroughly in logged environments.
+
+Documentation and agents
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+* The developer guide, tutorial, measurements guide and extension docs were rewritten
+  against the current API.
+* Bundled skills and capabilities cover the server, records and directory plugins, and
+  advise recording each job's purpose and result.

@@ -40,6 +40,12 @@ class ServerCommand(CanarySubcommand):
         )
         p.set_defaults(banner_default=True)  # the server's terminal is long-lived: greet it
         p.add_argument(
+            "--accept-single-user",
+            action="store_true",
+            help="Acknowledge that the server is a beta capability for single-user use; "
+            "required to start it",
+        )
+        p.add_argument(
             "-w",
             dest="wipe",
             action="store_true",
@@ -69,6 +75,9 @@ class ServerCommand(CanarySubcommand):
         from ..service.fs import server
 
         if args.server_cmd == "start":
+            if not args.accept_single_user:
+                logger.warning(SINGLE_USER_WARNING)
+                return 1
             root = _start_root(args)
             for target in dict.fromkeys(args.skills):
                 _install_agent_files(target, root.parent)
@@ -88,6 +97,14 @@ class ServerCommand(CanarySubcommand):
                 logger.info("No canary server is running for this workspace")
             return 0
         raise ValueError("canary server: expected start or stop")
+
+
+SINGLE_USER_WARNING = """\
+canary server is a beta capability, for single-user use only.
+  A work request runs tests and plugins as you: whoever can submit work can run code as
+  your user.  Read 'canary learn capabilities server.security' (or "Security Model" in
+  the server docs) before admitting anyone else with server:principals.
+  To start the server, run 'canary server start --accept-single-user'."""
 
 
 @hookimpl

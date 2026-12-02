@@ -210,7 +210,7 @@ def test_cli_start_blocks_until_stop(tmp_path):
     root = tmp_path / ".canary"
     try:
         assert server.live_server(root) is not None
-        second = canary("server", "start")
+        second = canary("server", "start", "--accept-single-user")
         assert second.returncode != 0 and "already running" in second.stderr + second.stdout
     finally:
         assert canary("server", "stop").returncode == 0
@@ -236,7 +236,9 @@ def test_start_creates_a_workspace_and_w_recreates_it(tmp_path):
     proc = start_server_process(tmp_path)  # no workspace yet: one is created here
     (tmp_path / ".canary" / "marker").touch()
     try:
-        refused = canary("server", "start", "-w")  # never wipes a live server's workspace
+        refused = canary(
+            "server", "start", "--accept-single-user", "-w"
+        )  # never wipes a live server's workspace
         assert refused.returncode != 0 and "stop it first" in refused.stderr + refused.stdout
         assert (tmp_path / ".canary" / "marker").exists()
     finally:
@@ -247,7 +249,7 @@ def test_start_creates_a_workspace_and_w_recreates_it(tmp_path):
     try:
         assert not (tmp_path / ".canary" / "marker").exists()
         (tmp_path / "sub").mkdir()
-        inner = canary("server", "start", "-w", cwd=tmp_path / "sub")
+        inner = canary("server", "start", "--accept-single-user", "-w", cwd=tmp_path / "sub")
         assert inner.returncode != 0 and "will not be wiped" in inner.stderr + inner.stdout
     finally:
         assert canary("server", "stop").returncode == 0
@@ -276,3 +278,18 @@ def test_start_installs_agent_bootstrap_files_beside_the_workspace(tmp_path):
     finally:
         assert canary("server", "stop").returncode == 0
     assert proc.wait(15) == 0
+
+
+def test_start_without_accept_single_user_warns_and_touches_nothing(tmp_path):
+    (tmp_path / ".canary").mkdir()
+    (tmp_path / ".canary" / "marker").touch()
+    cp = subprocess.run(
+        [sys.executable, "-m", "canary", "server", "start", "-w"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert cp.returncode == 1
+    assert "single-user use only" in cp.stderr + cp.stdout
+    assert "--accept-single-user" in cp.stderr + cp.stdout
+    assert (tmp_path / ".canary" / "marker").exists()

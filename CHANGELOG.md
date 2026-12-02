@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.2: batches ask for whole nodes, directory-scoped plugins
+## 26.12.2: directory-scoped plugins, server acknowledgment, batches ask for whole nodes
 
 Breaking changes:
 
@@ -12,9 +12,15 @@ Breaking changes:
   when it finds them); make the setup a job the others depend on. Old workspaces still
   load, but their synthetic `canaryconf.py::setup`/`::teardown` jobs no longer have an
   in-process launcher.
+- **`canary server start` requires `--accept-single-user`.** The request server is a beta
+  for single-user use; without the flag it prints a warning and exits 1 before touching the
+  workspace. The server docs gain a security model (`canary learn capabilities
+  server.security`).
 
 Other changes:
 
+- **`canary find -f FILE` no longer also searches the current directory.** A testpaths
+  entry naming only a root reported every job twice, as duplicate IDs.
 - **Batches request exclusive nodes explicitly.** `canary_hpc` and `canary_dist` pass
   `exclusive=True` when they submit a batch. hpc-connect 26.12.2 changed its default to
   `exclusive=False`, so without this a batch would get only the CPUs it asked for, and on

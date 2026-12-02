@@ -279,6 +279,7 @@ def test_server_start_skills_args_parse():
 
     args = parser.parse_args(["server", "start"])
     assert args.skills == []
+    assert args.accept_single_user is False
 
     args = parser.parse_args(["server", "start", "--claude", "--skills", "opencode", "--generic"])
     assert args.skills == ["claude", "opencode", "generic"]

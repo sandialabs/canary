@@ -7,7 +7,8 @@
 The Request Server
 ==================
 
-``canary server`` runs a **request server for a workspace**.  You start it
+``canary server`` runs a **request server for a workspace**.  It is a beta capability for
+single-user use (see :doc:`usage.server.security`).  You start it
 once, on the machine that should do the work.  Callers -- another terminal, another
 machine on the same shared filesystem, a CI job or an agent -- then hand it typed
 requests and read the results.  Callers need **nothing installed**: no canary, no Python.
@@ -25,7 +26,7 @@ On the machine that should run the jobs, in the workspace:
 .. code-block:: console
 
    $ module load my-app             # work runs in the environment the server starts in
-   $ canary server start &          # blocks; background it with the shell
+   $ canary server start --accept-single-user &   # blocks; background it with the shell
 
 From anywhere that sees the workspace, with only a shell, use the server's ``carl`` (a
 small curl-like script the server installs in ``.canary/share/``):
@@ -59,6 +60,7 @@ Stop the server with ``canary server stop`` (on any machine that sees the worksp
    usage.server.requests
    usage.server.endpoints
    usage.server.agents
+   usage.server.security
    usage.server.limitations
 
 See Also

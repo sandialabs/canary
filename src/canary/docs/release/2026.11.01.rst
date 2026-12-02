@@ -1,0 +1,106 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+canary 2026.11.01 release notes
+===============================
+
+.. contents::
+
+* This release covers commits from 2026-10-02 through 2026-11-01.
+* Work in this range focuses on HPC batch scheduling from run history, robustness of
+  execution, configuration and the workspace, analyst triage workflows, and a
+  documentation consistency pass.
+
+Authors
+-------
+
+* Tim Fuller (117)
+
+A total of 1 author contributed 117 commits to this release.
+
+Highlights
+----------
+
+* HPC batches are balanced by throughput load, with run times estimated from each job's
+  history and wall limits sized from a conservative upper bound.
+* ``--exec-prefix`` runs jobs in a separate execution tree, through ``canary hpc`` too,
+  with a new ``canary_runtests_finish`` hook.
+* A hardening pass across the queue, process cleanup, configuration errors, the workspace
+  database, file handling and integrations.
+* Analyst workflows: failure triage with bulk log metadata, cross-session
+  ``canary query compare``, root causes for blocked jobs, path remapping and input
+  inventories, and ``canary agent bootstrap``.
+
+Breaking changes
+----------------
+
+* ``Job.runtime`` is removed; estimated run times come from history.
+* The ``canary gc`` command is removed.
+* ``_canary.subcommands`` is ``_canary.cli``.
+
+HPC batching and run history
+----------------------------
+
+* Batches are balanced by additive throughput load; scheduling (``schedulepack``) and run
+  time estimation moved to core (``_canary.history``).
+* Every run is cached, not only successes; history has modes and can be disabled.
+* Batch wall limits are sized from a conservative upper bound; makespan bounds are
+  resource-aware and faster to simulate; timeout estimates are fixed.
+* The worker watchdog no longer kills batches waiting in the scheduler's queue, and a batch
+  child's results stay authoritative for downstream batches.
+* ``canary hpc run`` can enable hpc-connect hyperthreading; ``canary_dist`` sizes remote
+  leases to the batch lifetime.
+
+Execution
+---------
+
+* ``--exec-prefix`` (an execution plugin) and the ``canary_runtests_finish`` hook;
+  ``canary hpc`` forwards the prefix and keeps the execution tree.
+* The queue honors exclusive jobs and fails cleanly on deadlock; listener failures are
+  isolated and listeners keep draining after errors.
+* The debug console shows events as they happen; non-TTY progress output is clearer.
+* rcfile and module loading no longer deadlock or corrupt the environment; shell functions
+  run with the right group under ``g+s`` directories.
+
+Robustness
+----------
+
+* Hardened the workspace database, destructive operations and process cleanup; the
+  workspace is detached before it is wiped, and state is written atomically.
+* Workspace anchor discovery and explicit ``.canary`` directories resolve more strictly;
+  the database no longer relies on session-name order; stale queue temporary files are
+  reaped.
+* A missing lock file no longer stalls loading for 255 s.
+* Bad configuration files and environment variables are reported in one line; CLI
+  overrides and timeout environment variables are validated.
+* Parameter expressions, dependency errors, symlinks, executable timeouts and output
+  decoding, plugin path blocking and re-entrant plugin imports are all handled more
+  carefully; integrations use network timeouts and safer authentication.
+* ``.pyt`` files that silently abort are caught; duplicate execution paths are detected;
+  vvtest include and eval paths are hardened.
+* ``working_dir()`` restores the working directory when its block raises.
+
+Reporting and integrations
+--------------------------
+
+* JUnit and CDash XML are well-formed for any test output; CDash covers tests that did
+  not run and encodes logs with zlib.
+* ``canary_cmake`` fixes for ``ENVIRONMENT_MODIFICATION`` and CPU counts.
+* Expanded VVT directive support.
+* A programmable Python interface for run, status and query (``_canary.api``).
+
+Analyst and agent workflows
+---------------------------
+
+* Failure triage and bulk log metadata; ``canary query compare`` across sessions; root
+  causes for blocked jobs.
+* Path remapping and input inventories for workspaces; globbed scan paths.
+* Agent knowledge shortcuts and ``canary agent bootstrap``.
+
+Docs, tests and CI
+------------------
+
+* A consistency pass over the user, extension, HPC and Flux docs, with a style guide, a
+  plugin customization guide and a validated docs build.
+* Examples are indexed and run by ``canary pre-commit -e``; CI runs every plugin suite.
