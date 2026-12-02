@@ -26,11 +26,12 @@ Other changes:
   `PYTHONPATH` after the job directory, so a test still imports modules beside it, as it
   did through the link. The `inputs` measurement records it as `copy`.
   `--copy-all-resources` now affects only assets.
-- **Lock sidecars are hidden: `.testcase.lock.flock`, not `testcase.lock.lock`.** The
-  file `flock` holds while a job's lock (or the history cache) is updated is now
-  `.<name>.flock` beside it, so it no longer clutters job directories or matches `*.lock`.
-  `testcase.lock.lock` files left by older canary are unused and safe to delete. Don't run
-  an older canary on the same workspace at the same time: the two lock different files.
+- **No more `testcase.lock.lock` files.** The file `flock` holds while a job's lock (or the
+  history cache) is updated is now a hidden `.<name>.flock`, removed when the lock is
+  released (a waiter whose file was removed under it takes the lock again). Nothing is
+  left in job directories or `.canary/cache`. `testcase.lock.lock` files left by older
+  canary are unused and safe to delete. Don't run an older canary on the same workspace at
+  the same time: the two lock different files.
 - **Measurements and records accept NumPy values.** A `numpy.bool` (what `stress > limit`
   gives on NumPy values) or `numpy.int64` failed when the job was saved with `Object of type
   bool is not JSON serializable`; NumPy scalars are now stored as Python `bool`, `int` and

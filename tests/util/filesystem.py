@@ -15,13 +15,14 @@ from _canary.util.filesystem import force_symlink
 from _canary.util.filesystem import remove
 
 
-def test_file_lock_creates_sidecar(tmp_path: Path) -> None:
+def test_file_lock_holds_a_hidden_sidecar_and_removes_it(tmp_path: Path) -> None:
     target = tmp_path / "data.json"
+    sidecar = target.with_name(f".{target.name}.flock")
     with file_lock(target):
+        assert sidecar.exists()
         atomic_write(target, json.dumps({"count": 1}))
-    assert target.exists()
-    assert target.with_name(f".{target.name}.flock").exists()
-    assert not target.with_name(target.name + ".lock").exists()
+    assert not sidecar.exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data.json"]
     assert json.loads(target.read_text())["count"] == 1
 
 
@@ -49,8 +50,10 @@ def test_file_lock_serializes_concurrent_read_modify_write(tmp_path: Path) -> No
         p.join()
         assert p.exitcode == 0
 
-    # Without locking, concurrent read-modify-write would lose updates.
+    # Without locking, concurrent read-modify-write would lose updates.  Every release
+    # removes the sidecar, so waiters also exercise the stale-lock retry.
     assert json.loads(target.read_text())["count"] == nprocs * iterations
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["counter.json"]
 
 
 def test_working_dir_restores_cwd_on_exception(tmp_path):

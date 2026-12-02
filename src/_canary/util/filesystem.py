@@ -614,9 +614,10 @@ def atomic_write(path: pathlib.Path, text: str) -> None:
 def file_lock(path: pathlib.Path) -> Generator[None, None, None]:
     """Advisory exclusive lock guarding ``path`` for read-modify-write.
 
-    Uses a hidden sidecar ``.<name>.flock`` file beside ``path`` with ``fcntl.flock``.
-    Safe for coordinating concurrent workers and concurrent HPC batches that share a
-    cache file.  On platforms without ``fcntl`` the lock is a no-op.
+    Holds ``fcntl.flock`` on a hidden sidecar ``.<name>.flock`` beside ``path`` and removes
+    the sidecar on release, so no lock files are left behind.  Safe for coordinating
+    concurrent workers and concurrent HPC batches that share a cache file.  On platforms
+    without ``fcntl`` the lock is a no-op.
     """
     lock_path = path.with_name(f".{path.name}.flock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -626,9 +627,29 @@ def file_lock(path: pathlib.Path) -> Generator[None, None, None]:
         # Non-POSIX platform: best-effort, no cross-process locking available.
         yield
         return
-    with open(lock_path, "w") as fh:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+    while True:
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        # The holder before us removed the sidecar on release (and another process may
+        # have created a new one since): a lock on the removed file excludes no one.
         try:
-            yield
-        finally:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            current = os.stat(lock_path)
+        except FileNotFoundError:
+            current = None
+        locked = os.fstat(fd)
+        if current is not None and (current.st_dev, current.st_ino) == (
+            locked.st_dev,
+            locked.st_ino,
+        ):
+            break
+        os.close(fd)
+    try:
+        yield
+    finally:
+        # Remove before unlocking, so a waiter that gets this lock sees it is stale.
+        try:
+            os.unlink(lock_path)
+        except FileNotFoundError:
+            pass
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
