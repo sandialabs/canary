@@ -847,14 +847,12 @@ class Job(BaseJob):
             file.write(f"[{prefix}] Preparing test: {self.name}\n")
             file.write(f"[{prefix}] Directory: {self.workspace.dir}\n")
             file.write(f"[{prefix}] Linking and copying working files...\n")
-            if copy_all_resources:
-                file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
-                self.workspace.copy(self.spec.file)
-                input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))
-            else:
-                file.write(f"[{prefix}] Linking {self.spec.file} to {self.workspace}\n")
-                self.workspace.link(self.spec.file)
-                input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "link"))
+            # The test file is always copied, so the job keeps the version it ran.  Its
+            # directory goes on PYTHONPATH (get_environ_from_spec) so a test can still import
+            # modules beside it, as it could through a link.
+            file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
+            self.workspace.copy(self.spec.file)
+            input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))
             for asset in self.spec.assets:
                 if asset.action not in ("copy", "link"):
                     continue
@@ -1095,13 +1093,17 @@ class Job(BaseJob):
             if value is not None:
                 t = SimpleTemplate(value)
                 variables[key] = t.substitute(os.environ, missing="")
-        # Prepend the job workspace to PATH/PYTHONPATH.  If the spec itself sets
-        # either (e.g. via a CTest ENVIRONMENT_MODIFICATION path_list_prepend),
-        # build on that value rather than discarding it.
+        # Prepend the job workspace to PATH/PYTHONPATH, and the test file's own directory
+        # to PYTHONPATH after it (the test file is a copy; see setup).  If the spec itself
+        # sets either (e.g. via a CTest ENVIRONMENT_MODIFICATION path_list_prepend), build
+        # on that value rather than discarding it.
         for name in ("PYTHONPATH", "PATH"):
             spec_value = variables.get(name)
             base = spec_value if spec_value is not None else os.environ.get(name, "")
-            variables[name] = f"{self.workspace.dir}:{base}" if base else str(self.workspace.dir)
+            dirs = [str(self.workspace.dir)]
+            if name == "PYTHONPATH":
+                dirs.append(str(self.spec.file.parent))
+            variables[name] = ":".join(dirs + ([base] if base else []))
         return variables
 
     def teardown(self) -> None:

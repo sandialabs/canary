@@ -122,6 +122,10 @@ Assets are set up before job execution:
 --copy-all-resources Behavior
 -----------------------------
 
+The test file itself is always copied into the job directory, so the job keeps the
+version it ran; its source directory is on ``PYTHONPATH``, so the test can still import
+modules beside it.
+
 If ``--copy-all-resources`` is used:
 
 - All source files are copied to workspace

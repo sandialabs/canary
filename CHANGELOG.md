@@ -21,6 +21,11 @@ Breaking changes:
 
 Other changes:
 
+- **The test file is always copied into the job directory**, not linked, so a job keeps the
+  version it ran even if the source changes later. The test file's directory is added to
+  `PYTHONPATH` after the job directory, so a test still imports modules beside it, as it
+  did through the link. The `inputs` measurement records it as `copy`.
+  `--copy-all-resources` now affects only assets.
 - **Lock sidecars are hidden: `.testcase.lock.flock`, not `testcase.lock.lock`.** The
   file `flock` holds while a job's lock (or the history cache) is updated is now
   `.<name>.flock` beside it, so it no longer clutters job directories or matches `*.lock`.
