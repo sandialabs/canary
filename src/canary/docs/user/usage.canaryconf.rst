@@ -40,8 +40,11 @@ The hook runs for ``follow_up`` and never for ``baseline``.
 Scope
 -----
 
-* Every ``canaryconf.py`` between the test root and a job's file applies to that job,
-  outermost first.  A sibling directory's file never does.
+* Every ``canaryconf.py`` from the workspace (the directory holding ``.canary``) down to a
+  job's file applies to that job, outermost first, however the run names the tests:
+  ``canary run study/baseline`` still applies ``study/canaryconf.py``.  Nothing above the
+  workspace is loaded; for tests outside any workspace the search stops at the test root.
+  A sibling directory's file never applies.
 * Hooks that take a ``case`` argument (``canary_runteststart``, ``canary_runtest``,
   ``canary_runtest_finish``, ``canary_runtest_rebaseline``, ``canary_runtest_launcher``,
   and plugin hooks such as the CDash ones) do nothing for jobs outside the directory.

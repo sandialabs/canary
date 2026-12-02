@@ -8,7 +8,9 @@ Breaking changes:
   `@canary.hookimpl` functions load without `-p` and apply only to jobs in its directory
   and below: hooks taking `case` do nothing for jobs elsewhere, so each analysis
   directory can carry its own `canary_runtest_finish` without unique module names or
-  checks on job names. `canary_setup` and `canary_teardown` no longer run (canary warns
+  checks on job names. Every `canaryconf.py` from the workspace down to a job's file
+  applies, so `canary run study/baseline` still applies `study/canaryconf.py`; nothing
+  above the workspace is loaded. `canary_setup` and `canary_teardown` no longer run (canary warns
   when it finds them); make the setup a job the others depend on. Old workspaces still
   load, but their synthetic `canaryconf.py::setup`/`::teardown` jobs no longer have an
   in-process launcher.

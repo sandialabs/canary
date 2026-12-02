@@ -62,6 +62,33 @@ def test_find_canaryconf_files_outermost_first_and_bounded_by_root(tmp_path):
     assert find_canaryconf_files(tmp_path, root) == []
 
 
+def test_find_canaryconf_files_walks_up_to_the_workspace_and_no_further(tmp_path):
+    ws = tmp_path / "ws"
+    write(tmp_path / "canaryconf.py", "")
+    write(ws / "canaryconf.py", "")
+    write(ws / "study" / "canaryconf.py", "")
+    (ws / "study" / "baseline").mkdir()
+    with working_dir(ws), canary.config.override():
+        Workspace.create(ws)
+
+    assert find_canaryconf_files(ws / "study" / "baseline", ws / "study" / "baseline") == [
+        ws / "canaryconf.py",
+        ws / "study" / "canaryconf.py",
+    ]
+
+
+def test_running_one_study_still_applies_the_common_canaryconf(tmp_path):
+    """``canary run study/baseline``: the test root is study/baseline, study/ is above it."""
+    make_study(tmp_path)
+    with working_dir(tmp_path), canary.config.override():
+        workspace = Workspace.create(tmp_path)
+        specs = Engine(workspace).collect({str(tmp_path / "baseline"): []})
+        Engine(workspace).run(specs, only="all")
+        jobs = workspace.load_jobs()
+
+    assert markers(jobs) == {"baseline": {"study", "baseline"}}
+
+
 def test_canaryconf_hooks_apply_to_their_subtree_only(tmp_path):
     make_study(tmp_path)
     with working_dir(tmp_path), canary.config.override():

@@ -261,7 +261,7 @@
       "summary": "A canaryconf.py is a plugin module that applies only to jobs whose file is in its directory or below, like pytest's conftest.py. It needs no -p and no unique module name; sibling directories never see each other's hooks.",
       "file": {
         "filename": "canaryconf.py",
-        "location": "Any directory between a test root and the job file. Every canaryconf.py on that path applies, outermost first.",
+        "location": "Any directory from the workspace (the directory holding .canary) down to the job file; every canaryconf.py on that path applies, outermost first, so `canary run study/baseline` still applies study/canaryconf.py. Nothing above the workspace is loaded; for tests outside any workspace the search stops at the test root.",
         "loading": "Imported by path and registered as plugin 'canaryconf:<path>' when a job under it is built (fresh run, rerun, runhook, rebaseline, reports, batch children) and when the job starts in a worker. Collection need not have run in the same process.",
         "errors": "A canaryconf.py that fails to import is reported once as an error and skipped; jobs still run."
       },

@@ -14,7 +14,8 @@ loaded.  Hooks that fire before jobs exist (``canary_addoption``, ``canary_confi
 collection hooks) are never seen from a ``canaryconf.py``.
 
 Files are found when a :class:`~_canary.core.job.Job` is built and again when one
-starts in a worker, walking from the job's directory up to its ``file_root``.  That
+starts in a worker, walking from the job's directory up to its workspace, or to its
+``file_root`` if that is higher (:func:`find_canaryconf_files`).  That
 covers fresh runs, reruns, ``runhook``, ``rebaseline``, reports and batch children,
 none of which need collection to have run in the same process.
 """
@@ -32,6 +33,7 @@ from typing import Any
 from typing import Callable
 
 from ..util import logging
+from ..workspace import locator
 from . import hookspec
 
 if TYPE_CHECKING:
@@ -65,10 +67,19 @@ def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec") -> None:
 
 
 def find_canaryconf_files(directory: Path, root: Path) -> list[Path]:
-    """``canaryconf.py`` files from *root* down to *directory*, outermost first."""
+    """``canaryconf.py`` files above and in *directory*, outermost first.
+
+    The search stops at the workspace holding *directory* (the directory containing
+    ``.canary``) when that is at or above the test *root*, else at *root*.  So
+    ``canary run study/baseline`` still finds ``study/canaryconf.py`` in a workspace that
+    holds ``study``, and nothing above the workspace is ever loaded.
+    """
     directory, root = Path(directory).absolute(), Path(root).absolute()
     if not directory.is_relative_to(root):
         return []
+    anchor = locator.find_anchor(start=directory)
+    if anchor is not None and root.is_relative_to(anchor):
+        root = anchor.absolute()
     found: list[Path] = []
     current = directory
     while True:
