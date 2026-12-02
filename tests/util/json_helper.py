@@ -285,3 +285,16 @@ def test_safesave_supports_canary_serializable_object(tmp_path):
 
     out = json_helper.loads(path.read_text())
     assert out == state
+
+
+def test_numpy_scalars_and_arrays_encode_as_python_values():
+    np = pytest.importorskip("numpy")
+    data = {
+        "violated": np.float64(3.0) > 2.0,  # numpy.bool, which reports itself as "bool"
+        "count": np.int64(2),
+        "stress": np.float32(1.5),
+        "profile": np.array([[1, 2], [3, 4]]),
+    }
+    out = json.loads(json_helper.dumps(data))
+    assert out == {"violated": True, "count": 2, "stress": 1.5, "profile": [[1, 2], [3, 4]]}
+    assert type(out["violated"]) is bool

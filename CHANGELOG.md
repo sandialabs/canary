@@ -26,6 +26,10 @@ Other changes:
   `.<name>.flock` beside it, so it no longer clutters job directories or matches `*.lock`.
   `testcase.lock.lock` files left by older canary are unused and safe to delete. Don't run
   an older canary on the same workspace at the same time: the two lock different files.
+- **Measurements and records accept NumPy values.** A `numpy.bool` (what `stress > limit`
+  gives on NumPy values) or `numpy.int64` failed when the job was saved with `Object of type
+  bool is not JSON serializable`; NumPy scalars are now stored as Python `bool`, `int` and
+  `float`, and arrays as lists.
 - **`canary find -f FILE` no longer also searches the current directory.** A testpaths
   entry naming only a root reported every job twice, as duplicate IDs.
 - **Batches request exclusive nodes explicitly.** `canary_hpc` and `canary_dist` pass

@@ -356,6 +356,20 @@ def test_job_dependency_graph_roundtrip_json(repo: Path, space, tmp_path):
     assert out.dependencies[0].job.id == job_a.id
 
 
+def test_job_saves_numpy_measurements(spec: JobSpec, space):
+    np = pytest.importorskip("numpy")
+    job = Job(spec=spec, workspace=space)
+    job.status.set(outcome="SUCCESS")
+    job.add_measurement("design_rule_stress_violated", np.float64(3.0) > 2.0)
+    job.add_measurement("cycles", np.int64(7))
+
+    job.save()
+
+    loaded = json.loads(job.lockfile.read_text())
+    assert loaded.measurements.data["design_rule_stress_violated"] is True
+    assert loaded.measurements.data["cycles"] == 7
+
+
 def test_job_save_uses_atomic_tmp_cleanup(spec: JobSpec, space):
     job = Job(spec=spec, workspace=space)
     job.status.set(outcome="SUCCESS")

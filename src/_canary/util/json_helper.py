@@ -27,7 +27,8 @@ __all__ = ["JSONDecodeError", "dump", "dumps", "dumps_min", "load", "loads", "tr
 
 
 class Encoder(json.JSONEncoder):
-    """Custom JSON encoder that handles ``Path``, ``tuple``, and ``__serialize__`` objects.
+    """Custom JSON encoder that handles ``Path``, ``tuple``, NumPy scalars and arrays, and
+    ``__serialize__`` objects.
 
     Objects with a ``__serialize__`` method are encoded as dicts with a
     ``__type__`` key so they can be reconstructed by ``object_hook``.
@@ -44,6 +45,10 @@ class Encoder(json.JSONEncoder):
         """
         if isinstance(o, Path):
             return str(o.as_posix())
+        elif type(o).__module__ == "numpy" and hasattr(o, "tolist"):
+            # numpy.bool and numpy.int64 are not Python bool/int (numpy.float64 is a float);
+            # tolist() gives the Python scalar, or a list for an array.  numpy is not imported.
+            return o.tolist()
         elif isinstance(o, tuple):
             return list(o)
         elif hasattr(o, "__serialize__"):
