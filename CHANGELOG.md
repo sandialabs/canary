@@ -21,6 +21,11 @@ Breaking changes:
 
 Other changes:
 
+- **Lock sidecars are hidden: `.testcase.lock.flock`, not `testcase.lock.lock`.** The
+  file `flock` holds while a job's lock (or the history cache) is updated is now
+  `.<name>.flock` beside it, so it no longer clutters job directories or matches `*.lock`.
+  `testcase.lock.lock` files left by older canary are unused and safe to delete. Don't run
+  an older canary on the same workspace at the same time: the two lock different files.
 - **`canary find -f FILE` no longer also searches the current directory.** A testpaths
   entry naming only a root reported every job twice, as duplicate IDs.
 - **Batches request exclusive nodes explicitly.** `canary_hpc` and `canary_dist` pass

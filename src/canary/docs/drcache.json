@@ -274,7 +274,7 @@
       "docname": "tutorial/first-test",
       "execution_model": "temp-shell-json-v2",
       "schema": 2,
-      "transcript": "$ canary tree ./TestResults/\nTestResults\n\u2514\u2500\u2500 first\n    \u251c\u2500\u2500 canary-out.txt\n    \u251c\u2500\u2500 env.json\n    \u251c\u2500\u2500 first.pyt@\n    \u251c\u2500\u2500 testcase.lock\n    \u2514\u2500\u2500 testcase.lock.lock"
+      "transcript": "$ canary tree ./TestResults/\nTestResults\n\u2514\u2500\u2500 first\n    \u251c\u2500\u2500 canary-out.txt\n    \u251c\u2500\u2500 env.json\n    \u251c\u2500\u2500 first.pyt@\n    \u2514\u2500\u2500 testcase.lock"
     },
     "7b2f59fba273262c8309bc52794fe652a379da20a7b76c056ccfdae3dd14387d": {
       "docname": "user/usage.finding_tests",

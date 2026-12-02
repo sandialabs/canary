@@ -20,7 +20,8 @@ def test_file_lock_creates_sidecar(tmp_path: Path) -> None:
     with file_lock(target):
         atomic_write(target, json.dumps({"count": 1}))
     assert target.exists()
-    assert target.with_name(target.name + ".lock").exists()
+    assert target.with_name(f".{target.name}.flock").exists()
+    assert not target.with_name(target.name + ".lock").exists()
     assert json.loads(target.read_text())["count"] == 1
 
 

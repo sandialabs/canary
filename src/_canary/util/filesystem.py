@@ -614,11 +614,11 @@ def atomic_write(path: pathlib.Path, text: str) -> None:
 def file_lock(path: pathlib.Path) -> Generator[None, None, None]:
     """Advisory exclusive lock guarding ``path`` for read-modify-write.
 
-    Uses a sidecar ``<path>.lock`` file with ``fcntl.flock``.  Safe for
-    coordinating concurrent workers and concurrent HPC batches that share a
+    Uses a hidden sidecar ``.<name>.flock`` file beside ``path`` with ``fcntl.flock``.
+    Safe for coordinating concurrent workers and concurrent HPC batches that share a
     cache file.  On platforms without ``fcntl`` the lock is a no-op.
     """
-    lock_path = path.with_name(path.name + ".lock")
+    lock_path = path.with_name(f".{path.name}.flock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         import fcntl
