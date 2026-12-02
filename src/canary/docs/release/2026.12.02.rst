@@ -16,9 +16,9 @@ canary 2026.12.02 release notes
 Authors
 -------
 
-* Tim Fuller (141)
+* Tim Fuller (147)
 
-A total of 1 author contributed 141 commits to this release.
+A total of 1 author contributed 147 commits to this release.
 
 Highlights
 ----------
@@ -32,8 +32,8 @@ Highlights
   (``description``, ``note``, ``file``, ``dependency``, ...) to a run.  They are stored in
   the workspace database, with a ``records`` view for SQL across jobs and sessions.
 * **Directory-scoped plugins.**  A ``canaryconf.py`` is a plugin, like pytest's
-  ``conftest.py``, that applies only to jobs in its directory and below.  See
-  :ref:`user-canaryconf`.
+  ``conftest.py``, that applies only to jobs in its directory and below, and is found up
+  to the workspace however a run names the tests.  See :ref:`user-canaryconf`.
 * **One application layer** (``_canary.app``) under the command line, the request server
   and the TUI, driven by options dataclasses.
 * **Better answers after a run:** ``session.lock`` and ``batch.lock`` say how the session
@@ -61,6 +61,10 @@ Workspaces and files
 * Options a generator consumes take part in job IDs, so some job IDs differ from earlier
   releases.
 * ``.canary/reports`` and the ``Canary.html``/``Canary.md`` links are gone.
+* The test file is always copied into the job directory, not linked; its source
+  directory is on ``PYTHONPATH`` so tests still import modules beside them.
+* No ``testcase.lock.lock`` files: the lock sidecar is a hidden ``.<name>.flock`` removed
+  on release.  Do not run an older canary on the same workspace concurrently.
 
 Command line
 ~~~~~~~~~~~~
@@ -124,6 +128,8 @@ Records and measurements
   record with the file's ``sha256``.
 * ``canary annotate`` adds records and measurements from inside any job, or to a finished
   run with ``--job ID``.
+* Measurements and records accept NumPy values (``numpy.bool``, ``numpy.int64``, arrays),
+  stored as Python values; NumPy is not required.
 * A passing job whose log holds a traceback gets a ``warning`` record;
   ``canary query compare`` lists warnings that appeared or went away.
 
@@ -148,7 +154,9 @@ Plugins
 
 * ``canaryhooks.py`` in the invocation directory, or an importable ``canaryhooks``
   module, is loaded automatically.
-* ``canaryconf.py`` files are directory-scoped plugins.
+* ``canaryconf.py`` files are directory-scoped plugins, searched from the job's directory
+  up to the workspace (``canary run study/baseline`` still applies
+  ``study/canaryconf.py``).
 * ``canary runhook`` replays finish hooks (``canary_runtest_finish`` and
   ``canary_sessionfinish``) on stored results, and saves what the hook changes to the
   database.
