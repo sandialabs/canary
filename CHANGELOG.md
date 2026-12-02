@@ -1,5 +1,14 @@
 # Changelog
 
+## 26.12.2: batches ask for whole nodes
+
+- **Batches request exclusive nodes explicitly.** `canary_hpc` and `canary_dist` pass
+  `exclusive=True` when they submit a batch. hpc-connect 26.12.2 changed its default to
+  `exclusive=False`, so without this a batch would get only the CPUs it asked for, and on
+  Flux no GPUs. With 26.12.2 the flux shell backend (`-b scheduler=flux:sh`) also gets
+  whole nodes for the first time. Older hpc-connect ignores the flag, so nothing changes
+  there.
+
 ## 26.12.1: failure triage, session and batch records, reruns, grouped help
 
 Breaking changes:

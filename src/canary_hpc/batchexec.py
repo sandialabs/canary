@@ -625,7 +625,8 @@ class HPCConnectBatchRunner(HPCConnectRunner):
         if all(b.jobid is not None for b in batch.dependencies):
             hpc_job = hpc_job.with_dependencies([b.jobid for b in batch.dependencies])  # type: ignore
         try:
-            future = self.backend.submission_manager().submit(hpc_job)
+            # Batches run on whole nodes: the in-batch pool assumes all of each node.
+            future = self.backend.submission_manager().submit(hpc_job, exclusive=True)
         except Exception:
             logger.exception(f"Submission for job {hpc_job} failed")
             raise

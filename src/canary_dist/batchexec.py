@@ -156,7 +156,7 @@ class HPCConnectDistRunner(be.HPCConnectRunner):
         )
 
         try:
-            future = self.backend.submission_manager().submit(job)
+            future = self.backend.submission_manager().submit(job, exclusive=True)
         except Exception:
             logger.exception(f"Submission for job {job} failed")
             raise

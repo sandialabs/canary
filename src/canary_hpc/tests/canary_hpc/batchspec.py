@@ -508,9 +508,9 @@ def test_resource_totals_cpu_only_batch_has_no_gpus(tmp_path):
     assert "gpus" not in totals
 
 
-def _capture_submitted_jobspec(tmp_path, jobs, batch=None):
-    """Drive HPCConnectRunner.submit() with stubs and return the JobSpec that
-    reached the backend's submission manager."""
+def _submit_with_stubs(tmp_path, jobs, batch=None) -> dict[str, Any]:
+    """Drive HPCConnectRunner.submit() with stubs and return what reached the
+    backend's submission manager: the ``jobspec`` and the ``exclusive`` flag."""
     from canary_hpc.batchexec import HPCConnectBatchRunner
 
     if batch is None:
@@ -520,8 +520,9 @@ def _capture_submitted_jobspec(tmp_path, jobs, batch=None):
     captured: dict[str, Any] = {}
 
     class _Adapter:
-        def submit(self, jobspec):
+        def submit(self, jobspec, exclusive=False):
             captured["jobspec"] = jobspec
+            captured["exclusive"] = exclusive
             return object()
 
     class _Backend:
@@ -540,7 +541,18 @@ def _capture_submitted_jobspec(tmp_path, jobs, batch=None):
     runner._warn_if_wall_too_short = lambda *a, **k: None  # type: ignore[assignment]
 
     runner.submit(batch)
-    return captured["jobspec"]
+    return captured
+
+
+def _capture_submitted_jobspec(tmp_path, jobs, batch=None):
+    """The JobSpec that reached the backend's submission manager."""
+    return _submit_with_stubs(tmp_path, jobs, batch=batch)["jobspec"]
+
+
+def test_submit_requests_exclusive_nodes(tmp_path):
+    """Batches ask for whole nodes; hpc-connect does not by default."""
+    captured = _submit_with_stubs(tmp_path, [FakeJob(id="j1", cpus=4, gpus=0)])
+    assert captured["exclusive"] is True
 
 
 def test_submit_cpu_only_batch_sets_gpus_to_zero_not_none(tmp_path):
