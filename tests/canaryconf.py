@@ -1,6 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
+import sys
 from pathlib import Path
 
 import canary
@@ -124,17 +125,71 @@ def test_canaryconf_hooks_load_without_collection(tmp_path):
     assert markers(jobs) == {"a": {"a"}, "b": set()}
 
 
-def test_broken_canaryconf_is_reported_and_jobs_still_run(tmp_path, caplog):
-    write(tmp_path / "a.pyt", JOB)
-    write(tmp_path / "canaryconf.py", "raise RuntimeError('boom')\n")
+def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(tmp_path, caplog):
+    write(tmp_path / "a" / "a.pyt", JOB)
+    write(tmp_path / "b" / "b.pyt", JOB)
+    write(tmp_path / "a" / "canaryconf.py", "raise RuntimeError('boom')\n")
     with working_dir(tmp_path), canary.config.override():
         workspace = Workspace.create(tmp_path)
         specs = Engine(workspace).collect({str(tmp_path): []})
         session = Engine(workspace).run(specs, only="all")
+        jobs = {job.name: job for job in workspace.load_jobs()}
 
     assert session.returncode == 0
     errors = [r.getMessage() for r in caplog.records if "boom" in r.getMessage()]
     assert len(errors) == 1
+    assert jobs["a"].status.outcome.name == "PASS_WITH_ERRORS"
+    assert "canaryconf.py failed to load: RuntimeError: boom" in jobs["a"].status.reason
+    assert jobs["b"].status.outcome.name == "SUCCESS"
+
+
+HELPER_HOOK = """\
+import canary
+import {module}
+
+@canary.hookimpl
+def canary_runtest_finish(case):
+    open({module}.tag("{tag}") + ".marker", "w").close()
+"""
+
+
+def test_canaryconf_directory_is_not_on_sys_path(tmp_path):
+    """A module beside a canaryconf.py is not importable from it; its jobs say so."""
+    study = tmp_path / "study"
+    write(study / "cc_beside_helpers.py", "def tag(name):\n    return name\n")
+    write(study / "canaryconf.py", HELPER_HOOK.format(module="cc_beside_helpers", tag="study"))
+    write(study / "a.pyt", JOB)
+    path_before = list(sys.path)
+    with working_dir(tmp_path), canary.config.override():
+        workspace = Workspace.create(tmp_path)
+        specs = Engine(workspace).collect({str(study): []})
+        Engine(workspace).run(specs, only="all")
+        (job,) = workspace.load_jobs()
+
+    assert sys.path == path_before
+    assert job.status.outcome.name == "PASS_WITH_ERRORS"
+    assert "No module named 'cc_beside_helpers'" in job.status.reason
+
+
+def test_canaryconf_files_share_helpers_on_the_python_path(tmp_path, monkeypatch):
+    """Helpers on PYTHONPATH (or installed) serve every canaryconf.py in the tree."""
+    tools = tmp_path / "tools"
+    write(tools / "cc_path_helpers.py", "def tag(name):\n    return f'tool-{name}'\n")
+    monkeypatch.syspath_prepend(str(tools))
+    study = tmp_path / "study"
+    write(study / "canaryconf.py", HELPER_HOOK.format(module="cc_path_helpers", tag="study"))
+    write(
+        study / "case" / "canaryconf.py", HELPER_HOOK.format(module="cc_path_helpers", tag="case")
+    )
+    write(study / "case" / "case.pyt", JOB)
+    with working_dir(tmp_path), canary.config.override():
+        workspace = Workspace.create(tmp_path)
+        specs = Engine(workspace).collect({str(study): []})
+        Engine(workspace).run(specs, only="all")
+        jobs = workspace.load_jobs()
+
+    assert markers(jobs) == {"case": {"tool-study", "tool-case"}}
+    assert [job.status.outcome.name for job in jobs] == ["SUCCESS"]
 
 
 def test_removed_setup_teardown_functions_warn(tmp_path, caplog):

@@ -47,6 +47,7 @@ EXPECTED_CORE_SKILLS = {
     "canary-run-debug",
     "canary-workflows-results",
     "canary-extension-development",
+    "canary-development",
 }
 
 EXPECTED_CORE_SKILL_PATHS = {f"core.{name}" for name in EXPECTED_CORE_SKILLS}

@@ -1,5 +1,29 @@
 # Changelog
 
+## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills
+
+- **A `canaryconf.py` that fails to import marks its jobs.** It was logged and skipped,
+  and its jobs passed without the records and measurements its hooks would have added.
+  A passing job under it is now `PASS_WITH_ERRORS` with the import error as its reason;
+  other outcomes keep theirs and gain the error in their reason. `canary run` still exits
+  0 for it, and jobs elsewhere are unaffected.
+- **New `canary-development` skill for working on Canary itself.** `canary agent
+  bootstrap` installs it with the other core skills, and `canary learn skills
+  core.canary-development` prints it. It covers the dev environment, package layering,
+  test and `canary pre-commit` cadence, compatibility, changelog, and commit
+  conventions. It asks agents to keep plans, notes, virtual environments, and scratch
+  tests in the repository's git-ignored `local/` directory.
+- **The skills separate tests from analysis studies.** A test only needs to pass or
+  fail: exit 0, or raise with a clear message. For an analysis study the skills now
+  teach thin job files plus a `canaryconf.py` beside them that adds records
+  (`description`, `requirement`, `configuration`, `software`) in `canary_runteststart`,
+  and measurements and the conclusion (`note`) in `canary_runtest_finish`.
+  `canary-workflows-results` has a worked example, shows how to replay the
+  post-processing on saved results with `canary runhook canary_runtest_finish` (which
+  needs `replace=True` on the hook's own measurements), when to turn scratch analysis
+  scripts into hooks, and how to nest `canaryconf.py` files per study and per case.
+  The CLAUDE.md and BOOTSTRAP.md that `canary agent bootstrap` writes say the same.
+
 ## 26.12.2: directory-scoped plugins, server acknowledgment, batches ask for whole nodes
 
 Breaking changes:

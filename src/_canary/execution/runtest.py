@@ -309,7 +309,7 @@ class JobExecutor:
 
     def __call__(self, job: "Job", queue, **kwargs: Any) -> None:
         # A job pickled to a worker skips Job.__init__, where canaryconf.py files load.
-        canaryconf.load_for_spec(config.pluginmanager, job.spec)
+        canaryconf_errors = canaryconf.load_for_spec(config.pluginmanager, job.spec)
         pm = config.pluginmanager.hook
 
         def mark_broken(phase: str, exc: Exception) -> None:
@@ -390,6 +390,9 @@ class JobExecutor:
                 job.timekeeper.maybe_stop(at=now)
                 queue.put({"event": "job_stopped", "timestamp": now})
 
+            if job.status.is_terminal():
+                for error in canaryconf_errors:
+                    _add_post_run_failure(job, error)
             job.timekeeper.close(at=time.time())
             job.on_finish()
             _record_log_warning(job)
@@ -424,13 +427,7 @@ def _record_finish_failure(job: "Job", exc: Exception) -> None:
     """
     detail = f"{exc.__class__.__name__}: {exc}"
     logger.error("canary_runtest_finish hook failed for %s: %s", job.id[:7], detail, exc_info=True)
-    what = f"canary_runtest_finish hook failed: {detail}"
-    status = job.status
-    if status.outcome.name == "SUCCESS":
-        job.set_status(outcome="PASS_WITH_ERRORS", reason=what, code=status.code)
-    else:
-        reason = f"{status.reason}; {what}" if status.reason else what
-        job.set_status(outcome=status.outcome.name, reason=reason, code=status.code)
+    _add_post_run_failure(job, f"canary_runtest_finish hook failed: {detail}")
     tb = traceback.format_exc()
     try:
         with job.workspace.openfile(job.stdout, "a") as fh:
@@ -441,6 +438,16 @@ def _record_finish_failure(job: "Job", exc: Exception) -> None:
                 fh.write("\n")
     except Exception:
         logger.exception("Failed to record finish-hook failure for job %s", job.id[:7])
+
+
+def _add_post_run_failure(job: "Job", what: str) -> None:
+    """Add *what* to the job's status reason; a job that succeeded becomes ``PASS_WITH_ERRORS``."""
+    status = job.status
+    if status.outcome.name == "SUCCESS":
+        job.set_status(outcome="PASS_WITH_ERRORS", reason=what, code=status.code)
+    else:
+        reason = f"{status.reason}; {what}" if status.reason else what
+        job.set_status(outcome=status.outcome.name, reason=reason, code=status.code)
 
 
 @hookimpl(tryfirst=True)

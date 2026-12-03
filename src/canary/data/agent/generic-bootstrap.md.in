@@ -8,8 +8,12 @@ This repository uses Canary as its workflow and execution layer.
 - Use Canary for parameterized runs and generated job families.
 - Use Canary for dependency-aware workflows and post-processing jobs.
 - Use Canary for structured measurements instead of log scraping.
-- Record each job's purpose (`description`) and overall result (`note`) with
-  `add_record`, from the job or a project plugin, so results explain themselves.
+- A plain test only needs to pass or fail: exit 0, or raise with a clear message.
+- For analysis studies, keep job files thin and put the bookkeeping in hooks in a
+  `canaryconf.py` beside them: records (`description`, `requirement`,
+  `configuration`, `software`) in `canary_runteststart`, measurements and the
+  conclusion (`note`) in `canary_runtest_finish`, so results are consistent, saved,
+  and explain themselves.
 - Use Canary for resource-aware or HPC-oriented execution.
 - Use Canary when cross-run failure triage or result comparison matters.
 

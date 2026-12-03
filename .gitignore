@@ -85,3 +85,6 @@ pyproject-no-hpc-connect.toml
 sphinx-build-2.log
 sphinx-build-W.log
 sphinx-build.log
+
+# Agent plans, notes, virtual environments, scratch tests
+local/

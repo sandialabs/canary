@@ -37,6 +37,58 @@ to check ``case.name`` inside the hook.
 
 The hook runs for ``follow_up`` and never for ``baseline``.
 
+Shared tools and case-specific hooks
+------------------------------------
+
+Nest the files to share hooks across a study and keep each case's hooks with that case:
+
+.. code-block:: text
+
+   tools/
+     rod_study_tools.py     <- helpers, on PYTHONPATH
+   study/
+     canaryconf.py          <- hooks for every job in the study
+     baseline/
+       canaryconf.py        <- hooks for the baseline only
+       rod.pyt
+     case-1/
+       canaryconf.py        <- hooks for case-1 only
+       rod.pyt
+
+.. code-block:: python
+
+   # study/case-1/canaryconf.py
+   import canary
+   from rod_study_tools import load_result  # from tools/, on PYTHONPATH
+
+   @canary.hookimpl
+   def canary_runtest_finish(case):
+       case.add_measurement("study.case1.peak", load_result()["peak"])
+
+.. code-block:: console
+
+   PYTHONPATH=$PWD/tools canary run study
+
+A job in ``case-1`` gets the hooks of ``study/canaryconf.py`` and
+``study/case-1/canaryconf.py``, never those of ``baseline``, so no hook has to check
+which job it is running for.
+
+* A ``canaryconf.py`` is imported as a standalone module, and canary does not put its
+  directory on ``sys.path``: it cannot import a module beside it.  Put shared helpers
+  in a package that is installed, or in a directory on ``PYTHONPATH``, and use the
+  same ``PYTHONPATH`` for every command that runs hooks (``canary run``,
+  ``canary runhook``), so they resolve the same helpers.
+* A ``canaryconf.py`` is imported in more than one process: by ``canary run`` while it
+  builds the jobs, again in the process that runs each job's hooks, and by
+  ``canary runhook``.  Keep expensive or side-effecting work out of its top level and
+  inside the hooks.
+* For one job, hooks of the inner file run before those of the outer one.  A case hook
+  that needs a value the study hook records should mark the study hook
+  ``@canary.hookimpl(tryfirst=True)``.
+* Measurement names are shared by every hook on a job: recording one name from two
+  files raises ``MeasurementExists``.  Name them by level (``study.error``,
+  ``study.case1.peak``).
+
 Scope
 -----
 
@@ -60,8 +112,11 @@ Loading
 
 A ``canaryconf.py`` is imported when a job under it is built or starts in a worker, so
 reruns, ``canary runhook``, ``canary rebaseline``, reports and HPC batch children load it
-the same way a fresh run does.  A file that fails to import is reported once as an
-error and skipped; the jobs still run.
+the same way a fresh run does.  A file that fails to import is reported as an error
+and skipped.  The jobs it governs still run, but a job that passes is marked
+``PASS_WITH_ERRORS`` with the import error as its reason (other outcomes keep theirs
+and gain the error in their reason), so missing records and measurements do not go
+unnoticed.
 
 .. note::
 

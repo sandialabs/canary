@@ -13,6 +13,13 @@ outside that subtree; sibling trees never see each other's hooks.  Other hookimp
 loaded.  Hooks that fire before jobs exist (``canary_addoption``, ``canary_configure``,
 collection hooks) are never seen from a ``canaryconf.py``.
 
+A ``canaryconf.py`` is imported as a standalone module; its directory is not put on
+``sys.path``.  Helpers it imports must be importable the usual way (installed, or on
+``PYTHONPATH``), so imports resolve the same in every process and for every command.
+
+A file that fails to import is reported once and skipped; jobs it governs still run, and
+the job executor adds the import error to their status (see :func:`load_for_spec`).
+
 Files are found when a :class:`~_canary.core.job.Job` is built and again when one
 starts in a worker, walking from the job's directory up to its workspace, or to its
 ``file_root`` if that is higher (:func:`find_canaryconf_files`).  That
@@ -46,24 +53,39 @@ logger = logging.get_logger(__name__)
 CANARYCONF_FILENAME = "canaryconf.py"
 PLUGIN_PREFIX = "canaryconf:"
 
+#: Import errors of the canaryconf.py files that failed to load in this process, by path.
+_load_errors: dict[Path, str] = {}
+
 #: Functions the setup/teardown jobs of 2026.10.01 called; warned about, not run.
 REMOVED_FUNCTIONS = ("canary_setup", "canary_teardown")
 
 
-def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec") -> None:
-    """Register every ``canaryconf.py`` governing *spec* that *pm* has not seen."""
+def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec") -> list[str]:
+    """Register every ``canaryconf.py`` governing *spec* that *pm* has not seen.
+
+    Returns the import errors of the governing files that failed to load, now or earlier.
+    """
+    errors: list[str] = []
     for path in find_canaryconf_files(spec.file.parent, spec.file_root):
         name = f"{PLUGIN_PREFIX}{path}"
         # A file that failed to import is blocked so the error is reported once.
-        if pm.has_plugin(name) or pm.is_blocked(name):
+        if pm.is_blocked(name):
+            if path in _load_errors:
+                errors.append(_load_errors[path])
+            continue
+        if pm.has_plugin(name):
             continue
         try:
             module = import_canaryconf(path)
         except Exception as e:
-            logger.error(f"failed to load {path}: {e.__class__.__name__}: {e}")
+            error = f"{path} failed to load: {e.__class__.__name__}: {e}"
+            logger.error(error)
+            _load_errors[path] = error
+            errors.append(error)
             pm.set_blocked(name)
             continue
         pm.register(scoped_plugin(module, path.parent), name=name)
+    return errors
 
 
 def find_canaryconf_files(directory: Path, root: Path) -> list[Path]:

@@ -263,12 +263,15 @@
         "filename": "canaryconf.py",
         "location": "Any directory from the workspace (the directory holding .canary) down to the job file; every canaryconf.py on that path applies, outermost first, so `canary run study/baseline` still applies study/canaryconf.py. Nothing above the workspace is loaded; for tests outside any workspace the search stops at the test root.",
         "loading": "Imported by path and registered as plugin 'canaryconf:<path>' when a job under it is built (fresh run, rerun, runhook, rebaseline, reports, batch children) and when the job starts in a worker. Collection need not have run in the same process.",
-        "errors": "A canaryconf.py that fails to import is reported once as an error and skipped; jobs still run."
+        "errors": "A canaryconf.py that fails to import is reported as an error and skipped. Its jobs still run; one that passes becomes PASS_WITH_ERRORS with the import error as its reason, and other outcomes gain the error in their reason.",
+        "helpers": "A canaryconf.py is imported as a standalone module and its directory is not put on sys.path, so it cannot import a module beside it. Put shared helpers in an installed package or a directory on PYTHONPATH, and use the same PYTHONPATH for canary run and canary runhook.",
+        "processes": "Imported in more than one process: by canary run while it builds the jobs, again in each job's own process (where canary_runteststart and canary_runtest_finish run, and which launches the test as a subprocess), and by canary runhook, which runs every job's hooks in one process. Keep expensive or side-effecting work out of the file's top level."
       },
       "scoping": {
         "case_hooks": "Every hookimpl with a 'case' argument (canary_runteststart, canary_runtest, canary_runtest_finish, canary_runtest_rebaseline, canary_runtest_launcher, plugin hooks such as canary_cdash_labels) does nothing for jobs outside the file's directory.",
         "other_hooks": "Hookimpls without 'case' (canary_sessionstart, canary_sessionfinish, canary_runtests_finish, ...) apply to the whole session once any job under the file is loaded.",
-        "unavailable": "Hooks that fire before jobs exist (canary_addoption, canary_addcommand, canary_configure, canary_addconfig, collection and generation hooks) are never seen from a canaryconf.py; use -p, CANARY_PLUGINS or canaryhooks.py for those."
+        "unavailable": "Hooks that fire before jobs exist (canary_addoption, canary_addcommand, canary_configure, canary_addconfig, collection and generation hooks) are never seen from a canaryconf.py; use -p, CANARY_PLUGINS or canaryhooks.py for those.",
+        "layering": "Nest files to share and specialize: study/canaryconf.py for every job in the study, study/baseline/canaryconf.py and study/case-1/canaryconf.py for one case each. For one job, inner hooks run before outer ones; mark an outer hook tryfirst=True if an inner one needs its values. Measurement names are shared across the files, so name them by level (study.error, study.case1.peak)."
       },
       "implementation": {
         "module": "_canary.plugins.canaryconf (load_for_spec, called from Job.__init__ and JobExecutor)."
@@ -277,7 +280,9 @@
       "common_mistakes": [
         "Defining canary_setup/canary_teardown: these no longer run (a warning says so). Make the setup a job and have the other jobs depend on it.",
         "Implementing canary_addoption or a collection hook in canaryconf.py: it fires before the file is loaded.",
-        "Filtering on case.name inside the hook to limit scope: the directory already does that."
+        "Filtering on case.name inside the hook to limit scope: the directory already does that.",
+        "Importing a module that sits beside the canaryconf.py: its directory is not on sys.path. Install the helpers or put their directory on PYTHONPATH.",
+        "Copying shared post-processing into each case's canaryconf.py: put it in the study's canaryconf.py, or in a helper package on PYTHONPATH."
       ]
     },
     "execution": {
