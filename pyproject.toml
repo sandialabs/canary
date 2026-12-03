@@ -13,9 +13,8 @@ authors = [
     { name = "Tim Fuller" },
     { name = "Others (See AUTHORS)" },
 ]
-# The version is a plain, static string of the form YY.M.D (year minus 2000).
-# It is maintained by `canary pre-commit`
-version = "26.12.3"
+# The version is the YY.M.D literal in src/_canary/version.py, stamped by `canary pre-commit`.
+dynamic = [ "version" ]
 requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 6 - Mature",
@@ -88,6 +87,9 @@ canary_vvtest = "canary_vvtest"
 
 [tool.setuptools]
 include-package-data = true
+
+[tool.setuptools.dynamic]
+version = { attr = "_canary.version.__version__" }
 
 [tool.setuptools.package-data]
 _canary = ["py.typed", "service/fs/carl.sh"]

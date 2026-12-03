@@ -71,7 +71,7 @@ class Check(CanarySubcommand):
         parser.add_argument(
             "--update-version",
             action="store_true",
-            help="Update pyproject.toml project.version and exit without running checks.",
+            help="Update the version in src/_canary/version.py and exit without running checks.",
         )
         parser.add_argument(
             "-l", nargs=0, action=Action, help="add missing license headers (default)"
@@ -220,14 +220,14 @@ class Check(CanarySubcommand):
         return 0
 
     def stamp_version(self) -> None:
-        """Update ``pyproject.toml`` project.version.
+        """Update ``__version__`` in ``src/_canary/version.py``.
 
         Defaults to today's ``YY.M.D`` value when *version* is ``None`` or the
         ``--update-version`` sentinel ``"today"`` is supplied.
         """
         today = datetime.date.today()
         version = f"{today.year % 100}.{today.month}.{today.day}"
-        update_pyproject_version(Path(self.root), version)
+        update_version_file(Path(self.root), version)
 
     @staticmethod
     def find_pyt_files(top: str) -> list[str]:
@@ -825,55 +825,17 @@ def add_rst_license(file: str) -> None:
         fh.write(content)
 
 
-def update_pyproject_version(root: Path, version: str) -> None:
-    """Rewrite the ``version`` field in ``pyproject.toml``'s ``[project]`` table."""
-    file = root / "pyproject.toml"
-
-    if not file.exists():
-        raise FileNotFoundError(file)
-
+def update_version_file(root: Path, version: str) -> None:
+    """Rewrite the ``__version__`` literal in ``src/_canary/version.py``."""
+    file = root / "src/_canary/version.py"
     text = file.read_text()
-    lines = text.splitlines(keepends=True)
-
-    project_header_re = re.compile(r"^\s*\[project\]\s*(?:#.*)?$")
-    table_header_re = re.compile(r"^\s*\[[^\]]+\]\s*(?:#.*)?$")
-    version_re = re.compile(r"""^(\s*version\s*=\s*)(["'])(.*?)(\2)(.*)$""")
-
-    in_project = False
-    saw_project = False
-    replaced = False
-    old_version: str | None = None
-
-    for i, line in enumerate(lines):
-        body = line.rstrip("\r\n")
-        ending = line[len(body) :]
-
-        if project_header_re.match(body):
-            in_project = True
-            saw_project = True
-            continue
-
-        if in_project and table_header_re.match(body):
-            break
-
-        if not in_project:
-            continue
-
-        if match := version_re.match(body):
-            old_version = match.group(3)
-            quote = match.group(2)
-            lines[i] = f"{match.group(1)}{quote}{version}{quote}{match.group(5)}{ending}"
-            replaced = True
-            break
-
-    if not saw_project:
-        raise ValueError(f"{file}: missing [project] table")
-
-    if not replaced:
-        raise ValueError(f"{file}: missing project.version")
-
-    file.write_text("".join(lines))
-    logger.info(f"[bold]Updated[/] pyproject.toml version: {old_version} -> {version}")
+    pattern = re.compile(r"""^__version__ = (["'])(.*?)\1$""", re.MULTILINE)
+    match = pattern.search(text)
+    if match is None:
+        raise ValueError(f"{file}: missing __version__")
+    old_version = match.group(2)
+    file.write_text(text[: match.start()] + f'__version__ = "{version}"' + text[match.end() :])
+    logger.info(f"[bold]Updated[/] version: {old_version} -> {version}")
 
 
 #: In-tree plugins that are not entry points; their tests must be listed explicitly.

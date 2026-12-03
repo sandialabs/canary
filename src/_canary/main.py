@@ -16,6 +16,7 @@ from typing import Any
 from . import config
 from .config import ConfigError
 from .config import config as config_mod
+from .config.argparsing import Parser
 from .config.argparsing import make_argument_parser
 from .stop import SessionTerminated
 from .stop import StopExecution
@@ -27,7 +28,6 @@ from .util.rich import set_color_when
 
 if TYPE_CHECKING:
     from .cli.base import CanarySubcommand
-    from .config.argparsing import Parser
 
 
 reraise: bool = False
@@ -89,8 +89,7 @@ class CanaryMain:
         global reraise
         if contains_any(os.environ.keys(), "CANARY_RERAISE_ERRORS", "GITLAB_CI"):
             reraise = True
-        parser = make_argument_parser()
-        args = parser.preparse(self.argv, addopts=True)
+        args = Parser(prog="canary").preparse(self.argv, addopts=True)
         if args.debug:
             reraise = True
         if args.C:

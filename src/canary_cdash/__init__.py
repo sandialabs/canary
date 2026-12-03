@@ -16,10 +16,6 @@ import canary
 from _canary.util.query_data import load_query_data
 from _canary.util.string import csvsplit
 
-from .cdash_html_summary import cdash_summary
-from .gitlab_issue_generator import create_issues_from_failed_tests
-from .xmlreporter import CDashXMLReporter
-
 
 @canary.hookimpl
 def canary_addcommand(parser: canary.Parser) -> None:
@@ -232,6 +228,8 @@ class CDash(canary.CanarySubcommand):
         )
 
     def run_create(self, args: Namespace) -> None:
+        from .xmlreporter import CDashXMLReporter
+
         reporter: CDashXMLReporter = CDashXMLReporter.from_workspace(dest=args.dest)
 
         if args.f:
@@ -259,6 +257,8 @@ class CDash(canary.CanarySubcommand):
         )
 
     def run_post(self, args: Namespace) -> None:
+        from .xmlreporter import CDashXMLReporter
+
         cdash_url = args.cdash_url
         cdash_project = args.cdash_project
         done = args.done or False
@@ -281,6 +281,8 @@ class CDash(canary.CanarySubcommand):
         sys.stdout.write(f"{url}\n")
 
     def run_summary(self, args: Namespace) -> None:
+        from .cdash_html_summary import cdash_summary
+
         cdash_summary(
             url=args.cdash_url,
             project=args.cdash_project,
@@ -291,6 +293,8 @@ class CDash(canary.CanarySubcommand):
         )
 
     def run_make_gitlab_issues(self, args: Namespace) -> None:
+        from .gitlab_issue_generator import create_issues_from_failed_tests
+
         create_issues_from_failed_tests(
             access_token=args.access_token,
             cdash_url=args.cdash_url,

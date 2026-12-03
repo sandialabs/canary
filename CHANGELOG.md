@@ -2,6 +2,11 @@
 
 ## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills, faster runs and status
 
+- **`canary --version` is a plain `YY.M.D` again, and no longer runs `git`.**  The version
+  is a literal in `src/_canary/version.py`, stamped by `canary pre-commit`;
+  `pyproject.toml` reads it from there.  A source checkout's version no longer carries a
+  `+g<sha>[.dirty]` suffix, and an editable install no longer reports the version it was
+  installed at.
 - **Large sessions run faster.** The live results view no longer rewrites its whole
   `.canary-view.json` for every job event: a job's link still appears in the view as soon
   as it is submitted and is refreshed when it finishes, but the manifest is written at most
