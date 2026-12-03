@@ -17,28 +17,18 @@ Configuration scope precedence
 Values from the global, local, and command line configuration scopes overwrite values in the
 previous scope.
 
-.. _canary-root-anchor:
+.. _spec-id-anchor:
 
-Spec ID anchoring for non-VCS workflows
-----------------------------------------
+Spec ID anchoring
+-----------------
 
 ``canary`` generates a stable, content-independent ID for each job based on its family name,
-repo-relative file path, and parameters.  To compute the repo-relative path it walks up the
-directory tree from the test file looking for an anchor directory in this order:
+the test file's path relative to an *anchor* directory, and parameters.  The anchor is the
+nearest directory, from the test file upward, that is the root of a version-control checkout:
+one holding ``.git`` (Git), ``.hg`` (Mercurial), ``.jj`` (Jujutsu), ``.sl`` (Sapling),
+``.bzr`` (Bazaar/Breezy), ``_darcs`` (Darcs), ``.pijul`` (Pijul), ``.fslckout`` or ``_FOSSIL_``
+(Fossil), or ``.repo`` (the Android ``repo`` tool).
 
-1. ``.git`` — a Git repository root
-2. ``.repo`` — an Android ``repo``-tool workspace root
-3. ``.canary-root`` — an explicit ``canary`` workflow root marker
-
-If none is found the filesystem root ``/`` is used as the fallback, which makes IDs
-machine-specific (absolute paths differ between machines).
-
-For workflows that are **not** under version control, create a ``.canary-root`` marker file at the
-root of the workflow tree:
-
-.. code-block:: console
-
-   touch /path/to/my/workflow/.canary-root
-
-This is a zero-byte file whose only purpose is to serve as the anchor.  It can be committed to
-whatever version control system is in use, or simply left in place on the shared filesystem.
+The anchor depends only on where the file is, not on how a command names it, so the same checkout
+gives the same IDs on every machine.  If no anchor is found the filesystem root ``/`` is used,
+which makes IDs depend on the file's absolute path: moving the tree changes them.

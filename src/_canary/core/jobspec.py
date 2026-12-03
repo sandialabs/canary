@@ -243,7 +243,8 @@ def validate_relative_path(what: str, path: "Path | str", *, family: str | None 
 
 @dataclasses.dataclass
 class JobSpec:
-    # The search path containing the generated spec; typically the some version-control root
+    # The scan root the job was first collected from in its workspace (kept by later
+    # collections, see generation.generate.keep_stored_files); not the ID's anchor
     file_root: Path
     # The path to the test file relative to `file_root`
     file_path: Path
@@ -300,6 +301,17 @@ class JobSpec:
             self.view_path = validate_relative_path("view_path", self.view_path, family=self.family)
         if self.timeout < 0:
             self.timeout = default_timeout(self.keywords)
+
+    def with_file(self, file_root: Path, file_path: Path) -> "JobSpec":
+        """This spec with its file named from *file_root*; default exec and view paths follow."""
+        default = self._default_job_path()
+        return dataclasses.replace(
+            self,
+            file_root=file_root,
+            file_path=file_path,
+            exec_path=NULL_PATH if self.exec_path == default else self.exec_path,
+            view_path=NULL_PATH if self.view_path == default else self.view_path,
+        )
 
     def _default_job_path(self) -> Path:
         parent = self.file_path.parent
@@ -541,6 +553,22 @@ class JobSpec:
         return False
 
 
+ANCHOR_MARKERS = (
+    ".git",
+    ".hg",
+    ".jj",
+    ".sl",
+    ".bzr",
+    "_darcs",
+    ".pijul",
+    ".fslckout",
+    "_FOSSIL_",
+    ".repo",
+    ".canary-root",  # undocumented; kept so IDs anchored by it do not change
+)
+"""Entries marking a directory as a job ID's anchor: distributed VCS checkout roots."""
+
+
 class _GlobalSpecCache:
     """Simple cache for storing reused data feeding the spec ID"""
 
@@ -565,7 +593,7 @@ class _GlobalSpecCache:
 
     @classmethod
     def _dir_repo_root(cls, d: Path) -> Path:
-        """Nearest of *d* and its ancestors holding ``.git``, ``.repo`` or ``.canary-root``.
+        """Nearest of *d* and its ancestors holding one of :data:`ANCHOR_MARKERS`.
 
         Cached per directory: every file in a tree would otherwise stat its way up to ``/``.
         """
@@ -573,7 +601,7 @@ class _GlobalSpecCache:
             return root
         if d.parent == d:
             root = d
-        elif (d / ".git").exists() or (d / ".repo").exists() or (d / ".canary-root").exists():
+        elif any((d / marker).exists() for marker in ANCHOR_MARKERS):
             root = d
         else:
             root = cls._dir_repo_root(d.parent)

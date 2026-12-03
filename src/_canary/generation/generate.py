@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     pass
 
 from .. import config
+from ..core.jobspec import JobSpec
 from ..core.jobspec import Mask
 from ..core.resolve_dependency import UnresolvedDependenciesErrors
 from ..core.resolve_dependency import resolve
@@ -54,7 +55,6 @@ from ..util.multiprocessing import starmap
 from ..util.string import pluralize
 
 if TYPE_CHECKING:
-    from ..core.jobspec import JobSpec
     from ..core.jobspec_ir import JobSpecIR
     from .generator import AbstractTestGenerator
 
@@ -69,6 +69,7 @@ class Generator:
         workspace: Path,
         on_options: Iterable[str] = (),
         stored_specs: Callable[[], list["JobSpec"]] | None = None,
+        stored_files: Callable[[list[str]], dict[str, tuple[Path, Path]]] | None = None,
     ) -> None:
         self.generators = generators
         self.workspace = workspace
@@ -76,6 +77,7 @@ class Generator:
         # Specs already known from files outside this scan; tried when a dependency
         # does not resolve among the generated specs.
         self.stored_specs = stored_specs
+        self.stored_files = stored_files
         self.borrowed: set[str] = set()
         self.specs: list["JobSpec"] = []
         self.ready: bool = False
@@ -85,6 +87,8 @@ class Generator:
         config.pluginmanager.hook.canary_generatestart(generator=self)
         irs: list["JobSpecIR | JobSpec"] = generate_jobspecs(self.generators, self.on_options)
         pm.done()
+        if self.stored_files is not None:
+            irs = keep_stored_files(irs, self.stored_files([ir.id for ir in irs]))
         self.validate(irs)
         pm = logger.progress_monitor("[bold]Resolving[/] test spec dependencies")
         self.specs = self.resolve(irs)
@@ -172,6 +176,40 @@ class Generator:
             by_id[id].mask = Mask.upstream()
         logger.debug(f"Resolved dependencies on {len(self.borrowed)} spec(s) from other files")
         return [spec for spec in specs if spec.id in own or spec.id in self.borrowed]
+
+
+def keep_stored_files(
+    specs: list["JobSpecIR | JobSpec"], stored: dict[str, tuple[Path, Path]]
+) -> list["JobSpecIR | JobSpec"]:
+    """Give each already-collected spec the ``file_root`` and ``file_path`` it was stored with.
+
+    The first collection of a job fixes them, and with them its default exec and view
+    paths, so naming the file through a narrower or wider directory later does not move
+    the job.  A stored root that no longer leads to the same file (the tree moved) is
+    dropped for the new one.
+    """
+    kept: list["JobSpecIR | JobSpec"] = []
+    for spec in specs:
+        found = stored.get(spec.id)
+        if found is None or found == (spec.file_root, spec.file_path):
+            kept.append(spec)
+            continue
+        root, path = found
+        if not _same_file(root / path, spec.file_root / spec.file_path):
+            kept.append(spec)
+        elif isinstance(spec, JobSpec):
+            kept.append(spec.with_file(root, path))
+        else:
+            spec.file_root, spec.file_path = root, path
+            kept.append(spec)
+    return kept
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return a.samefile(b)
+    except OSError:
+        return False
 
 
 @hookimpl

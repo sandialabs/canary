@@ -21,17 +21,9 @@ This creates a new folder named ``.canary`` that contains all of the necessary w
 
 .. note::
 
-   If your workflow is not under version control, place a ``.canary-root`` marker file at the root
-   of your workflow tree:
-
-   .. code-block:: console
-
-      touch .canary-root
-
-   ``canary`` walks up the directory tree looking for ``.git``, ``.repo``, or ``.canary-root`` to
-   anchor the repo-relative path component of each job's stable ID.  Without one of these anchors
-   the filesystem root ``/`` is used, making job IDs machine-specific.  A ``.canary-root`` marker
-   is sufficient to ensure IDs are consistent across machines for the same workflow tree.
+   Job IDs use each test file's path relative to its version-control checkout (``.git``,
+   ``.hg``, and other distributed VCS roots), so IDs match across machines.  Outside a checkout
+   the absolute path is used.  See :ref:`spec-id-anchor`.
 
 The workspace can be inspected via ``canary info``:
 

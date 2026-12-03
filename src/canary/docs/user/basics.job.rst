@@ -71,7 +71,8 @@ During a test session, ``canary`` creates a :ref:`unique test execution director
 The job object defines the following attributes and methods:
 
 ``file_root: str``:
-  The job file's root search path, as passed to ``canary run``.
+  The job file's root search path, as passed to the ``canary run`` that first collected it
+  in the workspace.
 
 ``file_path: str``:
   Path to the job's file, relative to ``file_root``.
@@ -179,7 +180,8 @@ During a test session, ``canary`` creates a :ref:`unique test execution director
 The job object defines the following attributes and methods:
 
 ``file_root: str``:
-  The job file's root search path, as passed to ``canary run``.
+  The job file's root search path, as passed to the ``canary run`` that first collected it
+  in the workspace.
 
 ``file_path: str``:
   Path to the job's file, relative to ``file_root``.

@@ -48,9 +48,14 @@ def collect_specs(
         return [spec for spec in db.load_specs() if Path(spec.file).resolve() not in scanned]
 
     generator = Generator(
-        generators, workspace=root, on_options=on_options or [], stored_specs=stored_specs
+        generators,
+        workspace=root,
+        on_options=on_options or [],
+        stored_specs=stored_specs,
+        stored_files=db.spec_files,
     )
     resolved = generator.run()
+    check_stored_exec_paths(resolved, db)
     if generator.borrowed:
         # A borrowed upstream with no result has nothing to supply, so it runs too.
         never_run = {
@@ -67,3 +72,28 @@ def collect_specs(
     db.put_specs([spec for spec in resolved if spec.id not in generator.borrowed])
     pm.done()
     return resolved
+
+
+def check_stored_exec_paths(specs: list["JobSpec"], db: "WorkspaceDatabase") -> None:
+    """Fail if a spec would run in the directory of a different stored spec.
+
+    The generator only compares the specs it generated; a job collected earlier through
+    another root can hold the same default directory (``A/spam.pyt`` named from ``A``
+    and ``A/B/C/spam.pyt`` named from ``A/B/C``).  Stored specs regenerated here, or
+    whose file is gone, do not count.
+    """
+    ids = {spec.id for spec in specs}
+    stored = db.spec_exec_paths()
+    clashes: list[tuple["JobSpec", Path]] = []
+    for spec in specs:
+        hit = stored.get(str(spec.exec_path))
+        if hit is not None and hit[0] not in ids and hit[1].exists():
+            clashes.append((spec, hit[1]))
+    if not clashes:
+        return
+    logger.error("Test exec paths already used by previously collected tests")
+    for spec, other in clashes:
+        logger.error(f"{spec.exec_path}:")
+        logger.log(logging.EMIT, f"  - {spec.display_name()}: {spec.file}", extra={"prefix": ""})
+        logger.log(logging.EMIT, f"  - {other}", extra={"prefix": ""})
+    raise ValueError("Duplicate test exec paths in test suite")

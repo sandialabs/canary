@@ -464,6 +464,23 @@ class WorkspaceDatabase:
         sql = "SELECT DISTINCT json_extract(data, '$.file_root') FROM specs"
         return sorted(row[0] for row in self.connection.execute(sql).fetchall() if row[0])
 
+    def spec_files(self, ids: "Collection[str]") -> dict[str, tuple[Path, Path]]:
+        """``(file_root, file_path)`` of the stored specs among *ids*, without loading them."""
+        with self._temp_ids(ids) as conn:
+            rows = conn.execute(
+                "SELECT spec_id, json_extract(data, '$.file_root'), json_extract(data, '$.file_path') "
+                "FROM specs WHERE spec_id IN (SELECT id FROM _ids)"
+            ).fetchall()
+        return {id: (Path(root), Path(path)) for id, root, path in rows if root and path}
+
+    def spec_exec_paths(self) -> dict[str, tuple[str, Path]]:
+        """Maps each stored spec's ``exec_path`` to its ID and source file."""
+        rows = self.connection.execute(
+            "SELECT s.spec_id, json_extract(s.data, '$.exec_path'), m.source "
+            "FROM specs s JOIN specs_meta m ON m.spec_id = s.spec_id"
+        ).fetchall()
+        return {exec_path: (id, Path(source)) for id, exec_path, source in rows if exec_path}
+
     def spec_stdout(self, spec_id: str) -> str | None:
         """The name of the file spec *spec_id* writes its output to, without loading it."""
         row = self.connection.execute(

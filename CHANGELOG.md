@@ -7,6 +7,20 @@
   A passing job under it is now `PASS_WITH_ERRORS` with the import error as its reason;
   other outcomes keep theirs and gain the error in their reason. `canary run` still exits
   0 for it, and jobs elsewhere are unaffected.
+- **Job IDs anchor at any distributed VCS checkout.** A job's ID uses the test file's
+  path relative to the nearest checkout root. Besides `.git` and `.repo`, that is now a
+  directory holding `.hg`, `.jj`, `.sl`, `.bzr`, `_darcs`, `.pijul`, `.fslckout` or
+  `_FOSSIL_`. Jobs inside such a checkout that were anchored further up (at an outer
+  `.git`, or at `/`) get new IDs, and their earlier history no longer matches.
+- **A job keeps the root it was first collected from.** After `canary run A`, running
+  `canary run A/B/C` or `canary run A/B/C/spam.pyt` used to overwrite `spam`'s stored
+  `file_root` and `file_path` with the narrower root. It now keeps them, and its execution
+  directory (`B/C/spam`) with them. In the other direction, after `canary run A/B/C` a
+  later `canary run A` adds the other tests under `A` and leaves `spam` as it was. So
+  `canary run JOBID`, `canary runhook`, reports and the history store no longer depend on
+  the last command that named the file. A new test whose default execution directory is
+  already taken by a previously collected test now fails collection with the duplicate
+  exec path error. Before, the two tests silently shared the directory.
 - **New `canary-development` skill for working on Canary itself.** `canary agent
   bootstrap` installs it with the other core skills, and `canary learn skills
   core.canary-development` prints it. It covers the dev environment, package layering,

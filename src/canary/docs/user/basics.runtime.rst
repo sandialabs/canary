@@ -29,9 +29,8 @@ timing data as potentially stale and may re-evaluate it.
 
 .. note::
 
-   To keep IDs stable across machines for workflows **not** under version control, place a
-   ``.canary-root`` marker file at the root of the workflow tree.  See
-   :ref:`canary-root-anchor` for details.
+   The file path in the ID is relative to the file's version-control checkout, so IDs match
+   across machines.  Outside a checkout it is the absolute path.  See :ref:`spec-id-anchor`.
 
 Timeout
 -------

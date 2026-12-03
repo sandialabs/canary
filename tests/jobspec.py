@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from _canary.core.jobspec import ANCHOR_MARKERS
 from _canary.core.jobspec import Artifact
 from _canary.core.jobspec import Asset
 from _canary.core.jobspec import BaselineCopyAction
@@ -185,28 +186,44 @@ def test_build_spec_id_distinguishes_family_and_parameters(repo: Path):
     assert build_spec_id("other", f, a=1, b=2) != base  # family change
 
 
-def test_build_spec_id_uses_canary_root_anchor(tmp_path):
-    """A .canary-root marker file should anchor the repo-relative path used in the spec ID."""
+@pytest.mark.parametrize("marker", ANCHOR_MARKERS)
+def test_build_spec_id_anchors_at_marker(tmp_path, marker):
+    """Each anchor marker roots the path in the ID, so moving the tree keeps the ID."""
     from _canary.core.jobspec import _GlobalSpecCache
     from _canary.core.jobspec import build_spec_id
 
-    # Workflow tree with a .canary-root marker at the root.
-    root = tmp_path / "workflow"
-    (root / "suite").mkdir(parents=True)
-    (root / ".canary-root").touch()
-    f = root / "suite" / "test_x.py"
+    ids = []
+    for where in ("here", "there"):
+        root = tmp_path / where / "workflow"
+        (root / "suite").mkdir(parents=True)
+        (root / marker).mkdir()
+        f = root / "suite" / "test_x.py"
+        f.write_text("# test")
+        _GlobalSpecCache.clear()
+        ids.append(build_spec_id("fam", f))
+    assert ids[0] == ids[1]
+
+    # Without a marker the anchor falls back to "/", so the moved file's ID changes.
+    for where in ("here", "there"):
+        (tmp_path / where / "workflow" / marker).rmdir()
+    _GlobalSpecCache.clear()
+    assert build_spec_id("fam", tmp_path / "here/workflow/suite/test_x.py") != build_spec_id(
+        "fam", tmp_path / "there/workflow/suite/test_x.py"
+    )
+
+
+def test_build_spec_id_anchors_at_nearest_marker(tmp_path):
+    """A checkout nested in another anchors at the inner one."""
+    from _canary.core.jobspec import _GlobalSpecCache
+
+    (tmp_path / ".git").mkdir()
+    inner = tmp_path / "vendor" / "lib"
+    inner.mkdir(parents=True)
+    (inner / ".hg").mkdir()
+    f = inner / "test_x.py"
     f.write_text("# test")
-
     _GlobalSpecCache.clear()
-    id_with_marker = build_spec_id("fam", f)
-
-    # Without the marker the root falls back to the filesystem root ("/"),
-    # so the repo-relative path is longer and the ID differs.
-    (root / ".canary-root").unlink()
-    _GlobalSpecCache.clear()
-    id_without_marker = build_spec_id("fam", f)
-
-    assert id_with_marker != id_without_marker
+    assert _GlobalSpecCache._compute_repo_root(f) == inner
 
 
 def test_jobspec_options_change_id_only_when_non_empty(repo: Path):

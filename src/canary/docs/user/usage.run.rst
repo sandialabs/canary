@@ -73,6 +73,12 @@ If a path separator is replaced with a colon ``:``, the path is interpreted as `
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary run .:basic/first/first.pyt", "cwd": "examples"}, {"args": "ls -F TestResults", "cwd": "examples"}]
 
+The root a job is first collected from in a workspace stays its root.  After ``canary run A``,
+``canary run A/B/C`` or ``canary run A/B/C/spam.pyt`` runs ``spam`` with the same ``file_root``,
+``file_path`` and execution directory (``B/C/spam``); and after ``canary run A/B/C``, a later
+``canary run A`` adds the other tests under ``A`` but leaves ``spam`` in ``spam``.  A new test
+whose execution directory is already taken by a previously collected test is an error.
+
 Run specific test cases
 ~~~~~~~~~~~~~~~~~~~~~~~
 
