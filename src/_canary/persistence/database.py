@@ -224,12 +224,6 @@ class WorkspaceDatabase:
 
             conn.execute(RESULTS_DDL.format(name="results"))
 
-            sql = "CREATE INDEX IF NOT EXISTS ix_results_id ON results (spec_id)"
-            conn.execute(sql)
-
-            sql = "CREATE INDEX IF NOT EXISTS ix_results_session ON results (session)"
-            conn.execute(sql)
-
             # Bring legacy ``results`` tables up to the current layout.  This runs
             # inside the same transaction as table creation so a crash part-way
             # through leaves the database exactly as it was.
@@ -237,6 +231,10 @@ class WorkspaceDatabase:
             _migrate_status_category_skip_to_notrun(conn)
             _migrate_status_category_cancel_to_aborted(conn)
             _migrate_results_add_records(conn)
+            # After the migrations: a legacy rebuild drops the table's indexes.  The
+            # primary key's (spec_id, session) prefix already serves spec_id lookups.
+            conn.execute("DROP INDEX IF EXISTS ix_results_id")
+            conn.execute("CREATE INDEX IF NOT EXISTS ix_results_session ON results (session)")
             conn.execute(RECORDS_VIEW_DDL)
             if _get_user_version(conn) != SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -632,7 +630,7 @@ class WorkspaceDatabase:
             AND ({_result_version_sql("cur")}) > ({_result_version_sql("new")})
         )
         """  # nosec B608
-        with self.transaction():
+        with self.transaction(immediate=True):
             self.connection.executemany(sql, rows)
 
     def update_annotations(
@@ -724,13 +722,15 @@ class WorkspaceDatabase:
         if not ids:
             with self.transaction():
                 rows = self.connection.execute(
-                    """SELECT *
-                    FROM results AS r
-                    WHERE r.rowid = (
-                      SELECT MAX(rowid)
-                      FROM results AS r2
-                      WHERE r2.spec_id = r.spec_id
+                    """
+                    WITH latest_session AS (
+                      SELECT spec_id, MAX(rowid) AS rowid
+                      FROM results
+                      GROUP BY spec_id
                     )
+                    SELECT r.*
+                    FROM results r
+                    JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
                     """
                 ).fetchall()
             return {row[0]: self._reconstruct_results(row) for row in rows}
@@ -740,14 +740,15 @@ class WorkspaceDatabase:
         with self._temp_ids(load_ids):
             rows = self.connection.execute(
                 """
-                SELECT r.*
-                FROM results AS r
-                WHERE r.spec_id IN (SELECT id FROM _ids)
-                AND r.rowid = (
-                  SELECT MAX(rowid)
-                  FROM results AS r2
-                  WHERE r2.spec_id = r.spec_id
+                WITH latest_session AS (
+                  SELECT spec_id, MAX(rowid) AS rowid
+                  FROM results
+                  WHERE spec_id IN (SELECT id FROM _ids)
+                  GROUP BY spec_id
                 )
+                SELECT r.*
+                FROM results r
+                JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
                 """
             ).fetchall()
         return {row[0]: self._reconstruct_results(row) for row in rows}
@@ -832,9 +833,18 @@ class WorkspaceDatabase:
         conn = self.connection
         total = conn.execute("SELECT COUNT(*) FROM results").fetchone()[0]
         outcome_rows = conn.execute(
-            "SELECT status_outcome, COUNT(*) FROM results "
-            "WHERE rowid = (SELECT MAX(rowid) FROM results AS r2 WHERE r2.spec_id = results.spec_id) "
-            "GROUP BY status_outcome ORDER BY COUNT(*) DESC"
+            """
+            WITH latest_session AS (
+              SELECT spec_id, MAX(rowid) AS rowid
+              FROM results
+              GROUP BY spec_id
+            )
+            SELECT r.status_outcome, COUNT(*)
+            FROM results r
+            JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
+            GROUP BY r.status_outcome
+            ORDER BY COUNT(*) DESC
+            """
         ).fetchall()
         session_count = conn.execute("SELECT COUNT(DISTINCT session) FROM results").fetchone()[0]
         latest_row = conn.execute(
@@ -1079,20 +1089,19 @@ class WorkspaceDatabase:
         """
         if tag == ":all:":
             tag = None
-        clauses: list[str] = []
+
         params: list[str] = []
-        join = ""
+        latest_filter = join = ""
         if tag is not None:
-            join = """
-            JOIN selections ss ON ss.spec_id = s.spec_id
-            """
-            clauses.append("ss.tag = ?")
-            params.append(tag)
-        where = "" if not clauses else "WHERE " + " AND ".join(clauses)
+            # Filter the results scan too, not just the final rows.
+            latest_filter = "WHERE spec_id IN (SELECT spec_id FROM selections WHERE tag = ?)"
+            join = "JOIN selections ss ON ss.spec_id = s.spec_id AND ss.tag = ?"
+            params = [tag, tag]
         sql = f"""
         WITH latest_session AS (
           SELECT spec_id, MAX(rowid) AS rowid
           FROM results
+          {latest_filter}
           GROUP BY spec_id
         ),
         latest_results AS (
@@ -1124,7 +1133,6 @@ class WorkspaceDatabase:
         LEFT JOIN latest_results lr
           ON lr.spec_id = s.spec_id
         {join}
-        {where}
         """  # nosec B608
         rows = self.connection.execute(sql, params).fetchall()
         candidates: list[PartialSpec] = []
@@ -1584,8 +1592,6 @@ def _migrate_results_table(conn: sqlite3.Connection) -> None:
     conn.executemany(insert, (convert(r) for r in rows))
     conn.execute("DROP TABLE results")
     conn.execute("ALTER TABLE results_new RENAME TO results")
-    conn.execute("CREATE INDEX IF NOT EXISTS ix_results_id ON results (spec_id)")
-    conn.execute("CREATE INDEX IF NOT EXISTS ix_results_session ON results (session)")
 
 
 def _migrate_results_add_records(conn: sqlite3.Connection) -> None:

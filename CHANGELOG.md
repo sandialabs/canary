@@ -1,7 +1,12 @@
 # Changelog
 
-## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills
+## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills, faster result queries
 
+- **Faster latest-result queries.** `canary status`, stats, and result loading find each
+  job's latest result with one grouped scan instead of a per-row subquery (2-5x faster on
+  100k+ result rows), and a tagged rerun selection only scans the tagged jobs' results.
+  The redundant `ix_results_id` index is dropped on open; the schema version is unchanged,
+  so older canary versions still open the workspace.
 - **A `canaryconf.py` that fails to import marks its jobs.** It was logged and skipped,
   and its jobs passed without the records and measurements its hooks would have added.
   A passing job under it is now `PASS_WITH_ERRORS` with the import error as its reason;

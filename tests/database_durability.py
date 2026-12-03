@@ -172,6 +172,8 @@ def test_legacy_results_tables_are_migrated(tmp_path: Path, layout: str, with_ro
         cols = [r[1] for r in db.connection.execute("PRAGMA table_info(results)")]
         assert list(cols) == list(dbmod.RESULTS_COLUMNS)
         assert _pragma(db, "user_version") == SCHEMA_VERSION
+        indexes = {r[1] for r in db.connection.execute("PRAGMA index_list(results)")}
+        assert "ix_results_session" in indexes and "ix_results_id" not in indexes
         # Previously failed with "no such column: job_state" for empty tables.
         db.reconcile_running_jobs("s1")
         results = db.get_results()

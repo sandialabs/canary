@@ -574,3 +574,64 @@ def test_a_new_attempt_replaces_the_sessions_records(db: WorkspaceDatabase, make
         )
     ]
     assert texts == ["second attempt"]
+
+
+def test_get_partial_specs_with_tag_filters_early(db: WorkspaceDatabase, make_random_specs):
+    """get_partial_specs with tag should only process tagged specs' results."""
+    from types import SimpleNamespace
+
+    # Parameterization can yield more specs than requested.
+    specs = make_random_specs(root=db.path.parent, count=20)
+    db.put_specs(specs)
+    total_count = len(specs)
+
+    smoke_count = max(3, total_count // 10)
+    smoke_specs = specs[:smoke_count]
+    db.put_selection("smoke", [SimpleNamespace(id=s.id) for s in smoke_specs])
+
+    critical_count = max(3, total_count // 10)
+    critical_specs = specs[smoke_count : smoke_count + critical_count]
+    db.put_selection("critical", [SimpleNamespace(id=s.id) for s in critical_specs])
+
+    all_partial = db.get_partial_specs()
+    assert len(all_partial) == total_count
+    all_ids = {p.id for p in all_partial}
+    assert all_ids == {s.id for s in specs}
+
+    smoke_partial = db.get_partial_specs(tag="smoke")
+    assert len(smoke_partial) == smoke_count
+    smoke_ids = {p.id for p in smoke_partial}
+    assert smoke_ids == {s.id for s in smoke_specs}
+
+    critical_partial = db.get_partial_specs(tag="critical")
+    assert len(critical_partial) == critical_count
+    critical_ids = {p.id for p in critical_partial}
+    assert critical_ids == {s.id for s in critical_specs}
+
+    all_partial2 = db.get_partial_specs(tag=":all:")
+    assert len(all_partial2) == total_count
+
+
+def test_get_partial_specs_with_tag_includes_results(db: WorkspaceDatabase, make_session):
+    """get_partial_specs with tag returns specs with their latest results."""
+    from types import SimpleNamespace
+
+    session = make_session(db.path.parent, count=20)
+    db.put_specs([job.spec for job in session.jobs])
+
+    tagged_jobs = session.jobs[:10]
+    db.put_selection("test-tag", [SimpleNamespace(id=job.id) for job in tagged_jobs])
+
+    for job in session.jobs:
+        job.status.set(category="PASS", outcome="SUCCESS")
+        db.put_results(job)
+
+    partial = db.get_partial_specs(tag="test-tag")
+    assert len(partial) == 10
+
+    for p in partial:
+        assert p.result_category == "PASS"
+        assert p.result_outcome == "SUCCESS"
+
+    partial_ids = {p.id for p in partial}
+    assert partial_ids == {job.id for job in tagged_jobs}
