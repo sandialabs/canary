@@ -28,23 +28,29 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Verify pyproject.toml version matches the commit date
+      - name: Verify the version in src/_canary/version.py matches the commit date
         run: |
           set -euo pipefail
           COMMIT_DATE=$(git log -1 --date=short --pretty=format:%ad)
           echo "HEAD commit date: $COMMIT_DATE"
           python - "$COMMIT_DATE" <<'PY'
-          import sys, tomllib
+          import ast, sys
           y, m, d = sys.argv[1].split("-")
           expected = f"{int(y) - 2000}.{int(m)}.{int(d)}"
-          with open("pyproject.toml", "rb") as fh:
-              version = tomllib.load(fh)["project"]["version"]
+          with open("src/_canary/version.py") as fh:
+              tree = ast.parse(fh.read())
+          version = next(
+              node.value.value
+              for node in tree.body
+              if isinstance(node, ast.Assign)
+              and any(getattr(t, "id", None) == "__version__" for t in node.targets)
+          )
           if version != expected:
               raise SystemExit(
-                  f"pyproject.toml version {version!r} does not match the commit "
-                  f"date {expected!r}. Run `canary check` to update it."
+                  f"src/_canary/version.py version {version!r} does not match the commit "
+                  f"date {expected!r}. Run `canary check --update-version` to update it."
               )
-          print(f"pyproject.toml version is current: {version}")
+          print(f"version is current: {version}")
           PY
 
   unit-tests:
