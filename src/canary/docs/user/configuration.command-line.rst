@@ -31,12 +31,12 @@ user configuration, use ``canary config set``:
 
 .. code-block:: console
 
-   # Write to .canary/config.yaml (workspace-local)
+   # Write to .canary/config.json (workspace-local)
    canary config set --local run:timeout:default 600.0
 
    # Write to ~/.config/canary/config.yaml (user-global)
    canary config set --global plugins "[canary_hpc]"
 
-The ``--local`` flag writes to the workspace's ``.canary/config.yaml``; ``--global``
+The ``--local`` flag writes to the workspace's ``.canary/config.json``; ``--global``
 writes to the user-level ``~/.config/canary/config.yaml``.  Both flags require a
 ``KEY VALUE`` pair where the key uses colon-separated YAML path notation.

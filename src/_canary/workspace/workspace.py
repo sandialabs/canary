@@ -40,7 +40,6 @@ from ..core.job import Job
 from ..persistence.database import WorkspaceDatabase
 from ..util import json_helper as json
 from ..util import logging
-from ..util import yaml_helper as yaml
 from ..util.filesystem import async_rmtree
 from ..util.filesystem import atomic_write
 from ..util.filesystem import force_remove
@@ -397,7 +396,7 @@ class Workspace:
         version.write_text(".".join(str(_) for _ in self.version_info))
 
         tmp_db = WorkspaceDatabase.create(tmp_root)
-        file = tmp_root / "config.yaml"
+        file = tmp_root / config_mod.LOCAL_CONFIG_FILENAME
         cfg: dict[str, Any] = {}
         if mods := config.getoption("config_mods"):
             cfg.update(mods)
@@ -409,8 +408,7 @@ class Workspace:
             cfg["plugins"] = [
                 config_mod.normalize_plugin_for_storage(p, anchor=path) for p in plugins
             ]
-        with open(file, "w") as fh:
-            yaml.dump({"canary": cfg}, fh, default_flow_style=False)
+        config_mod.write_config_file(file, {"canary": cfg})
 
         os.replace(tmp_root, self.root)
         tmp_db.close()
@@ -697,7 +695,8 @@ class Workspace:
             for rel in (
                 Path("WORKSPACE.TAG"),
                 Path("VERSION"),
-                Path("config.yaml"),
+                Path("config.json"),
+                Path("config.yaml"),  # a workspace not yet converted
                 Path("workspace.sqlite3"),
             ):
                 path = self.root / rel

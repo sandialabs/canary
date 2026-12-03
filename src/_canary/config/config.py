@@ -48,6 +48,11 @@ log_levels: tuple[int, ...] = (
 )
 
 TOP_LEVEL_CONFIG_KEY = "canary"
+
+#: The workspace (``local`` scope) configuration file in ``.canary``.
+LOCAL_CONFIG_FILENAME = "config.json"
+#: Its name before 26.12.3; converted to :data:`LOCAL_CONFIG_FILENAME` when found.
+LEGACY_LOCAL_CONFIG_FILENAME = "config.yaml"
 CONFIG_ENV_FILENAME = "CANARYCFGFILE"
 CONFIG_ENV_CFG64 = "CANARYCFG64"
 ConfigScopes = Literal["site", "global", "local"]
@@ -322,8 +327,7 @@ class Config:
         file = get_scope_filename(scope)
         if fd := read_config_file(file):
             data = merge(fd, data)
-        with open(file, "w") as fh:
-            yaml.dump({TOP_LEVEL_CONFIG_KEY: data}, fh, default_flow_style=False)
+        write_config_file(file, {TOP_LEVEL_CONFIG_KEY: data})
 
     def set_main_options(self, args: argparse.Namespace) -> None:
         """Set main configuration options based on command-line arguments.
@@ -474,10 +478,12 @@ def read_config_file(file: str | Path) -> dict[str, Any] | None:
         return None
     fd: Any
     try:
-        with open(file) as fh:
-            fd = yaml.safe_load(fh)
+        text = file.read_text()
+        fd = json.loads(text) if file.suffix == ".json" else yaml.safe_load(text)
     except yaml.YAMLError as e:
         raise ConfigError(f"Invalid YAML in configuration file {file}: {e}") from None
+    except ValueError as e:  # json.JSONDecodeError
+        raise ConfigError(f"Invalid JSON in configuration file {file}: {e}") from None
     except OSError as e:
         raise ConfigError(f"Cannot read configuration file {file}: {e}") from None
     if fd is None:
@@ -499,6 +505,53 @@ def read_config_file(file: str | Path) -> dict[str, Any] | None:
     return fd
 
 
+def write_config_file(file: Path, data: dict[str, Any]) -> None:
+    """Write configuration *data* to *file*: JSON for a ``.json`` file, else YAML."""
+    tmp = file.with_name(f".{file.name}.{os.getpid()}.tmp")
+    with open(tmp, "w") as fh:
+        if file.suffix == ".json":
+            json.dump(data, fh, indent=2)
+            fh.write("\n")
+        else:
+            yaml.dump(data, fh, default_flow_style=False)
+    os.replace(tmp, file)
+
+
+def local_config_file(workspace_dir: Path) -> Path:
+    """The workspace's ``config.json``, converted from a ``config.yaml`` on first encounter.
+
+    The workspace configuration is canary's own file and JSON reads without PyYAML, which
+    every process in a workspace (each test included) would otherwise import.  Workspaces
+    written before 26.12.3 have a ``config.yaml``; it is converted once and removed.
+    """
+    file = workspace_dir / LOCAL_CONFIG_FILENAME
+    legacy = workspace_dir / LEGACY_LOCAL_CONFIG_FILENAME
+    if not file.exists() and legacy.exists():
+        _convert_legacy_local_config(legacy, file)
+    return file
+
+
+def _convert_legacy_local_config(legacy: Path, file: Path) -> None:
+    try:
+        text = legacy.read_text()
+    except FileNotFoundError:
+        return  # another process converted it meanwhile
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        raise ConfigError(f"Cannot convert {legacy} to {file.name}: invalid YAML: {e}") from None
+    if data is None:
+        data = {TOP_LEVEL_CONFIG_KEY: {}}
+    if not isinstance(data, dict):
+        raise ConfigError(
+            f"Cannot convert {legacy} to {file.name}: expected a mapping at the top level, "
+            f"got {type(data).__name__}"
+        )
+    write_config_file(file, data)
+    legacy.unlink(missing_ok=True)
+    logger.info(f"Converted the workspace configuration {legacy} to {file}")
+
+
 def get_scope_filename(scope: str) -> Path:
     if scope == "site":
         if var := os.getenv("CANARY_SITE_CONFIG"):
@@ -514,7 +567,7 @@ def get_scope_filename(scope: str) -> Path:
         return Path("~/.config/canary.yaml").expanduser()
     elif scope == "local":
         if path := locator.find_workspace():
-            return path / "config.yaml"
+            return local_config_file(path)
         raise LocalScopeDoesNotExistError(
             f"not a Canary workspace (or any of its parent directories): {Path.cwd()}"
         )

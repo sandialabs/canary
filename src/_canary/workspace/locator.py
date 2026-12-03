@@ -14,6 +14,7 @@ workspace_breadcrumbs = (
     workspace_tag,
     "VERSION",
     "workspace.sqlite3",
+    "config.json",
     "config.yaml",
     "sessions",
     "cache",

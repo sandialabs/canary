@@ -572,7 +572,7 @@ def test_create_workspace_renames_temp_dir_atomically(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# Portable plugin persistence in .canary/config.yaml (host/container mounts)   #
+# Portable plugin persistence in .canary/config.json (host/container mounts)   #
 # --------------------------------------------------------------------------- #
 
 
@@ -590,8 +590,6 @@ def _create_with_plugins(anchor, plugins):
 def test_create_persists_plugin_path_relative_to_anchor(tmp_path):
     """A path-like plugin under the workspace tree is persisted RELATIVE to the
     anchor so the workspace is portable across absolute mount points."""
-    import yaml
-
     proj = tmp_path / "run17"
     (proj / "analysis").mkdir(parents=True)
     (proj / "analysis" / "reverify.py").write_text("X = 1\n")
@@ -599,24 +597,20 @@ def test_create_persists_plugin_path_relative_to_anchor(tmp_path):
     # Pass the plugin as an ABSOLUTE path, as a host shell would.
     _create_with_plugins(proj, [str(proj / "analysis" / "reverify.py")])
 
-    cfg = yaml.safe_load((proj / ".canary" / "config.yaml").read_text())
+    cfg = json.loads((proj / ".canary" / "config.json").read_text())
     assert cfg["canary"]["plugins"] == [{"name": "reverify", "path": "analysis"}]
 
 
 def test_create_keeps_module_name_plugin_verbatim(tmp_path):
-    import yaml
-
     proj = tmp_path / "run17"
     proj.mkdir()
     _create_with_plugins(proj, ["mypkg.hooks"])
 
-    cfg = yaml.safe_load((proj / ".canary" / "config.yaml").read_text())
+    cfg = json.loads((proj / ".canary" / "config.json").read_text())
     assert cfg["canary"]["plugins"] == [{"name": "mypkg.hooks"}]
 
 
 def test_create_persists_directory_plugin_as_name_plus_parent_path(tmp_path):
-    import yaml
-
     proj = tmp_path / "run17"
     pkg = proj / "plugins" / "myplug"
     pkg.mkdir(parents=True)
@@ -624,14 +618,12 @@ def test_create_persists_directory_plugin_as_name_plus_parent_path(tmp_path):
 
     _create_with_plugins(proj, [str(pkg)])
 
-    cfg = yaml.safe_load((proj / ".canary" / "config.yaml").read_text())
+    cfg = json.loads((proj / ".canary" / "config.json").read_text())
     assert cfg["canary"]["plugins"] == [{"name": "myplug", "path": "plugins"}]
 
 
 def test_create_does_not_persist_session_plugins(tmp_path):
     import argparse
-
-    import yaml
 
     from _canary import config
 
@@ -644,7 +636,7 @@ def test_create_does_not_persist_session_plugins(tmp_path):
         )
         Workspace.create(proj)
 
-    cfg = yaml.safe_load((proj / ".canary" / "config.yaml").read_text())
+    cfg = json.loads((proj / ".canary" / "config.json").read_text())
     assert cfg["canary"] == {"debug": True}
 
 
@@ -675,7 +667,7 @@ def test_persisted_relative_plugin_loads_after_tree_moved(tmp_path):
 
 
 def test_stale_persisted_plugin_warns_and_does_not_crash(tmp_path, monkeypatch):
-    """A stale/unresolvable plugin in .canary/config.yaml must degrade to a
+    """A stale/unresolvable plugin in .canary/config.json must degrade to a
     warning rather than raising and bricking every command in the workspace."""
     import argparse
 
@@ -686,12 +678,17 @@ def test_stale_persisted_plugin_warns_and_does_not_crash(tmp_path, monkeypatch):
     proj.mkdir()
     _create_with_plugins(proj, [])
     # Inject plugins that cannot possibly load (missing file + bogus module).
-    (proj / ".canary" / "config.yaml").write_text(
-        "canary:\n"
-        "  plugins:\n"
-        "  - name: missing\n"
-        "    path: analysis\n"
-        "  - name: totally.bogus.module\n"
+    (proj / ".canary" / "config.json").write_text(
+        json.dumps(
+            {
+                "canary": {
+                    "plugins": [
+                        {"name": "missing", "path": "analysis"},
+                        {"name": "totally.bogus.module"},
+                    ]
+                }
+            }
+        )
     )
 
     warnings: list[str] = []
@@ -1003,3 +1000,32 @@ def test_archive_command_passes_only_and_exclude(tmp_path, monkeypatch):
 
     assert rc == 0
     assert called == {"dest": archive, "only": "failed", "exclude": ["*.exo*"]}
+
+
+def test_a_legacy_config_yaml_is_converted_to_config_json_once(tmp_path):
+    from _canary.config.config import ConfigError
+    from _canary.config.config import local_config_file
+
+    proj = tmp_path / "old"
+    proj.mkdir()
+    _create_with_plugins(proj, [])
+    dot = proj / ".canary"
+    (dot / "config.json").unlink()
+    (dot / "config.yaml").write_text(
+        "canary:\n  paths:\n    remap:\n    - from: /a\n      to: /b\n"
+    )
+    assert local_config_file(dot) == dot / "config.json"
+    assert not (dot / "config.yaml").exists()
+    assert json.loads((dot / "config.json").read_text()) == {
+        "canary": {"paths": {"remap": [{"from": "/a", "to": "/b"}]}}
+    }
+    # Once converted, config.json is the file: a config.yaml written later is not read.
+    (dot / "config.yaml").write_text("canary: {}\n")
+    local_config_file(dot)
+    assert json.loads((dot / "config.json").read_text())["canary"]["paths"]
+    # A legacy file that is not YAML stops with an error naming it.
+    (dot / "config.json").unlink()
+    (dot / "config.yaml").write_text("canary: [unclosed\n")
+    with pytest.raises(ConfigError, match="config.yaml"):
+        local_config_file(dot)
+    assert (dot / "config.yaml").exists()

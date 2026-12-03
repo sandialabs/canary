@@ -2,6 +2,13 @@
 
 ## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills, faster runs and status
 
+- **The workspace configuration is `.canary/config.json`.**  It was
+  `.canary/config.yaml`, which every process in a workspace (each test included)
+  parsed with PyYAML.  An existing `config.yaml` is converted to `config.json` the first
+  time canary opens the workspace, and removed; commit the new file if you version it.
+  Canary versions before 26.12.3 do not read `config.json`, so after the conversion
+  they no longer see the workspace's settings (persisted plugins, `paths.remap`).  The
+  site and user configuration files stay YAML.
 - **Loading the hpc plugin no longer imports `hpc_connect`.**  Only `canary hpc run` and
   `canary hpc info` use the scheduler backend; every other process (each worker, and
   `canary hpc exec` on the compute nodes) now loads the plugins ~35 ms faster.

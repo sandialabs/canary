@@ -159,8 +159,8 @@ def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
         return Path(canary(ws, "location", *flags, "t").stdout.strip())
 
     assert location("-i") == src / "t.pyt"  # not inferable: the workspace was not in it
-    rule = f"paths:\n  remap:\n  - from: {src}\n    to: {moved}\n"
-    (ws / ".canary" / "config.yaml").write_text(rule)
+    rule = {"canary": {"paths": {"remap": [{"from": str(src), "to": str(moved)}]}}}
+    (ws / ".canary" / "config.json").write_text(json.dumps(rule))
     assert location("-i") == moved / "t.pyt"
     assert location("-s") == moved
     assert location("-i", "--remap", "none") == src / "t.pyt"

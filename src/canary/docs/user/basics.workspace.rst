@@ -84,7 +84,7 @@ The ``.canary/`` directory has the following internal layout:
    .canary/
    ├── WORKSPACE.TAG          # Workspace anchor (do not edit)
    ├── VERSION                # Workspace format version (do not edit)
-   ├── config.yaml            # Workspace-specific configuration (safe to edit)
+   ├── config.json            # Workspace-specific configuration (safe to edit)
    ├── workspace.sqlite3      # Main database (do not edit manually)
    ├── sessions/              # One subdirectory per execution run
    │   └── {session_name}/
@@ -114,9 +114,12 @@ Key files and directories:
   Per-job timing history files used for adaptive scheduling and runtime estimation.
   Organized by ID prefix for efficient lookup.
 
-``config.yaml``
-  Workspace-specific configuration that overrides global settings.  Safe to edit
-  and commit to version control.  See :ref:`configuration-file`.
+``config.json``
+  Workspace-specific configuration that overrides global settings, in JSON.  Safe to
+  edit (or set values with ``canary config set --local``) and commit to version control.
+  See :ref:`configuration-file`.  Workspaces created before 26.12.3 have a
+  ``config.yaml`` instead; canary converts it to ``config.json`` the first time it opens
+  the workspace.
 
 What not to edit manually
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -133,5 +136,5 @@ Workspace best practices
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 1. Create one workspace per project root
-2. Commit ``.canary/config.yaml`` to version control for team-wide settings
+2. Commit ``.canary/config.json`` to version control for team-wide settings
 3. Back up ``workspace.sqlite3`` if historical result data is important

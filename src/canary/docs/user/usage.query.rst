@@ -141,14 +141,17 @@ by relative path, so exec directories, logs and ``canary location`` resolve wher
 workspace is now.  Source paths (the test files and the inputs staged from them) are
 outside the workspace.  When the workspace was inside the source tree and the tree moved
 with it, canary moves them too.  Otherwise, say where they went in the workspace's
-``.canary/config.yaml``:
+``.canary/config.json``:
 
-.. code-block:: yaml
+.. code-block:: json
 
-   paths:
-     remap:
-     - from: /old/checkout
-       to: /new/checkout
+   {
+     "canary": {
+       "paths": {
+         "remap": [{"from": "/old/checkout", "to": "/new/checkout"}]
+       }
+     }
+   }
 
 ``canary location -i`` and ``-s`` (``--remap none`` shows paths as recorded) and
 ``--missing-inputs`` use these rules.  Run with ``--snapshot-inputs=small`` (or ``all``)

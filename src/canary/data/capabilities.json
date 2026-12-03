@@ -493,7 +493,7 @@
           "fields": {
             "session.lock.root_at_creation": "Absolute workspace anchor path recorded when the session was created. Lock files name no path inside the workspace (sessions by name, jobs by exec path), so a moved workspace resolves; source paths under this root are moved with it.",
             "measurements.inputs": "Per-job staged input inventory captured during setup: source (absolute), dest (relative to the job directory), kind (link, copy or baseline), size, sha256, and snapshot (the copy under .canary/inputs/DEST, with --snapshot-inputs). --missing-inputs checks each source when asked, where it is now (paths:remap rules, else moved with the workspace when it was inside the source tree), and gives exists_now, recorded_source, the snapshot path, and the job and session.",
-            "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/config.yaml) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location -i/-s (--remap none shows paths as recorded)."
+            "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/config.json) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location -i/-s (--remap none shows paths as recorded)."
           },
           "commands": [
             "canary location ID --json",

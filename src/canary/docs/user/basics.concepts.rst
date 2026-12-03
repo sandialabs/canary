@@ -101,7 +101,7 @@ It includes:
 - Job specifications (in ``workspace.sqlite3``)
 - Session execution directories
 - Result views (``TestResults/``)
-- Workspace configuration (``config.yaml``)
+- Workspace configuration (``config.json``)
 - Temporary files and caches
 
 ``canary`` manages workspaces to ensure isolation and reproducibility across job
