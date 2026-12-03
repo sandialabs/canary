@@ -13,8 +13,6 @@ from typing import Any
 from typing import Sequence
 from typing import cast
 
-import hpc_connect
-
 import _canary.util.json_helper as json
 import canary
 from _canary.core.execspace import ExecutionSpace
@@ -30,6 +28,8 @@ from .status import BatchStatus
 from .walltime import pinned_wall_seconds
 
 if TYPE_CHECKING:
+    import hpc_connect
+
     from _canary.resource_pool.rpool import NodeRequest
 
     from .batchexec import HPCConnectRunner
@@ -414,7 +414,7 @@ class TestBatch(BaseJob):
         else:
             return self.dependency_batches_complete()
 
-    def run(self, backend: hpc_connect.Backend, queue: SimpleQueue) -> None:
+    def run(self, backend: "hpc_connect.Backend", queue: SimpleQueue) -> None:
         logger.debug(
             "Running batch %s  jobs=%d  workspace=%s",
             self.id[:7],
@@ -429,6 +429,8 @@ class TestBatch(BaseJob):
         self.backend_name = getattr(backend, "name", None)
 
         try:
+            import hpc_connect
+
             hpc_connect.config.export()
             logger.debug(
                 "Submitting batch %s  est_runtime=%.1fs  deps=%d",

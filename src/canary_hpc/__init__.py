@@ -10,8 +10,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
-import hpc_connect
-
 import canary
 from _canary.cli.run import Run
 from _canary.plugins.user_execspace import add_exec_prefix_option
@@ -22,6 +20,8 @@ from .argparsing import CanaryHPCBatchSpec
 from .argparsing import env_flag
 
 if TYPE_CHECKING:
+    import hpc_connect
+
     from .batchexec import HPCConnectRunner
     from .batchspec import TestBatch
 
@@ -265,6 +265,8 @@ Slurm timeout types:\n\n
         if args.hpc_cmd == "run":
             return app.run(from_namespace(app.HPCRunOptions, args))
         elif args.hpc_cmd == "info":
+            import hpc_connect
+
             backend: hpc_connect.Backend = hpc_connect.get_backend(
                 args.hpc_backend, **backend_options()
             )
@@ -340,6 +342,8 @@ def fill_hpc_resource_pool(b: str) -> dict[str, Any]:
     Node IDs are virtual/backend-local bookkeeping IDs. Canary core does not
     need to know where the scheduler will physically place the job.
     """
+
+    import hpc_connect  # only an HPC run needs it; loading the plugin must stay cheap
 
     backend: hpc_connect.Backend = hpc_connect.get_backend(b, **backend_options())
 
@@ -625,7 +629,7 @@ class CanaryHPCHooks:
     @staticmethod
     @canary.hookspec(firstresult=True)
     def canary_hpc_batch_runner(
-        batch: "TestBatch", backend: hpc_connect.Backend
+        batch: "TestBatch", backend: "hpc_connect.Backend"
     ) -> "HPCConnectRunner":
         """Return a runner for this batch"""
         raise NotImplementedError
@@ -656,7 +660,7 @@ def canary_addhooks(pluginmanager: "canary.CanaryPluginManager"):
 
 
 @canary.hookimpl(trylast=True, specname="canary_hpc_batch_runner")
-def default_runner(batch: "TestBatch", backend: hpc_connect.Backend) -> "HPCConnectRunner | None":
+def default_runner(batch: "TestBatch", backend: "hpc_connect.Backend") -> "HPCConnectRunner | None":
     """Default implementation"""
     from .batchexec import HPCConnectBatchRunner
 

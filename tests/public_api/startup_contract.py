@@ -117,3 +117,21 @@ def test_import_canary_does_not_load_pyyaml_or_psutil():
     code = "import sys, canary\nprint(sorted({'yaml', 'psutil'} & set(sys.modules)))\n"
     cp = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert cp.stdout.strip() == "[]", cp.stdout
+
+
+def test_loading_the_plugins_does_not_import_hpc_connect():
+    """Only ``canary hpc run`` and ``canary hpc info`` talk to the scheduler backend.
+
+    Every process loads the plugins, ``canary hpc exec`` on the compute nodes included;
+    ``hpc_connect`` (and the yaml and psutil it imports) loads only where it is used.
+    """
+    import subprocess
+
+    code = (
+        "import sys\n"
+        "from _canary.plugins.pluginmanager import CanaryPluginManager\n"
+        "CanaryPluginManager.factory()\n"
+        "print('hpc_connect' in sys.modules)\n"
+    )
+    cp = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert cp.stdout.strip() == "False", cp.stdout

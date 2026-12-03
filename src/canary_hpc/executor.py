@@ -6,8 +6,6 @@ import os
 import threading
 from pathlib import Path
 
-import hpc_connect
-
 import canary
 
 from .batchspec import TestBatch
@@ -18,11 +16,9 @@ logger = canary.get_logger(__name__)
 
 class CanaryHPCExecutor:
     def __init__(self, *, workspace: str, backend: str, job: str | None = None) -> None:
-        # Backend is used for launching only; the resource pool comes from
-        # resource_pool.json, so options here do not re-derive the CPU pool.
-        from . import backend_options
-
-        self.backend: hpc_connect.Backend = hpc_connect.get_backend(backend, **backend_options())
+        # The jobs run on the batch's allocation with the resource pool in resource_pool.json,
+        # so the hpc_connect backend is not needed here; its name is kept for the log.
+        self.backend_name = backend
         cfg = TestBatch.loadconfig(workspace)
         src = canary.config.resource_manager.get_property("source")
         if src != "hpc-batch":
@@ -47,7 +43,7 @@ class CanaryHPCExecutor:
         logger.info(f"Selected {n} {canary.string.pluralize('test', n)} from batch {self.batch}")
         workspace = canary.Workspace.load(start=self.workspace)
         logger.trace(
-            f"hpc exec: batch {self.batch[:7]} session {self.session} backend {self.backend.name}"
+            f"hpc exec: batch {self.batch[:7]} session {self.session} backend {self.backend_name}"
         )
         f = workspace.logs_dir / f"canary.{self.batch[:7]}.log"
         canary.logging.add_handler(canary.logging.json_file_handler(f))

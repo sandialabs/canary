@@ -2,6 +2,11 @@
 
 ## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills, faster runs and status
 
+- **Loading the hpc plugin no longer imports `hpc_connect`.**  Only `canary hpc run` and
+  `canary hpc info` use the scheduler backend; every other process (each worker, and
+  `canary hpc exec` on the compute nodes) now loads the plugins ~35 ms faster.
+  `canary hpc exec` no longer constructs the backend: it runs on the batch's static
+  resource pool and only logged the backend's name.
 - **Less fixed overhead per run and per job.**  The executor waits on its workers'
   exit sentinels instead of polling, which cut about 50 ms from the end of every
   session.  `import canary` (paid by every test) no longer loads PyYAML or psutil, and
