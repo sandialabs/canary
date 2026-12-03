@@ -1,7 +1,16 @@
 # Changelog
 
-## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills, faster result queries
+## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills, faster runs and status
 
+- **Large sessions run faster.** The live results view no longer rewrites its whole
+  `.canary-view.json` for every job event: a job's link still appears in the view as soon
+  as it is submitted and is refreshed when it finishes, but the manifest is written at most
+  once a second and at session end.  A 1000-job session of short jobs ran 4x faster
+  (93 s to 22 s), and the slowdown as a session grew is gone.
+- **`canary status` is faster on large workspaces** (about 2x at 20k jobs).  It no longer
+  loads each job's measurements and records, and opening an up-to-date workspace database
+  no longer takes the write lock, so `status` and other read-only commands do not wait on
+  a running session.
 - **Faster latest-result queries.** `canary status`, stats, and result loading find each
   job's latest result with one grouped scan instead of a per-row subquery (2-5x faster on
   100k+ result rows), and a tagged rerun selection only scans the tagged jobs' results.

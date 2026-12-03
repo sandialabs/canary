@@ -635,3 +635,24 @@ def test_get_partial_specs_with_tag_includes_results(db: WorkspaceDatabase, make
 
     partial_ids = {p.id for p in partial}
     assert partial_ids == {job.id for job in tagged_jobs}
+
+
+def test_summary_results_leave_out_measurements_and_records(db: WorkspaceDatabase, make_session):
+    session = make_session(db.path.parent, count=3)
+    db.put_specs([job.spec for job in session.jobs])
+    for job in session.jobs:
+        job.status.set(category="PASS", outcome="SUCCESS")
+        job.add_record("note", {"text": "hi"}, author="me")
+        db.put_results(job)
+    full = db.get_results()
+    for ids in (None, [session.jobs[0].id]):
+        summary = db.get_results(ids, summary=True)
+        assert summary
+        for id, row in summary.items():
+            assert "measurements" not in row and "records" not in row
+            expected = {k: v for k, v in full[id].items() if k not in ("measurements", "records")}
+            assert {k: v for k, v in row.items() if k not in ("status", "state", "timekeeper")} == {
+                k: v for k, v in expected.items() if k not in ("status", "state", "timekeeper")
+            }
+            assert row["status"].outcome == full[id]["status"].outcome
+            assert row["timekeeper"].duration() == full[id]["timekeeper"].duration()

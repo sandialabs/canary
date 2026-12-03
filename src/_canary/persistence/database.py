@@ -157,6 +157,11 @@ class WorkspaceDatabase:
                 f"{self.path} has schema version {version}, but this version of canary only "
                 f"understands up to version {SCHEMA_VERSION}.  Upgrade canary to use this workspace."
             )
+        if version == SCHEMA_VERSION and not _has_index(conn, "ix_results_id"):
+            # Already current: skip the setup transaction, whose write lock would make every
+            # reader wait on a running session and whose migration probes scan ``results``.
+            self._ready = True
+            return
         with self.transaction(immediate=True):
             sql = "CREATE TABLE IF NOT EXISTS specs (spec_id TEXT PRIMARY KEY, data TEXT NOT NULL)"
             conn.execute(sql)
@@ -706,32 +711,39 @@ class WorkspaceDatabase:
             return cursor.rowcount
 
     def get_results(
-        self, ids: list[str] | None = None, include_upstreams: bool = False
+        self,
+        ids: list[str] | None = None,
+        include_upstreams: bool = False,
+        *,
+        summary: bool = False,
     ) -> dict[str, dict[str, Any]]:
         """Return the latest result record for each spec as a plain dict.
 
         Args:
             ids: Restrict results to these spec IDs.  ``None`` returns all specs.
             include_upstreams: Also include upstream prerequisite specs.
+            summary: Leave out ``measurements`` and ``records``, the bulk of each row
+                (most of the cost for large workspaces).
 
         Returns:
             Mapping of spec_id → result dict (see :meth:`_reconstruct_results`
             for the dict schema).
         """
         rows: list[tuple[str, ...]]
+        cols = "r.*" if not summary else ", ".join(f"r.{c}" for c in _SUMMARY_RESULT_COLUMNS)
         if not ids:
             with self.transaction():
                 rows = self.connection.execute(
-                    """
+                    f"""
                     WITH latest_session AS (
                       SELECT spec_id, MAX(rowid) AS rowid
                       FROM results
                       GROUP BY spec_id
                     )
-                    SELECT r.*
+                    SELECT {cols}
                     FROM results r
                     JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
-                    """
+                    """  # nosec B608
                 ).fetchall()
             return {row[0]: self._reconstruct_results(row) for row in rows}
         self.resolve_spec_ids(ids)
@@ -739,17 +751,17 @@ class WorkspaceDatabase:
         load_ids = list(upstream.union(ids))
         with self._temp_ids(load_ids):
             rows = self.connection.execute(
-                """
+                f"""
                 WITH latest_session AS (
                   SELECT spec_id, MAX(rowid) AS rowid
                   FROM results
                   WHERE spec_id IN (SELECT id FROM _ids)
                   GROUP BY spec_id
                 )
-                SELECT r.*
+                SELECT {cols}
                 FROM results r
                 JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
-                """
+                """  # nosec B608
             ).fetchall()
         return {row[0]: self._reconstruct_results(row) for row in rows}
 
@@ -892,7 +904,8 @@ class WorkspaceDatabase:
         ``file_root``, ``file_path``, ``session``, ``workspace``, ``state``
         (:class:`~_canary.core.job.JobState`), ``status``
         (:class:`~_canary.core.status.Status`), ``timekeeper``
-        (:class:`~_canary.core.timekeeper.Timekeeper`), ``measurements`` and ``records``.
+        (:class:`~_canary.core.timekeeper.Timekeeper`), ``measurements`` and ``records``
+        (absent if *row* holds only the :data:`_SUMMARY_RESULT_COLUMNS`).
         """
         d: dict[str, Any] = {}
         d["id"] = row[0]
@@ -907,8 +920,9 @@ class WorkspaceDatabase:
             {"category": row[8], "outcome": row[9], "reason": row[10], "code": row[11]}
         )
         d["timekeeper"] = json.loads(row[12])
-        d["measurements"] = json.loads(row[13])
-        d["records"] = json.loads(row[14] or "[]")
+        if len(row) > len(_SUMMARY_RESULT_COLUMNS):
+            d["measurements"] = json.loads(row[13])
+            d["records"] = json.loads(row[14] or "[]")
         return d
 
     def put_selection(self, tag: str, specs: list["JobSpec"], **meta: Any) -> None:
@@ -1288,8 +1302,10 @@ class NotASelection(Exception):
 
 #: Schema version stored in ``PRAGMA user_version``.  Bump this and add a step to
 #: :func:`_migrate_results_table` (or a new migration) whenever the on-disk
-#: layout changes.  Version 0 means "unversioned" (any database written before
-#: versioning was introduced); such databases are migrated in place on open.
+#: layout changes, including any new table, index, view or trigger: a database
+#: already at this version skips schema setup on open.  Version 0 means
+#: "unversioned" (any database written before versioning was introduced); such
+#: databases are migrated in place on open.
 SCHEMA_VERSION = 2
 
 SELECTIONS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
@@ -1317,6 +1333,9 @@ RESULTS_COLUMNS = (
     "measurements",
     "records",
 )
+
+#: The leading ``results`` columns that ``get_results(summary=True)`` reads.
+_SUMMARY_RESULT_COLUMNS = RESULTS_COLUMNS[: RESULTS_COLUMNS.index("measurements")]
 
 RESULTS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
             spec_id TEXT,
@@ -1367,6 +1386,11 @@ class DatabaseVersionError(RuntimeError):
 
 def _get_user_version(conn: sqlite3.Connection) -> int:
     return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _has_index(conn: sqlite3.Connection, name: str) -> bool:
+    sql = "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?"
+    return conn.execute(sql, (name,)).fetchone() is not None
 
 
 #: Filesystem types on which SQLite's WAL mode is unsafe (no shared-memory

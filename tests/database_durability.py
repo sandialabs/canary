@@ -281,3 +281,21 @@ def test_version_1_results_gain_records(tmp_path: Path):
         assert db.select("SELECT * FROM records") == []
     finally:
         db.close()
+
+
+def test_opening_a_current_database_does_not_wait_for_a_writer(tmp_path: Path, monkeypatch):
+    WorkspaceDatabase.create(tmp_path).close()
+    writer = sqlite3.connect(tmp_path / "workspace.sqlite3", isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")  # a running session mid-write
+    real_connect = sqlite3.connect
+    monkeypatch.setattr(
+        dbmod.sqlite3, "connect", lambda *a, **kw: real_connect(*a, **{**kw, "timeout": 0.1})
+    )
+    db = WorkspaceDatabase.load(tmp_path)
+    try:
+        db.connect()
+        assert db.get_results() == {}
+    finally:
+        db.close()
+        writer.rollback()
+        writer.close()

@@ -25,6 +25,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -508,6 +509,8 @@ class ViewManager:
     settings: ViewSettings
     jobs: list[Job] = dataclasses.field(default_factory=list)
     load_jobs: Callable[[], list[Job]] | None = None
+    #: Seconds between live manifest writes; links are still made per job.
+    flush_interval: float = 1.0
 
     view: ResultsView | None = dataclasses.field(init=False, default=None)
     enabled: bool = dataclasses.field(init=False, default=False)
@@ -515,6 +518,16 @@ class ViewManager:
     finished: bool = dataclasses.field(init=False, default=False)
 
     _finished_jobs: dict[str, Job] = dataclasses.field(init=False, default_factory=dict)
+
+    # The live manifest is cached between writes because rewriting the whole file costs
+    # O(jobs in the view).  ``_pending`` holds the changes not yet written, so they can be
+    # reapplied if another process rewrites the manifest.
+    _manifest: ViewManifest | None = dataclasses.field(init=False, default=None)
+    _stamp: tuple[int, int, int] | None = dataclasses.field(init=False, default=None)
+    _pending: dict[str, ViewManifestEntry | None] = dataclasses.field(
+        init=False, default_factory=dict
+    )
+    _last_flush: float = dataclasses.field(init=False, default=0.0)
 
     @property
     def lock_file(self) -> Path:
@@ -557,9 +570,55 @@ class ViewManager:
         with self.locked():
             logger.info(f"[bold]Updating[/] live view at {self.view.dir}")
             self.view.make(exist_ok=True)
-            manifest = self.view.load_manifest()
-            self.view.save_manifest(manifest)
+            self._manifest = self.view.load_manifest()
+            self._flush()
         return self.view
+
+    def _manifest_stamp(self) -> tuple[int, int, int] | None:
+        assert self.view is not None
+        try:
+            st = os.stat(self.view.manifest_file)
+        except FileNotFoundError:
+            return None
+        return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+    def _current_manifest(self) -> ViewManifest:
+        """The live manifest, reloaded if the file changed since this process wrote it.
+
+        Call with the view lock held.
+        """
+        assert self.view is not None
+        stamp = self._manifest_stamp()
+        if self._manifest is None or stamp != self._stamp:
+            manifest = self.view.load_manifest()
+            for job_id, entry in self._pending.items():
+                if entry is None:
+                    manifest.entries.pop(job_id, None)
+                else:
+                    manifest.entries[job_id] = entry
+            self._manifest, self._stamp = manifest, stamp
+        return self._manifest
+
+    def _flush(self) -> None:
+        """Write the cached manifest.  Call with the view lock held."""
+        assert self.view is not None and self._manifest is not None
+        self.view.save_manifest(self._manifest)
+        self._stamp = self._manifest_stamp()
+        self._pending.clear()
+        self._last_flush = time.monotonic()
+
+    def _entry_is_current(self, entry: ViewManifestEntry | None, job: Job) -> bool:
+        """Whether syncing *job* would leave the view as it is (e.g. a job just started)."""
+        assert self.view is not None
+        if entry is None:
+            return not self.view.settings.include_job(job)
+        return (
+            self.view.settings.include_job(job)
+            and entry.view_path == str(job.view_path)
+            and entry.source == str(job.workspace.dir)
+            and entry.session == job.workspace.session
+            and entry.outcome == job.status.outcome.name
+        )
 
     def finish(self) -> ResultsView | None:
         """Finalise the view at session end.
@@ -602,23 +661,24 @@ class ViewManager:
             return self.view
         with self.locked():
             try:
-                manifest = self.view.load_manifest()
+                self._current_manifest()
             except json.JSONDecodeError:
                 logger.exception(
                     f"{self.view.manifest_file}: corrupt view manifest; "
                     "run `canary view rebuild` to repair the view"
                 )
                 return self.view
-            self.view.save_manifest(manifest)
+            self._flush()
         return self.view
 
     def sync(self, job: Job) -> None:
-        """Record *job*'s result in the view immediately after it finishes.
+        """Record *job*'s latest result in the view.
 
         For deferred views (``on_success`` / ``on_failure``) the job is added
         to ``_finished_jobs`` for processing at :meth:`finish` time but no
-        filesystem changes are made yet.  For live views the view entry is
-        updated under the view lock.
+        filesystem changes are made yet.  For live views the job's entry is
+        updated at once under the view lock; the manifest is written at most
+        every :attr:`flush_interval` seconds and at :meth:`finish`.
 
         Args:
             job: The job that has just completed.
@@ -631,10 +691,13 @@ class ViewManager:
         if self.settings.deferred_until_finish():
             return
         with self.locked():
-            manifest = self.view.load_manifest()
-            changed = self.view.sync(job, manifest=manifest, save=False)
-            if changed:
-                self.view.save_manifest(manifest)
+            manifest = self._current_manifest()
+            if self._entry_is_current(manifest.entries.get(job.id), job):
+                return
+            if self.view.sync(job, manifest=manifest, save=False):
+                self._pending[job.id] = manifest.entries.get(job.id)
+            if self._pending and time.monotonic() - self._last_flush >= self.flush_interval:
+                self._flush()
 
     def rebuild(self, jobs: list[Job], old_view: ResultsView | None) -> ResultsView | None:
         """Rebuild the view from *jobs* (the workspace's latest results).
@@ -667,6 +730,8 @@ class ViewManager:
                 view.unlink(missing_ok=True)
                 if view.update(jobs):
                     self.view = view
+                    self._manifest = None
+                    self._pending.clear()
                     made_new = True
                     return view
                 else:

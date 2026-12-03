@@ -158,11 +158,11 @@ class Status(CanarySubcommand):
         if args.specs:
             self.print_spec_status_history(args.specs, args)
             return 0
-        results = Workspace.load().db.get_results()
-
+        db = Workspace.load().db
         if getattr(args, "output_json", False):
-            self.print_json(results, args)
+            self.print_json(db.get_results(), args)
             return 0
+        results = db.get_results(summary=True)
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)
