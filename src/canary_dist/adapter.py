@@ -11,12 +11,11 @@ from typing import IO
 from typing import Any
 from urllib.parse import urlencode
 
-import yaml
-
 import canary
 from _canary.resource_pool.rpool import NodeRequest
 from _canary.resource_pool.rpool import Outcome
 from _canary.resource_pool.rpool import ResourceUnavailable
+from _canary.util import yaml_helper as yaml
 
 logger = canary.get_logger(__name__)
 

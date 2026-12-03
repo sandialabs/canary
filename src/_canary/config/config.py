@@ -12,7 +12,6 @@ from typing import IO
 from typing import Any
 from typing import Literal
 
-import yaml
 from schema import Optional
 from schema import Or
 from schema import Schema
@@ -26,6 +25,7 @@ from ..plugins.specs import plugin_display_name
 from ..resource_pool.manager import ResourceManager
 from ..util import json_helper as json
 from ..util import logging
+from ..util import yaml_helper as yaml
 from ..util.collections import merge
 from ..util.compression import deserialize
 from ..util.compression import serialize

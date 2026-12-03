@@ -238,7 +238,7 @@ def read_testpaths_file(file: str) -> dict[str, list[str]]:
 
             data = json.loads(text)
         else:
-            import yaml
+            from ..util import yaml_helper as yaml
 
             data = yaml.safe_load(text)
     except ValueError as e:  # json.JSONDecodeError is a ValueError

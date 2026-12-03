@@ -9,8 +9,6 @@ Exposes ``cpu_count``, which queries ``psutil`` and respects the
 whether to count logical (hyperthreaded) or physical cores.
 """
 
-import psutil
-
 
 def cpu_count(logical: bool | None = None) -> int:
     """Return the number of CPUs available to canary.
@@ -26,6 +24,8 @@ def cpu_count(logical: bool | None = None) -> int:
     Raises:
         RuntimeError: If ``psutil`` cannot determine the CPU count.
     """
+    import psutil  # ~17 ms; imported only when counted, not by every ``import canary``
+
     from .. import config  # lazy import to avoid circular deps
 
     if logical is None:

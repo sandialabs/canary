@@ -15,6 +15,8 @@ from types import SimpleNamespace
 import canary
 from canary import xmlsafe
 
+from . import DEFAULT_OUTPUT
+
 logger = canary.get_logger(__name__)
 
 
@@ -27,7 +29,7 @@ class JunitReportRequest:
 class JunitReporter:
     """JUnit XML renderer for Canary reports."""
 
-    default_output = "junit.xml"
+    default_output = DEFAULT_OUTPUT
 
     def write(self, request: JunitReportRequest) -> Path:
         """Write a JUnit XML report and return the output path."""

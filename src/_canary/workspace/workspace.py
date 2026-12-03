@@ -33,8 +33,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
-import yaml
-
 from .. import config
 from .. import version
 from ..config import config as config_mod
@@ -42,6 +40,7 @@ from ..core.job import Job
 from ..persistence.database import WorkspaceDatabase
 from ..util import json_helper as json
 from ..util import logging
+from ..util import yaml_helper as yaml
 from ..util.filesystem import async_rmtree
 from ..util.filesystem import atomic_write
 from ..util.filesystem import force_remove

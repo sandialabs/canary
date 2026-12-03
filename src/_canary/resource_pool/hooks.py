@@ -11,12 +11,11 @@ from collections import Counter
 from typing import TYPE_CHECKING
 from typing import Any
 
-import yaml
-
 from .. import config
 from ..plugins.hookspec import hookimpl
 from ..util import cpu_count
 from ..util import logging
+from ..util import yaml_helper as yaml
 from .rpool import Outcome
 from .schemas import resource_pool_schema
 

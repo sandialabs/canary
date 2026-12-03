@@ -105,3 +105,15 @@ def test_loading_the_plugins_does_not_import_the_application_layer():
     )
     cp = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert cp.stdout.strip() == "[]", cp.stdout
+
+
+def test_import_canary_does_not_load_pyyaml_or_psutil():
+    """Every test pays for ``import canary``; YAML and process sampling are used elsewhere.
+
+    YAML goes through ``_canary.util.yaml_helper``, which imports PyYAML on first use.
+    """
+    import subprocess
+
+    code = "import sys, canary\nprint(sorted({'yaml', 'psutil'} & set(sys.modules)))\n"
+    cp = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert cp.stdout.strip() == "[]", cp.stdout

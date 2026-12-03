@@ -9,8 +9,6 @@ from argparse import Namespace
 
 import canary
 
-from . import gitlab
-
 logger = canary.get_logger(__name__)
 
 
@@ -64,6 +62,8 @@ class MergeRequest:
         iid = os.environ["CI_MERGE_REQUEST_IID"]
         project_id = os.environ["CI_PROJECT_ID"]
         api_v4_url = os.environ["CI_API_V4_URL"]
+
+        from . import gitlab  # urllib, ssl and email: only when talking to GitLab
 
         self.backend = gitlab.merge_request(api_v4_url, project_id, iid, self.access_token)
         self.job_name = os.getenv("CI_JOB_NAME", "Unknown")

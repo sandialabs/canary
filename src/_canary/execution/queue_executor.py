@@ -1101,6 +1101,28 @@ class ResourceQueueExecutor:
             logger.debug("job.save failed during abnormal close: %s", e)
 
 
+def _wait_for_exit(alive: Callable[[], list], timeout: float) -> None:
+    """Wait up to *timeout* seconds for the processes *alive* returns to exit.
+
+    Waits on the processes' sentinels, so it returns as soon as the last one exits
+    instead of at the next poll.
+    """
+    deadline = time.monotonic() + timeout
+    while procs := alive():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        sentinels = []
+        for p in procs:
+            try:
+                sentinels.append(p.sentinel)
+            except ValueError:  # closed meanwhile
+                continue
+        if not sentinels:
+            return
+        wait(sentinels, timeout=remaining)
+
+
 def terminate_procs(procs: list, *, exit_timeout: float = 2.0) -> None:
     """Stop worker processes: wait briefly, then SIGTERM, then SIGKILL; always reap.
 
@@ -1120,13 +1142,13 @@ def terminate_procs(procs: list, *, exit_timeout: float = 2.0) -> None:
                 continue
         return out
 
-    procutil.wait_for(lambda: not alive(), exit_timeout)
+    _wait_for_exit(alive, exit_timeout)
     for p in alive():
         try:
             p.terminate()
         except Exception as e:
             logger.debug("terminate failed: %s", e)
-    procutil.wait_for(lambda: not alive(), procutil.kill_grace_period() + 3.0)
+    _wait_for_exit(alive, procutil.kill_grace_period() + 3.0)
     for p in alive():
         try:
             pid = p.pid

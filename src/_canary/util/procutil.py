@@ -15,12 +15,14 @@ import signal
 import sys
 import threading
 import time
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Iterable
 
-import psutil
-
 from . import logging
+
+if TYPE_CHECKING:
+    import psutil
 
 logger = logging.get_logger(__name__)
 
@@ -44,7 +46,7 @@ def _signal_group(pgid: int, signum: int) -> None:
         logger.debug("killpg(%s, %s) failed: %s", pgid, signum, e)
 
 
-def _groups_of(procs: Iterable[psutil.Process]) -> set[int]:
+def _groups_of(procs: Iterable["psutil.Process"]) -> set[int]:
     groups: set[int] = set()
     if not hasattr(os, "getpgid"):
         return groups
@@ -84,6 +86,8 @@ def kill_process_tree(
         create_time: If given, only act if *pid* still refers to the process
             created at this time (guards against PID reuse).
     """
+    import psutil  # here, not at module level: every ``import canary`` loads this module
+
     grace = kill_grace_period() if grace is None else grace
     try:
         root = psutil.Process(pid)

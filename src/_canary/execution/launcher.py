@@ -18,8 +18,6 @@ from typing import Callable
 from typing import Generator
 from typing import TextIO
 
-import psutil
-
 from .. import config
 from ..core.error import TestTimedOut
 from ..plugins.hookspec import hookimpl
@@ -29,6 +27,8 @@ from ..util.module import load as load_module
 from ..util.shell import source_rcfile
 
 if TYPE_CHECKING:
+    import psutil
+
     from ..core.job import Job
 
 logger = logging.get_logger(__name__)
@@ -149,7 +149,7 @@ class MeasuredProcess:
         self.factory = factory
         self.popen: subprocess.Popen | None = None
 
-        self._ps: psutil.Process | None = None
+        self._ps: "psutil.Process | None" = None
         self._start_time: float | None = None
         self.samples: list[dict[str, Any]] = []
 
@@ -168,6 +168,8 @@ class MeasuredProcess:
             raise RuntimeError("MeasuredProcess.start() called twice")
         self.popen = self.factory()
         self._start_time = time.time()
+        import psutil  # here, not at module level: every ``import canary`` loads this module
+
         try:
             self._ps = psutil.Process(self.popen.pid)
         except Exception as e:
@@ -233,7 +235,9 @@ class MeasuredProcess:
 
     # --- measurement API ---------------------------------------------------
 
-    def _collect_one(self, p: psutil.Process) -> dict[str, Any] | None:
+    def _collect_one(self, p: "psutil.Process") -> dict[str, Any] | None:
+        import psutil
+
         try:
             with p.oneshot():
                 mem = p.memory_info()

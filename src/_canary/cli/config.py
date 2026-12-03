@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import pluggy
-import yaml
 
 from ..plugins.hookspec import hookimpl
+from ..util import yaml_helper as yaml
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from typing import Iterator
 
-import yaml
+from . import yaml_helper as yaml
 
 
 def load_query_data(package: str, filename: str) -> dict[str, Any] | None:

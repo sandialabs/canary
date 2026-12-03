@@ -9,10 +9,10 @@ from pathlib import Path
 
 import canary
 
-from .writer import JunitReporter
-from .writer import JunitReportRequest
-
 logger = canary.get_logger(__name__)
+
+#: Defined here, not in ``writer`` (which imports ``xml.dom``), so loading the plugin is cheap.
+DEFAULT_OUTPUT = "junit.xml"
 
 
 @canary.hookimpl
@@ -23,7 +23,7 @@ def canary_addoption(parser: canary.Parser) -> None:
         default=False,
         group="reports",
         command="run",
-        help=f"Write a JUnit report of this session's jobs to ./{JunitReporter.default_output}",
+        help=f"Write a JUnit report of this session's jobs to ./{DEFAULT_OUTPUT}",
     )
 
 
@@ -31,7 +31,10 @@ def canary_addoption(parser: canary.Parser) -> None:
 def canary_sessionfinish(session: canary.Session) -> None:
     if not canary.config.getoption("junit"):
         return
-    output = JunitReporter.default_output
+    from .writer import JunitReporter
+    from .writer import JunitReportRequest
+
+    output = DEFAULT_OUTPUT
     try:
         path = Path(canary.config.invocation_dir, output)
         JunitReporter().write(JunitReportRequest(jobs=session.jobs, output=path))
@@ -51,13 +54,13 @@ class Junit(canary.CanarySubcommand):
 
     def setup_parser(self, parser: canary.Parser) -> None:
         parser.add_argument(
-            "-o",
-            "--output",
-            default=JunitReporter.default_output,
-            help="Output file [default: %(default)s]",
+            "-o", "--output", default=DEFAULT_OUTPUT, help="Output file [default: %(default)s]"
         )
 
     def execute(self, args: argparse.Namespace) -> int:
+        from .writer import JunitReporter
+        from .writer import JunitReportRequest
+
         jobs = canary.Workspace.load().load_jobs()
         JunitReporter().write(JunitReportRequest(jobs=jobs, output=Path(args.output).absolute()))
         return 0

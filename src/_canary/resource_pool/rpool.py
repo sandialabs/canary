@@ -10,10 +10,9 @@ from typing import IO
 from typing import TYPE_CHECKING
 from typing import Any
 
-import yaml
-
 from ..util import cpu_count
 from ..util import logging
+from ..util import yaml_helper as yaml
 from ..util.string import pluralize
 from .schemas import resource_pool_schema
 

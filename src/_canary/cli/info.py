@@ -10,9 +10,8 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-import yaml
-
 from ..plugins.hookspec import hookimpl
+from ..util import yaml_helper as yaml
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:

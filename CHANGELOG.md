@@ -2,6 +2,12 @@
 
 ## 26.12.3: canaryconf.py load errors mark jobs, analysis-study guidance in the skills, faster runs and status
 
+- **Less fixed overhead per run and per job.**  The executor waits on its workers'
+  exit sentinels instead of polling, which cut about 50 ms from the end of every
+  session.  `import canary` (paid by every test) no longer loads PyYAML or psutil, and
+  the junit and gitlab plugins load their XML and HTTP modules only when used: a
+  one-job `canary run` is about 0.1 s faster.  YAML is now read and written through
+  `_canary.util.yaml_helper`, which imports PyYAML on first use.
 - **`canary --version` is a plain `YY.M.D` again, and no longer runs `git`.**  The version
   is a literal in `src/_canary/version.py`, stamped by `canary pre-commit`;
   `pyproject.toml` reads it from there.  A source checkout's version no longer carries a

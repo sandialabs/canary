@@ -8,10 +8,9 @@ import argparse
 from typing import TYPE_CHECKING
 from typing import Any
 
-import yaml
-
 from .. import config
 from ..plugins.hookspec import hookimpl
+from ..util import yaml_helper as yaml
 from ..util.rich import colorize
 from ..util.serialize import serialize
 from .base import CanarySubcommand
