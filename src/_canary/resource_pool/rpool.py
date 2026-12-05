@@ -127,6 +127,12 @@ class Allocator:
                 owner = self._group_owner.get((rtype, group))
                 if owner is not None and owner != str(instance["id"]):
                     continue
+                if owner is None:
+                    # Claiming a group locks out its other members for the rest
+                    # of this checkout, so claim it with the member that has the
+                    # most free slots (ties keep the original order).
+                    members = [i for i in instances if allocation_group(i) == group]
+                    instance = max(members, key=lambda x: x["slots"])
             acquired = copy.deepcopy(instance)
             acquired["slots"] = slots
             instance["slots"] -= slots

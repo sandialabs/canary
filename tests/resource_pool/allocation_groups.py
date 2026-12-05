@@ -103,3 +103,22 @@ def test_exclusive_checkout_ignores_groups():
     r.exclusive = True
     a = p.checkout([r])
     assert sorted(x["id"] for x in a["resources"]["devs"]) == ["a", "b"]
+
+
+def test_group_claimed_by_member_with_most_free_slots():
+    # Fresh hand-written pool: one group whose members have 1 and 3 slots.
+    p = pool(dev("a", "g", slots=1), dev("b", "g", slots=3))
+    assert p.accommodates(req(3))
+    a = p.checkout(req(3))
+    assert [x["id"] for x in a["resources"]["devs"]] == ["b", "b", "b"]
+
+
+def test_partially_used_oversubscribed_group_still_satisfiable():
+    p = pool(dev("a", "g", slots=2), dev("b", "g", slots=2))
+    held = p.checkout(req(1))
+    assert p.accommodates(req(2))
+    a = p.checkout(req(2))
+    assert len({x["id"] for x in a["resources"]["devs"]}) == 1
+    p.checkin(a)
+    p.checkin(held)
+    assert p.slots_available("devs") == 4
