@@ -267,10 +267,11 @@ def mig_device_spec(listing: MigListing, topology: MigTopology) -> dict[str, Any
 def _query(exe: str, runner: Runner, args: list[str]) -> str:
     try:
         proc = runner([exe, *args])
-    except (OSError, subprocess.SubprocessError) as e:
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        # ValueError covers UnicodeDecodeError from undecodable output.
         raise NvidiaSmiError(f"failed to run {exe} {' '.join(args)}: {e}") from None
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
+        detail = " ".join(x.strip() for x in (proc.stderr, proc.stdout) if x and x.strip())
         raise NvidiaSmiError(
             f"{exe} {' '.join(args)} exited with status {proc.returncode}: {detail}"
         )

@@ -288,6 +288,11 @@ def get_vvtest_attrs(job: "canary.Job") -> dict:
     attrs["RESOURCE_np"] = job.cpus
     attrs["RESOURCE_IDS_np"] = [int(_) for _ in job.cpu_ids]
     attrs["RESOURCE_ndevice"] = job.gpus
-    attrs["RESOURCE_IDS_ndevice"] = [int(_) for _ in job.gpu_ids]
+    attrs["RESOURCE_IDS_ndevice"] = _device_ids(job.gpu_ids)
 
     return attrs
+
+
+def _device_ids(ids: list[str]) -> list[int | str]:
+    """Numeric device IDs as ints; others (e.g. ``MIG-<UUID>`` from canary_nvidia) unchanged."""
+    return [int(_) if str(_).isdigit() else _ for _ in ids]

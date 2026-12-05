@@ -924,3 +924,76 @@ def test_e2e_unsatisfiable_multi_mig_job_is_not_run(tmp_path):
     assert "allocation-group" in (cp.stdout + cp.stderr) or "not enough resources" in (
         cp.stdout + cp.stderr
     )
+
+
+# --------------------------------------------------------------------------
+# Regressions from the independent audit
+# --------------------------------------------------------------------------
+
+
+def test_legacy_fallback_when_invalid_field_message_is_on_stdout():
+    responses = mock.scenario(mock.plain_workstation(), driver="418.67")
+    responses[mock.QUERY] = {
+        "rc": 2,
+        "stdout": 'Field "mig.mode.current" is not a valid field to query.\n',
+        "stderr": "Run 'nvidia-smi -h' for help.\n",
+    }
+    assert ids(discover(responses)) == ["0", "1", "2", "3"]
+
+
+def test_undecodable_output_is_a_discovery_error():
+    class Runner:
+        def __call__(self, args):
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    with pytest.raises(discovery.NvidiaSmiError):
+        discovery.discover("nvidia-smi", runner=cast(Any, Runner()))
+
+
+def _multinode_job(nodes: int, gpus: int) -> Any:
+    requests = []
+    for _ in range(nodes):
+        r = NodeRequest()
+        r.add("cpus", 1)
+        r.add("gpus", gpus)
+        requests.append(r)
+
+    class Job:
+        def required_resources(self):
+            return requests
+
+    return Job()
+
+
+def _with_pool(monkeypatch, pool: ResourcePool) -> None:
+    class Manager:
+        def get_pool(self):
+            return pool
+
+    monkeypatch.setattr(nvidia.canary.config, "resource_manager", Manager(), raising=False)
+
+
+def test_multinode_gpu_job_rejected_on_mig_pool(monkeypatch):
+    specs = discover(mock.scenario(mock.single_a100_mig())).gpus
+    _with_pool(monkeypatch, make_pool(specs))
+    outcome = nvidia.canary_resource_pool_accommodates(_multinode_job(2, 1))
+    assert outcome is not None and not outcome
+    assert "multi-node" in outcome.reason
+    # Single-node and GPU-free multi-node jobs defer to the core hook.
+    assert nvidia.canary_resource_pool_accommodates(_multinode_job(1, 2)) is None
+    assert nvidia.canary_resource_pool_accommodates(_multinode_job(2, 0)) is None
+
+
+def test_multinode_gpu_job_allowed_without_mig(monkeypatch):
+    specs = discover(mock.scenario(mock.plain_workstation())).gpus
+    _with_pool(monkeypatch, make_pool(specs))
+    assert nvidia.canary_resource_pool_accommodates(_multinode_job(2, 1)) is None
+
+
+def test_vvtest_resource_ids_accept_mig_uuids():
+    import canary_vvtest
+
+    specs = discover(mock.scenario(mock.mixed_workstation())).gpus
+    gpu_ids = [s["id"] for s in specs]  # MIG UUIDs and plain indices
+    assert canary_vvtest._device_ids(gpu_ids) == [int(i) if i.isdigit() else i for i in gpu_ids]
+    assert canary_vvtest._device_ids(["0", "3"]) == [0, 3]  # unchanged for plain GPUs

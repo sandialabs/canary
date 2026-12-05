@@ -65,6 +65,30 @@ def canary_resource_pool_update(config: "canary.Config", pool: "canary.ResourceP
                 )
 
 
+@canary.hookimpl(tryfirst=True)
+def canary_resource_pool_accommodates(case: "canary.Job") -> Any:
+    """Reject multi-node GPU jobs when the pool schedules MIG devices.
+
+    A job has a single ``CUDA_VISIBLE_DEVICES`` value, but MIG UUIDs differ on
+    every node, so a multi-node job would name devices that do not exist on
+    some of its nodes.  Returns ``None`` (defer to the core hook) otherwise.
+    """
+    from _canary.resource_pool.rpool import Outcome
+
+    request = case.required_resources()
+    if len(request) <= 1 or not any(r.count("gpus") or r.count("gpu") for r in request):
+        return None
+    pool = canary.config.resource_manager.get_pool()
+    for node in pool.nodes:
+        if any(_is_mig(gpu) for gpu in node.get_resource("gpus") or []):
+            return Outcome(
+                False,
+                reason="multi-node jobs cannot use NVIDIA MIG devices "
+                "(MIG UUIDs are node-specific)",
+            )
+    return None
+
+
 @canary.hookimpl
 def canary_runteststart(case: "canary.Job") -> None:
     if "CUDA_VISIBLE_DEVICES" in case.variables:
@@ -76,6 +100,11 @@ def canary_runteststart(case: "canary.Job") -> None:
         return
 
     if any(_is_mig(gpu) for gpu in gpus):
+        if len({str(gpu.get("node")) for gpu in gpus}) > 1:
+            canary.get_logger(__name__).warning(
+                "MIG devices allocated across several nodes: CUDA_VISIBLE_DEVICES is "
+                "node-specific and will be wrong on some nodes"
+            )
         visible = ",".join(_mig_visible_devices(gpus))
     else:
         # GPU resource IDs are node-local runtime device IDs in the topology-aware
