@@ -103,7 +103,8 @@ class Discovery:
     gpus: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     warnings: list[str] = dataclasses.field(default_factory=list)
     notes: list[str] = dataclasses.field(default_factory=list)
-    #: Physical GPUs reported with MIG enabled (index and UUID), scheduled or not.
+    #: Physical GPUs with MIG enabled, or listed with MIG devices by nvidia-smi -L
+    #: (index and UUID), scheduled or not.
     mig_parents: list[dict[str, str]] = dataclasses.field(default_factory=list)
 
     @property
@@ -392,6 +393,15 @@ def discover(exe: str, *, mig_mode: str = MIG_MODE_AUTO, runner: Runner | None =
             )
         else:
             excluded = _validate_physical_inventory(gpus, full, parents, listings, result)
+            # A GPU that -L lists with MIG devices is a MIG parent whatever
+            # --query-gpu said; record it so overrides cannot reintroduce it.
+            known = {p["uuid"] for p in result.mig_parents}
+            listed = {item.parent_uuid for item in listings}
+            result.mig_parents.extend(
+                {"index": g.index, "uuid": g.uuid}
+                for g in gpus
+                if g.uuid in listed and g.uuid not in known
+            )
             remaining = [g for g in eligible if g.uuid not in excluded]
             # Stage 2: MIG topology, only for GPUs whose MIG devices may be scheduled.
             if remaining:
@@ -535,15 +545,18 @@ def _mig_groups(
 
     ``nvidia-smi -L`` and ``nvidia-smi -q -x`` are joined on the MIG device
     index.  NVIDIA does not document that the two use the same index, so the
-    join is checked where it can be (a device in a GPU instance with several
-    compute instances must have a ``<n>c.`` compute-instance profile, and a
-    device with a full-instance profile must be alone in its GPU instance).
-    Where a wrong join could not be detected and would matter -- devices with
-    the same profile in different GPU instances, at least one of which has
-    several compute instances -- those GPU instances share one allocation
-    group.  That only limits multi-device jobs; every device stays schedulable.
+    grouping must stay safe if they do not.  It relies only on the ``-L``
+    profile, which needs no join: compute instances of a GPU instance that is
+    split into several always have a ``<n>c.`` profile (e.g. ``1c.3g.20gb``),
+    and a device with a full-instance profile (e.g. ``3g.20gb``) is alone in its
+    GPU instance.  So when a GPU has two or more ``<n>c.`` devices, all GPU
+    instances holding them share one allocation group; every other GPU
+    instance keeps its own.  Two compute instances of one GPU instance can
+    then never reach one job, however the indices correspond.  This only
+    limits multi-device jobs; every device stays schedulable.
 
-    Returns ``None`` (and warns) if the join is provably inconsistent.
+    Returns ``None`` (and warns) if the join is provably inconsistent: a GPU
+    instance with several compute instances must hold only ``<n>c.`` devices.
     """
     ci_count: dict[int, int] = {}
     for t in topo.values():
@@ -558,38 +571,15 @@ def _mig_groups(
             )
             return None
 
-    # Union GPU instances that a profile-preserving index mismatch could confuse.
-    root: dict[int, int] = {gi: gi for gi in ci_count}
-
-    def find(x: int) -> int:
-        while root[x] != x:
-            root[x] = root[root[x]]
-            x = root[x]
-        return x
-
-    by_profile: dict[str, set[int]] = {}
-    for d in devices:
-        by_profile.setdefault(d.profile, set()).add(topo[d.device_index].gpu_instance_id)
-    for gis in by_profile.values():
-        if len(gis) > 1 and any(ci_count[gi] > 1 for gi in gis):
-            first, *rest = sorted(gis)
-            for gi in rest:
-                root[find(gi)] = find(first)
-
-    members: dict[int, list[int]] = {}
-    for gi in ci_count:
-        members.setdefault(find(gi), []).append(gi)
-    groups: dict[int, str] = {}
-    for gis in members.values():
-        gis.sort()
-        if len(gis) > 1:
-            result.notes.append(
-                f"GPU {gpu.index}: GPU instances {gis} share one allocation group because "
-                "their MIG devices cannot be told apart reliably"
-            )
-            name = f"{gpu.uuid}/gi" + "+gi".join(str(g) for g in gis)
-        else:
-            name = mig_allocation_group(gpu.uuid, gis[0])
-        for gi in gis:
+    split = [d for d in devices if _CI_PROFILE.match(d.profile)]
+    shared = sorted({topo[d.device_index].gpu_instance_id for d in split})
+    groups: dict[int, str] = {gi: mig_allocation_group(gpu.uuid, gi) for gi in ci_count}
+    if len(split) > 1 and len(shared) > 1:
+        result.notes.append(
+            f"GPU {gpu.index}: GPU instances {shared} share one allocation group because "
+            "their compute-instance devices cannot be matched to GPU instances reliably"
+        )
+        name = f"{gpu.uuid}/gi" + "+gi".join(str(g) for g in shared)
+        for gi in shared:
             groups[gi] = name
     return groups

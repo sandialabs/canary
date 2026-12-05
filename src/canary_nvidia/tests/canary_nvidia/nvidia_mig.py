@@ -1306,3 +1306,117 @@ def test_allocator_randomized_with_groups_classes_and_oversubscription():
         for h in held:
             pool.checkin(h)
         assert pool.slots_available("gpus") == sum(d["slots"] for d in devs), trial
+
+
+# --------------------------------------------------------------------------
+# Third audit: contradicted parents and mismatched -L / -q -x indices
+# --------------------------------------------------------------------------
+
+
+def test_contradicted_parent_is_recorded_and_protected_from_gpu_count_override(monkeypatch):
+    from _canary.resource_pool.hooks import _set_resource_count
+
+    gpus = [Gpu(mock.H100, "Disabled"), Gpu(mock.A100, "Enabled", [Mig("3g.20gb", 1, 0)])]
+    responses = mock.scenario(gpus)
+    lines = responses[mock.LIST]["stdout"].splitlines()
+    lines.insert(
+        1, "  MIG 1g.10gb       Device  0: (UUID: MIG-00000000-0000-4000-8000-0000000000aa)"
+    )
+    responses[mock.LIST] = mock.ok("\n".join(lines) + "\n")
+    result = discover(responses)
+    assert "0" not in ids(result)
+    assert {"index": "0", "uuid": gpus[0].uuid(0)} in result.mig_parents
+
+    monkeypatch.setattr(nvidia, "_nvidia_smi_discover", lambda c: result)
+    pool = make_pool([])
+    nvidia.canary_resource_pool_update(cfg(), pool)
+    _set_resource_count(pool, "gpus", 1)  # -r gpus=1 reintroduces index 0
+    assert nvidia._unsafe_mig_parents(pool.first_node()) == ["0"]
+    _with_pool(monkeypatch, pool)
+    outcome = nvidia.canary_resource_pool_accommodates(_multinode_job(1, 1))
+    assert outcome is not None and not outcome
+
+
+def _true_co_gi_pairs(gpus: list[Any]) -> list[tuple[str, str]]:
+    """Pairs of MIG UUIDs that really share a GPU instance."""
+    pairs = []
+    for i, gpu in enumerate(gpus):
+        uuids = mig_ids(gpus, i)
+        for a in range(len(gpu.devices)):
+            for b in range(a + 1, len(gpu.devices)):
+                if gpu.devices[a].gi == gpu.devices[b].gi:
+                    pairs.append((uuids[a], uuids[b]))
+    return pairs
+
+
+def _permute_xml_indices(responses: dict[str, Any], perm: list[int]) -> None:
+    xml = responses[mock.XML]["stdout"]
+    for d in range(len(perm)):
+        xml = xml.replace(f"<index>{d}</index>", f"<index>@{perm[d]}@</index>")
+    responses[mock.XML] = mock.ok(xml.replace("@", ""))
+
+
+def test_mismatched_index_join_with_different_ci_profiles_cannot_split_a_gpu_instance():
+    # GI 1 has two 1c.3g compute instances; GI 3 and GI 4 hold one 1c.2g each.
+    gpus = [
+        Gpu(
+            mock.A100,
+            "Enabled",
+            [
+                Mig("1c.3g.20gb", 1, 0),
+                Mig("1c.3g.20gb", 1, 1),
+                Mig("1c.2g.10gb", 3, 0),
+                Mig("1c.2g.10gb", 4, 0),
+            ],
+        )
+    ]
+    responses = mock.scenario(gpus)
+    # nvidia-smi -q -x numbers the devices differently from -L: the XML now
+    # places the two 1c.2g devices in GI 1 and the 1c.3g devices alone.
+    _permute_xml_indices(responses, [2, 3, 0, 1])
+    result = discover(responses)
+    assert len(result.gpus) == 4  # every device stays schedulable
+    group = {g["id"]: g["properties"]["allocation_group"] for g in result.gpus}
+    for a, b in _true_co_gi_pairs(gpus):
+        assert group[a] == group[b], "two CIs of one GPU instance could go to one job"
+    pool = make_pool(result.gpus)
+    for _ in range(20):
+        a = pool.checkout(request(2)) if pool.accommodates(request(2)) else None
+        if a is None:
+            break
+        got = {g["id"] for g in a["resources"]["gpus"]}
+        assert not any({x, y} <= got for x, y in _true_co_gi_pairs(gpus))
+        pool.checkin(a)
+
+
+def test_randomized_index_mismatch_never_splits_a_gpu_instance():
+    rng = random.Random(1986)
+    profiles_full = ["1g.5gb", "2g.10gb", "3g.20gb", "4g.20gb", "7g.40gb"]
+    checked = 0
+    for trial in range(3000):
+        devices: list[Any] = []
+        gi = 1
+        for _ in range(rng.randint(1, 4)):
+            gpart = rng.choice(["2g.10gb", "3g.20gb", "4g.20gb"])
+            n_ci = rng.choice([1, 1, 2, 3])
+            for ci in range(n_ci):
+                if n_ci == 1 and rng.random() < 0.5:
+                    prof = rng.choice(profiles_full)
+                else:
+                    prof = f"1c.{gpart}"
+                devices.append(Mig(prof, gi, ci))
+            gi += 1
+        gpus = [Gpu(mock.A100, "Enabled", devices, seed=f"r{trial}")]
+        responses = mock.scenario(gpus)
+        perm = list(range(len(devices)))
+        rng.shuffle(perm)
+        _permute_xml_indices(responses, perm)
+        result = discover(responses)
+        if not result.gpus:
+            continue  # rejected as inconsistent: safe
+        checked += 1
+        assert len(result.gpus) == len(devices)
+        group = {g["id"]: g["properties"]["allocation_group"] for g in result.gpus}
+        for a, b in _true_co_gi_pairs(gpus):
+            assert group[a] == group[b], (trial, [d.profile for d in devices], perm)
+    assert checked > 1000  # most mismatches are accepted, so the guard is exercised

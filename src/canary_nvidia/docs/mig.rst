@@ -154,13 +154,26 @@ but they only show identical profiles, which cannot distinguish a mismatch.  Can
 therefore checks what it can and is conservative where a mismatch would matter:
 
 * A device in a GPU instance with several compute instances must have a compute-instance
-  profile such as ``1c.3g.20gb``, and a device with a full-instance profile such as
-  ``3g.20gb`` must be alone in its GPU instance.  Otherwise the GPU is not scheduled.
-* When devices with the same profile sit in different GPU instances, and at least one of
-  those GPU instances has several compute instances, those GPU instances share one
-  allocation group.  Single-GPU jobs can still use every device; only multi-device jobs
-  get fewer combinations.  Identical single-compute-instance GPU instances (the common
-  layout) are not affected.
+  profile such as ``1c.3g.20gb``.  Otherwise the GPU is not scheduled.
+* Grouping does not rely on the join.  Compute instances that share a GPU instance always
+  have an ``<n>c.`` profile in ``nvidia-smi -L``; a full-instance profile such as ``3g.20gb``
+  means the device is alone in its GPU instance.  So when a GPU has two or more ``<n>c.``
+  devices, all GPU instances holding them share one allocation group.  Two compute
+  instances of one GPU instance can never be given to one job, whatever the index mapping.
+  Single-GPU jobs can still use every device; only multi-device jobs get fewer
+  combinations.  GPUs without split GPU instances (the common layout) are not affected.
+
+Remaining uncertainty for maintainer review:
+
+* The guard depends on NVIDIA's profile naming convention (an ``<n>c.`` prefix exactly
+  when a compute instance is smaller than its GPU instance).  If a future driver names
+  profiles differently, the consistency check rejects the GPU rather than mis-grouping it.
+* The join still supplies the informational ``gpu_instance_id``, ``compute_instance_id`` and
+  group *names*.  These can be wrong if the indices do not correspond; the partition into
+  groups stays safe.
+* Whether the indices correspond has not been confirmed on hardware (step 6 of the
+  validation procedure).  If it is confirmed, the merge of split GPU instances could be
+  relaxed.
 
 Runtime Environment
 -------------------
@@ -207,7 +220,8 @@ Interaction With Other Resource Options
 
 ``-r gpus=N``
    Replaces the discovered devices with plain indices ``0..N-1``, as before.  Discovery
-   records the MIG-enabled physical GPUs on the node (``nvidia_mig_parents`` in the node's
+   records the MIG parents on the node (GPUs with MIG enabled, and GPUs that ``-L`` lists
+   with MIG devices even though ``--query-gpu`` reports MIG disabled) (``nvidia_mig_parents`` in the node's
    ``additional_properties``).  If a plain index or UUID in the pool names one of them, GPU
    jobs are reported as not runnable (``GPU 0 on node ... has MIG enabled``), so an
    override cannot hand out a MIG-enabled parent.  CPU-only jobs are unaffected.  Use
