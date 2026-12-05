@@ -42,6 +42,9 @@ def canary_configure(config: canary.Config) -> str | None:
         raise ValueError("canary_nvidia plugin requires nvidia-smi on PATH")
 
 
+MIG_PARENTS_PROPERTY = "nvidia_mig_parents"
+
+
 @canary.hookimpl
 def canary_resource_pool_update(config: "canary.Config", pool: "canary.ResourcePool") -> None:
     """Fill local-node GPU resources from the selected GPU backend.
@@ -52,33 +55,90 @@ def canary_resource_pool_update(config: "canary.Config", pool: "canary.ResourceP
     """
     node = pool.first_node()
     if node.has_resource("gpus") and node.get_resource("gpus"):
+        for each in pool.nodes:
+            _add_mig_constraints(each.get_resource("gpus") or [])
         return
-    gpu_specs = _nvidia_smi_list_gpus(config)
-    if gpu_specs:
-        node.set_resource("gpus", gpu_specs)
-        if any(spec.get("properties", {}).get("mig") for spec in gpu_specs):
-            mods = config.getoption("resource_pool_mods") or {}
-            if any(key in ("gpu", "gpus") for key in mods):
-                canary.get_logger(__name__).warning(
-                    "-r gpus=N replaces the discovered MIG devices with plain GPU indices "
-                    "0..N-1; on a MIG-enabled system these may not be usable CUDA devices"
+    result = _nvidia_smi_discover(config)
+    if result is None:
+        return
+    if result.mig_parents:
+        # Remember MIG-enabled physical GPUs so a later override (-r gpus=N)
+        # cannot silently hand them out as full GPUs.
+        node.additional_properties[MIG_PARENTS_PROPERTY] = list(result.mig_parents)
+    if result.gpus:
+        node.set_resource("gpus", result.gpus)
+    if result.mig_parents:
+        mods = config.getoption("resource_pool_mods") or {}
+        if any(key in ("gpu", "gpus") for key in mods):
+            canary.get_logger(__name__).warning(
+                "-r gpus=N replaces the discovered GPUs with plain indices 0..N-1; GPU jobs "
+                "will not be scheduled while those indices include MIG-enabled GPUs"
+            )
+
+
+def _add_mig_constraints(gpus: list[dict[str, Any]]) -> None:
+    """Give hand-written MIG device entries the constraints discovery would set."""
+    for gpu in gpus:
+        if not _is_mig(gpu):
+            continue
+        properties = gpu["properties"]
+        if properties.get("allocation_group") in (None, ""):
+            if "parent_uuid" in properties and "gpu_instance_id" in properties:
+                try:
+                    gi = int(properties["gpu_instance_id"])
+                except (TypeError, ValueError):
+                    continue
+                properties["allocation_group"] = discovery.mig_allocation_group(
+                    str(properties["parent_uuid"]), gi
                 )
+        properties.setdefault("allocation_class", discovery.MIG_ALLOCATION_CLASS)
+        properties.setdefault("allocation_class_limit", discovery.CUDA_MAX_MIG_DEVICES)
+
+
+def _unsafe_mig_parents(node: Any) -> list[str]:
+    """IDs of plain GPU entries on ``node`` that name a MIG-enabled physical GPU."""
+    parents = node.additional_properties.get(MIG_PARENTS_PROPERTY) or []
+    indices = {str(p.get("index")) for p in parents if isinstance(p, dict)}
+    uuids = {str(p.get("uuid")) for p in parents if isinstance(p, dict)}
+    unsafe: list[str] = []
+    for gpu in node.get_resource("gpus") or []:
+        if _is_mig(gpu):
+            continue
+        properties = gpu.get("properties") or {}
+        uuid = properties.get("uuid") if isinstance(properties, dict) else None
+        if (uuid is not None and str(uuid) in uuids) or (
+            uuid is None and str(gpu.get("id")) in indices
+        ):
+            unsafe.append(str(gpu.get("id")))
+    return unsafe
 
 
 @canary.hookimpl(tryfirst=True)
 def canary_resource_pool_accommodates(case: "canary.Job") -> Any:
-    """Reject multi-node GPU jobs when the pool schedules MIG devices.
+    """Refuse GPU jobs the CUDA process could not use safely.
 
-    A job has a single ``CUDA_VISIBLE_DEVICES`` value, but MIG UUIDs differ on
-    every node, so a multi-node job would name devices that do not exist on
-    some of its nodes.  Returns ``None`` (defer to the core hook) otherwise.
+    * Multi-node GPU jobs on pools with MIG devices: a job has a single
+      ``CUDA_VISIBLE_DEVICES`` value, but MIG UUIDs differ on every node.
+    * Any GPU job when a resource override turned a MIG-enabled physical GPU
+      back into a plain, allocatable GPU.
+
+    Returns ``None`` (defer to the core hook) otherwise.
     """
     from _canary.resource_pool.rpool import Outcome
 
     request = case.required_resources()
-    if len(request) <= 1 or not any(r.count("gpus") or r.count("gpu") for r in request):
+    if not any(r.count("gpus") or r.count("gpu") for r in request):
         return None
     pool = canary.config.resource_manager.get_pool()
+    for node in pool.nodes:
+        if unsafe := _unsafe_mig_parents(node):
+            return Outcome(
+                False,
+                reason=f"GPU {', '.join(unsafe)} on node {node.id} has MIG enabled and cannot "
+                "be scheduled as a full GPU (check -r gpus=N and the resource pool)",
+            )
+    if len(request) <= 1:
+        return None
     for node in pool.nodes:
         if any(_is_mig(gpu) for gpu in node.get_resource("gpus") or []):
             return Outcome(
@@ -129,15 +189,28 @@ def _mig_visible_devices(gpus: list[dict[str, Any]]) -> list[str]:
 
     UUIDs are used for every device, because indices of MIG-enabled parents are
     not usable CUDA devices and mixing integer indices with UUIDs is ambiguous.
-    At most one compute instance per GPU instance is listed: CUDA (R570+)
-    enumerates only one, and would otherwise pick an arbitrary one.
+    At most one compute instance per GPU instance and at most 64 MIG devices
+    are listed, which is all CUDA (R570+) enumerates.  The scheduler never
+    allocates more than that to a non-exclusive job; anything dropped here is
+    logged.
     """
     logger = canary.get_logger(__name__)
     visible: list[str] = []
+    owner: dict[str, str] = {}
     seen_groups: dict[str, str] = {}
+    mig_count = 0
     for gpu in gpus:
         properties = gpu.get("properties") or {}
-        ident = str(properties.get("uuid") or gpu["id"])
+        rid = str(gpu["id"])
+        ident = str(properties.get("uuid") or rid)
+        if ident in owner:
+            if owner[ident] != rid:
+                logger.warning(
+                    f"GPU resources {owner[ident]} and {rid} both name device {ident}; "
+                    "it is listed once in CUDA_VISIBLE_DEVICES"
+                )
+            # Same resource repeated: oversubscribed slots of one device.
+            continue
         if _is_mig(gpu):
             group = properties.get("allocation_group")
             if group is None and "parent_uuid" in properties and "gpu_instance_id" in properties:
@@ -154,8 +227,15 @@ def _mig_visible_devices(gpus: list[dict[str, Any]]) -> list[str]:
                         f"so {ident} is left out of CUDA_VISIBLE_DEVICES"
                     )
                     continue
-        if ident not in visible:
-            visible.append(ident)
+            if mig_count >= discovery.CUDA_MAX_MIG_DEVICES:
+                logger.warning(
+                    f"CUDA enumerates at most {discovery.CUDA_MAX_MIG_DEVICES} MIG devices; "
+                    f"{ident} is left out of CUDA_VISIBLE_DEVICES"
+                )
+                continue
+            mig_count += 1
+        owner[ident] = rid
+        visible.append(ident)
     return visible
 
 
@@ -190,7 +270,7 @@ def _nvidia_gpus(case: "canary.Job") -> list[dict[str, Any]]:
     return nvidia_gpus
 
 
-def _nvidia_smi_list_gpus(config: canary.Config) -> list[dict] | None:
+def _nvidia_smi_discover(config: canary.Config) -> "discovery.Discovery | None":
     """Discover NVIDIA GPUs and MIG devices for the local node.
 
     Returns ``None`` when ``nvidia-smi`` is missing or the physical GPU
@@ -210,4 +290,10 @@ def _nvidia_smi_list_gpus(config: canary.Config) -> list[dict] | None:
         logger.debug(note)
     for warning in result.warnings:
         logger.warning(warning)
-    return result.gpus
+    return result
+
+
+def _nvidia_smi_list_gpus(config: canary.Config) -> list[dict] | None:
+    """GPU resource specs for the local node (``None`` if discovery failed)."""
+    result = _nvidia_smi_discover(config)
+    return None if result is None else result.gpus

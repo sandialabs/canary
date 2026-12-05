@@ -756,8 +756,8 @@ def test_pool_update_respects_manual_gpu_pool(monkeypatch):
 
 
 def test_pool_update_warns_when_gpu_count_override_hides_mig(monkeypatch, caplog):
-    specs = discover(mock.scenario(mock.single_a100_mig())).gpus
-    monkeypatch.setattr(nvidia, "_nvidia_smi_list_gpus", lambda c: specs)
+    result = discover(mock.scenario(mock.single_a100_mig()))
+    monkeypatch.setattr(nvidia, "_nvidia_smi_discover", lambda c: result)
     warnings: list[str] = []
 
     class Logger:
@@ -1108,6 +1108,53 @@ def test_job_gets_at_most_64_mig_devices_without_reducing_pool_capacity():
     assert pool.slots_available("gpus") == 72
 
 
+def test_runtime_visibility_caps_exclusive_allocations_at_64_mig(monkeypatch):
+    specs = _many_mig_pool(70, 0)
+    warnings: list[str] = []
+
+    class Logger:
+        def warning(self, msg):
+            warnings.append(msg)
+
+    monkeypatch.setattr(nvidia.canary, "get_logger", lambda name: Logger())
+    job = FakeJob({"gpus": [dict(s, node="ws") for s in specs]})
+    nvidia.canary_runteststart(job)
+    assert len(job.variables["CUDA_VISIBLE_DEVICES"].split(",")) == 64
+    assert sum("at most 64" in w for w in warnings) == 6
+
+
+def test_exclusive_job_sees_at_least_the_devices_it_requested():
+    gpus = mock.single_a100_mig()  # 4 devices in 3 GPU instances
+    pool = make_pool(discover(mock.scenario(gpus)).gpus)
+    r = NodeRequest()
+    r.add("cpus", 1)
+    r.add("gpus", 3)
+    r.exclusive = True
+    a = pool.checkout([r])
+    v = visible(a)
+    assert v is not None and len(v.split(",")) >= 3
+    pool.checkin(a)
+    r4 = NodeRequest()
+    r4.add("gpus", 4)
+    r4.exclusive = True
+    assert not pool.accommodates([r4])
+
+
+def test_duplicate_device_names_warn(monkeypatch):
+    warnings: list[str] = []
+
+    class Logger:
+        def warning(self, msg):
+            warnings.append(msg)
+
+    monkeypatch.setattr(nvidia.canary, "get_logger", lambda name: Logger())
+    specs = discover(mock.scenario(mock.single_a100_mig())).gpus
+    twin = {"id": "7", "slots": 1, "properties": {"vendor": "nvidia", "uuid": specs[0]["id"]}}
+    job = FakeJob({"gpus": [dict(specs[0], node="ws"), dict(twin, node="ws")]})
+    nvidia.canary_runteststart(job)
+    assert any("both name device" in w for w in warnings)
+
+
 @pytest.mark.parametrize(
     "devices,expect_groups",
     [
@@ -1155,6 +1202,61 @@ def test_profile_contradicting_xml_topology_excludes_gpu():
     result = discover(responses)
     assert result.gpus == []
     assert any("compute instances" in w for w in result.warnings)
+
+
+def test_gpu_count_override_cannot_reintroduce_mig_parent(monkeypatch):
+    from _canary.resource_pool.hooks import _set_resource_count
+
+    gpus = mock.mixed_workstation()
+    result = discover(mock.scenario(gpus))
+    monkeypatch.setattr(nvidia, "_nvidia_smi_discover", lambda c: result)
+    pool = make_pool([])
+    nvidia.canary_resource_pool_update(cfg(), pool)
+    _set_resource_count(pool, "gpus", 2)  # what -r gpus=2 does afterwards
+    _with_pool(monkeypatch, pool)
+    outcome = nvidia.canary_resource_pool_accommodates(_multinode_job(1, 1))
+    assert outcome is not None and not outcome and "MIG enabled" in outcome.reason
+    # CPU-only jobs are unaffected.
+    assert nvidia.canary_resource_pool_accommodates(_multinode_job(1, 0)) is None
+
+
+def test_override_without_parent_collision_is_allowed(monkeypatch):
+    from _canary.resource_pool.hooks import _set_resource_count
+
+    gpus = [Gpu(mock.L40S), Gpu(mock.L40S), Gpu(mock.A100, "Enabled", [Mig("7g.40gb", 0, 0)])]
+    result = discover(mock.scenario(gpus))
+    monkeypatch.setattr(nvidia, "_nvidia_smi_discover", lambda c: result)
+    pool = make_pool([])
+    nvidia.canary_resource_pool_update(cfg(), pool)
+    _set_resource_count(pool, "gpus", 2)  # indices 0,1 are the L40S cards
+    _with_pool(monkeypatch, pool)
+    assert nvidia.canary_resource_pool_accommodates(_multinode_job(1, 1)) is None
+
+
+def test_mig_parents_survive_snapshot_and_node_copy():
+    from _canary.resource_pool.hooks import _set_node_count
+
+    pool = make_pool([])
+    pool.first_node().additional_properties[nvidia.MIG_PARENTS_PROPERTY] = [
+        {"index": "0", "uuid": "GPU-a"}
+    ]
+    pool.first_node().set_resource("gpus", [{"id": "0", "slots": 1}])
+    _set_node_count(pool, 2)
+    restored = ResourcePool(json.loads(json.dumps(pool.getstate())))
+    assert all(nvidia._unsafe_mig_parents(n) == ["0"] for n in restored.nodes)
+
+
+def test_hand_written_mig_pool_gets_derived_constraints():
+    specs = discover(mock.scenario(mock.single_a100_mig())).gpus
+    for s in specs:
+        for key in ("allocation_group", "allocation_class", "allocation_class_limit"):
+            s["properties"].pop(key)
+    pool = make_pool(specs)
+    nvidia.canary_resource_pool_update(cfg(), pool)
+    assert not pool.accommodates(request(4))  # CI pair on GI 1 is grouped again
+    a = pool.checkout(request(3))
+    v = visible(a)
+    assert v is not None and len(v.split(",")) == 3
 
 
 def test_allocator_randomized_with_groups_classes_and_oversubscription():
