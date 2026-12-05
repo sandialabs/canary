@@ -1,0 +1,333 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+Multi-Instance GPU (MIG)
+========================
+
+NVIDIA Multi-Instance GPU (MIG) splits a supported GPU into isolated *GPU instances* (GIs),
+each of which can be further split into *compute instances* (CIs).  CUDA treats a compute
+instance together with its parent GPU instance as one CUDA device, called a *MIG device*, with
+its own ``MIG-<UUID>``.
+
+``canary_nvidia`` schedules MIG devices as ordinary ``gpus`` resources, so that independent
+single-GPU tests can share one physical GPU safely.
+
+.. contents::
+   :local:
+   :depth: 1
+
+Supported Drivers
+-----------------
+
+=====================  ============================================================
+Driver branch          Behavior
+=====================  ============================================================
+< R450                 ``nvidia-smi`` cannot report MIG mode. Canary uses the
+                       historical query; every GPU is scheduled as a full GPU.
+R450 -- R565           GPUs with MIG **disabled** (or without MIG support) are
+                       scheduled as full GPUs. GPUs with MIG **enabled** are not
+                       scheduled at all, and a warning is logged.
+R570 and newer         GPUs with MIG disabled are full GPUs. Every MIG device of a
+                       MIG-enabled GPU is a schedulable ``gpus`` resource.
+=====================  ============================================================
+
+R570 is the minimum because it is the first branch where one CUDA process can enumerate MIG
+devices from more than one GPU instance.  The driver branch is read from
+``nvidia-smi --query-gpu=driver_version``.
+
+MIG Discovery
+-------------
+
+Discovery runs once, in the parent ``canary`` process, when the resource pool is built.
+Child processes receive the resulting pool through the configuration snapshot and never run
+``nvidia-smi``.
+
+1. ``nvidia-smi --query-gpu=index,uuid,name,driver_version,mig.mode.current --format=csv,noheader,nounits``
+   gives the physical GPUs and the *current* MIG mode of each (``Enabled``, ``Disabled`` or
+   ``[N/A]``).  The pending mode is ignored: only the current mode affects what CUDA sees.
+2. If no GPU has MIG enabled, discovery stops here.  Ordinary systems run exactly one
+   ``nvidia-smi`` command and produce exactly the resource entries earlier Canary versions
+   produced.
+3. Otherwise ``nvidia-smi -L`` gives each MIG device's UUID, profile, device index and
+   physical parent, and ``nvidia-smi -q -x`` gives each MIG device's GPU instance ID and
+   compute instance ID.  The two are joined on (parent GPU UUID, MIG device index), and the
+   result is checked for consistency.
+
+``canary_nvidia`` never changes the host's MIG configuration.  It does not enable or disable
+MIG mode or create or destroy instances.
+
+Resource Allocation Behavior
+----------------------------
+
+A MIG device is registered as:
+
+.. code-block:: yaml
+
+   - id: MIG-c6d4f1ef-42e4-5de3-91c7-45d71c87eb3f
+     slots: 1
+     properties:
+       vendor: nvidia
+       uuid: MIG-c6d4f1ef-42e4-5de3-91c7-45d71c87eb3f
+       mig: true
+       mig_profile: 1g.5gb
+       parent_uuid: GPU-5d5ba0d6-d33d-2b2c-524d-9e3d8d2b8a77
+       parent_index: "0"
+       mig_device_index: 0
+       gpu_instance_id: 7
+       compute_instance_id: 0
+       allocation_group: GPU-5d5ba0d6-d33d-2b2c-524d-9e3d8d2b8a77/gi7
+
+* **Stable, unique IDs.**  The resource ``id`` is the MIG UUID.  MIG device indices restart
+  at ``0`` on every physical GPU, so they cannot identify a device; UUIDs can.
+* **The physical parent is never scheduled.**  A GPU with MIG enabled contributes only its
+  MIG devices.  A GPU with MIG enabled but no instances configured contributes nothing, and
+  a warning says so.
+* **Normal checkout and checkin.**  MIG devices go through the same ``ResourcePool``
+  checkout, transactional rollback and checkin as any other resource, so a device is never
+  given to two jobs at once (unless you oversubscribe it) and is returned when the job ends,
+  whether the job passed, failed or crashed.
+* **Allocation groups.**  All compute instances of one GPU instance share an
+  ``allocation_group``.  The core resource pool gives a single job at most one distinct
+  device from each allocation group (see below).
+
+Mixed Configurations
+--------------------
+
+A workstation can mix MIG-enabled GPUs, MIG-disabled GPUs and GPUs that do not support MIG.
+For example, an A100 with two ``3g.20gb`` instances, an L40S and an H100 with MIG disabled
+produce four ``gpus`` resources: two MIG devices (IDs ``MIG-...``) and two full GPUs (IDs
+``"1"`` and ``"2"``).  Full GPUs keep their ``nvidia-smi`` index as their ID, as before.
+
+CUDA Enumeration Restrictions
+-----------------------------
+
+NVIDIA's MIG User Guide describes these CUDA rules (R570 and newer):
+
+* A process can use MIG devices from several GPU instances, but **only one compute instance
+  per GPU instance**.  If several compute instances of one GPU instance are visible, CUDA
+  uses one of them.
+* MIG devices and ordinary GPUs can be visible to the same process.
+* CUDA supports at most 64 MIG devices across all GPUs in one process.
+
+Canary enforces the first rule when it schedules work, so it never gives a job devices
+that CUDA cannot enumerate together:
+
+* ``accommodates`` and ``checkout`` both honor allocation groups.  ``accommodates`` runs the
+  real allocator on a copy of the inventory, so the two can never disagree.  A job that
+  could otherwise wait forever is reported as unrunnable instead.
+* Example: an A100 with one ``7g.40gb`` GPU instance split into two ``1c.7g.40gb`` compute
+  instances has two MIG devices.  Two single-GPU jobs can run at the same time, one per
+  device.  A job that requests ``gpus=2`` is reported as not runnable:
+  ``allocation-group constraints on node ... cannot be met for gpus``.
+* ``CUDA_VISIBLE_DEVICES`` never lists two compute instances of one GPU instance.  If an
+  allocation contains them anyway (an exclusive job, which receives every device on the
+  node, or a hand-written pool), only the first is listed and a warning is logged.
+
+The 64-device limit is not enforced.  A single node would need more than nine fully
+partitioned GPUs to reach it.
+
+Runtime Environment
+-------------------
+
+``CUDA_VISIBLE_DEVICES`` is set as follows:
+
+* No MIG device in the allocation: unchanged behavior, a list of local GPU indices
+  (for example ``0,1``).
+* At least one MIG device in the allocation: a list of UUIDs, for every device.  MIG devices
+  use their ``MIG-<UUID>`` and full GPUs use their ``GPU-<UUID>``.  Mixing integer indices
+  with UUIDs is avoided, because the index of a MIG-enabled parent is not a usable CUDA
+  device.
+
+If the test's variables already define ``CUDA_VISIBLE_DEVICES``, Canary leaves it alone, as
+before.  Canary does not check that a value you set yourself names usable devices.
+
+Configuration Options
+---------------------
+
+``--nvidia-mig=MODE`` (global option; environment variable ``CANARY_NVIDIA_MIG``):
+
+``auto`` (default)
+   Schedule MIG devices of MIG-enabled GPUs (driver R570+) and all MIG-disabled GPUs.
+
+``ignore``
+   Schedule only GPUs with MIG disabled or unsupported.  MIG-enabled GPUs are skipped
+   entirely; they are still never scheduled as full GPUs.
+
+.. code-block:: console
+
+   canary -p canary_nvidia run ./tests                       # MIG-aware (default)
+   canary -p canary_nvidia --nvidia-mig=ignore run ./tests   # full GPUs only
+   CANARY_NVIDIA_MIG=ignore canary -p canary_nvidia run ./tests
+
+Interaction With Other Resource Options
+---------------------------------------
+
+``--resource-pool-file``, ``CANARY_TESTING_GPUS``, or any pool that already defines ``gpus``
+   Discovery is skipped, as before.  A hand-written pool can describe MIG devices, and gets
+   the same scheduling rules if it sets ``allocation_group`` (and ``mig: true`` plus ``uuid``
+   for the ``CUDA_VISIBLE_DEVICES`` handling).
+
+``-r gpus=N``
+   Replaces the discovered devices with plain indices ``0..N-1``, as before.  On a MIG
+   system those indices may name MIG-enabled parents that CUDA cannot use, so a warning is
+   logged.  Use ``--resource-pool-file`` to restrict a MIG system instead.
+
+``--oversubscribe gpus=N`` / ``-r slots_per_gpus=N``
+   Multiplies the slots of every MIG device, as for full GPUs.  One job may receive the same
+   oversubscribed MIG device more than once; it is listed once in ``CUDA_VISIBLE_DEVICES``.
+
+``-r nodes=N``
+   Copies the first node, including its MIG devices.  Discovery is local-node only.
+
+AMD GPUs
+   ``canary_amd`` is unaffected.  ``canary_nvidia`` still ignores devices whose vendor is
+   ``AMD`` or ``ROCM``.
+
+Known Limitations
+-----------------
+
+* MIG devices are scheduled only with driver R570 or newer.  Earlier drivers can run one MIG
+  device per process, but this is not supported here (see the pull request discussion).
+* Discovery reads ``nvidia-smi -q -x``.  The ``mig_device`` element names (``index``,
+  ``gpu_instance_id``, ``compute_instance_id``) follow NVIDIA's XML schema and have been tested
+  only against mocked output.
+* Changes to the MIG layout during a run are not detected; the pool is built once per run.
+* MIG devices are matched to ``nvidia-smi`` GPU indices, not to CUDA ordinals.  Full GPUs in
+  allocations without MIG devices still use the ``nvidia-smi`` index, as before; set
+  ``CUDA_DEVICE_ORDER=PCI_BUS_ID`` if your CUDA ordering differs.
+* Multi-node pools copy the first node's MIG UUIDs to other nodes; discovery does not
+  describe remote nodes.
+
+Troubleshooting
+---------------
+
+Show what Canary discovered:
+
+.. code-block:: console
+
+   canary -d -p canary_nvidia config show resource-pool
+
+Compare with the driver's view:
+
+.. code-block:: console
+
+   nvidia-smi --query-gpu=index,uuid,name,driver_version,mig.mode.current --format=csv
+   nvidia-smi -L
+   nvidia-smi -q -x | grep -E "<uuid>|<index>|gpu_instance_id|compute_instance_id"
+
+Common warnings:
+
+``has MIG enabled but no MIG devices are configured``
+   Create GPU and compute instances (``nvidia-smi mig -cgi ... -C``) or disable MIG on that
+   GPU.  Canary does not do either for you.
+
+``has MIG enabled but driver ... is older than R570``
+   Upgrade the driver, or disable MIG on that GPU to use it as a full GPU.
+
+``MIG discovery failed`` / ``... differ between nvidia-smi -L and nvidia-smi -q -x``
+   ``nvidia-smi`` failed or its outputs disagree (for example the layout changed while
+   Canary was reading it).  The affected GPUs are left out rather than scheduled unsafely.
+   Rerun, and check that the commands above work for the user running Canary.
+
+A ``gpus=N`` test is reported as not runnable with ``allocation-group constraints``
+   The node has fewer than ``N`` GPU instances (plus full GPUs).  Reduce ``N`` or repartition
+   the GPU so each GPU instance has a single compute instance.
+
+Real-Hardware Validation
+------------------------
+
+These steps need a Linux host with at least one MIG-capable GPU (A100, A30, H100, H200,
+B200 or RTX PRO 6000 Blackwell), driver R570 or newer, CUDA 12.8 or newer, and root access to
+configure MIG.  They change the host's MIG layout, so use a host with no other GPU work.
+
+1. Record the starting state:
+
+   .. code-block:: console
+
+      nvidia-smi --query-gpu=index,uuid,name,driver_version,mig.mode.current --format=csv
+      nvidia-smi -L
+
+2. Create a layout with two single-CI GPU instances and one GPU instance with two CIs
+   (A100-40GB profile IDs shown; use ``nvidia-smi mig -lgip`` and ``-lcip`` on other GPUs):
+
+   .. code-block:: console
+
+      sudo nvidia-smi -i 0 -mig 1
+      sudo nvidia-smi mig -i 0 -cgi 19,19 -C           # two 1g.5gb, one CI each
+      sudo nvidia-smi mig -i 0 -cgi 9                  # one 3g.20gb, no CI yet
+      sudo nvidia-smi mig -i 0 -gi <new-gi-id> -cci 0,0   # two 1c.3g.20gb CIs
+      nvidia-smi -L
+
+3. Check discovery.  Expect one ``gpus`` entry per MIG device listed by ``nvidia-smi -L``,
+   no entry with ``id: "0"`` or the GPU 0 UUID, and the two ``1c.3g.20gb`` devices sharing an
+   ``allocation_group``:
+
+   .. code-block:: console
+
+      canary -d -p canary_nvidia config show resource-pool
+
+4. Create a test that proves which devices CUDA can use (needs ``nvcc``):
+
+   .. code-block:: console
+
+      mkdir mig-check && cd mig-check
+      cat > count.cu <<'EOF'
+      #include <cstdio>
+      #include <cuda_runtime.h>
+      int main() {
+        int n = 0; cudaError_t e = cudaGetDeviceCount(&n);
+        if (e != cudaSuccess) { printf("error %s\n", cudaGetErrorString(e)); return 2; }
+        for (int i = 0; i < n; ++i) {
+          cudaDeviceProp p; cudaGetDeviceProperties(&p, i);
+          printf("device %d: %s SMs=%d\n", i, p.name, p.multiProcessorCount);
+        }
+        return 0;
+      }
+      EOF
+      nvcc -o count count.cu
+      for n in 1 2 3; do cat > gpus$n.pyt <<EOF
+      import os, subprocess, sys
+      import canary_pyt
+      canary_pyt.directives.gpus($n)
+      canary_pyt.directives.parameterize("rep", list(range(4)))
+      def test():
+          print("CUDA_VISIBLE_DEVICES=" + os.environ.get("CUDA_VISIBLE_DEVICES", ""))
+          out = subprocess.run([os.path.join("$PWD", "count")], capture_output=True, text=True)
+          print(out.stdout)
+          n = sum(1 for l in out.stdout.splitlines() if l.startswith("device "))
+          return 0 if n == $n else 1
+      if __name__ == "__main__":
+          sys.exit(test())
+      EOF
+      done
+
+5. Run it and collect results:
+
+   .. code-block:: console
+
+      canary -p canary_nvidia run --workers 8 .
+      canary status
+      grep -h "CUDA_VISIBLE_DEVICES\|device " .canary/sessions/*/*/canary-out.txt
+
+   Expected: every job passes, so each job sees exactly the number of devices it requested,
+   with ``gpus=3`` jobs using three different GPU instances.  While jobs run,
+   ``nvidia-smi`` shows each process on a different MIG device.  The ``gpus=3`` job runs
+   only when no other job is using GPU instances it needs.
+
+6. Check the ignore mode and the parent exclusion:
+
+   .. code-block:: console
+
+      canary -p canary_nvidia --nvidia-mig=ignore config show resource-pool
+
+   GPU 0 must not appear.  Other MIG-disabled GPUs must appear with their indices.
+
+7. Restore the host:
+
+   .. code-block:: console
+
+      sudo nvidia-smi mig -i 0 -dci && sudo nvidia-smi mig -i 0 -dgi
+      sudo nvidia-smi -i 0 -mig 0
+
+Send the outputs of steps 1, 3 and 5 with any failure report.
