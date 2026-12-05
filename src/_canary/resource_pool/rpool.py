@@ -104,18 +104,53 @@ def allocation_group(instance: dict[str, Any]) -> str | None:
     return str(group)
 
 
+#: Optional resource-instance properties naming an *allocation class* and the
+#: maximum number of distinct instances of that class one checkout from one
+#: node may take (e.g. CUDA enumerates at most 64 MIG devices per process).
+#: The limit caps a single job; every instance stays available to the pool.
+ALLOCATION_CLASS_PROPERTY = "allocation_class"
+ALLOCATION_CLASS_LIMIT_PROPERTY = "allocation_class_limit"
+
+
+def allocation_class(instance: dict[str, Any]) -> tuple[str, int] | None:
+    """Return ``(class, limit)`` if the instance declares a valid allocation class."""
+    properties = instance.get("properties")
+    if not isinstance(properties, dict):
+        return None
+    name = properties.get(ALLOCATION_CLASS_PROPERTY)
+    limit = properties.get(ALLOCATION_CLASS_LIMIT_PROPERTY)
+    if name is None or name == "" or isinstance(limit, bool) or not isinstance(limit, int):
+        return None
+    if limit < 1:
+        return None
+    return str(name), limit
+
+
+def has_allocation_constraints(instance: dict[str, Any]) -> bool:
+    return allocation_group(instance) is not None or allocation_class(instance) is not None
+
+
 class Allocator:
     """Acquire resource slots for one checkout.
 
     An ``Allocator`` is created per checkout so that it can remember which
     instance was taken from each allocation group (see
-    :data:`ALLOCATION_GROUP_PROPERTY`).
+    :data:`ALLOCATION_GROUP_PROPERTY`) and how many distinct instances of each
+    allocation class were taken (see :data:`ALLOCATION_CLASS_PROPERTY`).
     """
 
-    __slots__ = ("_group_owner",)
+    __slots__ = ("_group_owner", "_class_members")
 
     def __init__(self) -> None:
         self._group_owner: dict[tuple[str, str], str] = {}
+        self._class_members: dict[tuple[str, str], set[str]] = {}
+
+    def _class_allows(self, rtype: str, instance: dict[str, Any]) -> bool:
+        cls = allocation_class(instance)
+        if cls is None:
+            return True
+        members = self._class_members.get((rtype, cls[0]), set())
+        return str(instance["id"]) in members or len(members) < cls[1]
 
     def acquire(self, inventory: Inventory, rtype: str, slots: int) -> dict[str, Any]:
         instances = sorted(inventory.resources[rtype], key=lambda x: x["slots"])
@@ -133,11 +168,15 @@ class Allocator:
                     # most free slots (ties keep the original order).
                     members = [i for i in instances if allocation_group(i) == group]
                     instance = max(members, key=lambda x: x["slots"])
+            if not self._class_allows(rtype, instance):
+                continue
             acquired = copy.deepcopy(instance)
             acquired["slots"] = slots
             instance["slots"] -= slots
             if group is not None:
                 self._group_owner[(rtype, group)] = str(instance["id"])
+            if (cls := allocation_class(instance)) is not None:
+                self._class_members.setdefault((rtype, cls[0]), set()).add(str(instance["id"]))
             return acquired
         raise ResourceUnavailable
 
@@ -263,18 +302,19 @@ class Node:
                 reason = f"insufficient slots on node {self.id} of {types}"
             return Outcome(False, reason=reason)
 
-        grouped = [rtype for rtype in slots_needed if self._has_allocation_groups(rtype)]
+        grouped = [rtype for rtype in slots_needed if self._has_allocation_constraints(rtype)]
         if grouped and not self._dry_run_checkout(request, grouped):
             types = ", ".join("[bold]%s[/]" % t for t in sorted(grouped))
             return Outcome(
                 False,
-                reason=f"allocation-group constraints on node {self.id} cannot be met for {types}",
+                reason=f"allocation-group/class constraints on node {self.id} cannot be met "
+                f"for {types}",
             )
 
         return Outcome(True)
 
-    def _has_allocation_groups(self, rtype: str) -> bool:
-        return any(allocation_group(inst) is not None for inst in self.resources.get(rtype, []))
+    def _has_allocation_constraints(self, rtype: str) -> bool:
+        return any(has_allocation_constraints(inst) for inst in self.resources.get(rtype, []))
 
     def _dry_run_checkout(self, request: ResourceRequest, rtypes: list[str]) -> bool:
         """Simulate :meth:`checkout` for the grouped types in ``rtypes``.

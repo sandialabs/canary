@@ -10,10 +10,13 @@ from each group; ungrouped instances are unaffected.
 
 import pytest
 
+from _canary.resource_pool.rpool import ALLOCATION_CLASS_LIMIT_PROPERTY
+from _canary.resource_pool.rpool import ALLOCATION_CLASS_PROPERTY
 from _canary.resource_pool.rpool import ALLOCATION_GROUP_PROPERTY
 from _canary.resource_pool.rpool import NodeRequest
 from _canary.resource_pool.rpool import ResourcePool
 from _canary.resource_pool.rpool import ResourceUnavailable
+from _canary.resource_pool.rpool import allocation_class
 from _canary.resource_pool.rpool import allocation_group
 
 
@@ -122,3 +125,48 @@ def test_partially_used_oversubscribed_group_still_satisfiable():
     p.checkin(a)
     p.checkin(held)
     assert p.slots_available("devs") == 4
+
+
+def cdev(rid: str, limit: int, group: str | None = None, slots: int = 1) -> dict:
+    spec = dev(rid, group, slots)
+    spec.setdefault("properties", {}).update(
+        {ALLOCATION_CLASS_PROPERTY: "c", ALLOCATION_CLASS_LIMIT_PROPERTY: limit}
+    )
+    return spec
+
+
+def test_allocation_class_helper_validates_limit():
+    assert allocation_class(cdev("a", 2)) == ("c", 2)
+    for bad in (0, -1, True, "2", None):
+        spec = cdev("a", 1)
+        spec["properties"][ALLOCATION_CLASS_LIMIT_PROPERTY] = bad
+        assert allocation_class(spec) is None
+
+
+def test_class_limit_caps_one_checkout_not_the_pool():
+    p = pool(cdev("a", 2), cdev("b", 2), cdev("c", 2), dev("d"))
+    assert p.accommodates(req(3))
+    assert not p.accommodates(req(4))
+    a = p.checkout(req(3))
+    classed = [x for x in a["resources"]["devs"] if x["id"] != "d"]
+    assert len(classed) == 2
+    # The remaining class member is still available to another job.
+    b = p.checkout(req(1))
+    assert b["resources"]["devs"][0]["id"] in {"a", "b", "c"}
+    p.checkin(a)
+    p.checkin(b)
+    assert p.slots_available("devs") == 4
+
+
+def test_class_limit_counts_distinct_instances():
+    p = pool(cdev("a", 1, slots=3), cdev("b", 1, slots=3))
+    a = p.checkout(req(3))
+    assert len({x["id"] for x in a["resources"]["devs"]}) == 1
+
+
+def test_class_and_group_together_rollback_cleanly():
+    p = pool(cdev("a", 2, "g"), cdev("b", 2, "g"), cdev("c", 2, "h"))
+    before = p.getstate()
+    with pytest.raises(ResourceUnavailable):
+        p.checkout(req(3))
+    assert p.getstate() == before
