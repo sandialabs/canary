@@ -215,6 +215,12 @@ Version Compatibility
 - Document supported tool versions
 - Test with multiple ``nvidia-smi`` versions
 
+MIG Limitations
+---------------
+
+MIG devices are scheduled only with driver R570 or newer, one compute instance per GPU
+instance per job.  See :doc:`mig` for the full list.
+
 Limitations Summary
 -------------------
 
