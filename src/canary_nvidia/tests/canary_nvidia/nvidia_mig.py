@@ -241,7 +241,7 @@ def test_pre_mig_driver_falls_back_to_legacy_query():
     runner = mock.Runner(responses)
     result = discovery.discover("nvidia-smi", runner=runner)
     assert ids(result) == ["0", "1", "2", "3"]
-    assert runner.calls == [mock.QUERY, mock.LEGACY_QUERY]
+    assert runner.calls == [mock.QUERY, mock.DRIVER_QUERY, mock.LEGACY_QUERY]
 
 
 # --------------------------------------------------------------------------
@@ -997,3 +997,210 @@ def test_vvtest_resource_ids_accept_mig_uuids():
     gpu_ids = [s["id"] for s in specs]  # MIG UUIDs and plain indices
     assert canary_vvtest._device_ids(gpu_ids) == [int(i) if i.isdigit() else i for i in gpu_ids]
     assert canary_vvtest._device_ids(["0", "3"]) == [0, 3]  # unchanged for plain GPUs
+
+
+# --------------------------------------------------------------------------
+# Second audit (requested review)
+# --------------------------------------------------------------------------
+
+
+def _disabled_gpu_with_mig_children_and_failing_xml():
+    gpus = [Gpu(mock.H100, "Disabled"), Gpu(mock.A100, "Enabled", [Mig("3g.20gb", 1, 0)])]
+    responses = mock.scenario(gpus)
+    lines = responses[mock.LIST]["stdout"].splitlines()
+    lines.insert(
+        1, "  MIG 1g.10gb       Device  0: (UUID: MIG-00000000-0000-4000-8000-0000000000aa)"
+    )
+    responses[mock.LIST] = mock.ok("\n".join(lines) + "\n")
+    responses[mock.XML] = mock.fail(15, "Insufficient permissions")
+    return gpus, responses
+
+
+def test_contradicted_parent_excluded_even_when_xml_query_fails():
+    gpus, responses = _disabled_gpu_with_mig_children_and_failing_xml()
+    result = discover(responses)
+    assert result.gpus == []
+    assert any("is reported without MIG" in w for w in result.warnings)
+    assert any("MIG discovery failed" in w for w in result.warnings)
+
+
+def test_xml_failure_keeps_consistent_full_gpus():
+    gpus = mock.mixed_workstation()
+    responses = mock.scenario(gpus)
+    responses[mock.XML] = mock.fail(15, "Insufficient permissions")
+    assert ids(discover(responses)) == ["1", "2"]
+
+
+def test_xml_not_queried_when_no_mig_gpu_survives_validation():
+    gpus = [Gpu(mock.L40S, "[N/A]"), Gpu(mock.A100, "Enabled", [Mig("3g.20gb", 1, 0)])]
+    responses = mock.scenario(gpus, driver="565.57.01")  # MIG devices not eligible
+    runner = mock.Runner(responses)
+    discovery.discover("nvidia-smi", runner=runner)
+    assert mock.XML not in runner.calls and mock.LIST in runner.calls
+
+
+def test_full_gpu_missing_from_listing_is_excluded():
+    gpus = mock.mixed_workstation()
+    responses = mock.scenario(gpus)
+    out = "\n".join(
+        ln for ln in responses[mock.LIST]["stdout"].splitlines() if not ln.startswith("GPU 2:")
+    )
+    responses[mock.LIST] = mock.ok(out + "\n")
+    assert ids(discover(responses)) == mig_ids(gpus, 0) + ["1"]
+
+
+@pytest.mark.parametrize(
+    "driver_response,expect",
+    [
+        (mock.ok("418.67\n418.67\n418.67\n418.67\n"), "fallback"),
+        (mock.ok("535.230.02\n"), "error"),  # MIG-capable driver: never assume no MIG
+        (mock.ok("570.133.20\n418.67\n"), "error"),
+        (mock.ok("garbage\n"), "error"),
+        (mock.ok(""), "error"),
+        (mock.fail(2, 'Field "driver_version" is not a valid field to query.'), "error"),
+    ],
+)
+def test_legacy_fallback_requires_confirmed_pre_mig_driver(driver_response, expect):
+    responses = mock.scenario(mock.plain_workstation(), driver="418.67")
+    responses[mock.QUERY] = mock.fail(2, 'Field "mig.mode.current" is not a valid field to query.')
+    responses[mock.DRIVER_QUERY] = driver_response
+    if expect == "fallback":
+        assert ids(discover(responses)) == ["0", "1", "2", "3"]
+    else:
+        with pytest.raises(discovery.NvidiaSmiError, match="could not be confirmed"):
+            discover(responses)
+
+
+def test_mig_devices_carry_64_device_class():
+    for spec in discover(mock.scenario(mock.single_a100_mig())).gpus:
+        assert spec["properties"]["allocation_class"] == discovery.MIG_ALLOCATION_CLASS
+        assert spec["properties"]["allocation_class_limit"] == 64
+
+
+def _many_mig_pool(n_mig: int, n_full: int) -> list[dict[str, Any]]:
+    gpus = [
+        Gpu(mock.H100, "Enabled", [Mig("1g.10gb", 10 + d, 0) for d in range(7)], seed=f"m{i}")
+        for i in range((n_mig + 6) // 7)
+    ]
+    specs = discover(mock.scenario(gpus)).gpus[:n_mig]
+    specs += [
+        {"id": str(100 + i), "slots": 1, "properties": {"vendor": "nvidia", "uuid": f"GPU-{i:08x}"}}
+        for i in range(n_full)
+    ]
+    return specs
+
+
+def test_job_gets_at_most_64_mig_devices_without_reducing_pool_capacity():
+    specs = _many_mig_pool(70, 2)
+    pool = make_pool(specs, cpus=128)
+    assert not pool.accommodates(request(67))  # 64 MIG + 2 full is the per-job maximum
+    a = pool.checkout(request(66))
+    got = a["resources"]["gpus"]
+    assert sum(1 for g in got if g["properties"].get("mig")) == 64
+    assert len({g["id"] for g in got}) == 66
+    v = visible(a)
+    assert v is not None and len(v.split(",")) == 66
+    # The 6 MIG devices left over are still schedulable by other jobs.
+    others = [pool.checkout(request(1)) for _ in range(6)]
+    assert all(o["resources"]["gpus"][0]["properties"].get("mig") for o in others)
+    for o in [a, *others]:
+        pool.checkin(o)
+    assert pool.slots_available("gpus") == 72
+
+
+@pytest.mark.parametrize(
+    "devices,expect_groups",
+    [
+        # Unambiguous: one split GI, profiles unique to it.
+        ([Mig("1c.3g.20gb", 1, 0), Mig("1c.3g.20gb", 1, 1), Mig("1g.5gb", 7, 0)], 2),
+        # Two split GIs with identical CI profiles: merged conservatively.
+        (
+            [
+                Mig("1c.2g.10gb", 3, 0),
+                Mig("1c.2g.10gb", 3, 1),
+                Mig("1c.2g.10gb", 4, 0),
+                Mig("1c.2g.10gb", 4, 1),
+            ],
+            1,
+        ),
+        # A single small CI with the same profile as a split GI's CIs: merged.
+        ([Mig("1c.3g.20gb", 1, 0), Mig("1c.3g.20gb", 1, 1), Mig("1c.3g.20gb", 2, 0)], 1),
+        # Identical single-CI GIs: no merge needed (a swap cannot mis-group).
+        ([Mig("1g.5gb", 7, 0), Mig("1g.5gb", 8, 0), Mig("1g.5gb", 9, 0)], 3),
+    ],
+)
+def test_ambiguous_index_join_merges_groups_conservatively(devices, expect_groups):
+    gpus = [Gpu(mock.A100, "Enabled", devices)]
+    result = discover(mock.scenario(gpus))
+    assert len(result.gpus) == len(devices)  # capacity never reduced
+    assert len({g["properties"]["allocation_group"] for g in result.gpus}) == expect_groups
+
+
+def test_profile_contradicting_xml_topology_excludes_gpu():
+    gpus = [
+        Gpu(
+            mock.A100,
+            "Enabled",
+            [Mig("1c.3g.20gb", 1, 0), Mig("1c.3g.20gb", 1, 1), Mig("1g.5gb", 7, 0)],
+        )
+    ]
+    responses = mock.scenario(gpus)
+    # Swap the profiles of device 1 (in a 2-CI GI) and device 2: an index mismatch.
+    out = responses[mock.LIST]["stdout"].splitlines()
+    out[2], out[3] = (
+        out[2].replace("1c.3g.20gb", "1g.5gb    "),
+        out[3].replace("1g.5gb    ", "1c.3g.20gb"),
+    )
+    responses[mock.LIST] = mock.ok("\n".join(out) + "\n")
+    result = discover(responses)
+    assert result.gpus == []
+    assert any("compute instances" in w for w in result.warnings)
+
+
+def test_allocator_randomized_with_groups_classes_and_oversubscription():
+    rng = random.Random(8664)
+    for trial in range(2000):
+        devs: list[dict[str, Any]] = []
+        for i in range(rng.randint(1, 12)):
+            props: dict[str, Any] = {}
+            if rng.random() < 0.7:
+                props["allocation_group"] = f"g{rng.randint(0, 4)}"
+            if rng.random() < 0.6:
+                props["allocation_class"] = "c"
+                props["allocation_class_limit"] = rng.randint(1, 4)
+            devs.append({"id": f"d{i}", "slots": rng.choice([1, 1, 2, 3]), "properties": props})
+        # one limit per class, as discovery produces
+        lim = rng.randint(1, 4)
+        for d in devs:
+            if "allocation_class" in d["properties"]:
+                d["properties"]["allocation_class_limit"] = lim
+        pool = make_pool(devs, cpus=64)
+        held = []
+        for _ in range(rng.randint(0, 4)):
+            try:
+                held.append(pool.checkout(request(rng.randint(1, 3))))
+            except ResourceUnavailable:
+                pass
+        want = rng.randint(1, 8)
+        ok = bool(pool.accommodates(request(want)))
+        try:
+            a = pool.checkout(request(want))
+        except ResourceUnavailable:
+            assert not ok, trial
+        else:
+            assert ok, trial
+            got = a["resources"]["gpus"]
+            groups: dict[str, set[str]] = {}
+            classed: set[str] = set()
+            for g in got:
+                p = g.get("properties", {})
+                if "allocation_group" in p:
+                    groups.setdefault(p["allocation_group"], set()).add(g["id"])
+                if "allocation_class" in p:
+                    classed.add(g["id"])
+            assert all(len(v) == 1 for v in groups.values()), trial
+            assert len(classed) <= lim, trial
+            held.append(a)
+        for h in held:
+            pool.checkin(h)
+        assert pool.slots_available("gpus") == sum(d["slots"] for d in devs), trial

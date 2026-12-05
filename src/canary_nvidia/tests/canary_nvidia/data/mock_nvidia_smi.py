@@ -25,6 +25,7 @@ from typing import Any
 
 QUERY = "--query-gpu=index,uuid,name,driver_version,mig.mode.current --format=csv,noheader,nounits"
 LEGACY_QUERY = "--query-gpu=index,uuid,name --format=csv,noheader,nounits"
+DRIVER_QUERY = "--query-gpu=driver_version --format=csv,noheader,nounits"
 LIST = "-L"
 XML = "-q -x"
 
@@ -125,6 +126,7 @@ def scenario(gpus: list[Gpu], driver: str = "570.133.20") -> dict[str, dict[str,
     )
     return {
         QUERY: ok("\n".join(query) + "\n"),
+        DRIVER_QUERY: ok("".join(f"{driver}\n" for _ in gpus)),
         LEGACY_QUERY: ok("\n".join(legacy) + "\n"),
         LIST: ok("\n".join(listing) + "\n"),
         XML: ok(xml),

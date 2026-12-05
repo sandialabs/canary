@@ -29,6 +29,12 @@ from typing import Callable
 
 #: First driver branch with multi-GPU-instance MIG enumeration in CUDA.
 MIN_MIG_DRIVER_MAJOR = 570
+#: First driver branch that supports MIG at all (and reports mig.mode.current).
+FIRST_MIG_DRIVER_MAJOR = 450
+#: CUDA enumerates at most this many MIG devices in one process.
+CUDA_MAX_MIG_DEVICES = 64
+#: Allocation class shared by all discovered MIG devices.
+MIG_ALLOCATION_CLASS = "nvidia-mig"
 
 MIG_MODE_AUTO = "auto"
 MIG_MODE_IGNORE = "ignore"
@@ -36,6 +42,7 @@ MIG_MODES = (MIG_MODE_AUTO, MIG_MODE_IGNORE)
 
 QUERY_FIELDS = "index,uuid,name,driver_version,mig.mode.current"
 LEGACY_QUERY_FIELDS = "index,uuid,name"
+DRIVER_QUERY_FIELDS = "driver_version"
 CSV_FORMAT = "--format=csv,noheader,nounits"
 DEFAULT_TIMEOUT = 60.0
 
@@ -96,6 +103,8 @@ class Discovery:
     gpus: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     warnings: list[str] = dataclasses.field(default_factory=list)
     notes: list[str] = dataclasses.field(default_factory=list)
+    #: Physical GPUs reported with MIG enabled (index and UUID), scheduled or not.
+    mig_parents: list[dict[str, str]] = dataclasses.field(default_factory=list)
 
     @property
     def has_mig_devices(self) -> bool:
@@ -246,7 +255,7 @@ def mig_allocation_group(parent_uuid: str, gpu_instance_id: int) -> str:
     return f"{parent_uuid}/gi{gpu_instance_id}"
 
 
-def mig_device_spec(listing: MigListing, topology: MigTopology) -> dict[str, Any]:
+def mig_device_spec(listing: MigListing, topology: MigTopology, group: str) -> dict[str, Any]:
     properties: dict[str, Any] = {
         "vendor": "nvidia",
         "uuid": listing.uuid,
@@ -259,7 +268,10 @@ def mig_device_spec(listing: MigListing, topology: MigTopology) -> dict[str, Any
         "compute_instance_id": topology.compute_instance_id,
         # CUDA enumerates at most one compute instance per GPU instance, so a
         # single job must never receive two devices from the same group.
-        "allocation_group": mig_allocation_group(listing.parent_uuid, topology.gpu_instance_id),
+        "allocation_group": group,
+        # CUDA enumerates at most 64 MIG devices per process.
+        "allocation_class": MIG_ALLOCATION_CLASS,
+        "allocation_class_limit": CUDA_MAX_MIG_DEVICES,
     }
     return {"id": listing.uuid, "slots": 1, "properties": properties}
 
@@ -283,12 +295,31 @@ def _is_invalid_field_error(error: NvidiaSmiError) -> bool:
     return "not a valid field" in text or "invalid field" in text
 
 
+def _pre_mig_driver(exe: str, runner: Runner) -> str | None:
+    """Return the driver version if every GPU's driver predates MIG (< R450).
+
+    An invalid-field error alone does not prove MIG is unsupported (a broken or
+    wrapped nvidia-smi can print it too), so the driver branch is checked.
+    """
+    try:
+        text = _query(exe, runner, [f"--query-gpu={DRIVER_QUERY_FIELDS}", CSV_FORMAT])
+    except NvidiaSmiError:
+        return None
+    versions = [line.strip() for line in text.splitlines() if line.strip()]
+    if not versions:
+        return None
+    majors = [driver_major(v) for v in versions]
+    if any(m is None or m >= FIRST_MIG_DRIVER_MAJOR for m in majors):
+        return None
+    return versions[0]
+
+
 def discover(exe: str, *, mig_mode: str = MIG_MODE_AUTO, runner: Runner | None = None) -> Discovery:
     """Discover allocatable NVIDIA devices.
 
     :raises NvidiaSmiError: if the physical GPU inventory itself cannot be
         determined.  MIG-specific failures do not raise; they exclude the
-        affected MIG-enabled GPUs and add a warning.
+        affected GPUs and add a warning.
     """
     if mig_mode not in MIG_MODES:
         raise ValueError(f"invalid NVIDIA MIG mode {mig_mode!r}; choose from {MIG_MODES}")
@@ -301,10 +332,15 @@ def discover(exe: str, *, mig_mode: str = MIG_MODE_AUTO, runner: Runner | None =
     except NvidiaSmiError as e:
         if not _is_invalid_field_error(e):
             raise
-        # Drivers that predate MIG (< R450) do not know mig.mode.current.  No
-        # MIG device can exist there, so the historical query is safe.
+        driver = _pre_mig_driver(exe, run)
+        if driver is None:
+            raise NvidiaSmiError(
+                f"{e}; the driver version could not be confirmed to predate MIG "
+                f"(R{FIRST_MIG_DRIVER_MAJOR}), so no GPUs are scheduled"
+            ) from None
+        # Drivers before R450 cannot create MIG devices: the historical query is safe.
         text = _query(exe, run, [f"--query-gpu={LEGACY_QUERY_FIELDS}", CSV_FORMAT])
-        result.notes.append("nvidia-smi does not report MIG mode; assuming no MIG devices")
+        result.notes.append(f"driver {driver} predates MIG; using the pre-MIG GPU query")
         result.gpus = [full_gpu_spec(gpu) for gpu in parse_query_gpu(text, legacy=True)]
         return result
 
@@ -321,6 +357,7 @@ def discover(exe: str, *, mig_mode: str = MIG_MODE_AUTO, runner: Runner | None =
                 f"{gpu.raw_mig_mode!r}; it will not be scheduled"
             )
 
+    result.mig_parents = [{"index": g.index, "uuid": g.uuid} for g in mig_enabled]
     mig_specs: dict[str, list[dict[str, Any]]] = {}
     excluded: set[str] = set()
     any_mig_enabled = bool(mig_enabled)
@@ -345,20 +382,27 @@ def discover(exe: str, *, mig_mode: str = MIG_MODE_AUTO, runner: Runner | None =
             eligible.append(gpu)
 
     if any_mig_enabled:
-        # MIG-enabled GPUs exist: cross-check the listing so that a GPU which
-        # nvidia-smi --query-gpu reports as non-MIG but which actually exposes
-        # MIG devices is never handed out as a full GPU.
+        # Stage 1: physical-parent consistency, from nvidia-smi -L alone.  This
+        # must not depend on the XML topology query, which can fail on its own.
         try:
             parents, listings = parse_list_gpus(_query(exe, run, ["-L"]))
-            topology = parse_mig_topology(_query(exe, run, ["-q", "-x"])) if eligible else {}
         except NvidiaSmiError as e:
             result.warnings.append(
                 f"MIG discovery failed ({e}); MIG-enabled GPUs will not be scheduled"
             )
         else:
-            mig_specs, excluded = _build_mig_specs(
-                eligible, full, parents, listings, topology, result
-            )
+            excluded = _validate_physical_inventory(gpus, full, parents, listings, result)
+            remaining = [g for g in eligible if g.uuid not in excluded]
+            # Stage 2: MIG topology, only for GPUs whose MIG devices may be scheduled.
+            if remaining:
+                try:
+                    topology = parse_mig_topology(_query(exe, run, ["-q", "-x"]))
+                except NvidiaSmiError as e:
+                    result.warnings.append(
+                        f"MIG discovery failed ({e}); MIG-enabled GPUs will not be scheduled"
+                    )
+                else:
+                    mig_specs = _build_mig_specs(remaining, parents, listings, topology, result)
 
     specs: list[dict[str, Any]] = []
     for gpu in gpus:
@@ -372,18 +416,32 @@ def discover(exe: str, *, mig_mode: str = MIG_MODE_AUTO, runner: Runner | None =
     return result
 
 
-def _build_mig_specs(
-    eligible: list[PhysicalGPU],
+def _validate_physical_inventory(
+    gpus: list[PhysicalGPU],
     full: list[PhysicalGPU],
     parents: dict[str, str],
     listings: list[MigListing],
-    topology: dict[str, list[MigTopology]],
     result: Discovery,
-) -> tuple[dict[str, list[dict[str, Any]]], set[str]]:
+) -> set[str]:
+    """Cross-check --query-gpu against nvidia-smi -L; return GPU UUIDs to exclude."""
     excluded: set[str] = set()
     by_parent: dict[str, list[MigListing]] = {}
     for item in listings:
         by_parent.setdefault(item.parent_uuid, []).append(item)
+
+    for gpu in gpus:
+        if gpu.uuid not in parents:
+            result.warnings.append(
+                f"GPU {gpu.index} ({gpu.uuid}) is missing from nvidia-smi -L; "
+                "it will not be scheduled"
+            )
+            excluded.add(gpu.uuid)
+        elif parents[gpu.uuid] != gpu.index:
+            result.warnings.append(
+                f"GPU {gpu.uuid} has index {gpu.index} in --query-gpu but "
+                f"{parents[gpu.uuid]} in nvidia-smi -L; it will not be scheduled"
+            )
+            excluded.add(gpu.uuid)
 
     # A GPU reported as MIG-disabled/unsupported must not expose MIG devices.
     for gpu in full:
@@ -395,34 +453,36 @@ def _build_mig_specs(
             excluded.add(gpu.uuid)
 
     # MIG UUIDs must be unique across the whole inventory.
+    counts: dict[str, int] = {}
     owners: dict[str, set[str]] = {}
     for item in listings:
-        owners.setdefault(item.uuid, set()).add(item.parent_uuid)
-    counts: dict[str, int] = {}
-    for item in listings:
         counts[item.uuid] = counts.get(item.uuid, 0) + 1
+        owners.setdefault(item.uuid, set()).add(item.parent_uuid)
     for uuid, n in counts.items():
         if n > 1:
             result.warnings.append(
                 f"MIG device UUID {uuid} is listed {n} times; affected GPUs will not be scheduled"
             )
             excluded.update(owners[uuid])
+    return excluded
+
+
+_CI_PROFILE = re.compile(r"^\d+c\.")
+
+
+def _build_mig_specs(
+    eligible: list[PhysicalGPU],
+    parents: dict[str, str],
+    listings: list[MigListing],
+    topology: dict[str, list[MigTopology]],
+    result: Discovery,
+) -> dict[str, list[dict[str, Any]]]:
+    by_parent: dict[str, list[MigListing]] = {}
+    for item in listings:
+        by_parent.setdefault(item.parent_uuid, []).append(item)
 
     specs: dict[str, list[dict[str, Any]]] = {}
     for gpu in eligible:
-        if gpu.uuid in excluded:
-            continue
-        if gpu.uuid not in parents:
-            result.warnings.append(
-                f"GPU {gpu.index} ({gpu.uuid}) is missing from nvidia-smi -L; it will not be scheduled"
-            )
-            continue
-        if parents[gpu.uuid] != gpu.index:
-            result.warnings.append(
-                f"GPU {gpu.uuid} has index {gpu.index} in --query-gpu but "
-                f"{parents[gpu.uuid]} in nvidia-smi -L; it will not be scheduled"
-            )
-            continue
         devices = sorted(by_parent.get(gpu.uuid, []), key=lambda d: d.device_index)
         if gpu.uuid not in topology:
             result.warnings.append(
@@ -458,5 +518,78 @@ def _build_mig_specs(
             )
             specs[gpu.uuid] = []
             continue
-        specs[gpu.uuid] = [mig_device_spec(d, topo[d.device_index]) for d in devices]
-    return specs, excluded
+        groups = _mig_groups(gpu, devices, topo, result)
+        if groups is None:
+            continue
+        specs[gpu.uuid] = [
+            mig_device_spec(d, topo[d.device_index], groups[topo[d.device_index].gpu_instance_id])
+            for d in devices
+        ]
+    return specs
+
+
+def _mig_groups(
+    gpu: PhysicalGPU, devices: list[MigListing], topo: dict[int, MigTopology], result: Discovery
+) -> dict[int, str] | None:
+    """Return the allocation group of each GPU instance on ``gpu``.
+
+    ``nvidia-smi -L`` and ``nvidia-smi -q -x`` are joined on the MIG device
+    index.  NVIDIA does not document that the two use the same index, so the
+    join is checked where it can be (a device in a GPU instance with several
+    compute instances must have a ``<n>c.`` compute-instance profile, and a
+    device with a full-instance profile must be alone in its GPU instance).
+    Where a wrong join could not be detected and would matter -- devices with
+    the same profile in different GPU instances, at least one of which has
+    several compute instances -- those GPU instances share one allocation
+    group.  That only limits multi-device jobs; every device stays schedulable.
+
+    Returns ``None`` (and warns) if the join is provably inconsistent.
+    """
+    ci_count: dict[int, int] = {}
+    for t in topo.values():
+        ci_count[t.gpu_instance_id] = ci_count.get(t.gpu_instance_id, 0) + 1
+    for d in devices:
+        gi = topo[d.device_index].gpu_instance_id
+        if ci_count[gi] > 1 and not _CI_PROFILE.match(d.profile):
+            result.warnings.append(
+                f"GPU {gpu.index} ({gpu.uuid}): MIG device {d.device_index} has profile "
+                f"{d.profile!r} but nvidia-smi -q -x places it in GPU instance {gi} with "
+                f"{ci_count[gi]} compute instances; it will not be scheduled"
+            )
+            return None
+
+    # Union GPU instances that a profile-preserving index mismatch could confuse.
+    root: dict[int, int] = {gi: gi for gi in ci_count}
+
+    def find(x: int) -> int:
+        while root[x] != x:
+            root[x] = root[root[x]]
+            x = root[x]
+        return x
+
+    by_profile: dict[str, set[int]] = {}
+    for d in devices:
+        by_profile.setdefault(d.profile, set()).add(topo[d.device_index].gpu_instance_id)
+    for gis in by_profile.values():
+        if len(gis) > 1 and any(ci_count[gi] > 1 for gi in gis):
+            first, *rest = sorted(gis)
+            for gi in rest:
+                root[find(gi)] = find(first)
+
+    members: dict[int, list[int]] = {}
+    for gi in ci_count:
+        members.setdefault(find(gi), []).append(gi)
+    groups: dict[int, str] = {}
+    for gis in members.values():
+        gis.sort()
+        if len(gis) > 1:
+            result.notes.append(
+                f"GPU {gpu.index}: GPU instances {gis} share one allocation group because "
+                "their MIG devices cannot be told apart reliably"
+            )
+            name = f"{gpu.uuid}/gi" + "+gi".join(str(g) for g in gis)
+        else:
+            name = mig_allocation_group(gpu.uuid, gis[0])
+        for gi in gis:
+            groups[gi] = name
+    return groups
