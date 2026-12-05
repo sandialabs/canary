@@ -114,8 +114,9 @@ Canary enforces the first rule when it schedules work, so it never gives a job d
 that CUDA cannot enumerate together:
 
 * ``accommodates`` and ``checkout`` both honor allocation groups.  ``accommodates`` runs the
-  real allocator on a copy of the inventory, so the two can never disagree.  A job that
-  could otherwise wait forever is reported as unrunnable instead.
+  real allocator on a copy of the inventory, so the two give the same answer for the same
+  pool state, and a job whose request no GPU-instance layout on the node can satisfy is
+  reported as not runnable rather than waiting in the queue.
 * Example: an A100 with one ``7g.40gb`` GPU instance split into two ``1c.7g.40gb`` compute
   instances has two MIG devices.  Two single-GPU jobs can run at the same time, one per
   device.  A job that requests ``gpus=2`` is reported as not runnable:
@@ -177,8 +178,13 @@ Interaction With Other Resource Options
    Multiplies the slots of every MIG device, as for full GPUs.  One job may receive the same
    oversubscribed MIG device more than once; it is listed once in ``CUDA_VISIBLE_DEVICES``.
 
-``-r nodes=N``
-   Copies the first node, including its MIG devices.  Discovery is local-node only.
+Multi-node jobs (``-r nodes=N``, HPC pools)
+   A job has one ``CUDA_VISIBLE_DEVICES`` value for all of its nodes, but MIG UUIDs are
+   different on every node.  When the pool contains MIG devices, multi-node jobs that request
+   GPUs are therefore reported as not runnable (``multi-node jobs cannot use NVIDIA MIG
+   devices``).  Single-node jobs and multi-node jobs without GPUs are unaffected.
+   ``-r nodes=N`` copies the first node, including its MIG devices; discovery is local-node
+   only.
 
 AMD GPUs
    ``canary_amd`` is unaffected.  ``canary_nvidia`` still ignores devices whose vendor is
@@ -196,8 +202,15 @@ Known Limitations
 * MIG devices are matched to ``nvidia-smi`` GPU indices, not to CUDA ordinals.  Full GPUs in
   allocations without MIG devices still use the ``nvidia-smi`` index, as before; set
   ``CUDA_DEVICE_ORDER=PCI_BUS_ID`` if your CUDA ordering differs.
-* Multi-node pools copy the first node's MIG UUIDs to other nodes; discovery does not
-  describe remote nodes.
+* Multi-node jobs cannot use MIG devices (see above).
+* A GPU whose MIG mode ``nvidia-smi`` reports as something other than ``Enabled``,
+  ``Disabled`` or ``N/A`` is not scheduled, and a warning is logged.  Earlier versions
+  scheduled it as a full GPU.
+* In a hand-written pool, a full GPU without a ``uuid`` property is listed by its ID even
+  when the same allocation contains MIG UUIDs.
+* The allocator claims each GPU instance with the compute instance that has the most free
+  slots.  This is optimal for requests of single-slot items, which is what Canary creates
+  for ``gpus=N``.
 
 Troubleshooting
 ---------------
