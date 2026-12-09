@@ -85,7 +85,7 @@ Flux Output Files
 **Contents**:
 - ``flux.out``: Flux job stdout
 - ``flux.err``: Flux job stderr
-- Output from ``canary flux exec`` execution
+- Output from the job's ``canary_flux.exec`` process
 
 **Purpose**:
 - Debug job output issues

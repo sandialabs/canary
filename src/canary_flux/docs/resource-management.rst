@@ -115,7 +115,7 @@ The generated resource pool has the following structure:
 Resource Assignment
 ===================
 
-The Flux extension assigns resources to jobs through the ``assign_flux_resources`` function, which runs during ``canary flux exec`` execution. This function creates resource assignments based on the Flux environment.
+The Flux extension assigns resources to jobs through the ``assign_flux_resources`` function, which runs in each job's ``canary_flux.exec`` process. This function creates resource assignments based on the Flux environment.
 
 GPU Resource Assignment
 -----------------------

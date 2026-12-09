@@ -349,9 +349,6 @@ def test_mark_finished_records_flux_timing_and_overhead(monkeypatch, tmp_path):
 
 
 class FakeSnapshotConfig(FakeConfig):
-    CONFIG_ENV_FILENAME = "CANARYCFGFILE"
-    CONFIG_ENV_CFG64 = "CANARYCFG64"
-
     def __init__(self, file, exec_prefix):
         super().__init__()
         self.file = file
@@ -364,39 +361,71 @@ class FakeSnapshotConfig(FakeConfig):
         return {"data": {"debug": False}}
 
 
-def test_child_environment_puts_exec_prefix_back_over_the_session_file(monkeypatch, tmp_path):
-    from _canary.config.config import read_snapshot_file
-
+def _write_session_file(tmp_path):
     session_file = tmp_path / "session" / "config.json"
     session_file.parent.mkdir()
     session_file.write_text(json.dumps({"data": {"debug": False}}))
+    return session_file
+
+
+def test_job_dir_puts_exec_prefix_back_over_the_session_file(monkeypatch, tmp_path):
+    from _canary.config.config import read_snapshot_file
+
+    session_file = _write_session_file(tmp_path)
     monkeypatch.setattr(ex.canary, "config", FakeSnapshotConfig(str(session_file), "/p/$USER"))
     xtor = ex.FluxDirectExecutor(cast(Any, FakeRunner([], tmp_path)))
 
-    env = xtor._child_environment(cast(Any, FakeJob("a")), submit_workspace=tmp_path)
+    job_dir = tmp_path / "jobs" / "a"
+    xtor._write_job_dir(cast(Any, FakeJob("a")), job_dir)
 
-    layer = env["CANARYCFGFILE"]
-    assert layer is not None and layer != str(session_file)
-    assert read_snapshot_file(layer)["data"] == {"debug": False, "exec_prefix": "/p/$USER"}
+    layer = json.loads((job_dir / "config.json").read_text())
+    assert "layer_of" in layer
+    data = read_snapshot_file(job_dir / "config.json")["data"]
+    assert data == {"debug": False, "exec_prefix": "/p/$USER"}
 
 
-def test_child_environment_without_exec_prefix_uses_the_session_file(monkeypatch, tmp_path):
-    monkeypatch.setattr(ex.canary, "config", FakeSnapshotConfig("/s/config.json", None))
+def test_job_dir_without_exec_prefix_is_the_session_file(monkeypatch, tmp_path):
+    from _canary.config.config import read_snapshot_file
+
+    session_file = _write_session_file(tmp_path)
+    monkeypatch.setattr(ex.canary, "config", FakeSnapshotConfig(str(session_file), None))
     xtor = ex.FluxDirectExecutor(cast(Any, FakeRunner([], tmp_path)))
 
-    env = xtor._child_environment(cast(Any, FakeJob("a")), submit_workspace=tmp_path)
+    job_dir = tmp_path / "jobs" / "a"
+    xtor._write_job_dir(cast(Any, FakeJob("a")), job_dir)
 
-    assert env["CANARYCFGFILE"] == "/s/config.json"
+    assert read_snapshot_file(job_dir / "config.json")["data"] == {"debug": False}
 
 
-def test_child_environment_puts_exec_prefix_in_the_snapshot(monkeypatch, tmp_path):
-    from _canary.util.compression import deserialize
+def test_job_dir_puts_exec_prefix_in_the_snapshot(monkeypatch, tmp_path):
+    from _canary.config.config import read_snapshot_file
 
     monkeypatch.setattr(ex.canary, "config", FakeSnapshotConfig(None, "/p"))
     xtor = ex.FluxDirectExecutor(cast(Any, FakeRunner([], tmp_path)))
 
-    env = xtor._child_environment(cast(Any, FakeJob("a")), submit_workspace=tmp_path)
+    job_dir = tmp_path / "jobs" / "a"
+    xtor._write_job_dir(cast(Any, FakeJob("a")), job_dir)
 
-    snapshot = env["CANARYCFG64"]
-    assert snapshot is not None
-    assert deserialize(snapshot)["data"] == {"debug": False, "exec_prefix": "/p"}
+    data = read_snapshot_file(job_dir / "config.json")["data"]
+    assert data == {"debug": False, "exec_prefix": "/p"}
+
+
+def test_job_dir_records_the_job_and_its_environment(monkeypatch, tmp_path):
+    monkeypatch.setattr(ex.canary, "config", FakeSnapshotConfig(None, None))
+    runner = FakeRunner([], tmp_path)
+    xtor = ex.FluxDirectExecutor(cast(Any, runner))
+
+    job_dir = tmp_path / "jobs" / "a"
+    xtor._write_job_dir(cast(Any, FakeJob("a")), job_dir)
+
+    record = json.loads((job_dir / "job.json").read_text())
+    assert record == {
+        "job": "a",
+        "session": "session1",
+        "workspace": str(runner.context.root.parent),
+    }
+    env = json.loads((job_dir / "environment.json").read_text())
+    assert env["CANARY_FLUX_DIRECT_JOB"] == "a"
+    assert env["CANARY_FLUX_SUBMIT_WORKSPACE"] == str(job_dir)
+    assert env["CANARY_LIVE"] == "0"
+    assert "CANARYCFGFILE" not in env and "CANARYCFG64" not in env

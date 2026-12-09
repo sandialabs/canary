@@ -42,7 +42,7 @@ def canary_addconfig(config: "CanaryConfig") -> None:
 
 @hookimpl
 def canary_addoption(parser: "Parser") -> None:
-    # The jobs run in the `canary flux exec` processes flux run submits.
+    # The jobs run in the canary_flux.exec processes flux run submits.
     add_exec_prefix_option(parser, command="flux::run")
 
 
@@ -61,18 +61,9 @@ class Flux(canary.CanarySubcommand):
         )
         FluxRun.setup_parser(p)
 
-        p = subparsers.add_parser(
-            "exec",
-            help="Execute one Canary job inside a Flux allocation",
-            description="Execute one Canary job inside a Flux allocation",
-        )
-        FluxExec.setup_parser(p)
-
     def execute(self, args: argparse.Namespace) -> int:
         if args.flux_command == "run":
             return FluxRun().execute(args)
-        if args.flux_command == "exec":
-            return FluxExec().execute(args)
         raise ValueError(f"canary flux: unknown subcommand {args.flux_command!r}")
 
 
@@ -139,30 +130,11 @@ Flux timeout types:\n\n
         return app.run(from_namespace(app.FluxRunOptions, args))
 
 
-class FluxExec:
-    """
-    Implements:
-
-        canary flux exec --session SESSION SPEC
-
-    """
-
-    @staticmethod
-    def setup_parser(parser: "Parser") -> None:
-        parser.set_defaults(banner_default=False)
-        parser.add_argument("--session", required=True, help="Run the job in this session")
-        parser.add_argument("spec", help="Run this spec ID")
-
-    def execute(self, args: argparse.Namespace) -> int:
-        from . import app
-
-        return app.exec_job(args.spec, args.session)
-
-
 class FluxConductor:
     """The hooks of one ``canary flux run``: its resource pool and its jobs' execution.
 
-    ``canary flux run`` registers it (:meth:`register`); ``canary flux exec`` does not.
+    ``canary flux run`` registers it (:meth:`register`); the jobs it submits
+    (:mod:`canary_flux.exec`) do not.
     """
 
     def register(self, pluginmanager: canary.CanaryPluginManager) -> None:

@@ -247,7 +247,7 @@ Job Execution Phase
 -------------------
 
 **Job Timeout Enforcement**:
-- Enforced by nested ``canary flux exec`` execution
+- Enforced by the nested ``canary_flux.exec`` execution
 - Each job's ``total_timeout()`` passed to JobspecV1
 - Enforced by inner Canary execution
 - Independent of Flux allocation walltime

@@ -175,7 +175,7 @@ configuration files.  Environment variables in it are expanded where the jobs ru
 ``'$SLURM_JOB_ID'`` resolves in the batch.  Under ``canary hpc run`` the jobs run in the
 batches: the parent keeps the setting under ``hpc:exec_prefix``, and each batch's
 configuration puts it back.  ``canary flux run`` likewise keeps it under
-``flux:exec_prefix`` for the ``canary flux exec`` processes that run its jobs.  A job run on
+``flux:exec_prefix`` for the processes that run its jobs (``canary_flux.exec``).  A job run on
 its own with ``canary exec`` runs below the prefix too, and is copied back when it finishes.
 
 history

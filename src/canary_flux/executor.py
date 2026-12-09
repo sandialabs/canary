@@ -24,7 +24,7 @@ from _canary.execution.console import LiveReporter
 from _canary.execution.queue_executor import ExecutionEvent
 from _canary.execution.queue_executor import ExecutionSlot
 from _canary.execution.queue_executor import ProgressSnapshot
-from _canary.util.compression import serialize
+from _canary.util import json_helper
 from _canary.util.misc import boolean
 
 logger = canary.get_logger(__name__)
@@ -258,7 +258,6 @@ class FluxDirectExecutor:
         self.finished: dict[str, ExecutionSlot] = {}
 
         self.listeners: list[Callable[[ExecutionEvent], None]] = []
-        self._config_layer: Path | None = None
         self.started_on: float = -1.0
 
         self.futures: dict[Any, str] = {}
@@ -426,12 +425,13 @@ class FluxDirectExecutor:
         return len(self.futures) < self.max_concurrent_jobs
 
     def _hpc_jobspec(self, job: canary.Job) -> Any:
+        import shlex
+
         import hpc_connect
 
         submit_workspace = self._submit_workspace(job)
-        submit_workspace.mkdir(parents=True, exist_ok=True)
-
-        command = self._canary_flux_exec_command(job)
+        self._write_job_dir(job, submit_workspace)
+        command = shlex.join([sys.executable, "-m", "canary_flux.exec", str(submit_workspace)])
 
         submit_args: list[str] = []
         if extra := canary.config.getoption("flux_submit_args"):
@@ -445,26 +445,32 @@ class FluxDirectExecutor:
             gpus=job.gpus,
             nodes=max(1, job.nodes),
             time_limit=wall_time,
-            env=self._child_environment(job, submit_workspace=submit_workspace),
             output=str(submit_workspace / "flux.out"),
             error=str(submit_workspace / "flux.err"),
             workspace=submit_workspace,
             submit_args=submit_args,
         )
 
-    def _canary_flux_exec_command(self, job: canary.Job) -> str:
-        import shlex
+    def _write_job_dir(self, job: canary.Job, submit_workspace: Path) -> None:
+        """Write what ``canary_flux.exec`` runs *job* with to its directory: ``job.json``
+        (the job, its session and the workspace), ``environment.json`` and ``config.json``,
+        the session's configuration with ``exec_prefix`` put back for the job."""
+        from .exec import ENVIRONMENT_FILE
+        from .exec import JOB_FILE
 
-        workspace_anchor = self.runner.context.root.parent
-
-        args = [sys.executable, "-m", "canary", "-C", str(workspace_anchor)]
-
-        if canary.config.get("debug"):
-            args.append("-d")
-
-        args.extend(["flux", "exec", "--session", self.runner.session, job.id])
-
-        return shlex.join(args)
+        submit_workspace.mkdir(parents=True, exist_ok=True)
+        record = {
+            "job": job.id,
+            "session": self.runner.session,
+            "workspace": str(self.runner.context.root.parent),
+        }
+        submit_workspace.joinpath(JOB_FILE).write_text(json.dumps(record, indent=2))
+        env = self._child_environment(job, submit_workspace=submit_workspace)
+        submit_workspace.joinpath(ENVIRONMENT_FILE).write_text(
+            json.dumps(env, indent=2, sort_keys=True)
+        )
+        config_file = submit_workspace / "config.json"
+        config_file.write_text(json_helper.dumps(self._job_config(config_file), indent=2))
 
     def _child_environment(
         self, job: canary.Job, *, submit_workspace: Path
@@ -477,36 +483,20 @@ class FluxDirectExecutor:
         env["CANARY_DISABLE_KB"] = "1"
         env["CANARY_FLUX_DIRECT_JOB"] = job.id
         env["CANARY_FLUX_SUBMIT_WORKSPACE"] = str(submit_workspace)
-
-        exec_prefix = canary.config.get("flux:exec_prefix")
-        if file := canary.config.file:
-            if exec_prefix:
-                file = str(self._exec_prefix_layer(file, exec_prefix))
-            env[canary.config.CONFIG_ENV_FILENAME] = file
-        else:
-            try:
-                snapshot = canary.config.snapshot()
-                if exec_prefix:
-                    snapshot["data"] = {**snapshot["data"], "exec_prefix": exec_prefix}
-                env[canary.config.CONFIG_ENV_CFG64] = serialize(snapshot)
-            except Exception:
-                logger.debug("Failed to serialize Canary config for child", exc_info=True)
-
         return env
 
-    def _exec_prefix_layer(self, file: str, exec_prefix: str) -> Path:
-        """Return a layer over the session configuration *file* that sets ``exec_prefix``."""
-        if self._config_layer is None:
-            root = self.runner.context.cache_dir / "canary-flux" / self.runner.session
-            path = root / "config.json"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            layer = {
-                "layer_of": os.path.relpath(file, path.parent),
-                "data": {"exec_prefix": exec_prefix},
-            }
-            path.write_text(json.dumps(layer, indent=2))
-            self._config_layer = path
-        return self._config_layer
+    def _job_config(self, path: Path) -> dict[str, Any]:
+        """The configuration a job runs with, to be written to *path*: a layer over the
+        session's file, else a whole snapshot, with ``flux:exec_prefix`` as ``exec_prefix``."""
+        data: dict[str, Any] = {}
+        if exec_prefix := canary.config.get("flux:exec_prefix"):
+            data["exec_prefix"] = exec_prefix
+        if file := canary.config.file:
+            # Relative, so that it resolves wherever the session directory is mounted.
+            return {"layer_of": os.path.relpath(file, path.parent), "data": data}
+        snapshot = canary.config.snapshot()
+        snapshot["data"] = {**snapshot["data"], **data}
+        return snapshot
 
     def _mark_submitted(self, slot: ExecutionSlot) -> None:
         flux_job = cast(FluxJob, slot.job)
@@ -562,7 +552,7 @@ class FluxDirectExecutor:
         except Exception:
             logger.debug("Failed to save submission-failed job %s", job.id[:7], exc_info=True)
 
-        # Parent must persist this because no child flux exec ran.
+        # Parent must persist this because no canary_flux.exec child ran.
         try:
             self.runner.context.record(job)
         except Exception:
@@ -715,7 +705,7 @@ class FluxDirectExecutor:
         job = flux_job.inner
 
         # Pull authoritative status/state/timekeeper/measurements from testcase.lock
-        # written by child `canary flux exec`.
+        # written by the canary_flux.exec child.
         try:
             job.refresh()
         except Exception:
@@ -739,7 +729,7 @@ class FluxDirectExecutor:
             if failure_reason:
                 job.set_status(outcome="ERROR", reason=f"Flux job failed: {failure_reason}")
             else:
-                job.set_status(outcome="ERROR", reason=f"canary flux exec exited with code {rc}")
+                job.set_status(outcome="ERROR", reason=f"canary_flux.exec exited with code {rc}")
 
         elif failure_reason and job.status.is_unset():
             job.set_status(outcome="ERROR", reason=f"Flux job failed: {failure_reason}")
@@ -760,7 +750,7 @@ class FluxDirectExecutor:
         except Exception:
             logger.debug("Failed to save finished job %s", job.id[:7], exc_info=True)
 
-        # The child `canary flux exec` already spooled this job's results;
+        # The canary_flux.exec child already spooled this job's results;
         # _record_on_finish records the refreshed copy again (and syncs the live
         # view).  put_results never lets an older record replace a newer one.
         self.notify_listeners(ExecutionEvent(name="job_finished", slot=slot))

@@ -50,8 +50,8 @@ class FakeBackend:
 
 
 def test_resource_pool_fill_is_only_on_the_run_conductor():
-    # Only `canary flux run` registers the conductor; `canary flux exec` and other
-    # commands build their pool as usual.
+    # Only `canary flux run` registers the conductor; the jobs it submits run on the
+    # session's pool, and other commands build their pool as usual.
     assert not hasattr(canary_flux, "canary_resource_pool_fill")
     assert not hasattr(canary_flux, "canary_runtests")
 

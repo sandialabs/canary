@@ -82,7 +82,7 @@ The direct Flux workflow looks like this:
 1. Canary collects and filters jobs.
 2. ``canary_flux`` requests a Flux allocation.
 3. Once the allocation is active, Canary submits each selected job inside it.
-4. Each job runs through ``canary flux exec``.
+4. Each job runs through ``python3 -m canary_flux.exec``.
 5. Canary records results, timing, and debug metadata.
 
 This model keeps scheduling visible at the job level instead of hiding it behind

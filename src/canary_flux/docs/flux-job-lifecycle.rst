@@ -55,8 +55,9 @@ JobspecV1 Submission
 - Sets time limit from job's total timeout
 
 **Command Generation**:
-- Uses ``canary -C <workspace> flux exec --session <session> <job-id>``
-- Adds ``-d`` flag if debug mode enabled
+- Uses ``python3 -m canary_flux.exec <job-dir>``, the job's submit workspace
+- Writes ``job.json`` (the job, its session and the workspace), ``environment.json``
+  and ``config.json`` (the session's configuration) to it, which the job runs with
 - Sets ``CANARY_LEVEL`` to prevent infinite nesting
 
 **Environment Setup**:
@@ -75,7 +76,7 @@ Flux Execution
 
 **Execution Flow**:
 - Flux scheduler starts each job in allocation
-- Calls ``canary flux exec`` for each job
+- Runs ``python3 -m canary_flux.exec`` for each job
 - Runs nested Canary execution inside Flux context
 
 Status Propagation

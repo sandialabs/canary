@@ -40,7 +40,7 @@ The Flux execution model consists of several distinct phases:
 
 5. **Execution Phase**
    - Flux scheduler starts each job in allocation
-   - Calls ``canary flux exec`` for each job
+   - Runs ``python3 -m canary_flux.exec`` for each job
    - Runs nested Canary execution inside Flux context
    - Assigns resources from Flux environment
    - Captures job output and status
@@ -111,11 +111,11 @@ The Flux extension submits jobs through the `hpc_connect` submission manager:
 - Sets workspace to Flux submit workspace
 
 **Command Generation**:
-- Uses ``canary -C <workspace> flux exec --session <session> <job-id>``
-- Adds ``-d`` flag if debug mode enabled
+- Uses ``python3 -m canary_flux.exec <job-dir>``, the job's submit workspace
+- Writes ``job.json`` (the job, its session and the workspace), ``environment.json``
+  and ``config.json`` (the session's configuration) to it, which the job runs with
 - Sets ``CANARY_LEVEL`` to prevent infinite nesting
 - Disables live reporting and keyboard interrupts
-- Passes serialized configuration
 
 **Environment Setup**:
 - ``CANARY_LEVEL``: Incremented to track nesting depth
@@ -253,7 +253,7 @@ Status Propagation
 
 Job status flows through several layers:
 
-1. **Inner Canary Execution**: ``canary flux exec`` sets authoritative status
+1. **Inner Canary Execution**: ``canary_flux.exec`` sets authoritative status
 2. **Flux Job Result**: Exit code and exceptions from Flux execution
 3. **Parent Aggregation**: Parent process aggregates child status
 4. **Final Status**: Combination of inner status and Flux result
@@ -334,7 +334,7 @@ Execution Flow Diagram
     +--------------------------------> Flux Scheduler --> Job Start
     |                                                             |
     |                                                             v
-    |                                                       canary flux exec
+    |                                                       canary_flux.exec
     |                                                             |
     |                                                             v
     |                                                       Job Execution

@@ -1,7 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""canary_flux's application layer: what ``canary flux run`` and ``canary flux exec`` call.
+"""canary_flux's application layer: what ``canary flux run`` and ``canary_flux.exec`` call.
 
 :class:`FluxRunOptions` is ``canary run``'s options plus the Flux allocation's
 (:class:`FluxOptions`).  :func:`run` runs the session as ``canary run`` does
@@ -55,7 +55,7 @@ def run(options: FluxRunOptions) -> int:
     from . import allocation_time_limit
 
     install(options)
-    # The jobs run in the flux exec processes, which get the setting back in their
+    # The jobs run in the canary_flux.exec processes, which get the setting back in their
     # configuration.
     canary.config.set("flux:exec_prefix", canary.config.pop("exec_prefix", None))
     FluxConductor().register(canary.config.pluginmanager)

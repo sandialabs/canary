@@ -51,21 +51,21 @@ Examples:
    canary flux run --timeout queue=30m --timeout allocation=2h ./tests
    canary flux run --workers 8 ./tests
 
-canary flux exec
-----------------
+Running a job: python3 -m canary_flux.exec
+------------------------------------------
 
-``canary flux exec`` runs one Canary job inside the active Flux allocation.
-This is normally called by Flux rather than by a user directly.
+``canary flux run`` submits ``python3 -m canary_flux.exec JOB_DIR`` for each job.  It is
+internal and takes only the job's directory (its submit workspace, under the cache
+directory), where ``canary flux run`` wrote ``job.json`` (the job, its session and the
+workspace), ``environment.json`` and ``config.json``.  The job runs with the
+configuration, plugins, options and pool that ``config.json`` records, as written.
+
+To debug a job, run the same command again, with the same Python, inside a Flux
+allocation:
 
 .. code-block:: console
 
-   canary flux exec [options]
-
-Example:
-
-.. code-block:: console
-
-   canary flux exec --session my_session abc123def456
+   python3 -m canary_flux.exec .canary/cache/canary-flux/<session>/jobs/<job-id>
 
 Choosing Between canary flux and canary hpc
 -------------------------------------------

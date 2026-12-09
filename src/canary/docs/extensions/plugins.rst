@@ -136,9 +136,12 @@ How it works
 
 Canary serialises its full configuration, including the list of loaded plugins,
 into a JSON snapshot: once per session, in the session's ``config.json``, and in
-memory for each worker process.  Jobs and HPC batches receive the file in the
-``CANARYCFGFILE`` environment variable (a batch's is a layer over the session's),
-restore the configuration, and re-load every plugin listed in it.
+memory for each worker process.  Jobs receive the file in the ``CANARYCFGFILE``
+environment variable, and an HPC batch (``python3 -m canary_hpc.exec BATCH_DIR``) or a
+``canary flux run`` job (``python3 -m canary_flux.exec JOB_DIR``) loads the one in its
+directory, a layer over the session's.  Each restores the configuration, including the
+options of the command that started the session, so ``canary.config.getoption`` answers
+there as it does in the parent, and re-loads every plugin listed in it.
 
 ``PYTHONPATH`` is forwarded automatically with all relative entries resolved
 to absolute paths against the invocation directory, so plugin modules that are
@@ -146,9 +149,7 @@ importable in the parent are importable in the child even when the child runs
 from a different working directory (e.g. inside an HPC batch workspace).
 
 If a plugin fails to load in a child process it is downgraded to a ``WARNING``
-and the child continues without it — it does not crash the batch.  If you need
-load failures to be hard errors, pass ``-p MODULE`` explicitly on the inner
-``canary hpc exec`` invocation (rarely needed in practice).
+and the child continues without it — it does not crash the batch.
 
 Diagnosing hooks that do not fire in HPC jobs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

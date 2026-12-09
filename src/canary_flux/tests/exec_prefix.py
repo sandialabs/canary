@@ -5,7 +5,7 @@
 """``--exec-prefix`` with ``canary flux run``: set aside in the parent, put back in each job.
 
 Flux is faked: the allocation is a no-op and the backend runs each submitted
-``canary flux exec`` command line in a subprocess, with the job's environment.
+``python3 -m canary_flux.exec`` command line in a subprocess.
 """
 
 import contextlib
@@ -121,3 +121,46 @@ def test_flux_run_forwards_exec_prefix(source, tmp_path, monkeypatch):
             assert ran_in.name == f"test_{i}"
             assert str(prefix) not in (job_dir / "testcase.lock").read_text()
             assert Path(os.readlink(Path("TestResults") / f"test_{i}")) == job_dir.absolute()
+
+
+OPTION_PLUGIN = """\
+import os
+import canary
+
+
+@canary.hookimpl
+def canary_addoption(parser):
+    parser.add_argument(
+        "--probe-count", dest="probe_count", type=int, command="flux::run", group="probe",
+        help="N",
+    )
+
+
+@canary.hookimpl
+def canary_runteststart(case):
+    with open(os.path.join(os.environ["PROBE_DIR"], case.name + ".probe"), "w") as fh:
+        fh.write(str(canary.config.getoption("probe_count")))
+"""
+
+
+def test_a_flux_job_reads_the_options_of_the_run(tmp_path, monkeypatch):
+    """A plugin's ``canary flux run`` option reaches the jobs, which run in their own
+    processes (``canary_flux.exec``) from the configuration the run wrote."""
+    monkeypatch.setattr(hpc_connect, "get_backend", lambda name, **kwargs: FakeBackend())
+    allocation = types.ModuleType("hpcc_flux.allocation")
+    setattr(allocation, "FluxAllocation", FakeAllocation)
+    monkeypatch.setitem(sys.modules, "hpcc_flux", types.ModuleType("hpcc_flux"))
+    monkeypatch.setitem(sys.modules, "hpcc_flux.allocation", allocation)
+    monkeypatch.setenv("PROBE_DIR", str(tmp_path))
+    plugin = tmp_path / "probe_plugin.py"
+    plugin.write_text(OPTION_PLUGIN)
+    with working_dir(str(tmp_path / "src"), create=True):
+        for i in range(2):
+            Path(f"test_{i}.pyt").write_text(BODY)
+        flux = CanaryCommand("flux", in_process=True)
+        flux.add_default_args("-p", str(plugin))
+        cp = flux("run", "-w", "--probe-count", "5", ".")
+        assert cp.returncode == 0, cp.stdout
+    probes = sorted(tmp_path.glob("*.probe"))
+    assert len(probes) == 2
+    assert {probe.read_text() for probe in probes} == {"5"}

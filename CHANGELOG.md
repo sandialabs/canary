@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.9: batches run from their directories, plugin options in batches, pools as written, batch.lock names submit.sh
+## 26.12.9: batches and Flux jobs run from their directories, plugin options in batches, pools as written, batch.lock names submit.sh
 
 Breaking changes:
 
@@ -12,14 +12,20 @@ Breaking changes:
   one command, and exports only `PYTHONPATH`.  To debug a batch, run its `submit.sh`
   again, or `python3 -m canary_hpc.exec .canary/sessions/<session>/hpc.batches/<batch>`
   with the Python it names.
+- **A `canary flux run` job runs with `python3 -m canary_flux.exec JOB_DIR`,** in place of
+  `canary -C WORKSPACE flux exec --session SESSION JOB`; `canary flux exec` is gone.
+  `canary flux run` writes `job.json`, `environment.json` and `config.json` to each job's
+  submit directory (`<cache>/canary-flux/<session>/jobs/<job>`), and the job runs from
+  them, as a batch does.
 
 Other changes:
 
-- **The options of a run reach the jobs in its HPC batches.**  A plugin option such as
-  `canary run -b scheduler=slurm --my-option 3` read with
-  `canary.config.getoption("my_option")` gave `None` in a batch's jobs, because the
-  `canary hpc exec` command line replaced the run's options.  The jobs now see the run's
-  options, as the jobs of a local run do.  `--hpc-allow-hyperthreading`, `--workers` and `-d` are no longer passed on to
+- **The options of a run reach the jobs in its HPC batches and Flux jobs.**  A plugin
+  option such as `canary run -b scheduler=slurm --my-option 3` read with
+  `canary.config.getoption("my_option")` gave `None` in a batch's jobs, and in
+  `canary flux run`'s, because the `canary hpc exec` and `canary flux exec` command lines
+  replaced the run's options.  The jobs now see the run's options, as the jobs of a local
+  run do.  `--hpc-allow-hyperthreading`, `--workers` and `-d` are no longer passed on to
   batches: they are in the batch's configuration.
 - **A process that runs from a saved configuration runs on its resource pool as
   written.**  A batch, a Flux job and a job process take the pool their `config.json`
