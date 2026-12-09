@@ -231,7 +231,7 @@ def run_batch(
 ) -> int:
     """Run exactly the specs *spec_ids* in *workspace*'s existing *session*.
 
-    What ``canary hpc exec`` runs for one batch of a session, with at most *workers* jobs
+    What ``canary_hpc.exec`` runs for one batch of a session, with at most *workers* jobs
     at a time.  The specs' upstreams load (they are in the session) but are masked: they
     ran, or run, elsewhere.  Every spec runs (``only="all"``).  Returns the session's exit
     code.

@@ -20,7 +20,7 @@ from .batching import BatchingSpec
 
 logger = canary.get_logger(__name__)
 
-#: Propagates the hyperthreading choice to the ``hpc exec`` subprocess.
+#: The default of ``--hpc-allow-hyperthreading``.
 CANARY_HPC_ALLOW_HYPERTHREADING_ENV = "CANARY_HPC_ALLOW_HYPERTHREADING"
 
 

@@ -27,9 +27,9 @@
         "count=max": "Create the maximum number of batches allowed by the selected layout."
       },
       "workspace_layout": {
-        "batch_lock": ".canary/sessions/<session>/batches/<id[:7]>/batch.lock",
-        "batch_script": ".canary/sessions/<session>/batches/<id[:7]>/canary-inp.sh",
-        "batch_stdout": ".canary/sessions/<session>/batches/<id[:7]>/canary-out.txt",
+        "batch_lock": ".canary/sessions/<session>/hpc.batches/<id[:7]>/batch.lock",
+        "batch_script": ".canary/sessions/<session>/hpc.batches/<id[:7]>/submit.sh",
+        "batch_stdout": ".canary/sessions/<session>/hpc.batches/<id[:7]>/canary-out.txt",
         "note": "Batch directories are session-scoped artifacts under .canary/sessions/, not under .canary/cache/."
       }
     },

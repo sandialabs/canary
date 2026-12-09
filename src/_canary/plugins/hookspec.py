@@ -608,7 +608,7 @@ def canary_runtests_finish(runner: "Runner") -> None:
     """Called after all jobs in ``runner`` have been executed, before reporting.
 
     The companion of :func:`canary_runtests_start`.  It fires in the process
-    that executed the jobs (including nested runs such as ``canary hpc exec``),
+    that executed the jobs (including an HPC batch, which ``canary_hpc.exec`` runs),
     from the ``finally`` block of the session driver, so it runs on normal
     completion as well as on exceptions, session timeouts, and interrupts.
     Unfinished jobs have already been given a terminal status when this hook is

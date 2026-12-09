@@ -355,13 +355,9 @@ class CanaryHPCConductor:
 
     @staticmethod
     def _backend_options() -> dict[str, Any]:
-        """Resolve backend options and export them for the exec subprocess."""
-        from . import allow_hyperthreading
+        """The options the backend is constructed with."""
         from . import backend_options
-        from .argparsing import CANARY_HPC_ALLOW_HYPERTHREADING_ENV
 
-        if allow_hyperthreading():
-            os.environ[CANARY_HPC_ALLOW_HYPERTHREADING_ENV] = "1"
         return backend_options()
 
     def backend_count_per_node(self, rtype: str) -> int:

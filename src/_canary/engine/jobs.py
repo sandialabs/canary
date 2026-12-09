@@ -52,7 +52,7 @@ def construct_jobs(workspace: "Workspace", specs: list["JobSpec"], session: Path
 def refresh_masked_jobs(jobs: list[Job]) -> None:
     """Reload state of masked jobs from lock files.
 
-    Nested canary processes (for example, ``canary hpc exec`` running inside
+    Nested canary processes (for example, an HPC batch, ``canary_hpc.exec``, inside
     a scheduler allocation) load upstream results from the workspace
     database, which only the top-level process writes, and it writes them
     asynchronously.  The lock file is written directly by whichever process

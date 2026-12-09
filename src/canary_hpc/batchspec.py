@@ -41,7 +41,7 @@ logger = canary.get_logger(__name__)
 BATCH_WALL_PENALTY: float = 1.25
 
 #: Floor, in seconds, on every automatic scheduler wall limit.  A batch also pays for
-#: allocation, environment setup and starting ``canary hpc exec`` -- seconds to minutes on
+#: allocation, environment setup and starting ``canary_hpc.exec`` -- seconds to minutes on
 #: a network filesystem -- so a batch of fast jobs (whose history estimates are near zero)
 #: would otherwise get a wall limit, and a 2x backstop, shorter than its own startup.
 MIN_BATCH_WALL: float = 300.0
@@ -122,7 +122,7 @@ class TestBatch(BaseJob):
         self.session = self.spec.session
         self.workspace = workspace
         self.lockfile = self.workspace.joinpath("batch.lock")
-        self.script = "canary-inp.sh"
+        self.script = "submit.sh"
         self.stdout = "canary-out.txt"
         self.runtime: float = self.find_approximate_runtime()
         self.state = JobState()

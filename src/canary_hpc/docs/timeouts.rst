@@ -90,7 +90,7 @@ Timeout Multiplier
 
 **Behavior**:
 
-- ``canary hpc exec`` kills a job at ``M`` times its timeout
+- The batch (``python3 -m canary_hpc.exec``) kills a job at ``M`` times its timeout
 - A single-job batch requests ``M`` times the job's timeout as its wall limit
 - A multi-job batch's wall limit, sized from runtime estimates, is capped at ``M`` times
   the sum of its jobs' timeouts; the estimates themselves are not multiplied

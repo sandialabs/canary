@@ -86,22 +86,21 @@ Examples:
    canary hpc log abc123
    canary hpc log
 
-canary hpc exec
----------------
+Running a batch: python3 -m canary_hpc.exec
+--------------------------------------------
 
-``canary hpc exec`` runs a batch inside its batch workspace. This is usually
-called by the scheduler job script, not by a user directly.
+A batch's ``submit.sh`` runs ``python3 -m canary_hpc.exec BATCH_DIR`` on the batch's
+allocation.  It is internal: ``canary hpc run`` writes it, and it takes only the batch's
+directory.  Everything else comes from that directory: the configuration, plugins,
+options and resource pool in ``config.json``, and the environment variables in
+``environment.json``.  Nothing in the shell or on the machine it runs on adds to them.
+
+To debug a batch, run its ``submit.sh`` again, or the same command with the Python it
+names:
 
 .. code-block:: console
 
-   canary hpc exec [options]
-
-Examples:
-
-.. code-block:: console
-
-   canary hpc exec --workspace=/path/to/batches/abc1234 --backend=slurm
-   canary hpc exec --workspace=/path/to/batches/abc1234 --workers=4
+   python3 -m canary_hpc.exec .canary/sessions/<session>/hpc.batches/<batch>
 
 canary hpc help
 ---------------

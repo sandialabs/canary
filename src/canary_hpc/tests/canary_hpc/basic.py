@@ -196,15 +196,12 @@ def test_a_batch_configuration_is_its_pool_over_the_session_configuration(tmpdir
 
 
 def _batch_child_pool(config_file: str) -> list:
-    """The pool nodes a batch child builds from its configuration file."""
-    import argparse
-
+    """The pool nodes a batch child runs on, from its configuration file."""
     from _canary import config
     from _canary.config.config import read_snapshot_file
 
     with config.override():
         config._config._apply_snapshot(read_snapshot_file(config_file))  # ty: ignore[unresolved-attribute]
-        config._config.options = argparse.Namespace(hpc_cmd="exec")  # ty: ignore[unresolved-attribute]
         return config.resource_manager.get_pool().getstate()["nodes"]
 
 
@@ -521,6 +518,85 @@ def test_batched_hostile_environment_value_is_not_executed(tmpdir):
         for name in ("INJECTED", "INJECTED2", "INJECTED3"):
             hits = glob_files_in_session(name) + ([name] if os.path.exists(name) else [])
             assert not hits, f"command injection via batch environment: {hits}"
+
+
+OPTION_PLUGIN = """\
+import os
+import canary
+
+
+@canary.hookimpl
+def canary_addoption(parser):
+    parser.add_argument(
+        "--probe-count", dest="probe_count", type=int, command="run", group="probe", help="N"
+    )
+
+
+@canary.hookimpl
+def canary_runteststart(case):
+    pool = canary.config.resource_manager.get_pool()
+    with open(os.path.join(os.environ["PROBE_DIR"], case.name + ".probe"), "w") as fh:
+        fh.write(f"{canary.config.getoption('probe_count')} {pool.get_property('source')}")
+"""
+
+
+def test_a_batch_job_reads_the_options_of_the_run(tmpdir, monkeypatch):
+    """A plugin's run option reaches the jobs in a batch, as it reaches local jobs."""
+    with working_dir(tmpdir.strpath, create=True):
+        write_basic_tests(1)
+        with open("probe_plugin.py", "w") as fh:
+            fh.write(OPTION_PLUGIN)
+        monkeypatch.setenv("PROBE_DIR", os.getcwd())
+        run = CanaryCommand("run", in_process=True)
+        run.add_default_args("-p", os.path.abspath("probe_plugin.py"))
+        cp = run("-w", "-b", "scheduler=shell", "--probe-count", "3", ".")
+        assert_success(cp)
+        probes = glob.glob("*.probe")
+        assert probes
+        for probe in probes:
+            assert open(probe).read() == "3 hpc-batch"
+
+
+def test_a_batch_runs_again_from_its_directory(tmpdir, monkeypatch):
+    """``python3 -m canary_hpc.exec BATCH_DIR`` reruns a batch with what the batch recorded."""
+    import sys
+
+    with working_dir(tmpdir.strpath, create=True):
+        write_basic_tests(1)
+        with open("probe_plugin.py", "w") as fh:
+            fh.write(OPTION_PLUGIN)
+        monkeypatch.setenv("PROBE_DIR", os.getcwd())
+        run = CanaryCommand("run", in_process=True)
+        run.add_default_args("-p", os.path.abspath("probe_plugin.py"))
+        assert_success(run("-w", "-b", "scheduler=shell", "--probe-count", "3", "."))
+        (batch_dir,) = {os.path.dirname(f) for f in glob_files_in_session("batch.lock")}
+        environment = json.load(open(os.path.join(batch_dir, "environment.json")))
+        assert environment["CANARY_HPC_BATCH"].startswith(os.path.basename(batch_dir))
+        for probe in glob.glob("*.probe"):
+            os.remove(probe)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CANARY")}
+        relative = os.path.relpath(batch_dir)
+        cp = subprocess.run(
+            [sys.executable, "-m", "canary_hpc.exec", relative],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert cp.returncode == 0, cp.stdout + cp.stderr
+        probes = glob.glob("*.probe")
+        assert probes
+        for probe in probes:
+            assert open(probe).read() == "3 hpc-batch"
+
+
+def test_canary_hpc_exec_rejects_a_directory_that_is_not_a_batch(tmpdir):
+    import sys
+
+    cp = subprocess.run(
+        [sys.executable, "-m", "canary_hpc.exec", tmpdir.strpath], capture_output=True, text=True
+    )
+    assert cp.returncode != 0
+    assert "is not an HPC batch directory" in cp.stdout + cp.stderr
 
 
 LEAF = """\

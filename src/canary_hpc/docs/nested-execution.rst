@@ -19,7 +19,7 @@ Nested Execution Model
 
 **Inner Execution** (Batch Workspace):
 
-- ``canary hpc exec`` command
+- ``python3 -m canary_hpc.exec BATCH_DIR``
 - Batch-local resource pool
 - Job execution with allocated resources
 - Result generation and collection
@@ -27,6 +27,8 @@ Nested Execution Model
 **Communication**:
 
 - Batch workspace contains metadata and configuration
+- ``config.json`` holds the batch's configuration, options, plugins and resource pool
+- ``environment.json`` holds the environment variables the batch runs with
 - ``resource_pool.json`` defines batch-local resources
 - ``batch.lock`` records batch state
 - Results copied back to submission host
@@ -37,21 +39,21 @@ Nested Execution Flow
 1. **Batch Submission**:
    - Outer execution creates batch workspace
    - Batch submitted to HPC scheduler
-   - Input script prepared for nested execution
+   - Submit script (``submit.sh``) prepared for nested execution
 
 2. **Scheduler Job Start**:
    - Scheduler allocates resources
    - Scheduler starts job execution
-   - Input script executed
+   - Submit script executed
 
 3. **Nested Canary Invocation**:
-   - ``canary -C <workspace> hpc exec``
-   - Batch workspace path passed via ``--workspace`` option
-   - Backend specified via ``--backend``
+   - ``python3 -m canary_hpc.exec <batch-workspace>``
+   - The batch workspace is the only argument
 
 4. **Batch Execution**:
-   - Nested Canary loads batch workspace
-   - Batch-local resource pool loaded
+   - Sets the variables in ``environment.json``
+   - Loads the configuration in ``config.json``, and nothing else
+   - Batch-local resource pool loaded as written
    - Jobs selected and filtered
    - Jobs executed with batch resources
 
@@ -68,45 +70,37 @@ Nested Execution Command
 
 .. code-block:: console
 
-   canary -C <batch-workspace> hpc exec \
-     --backend=<backend> \
-     --workspace=<batch-workspace>
+   python3 -m canary_hpc.exec <batch-workspace>
 
-**Components**:
-
-- ``-C <batch-workspace>``: Canary configuration directory
-- ``hpc exec``: HPC execution subcommand
-- ``--backend``: HPC backend name
-- ``--workspace``: Batch workspace path (required)
-
-**Example**:
+The batch workspace is ``.canary/sessions/<session>/hpc.batches/<batch>``.  A relative
+path is resolved against the current directory, so a batch can be run again by hand to
+debug it, with the Python that its ``submit.sh`` names:
 
 .. code-block:: console
 
-   canary -C /path/to/workspace hpc exec \
-     --backend=slurm \
-     --workspace=/path/to/workspace/sessions/session1/batches/abc1234
+   python3 -m canary_hpc.exec .canary/sessions/2026-12-09T10-00-00.000000/hpc.batches/abc1234
+
+The batch runs with the configuration, options, plugins and resource pool in its
+``config.json`` and the variables in its ``environment.json``, as written.  Options of
+``canary run`` that plugins add reach the batch's jobs, as they reach the jobs of a local
+run.  ``--oversubscribe`` and GPU discovery were applied when the pool was built, and are
+not applied again.
 
 Nested Execution Implementation
 --------------------------------
 
-**CanaryHPCExecutor**:
+``canary_hpc.exec`` handles batch execution:
 
-The nested executor handles batch execution:
-
-1. **Workspace Loading**:
-   - Loads parent workspace
-   - Loads batch workspace
-   - Loads batch configuration
+1. **Set-up**:
+   - Sets the variables in ``environment.json``
+   - Loads ``config.json`` (``lifecycle.resume``) and runs ``canary_configure``
 
 2. **Job Selection**:
-   - Selects jobs in batch
+   - Selects the jobs ``batch.lock`` lists
    - Masks jobs not in batch
-   - Validates job requirements
 
 3. **Resource Management**:
-   - Loads batch-local resource pool
-   - Validates resource allocation
+   - Runs on the batch-local resource pool in ``config.json``
    - Provides resources to jobs
 
 4. **Execution**:
@@ -118,17 +112,18 @@ The nested executor handles batch execution:
 
 .. code-block:: python
 
-   # Simplified from canary_hpc/executor.py (``canary hpc exec``)
-   def run(self, args):
-       workspace = canary.Workspace.load(start=self.workspace)
-
-       # Load the batch's specs; jobs outside the batch are masked
-       specs = workspace.db.load_specs(ids=self.jobs, include_upstreams=True)
-       self.modify_specs(specs)
-
-       # Execute the batch in the parent's session
-       session = Engine(workspace).run(specs, session=self.session, only="all")
-       return session.returncode
+   # Simplified from canary_hpc/exec.py
+   def run_batch_dir(batch_dir):
+       os.environ.update(json.loads((batch_dir / "environment.json").read_text()))
+       ctx = lifecycle.resume(batch_dir / "config.json")
+       lifecycle.start(ctx)
+       try:
+           cfg = TestBatch.loadconfig(batch_dir)
+           workspace = canary.Workspace.load(start=batch_dir)
+           # Jobs outside the batch are masked; run in the parent's session
+           return run_batch([job["id"] for job in cfg["jobs"]], cfg["session"], workspace)
+       finally:
+           lifecycle.shutdown(ctx)
 
 Job Selection in Nested Execution
 ----------------------------------

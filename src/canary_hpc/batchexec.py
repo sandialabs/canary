@@ -25,6 +25,7 @@ from _canary.util import json_helper
 from _canary.util.envtransport import pack_environment
 from _canary.util.multiprocessing import SimpleQueue
 
+from .exec import ENVIRONMENT_FILE
 from .walltime import WallTimeError
 from .walltime import pinned_wall_seconds
 
@@ -90,6 +91,10 @@ class HPCConnectRunner:
             raise ValueError(f"Invalid batch name template {template!r}: {exc}") from exc
 
     def rc_environ(self, batch: "TestBatch") -> dict[str, str | None]:
+        """The environment variables the batch runs with, ``None`` unsetting one.
+
+        Writes the batch's configuration to its ``config.json`` too.
+        """
         variables: dict[str, str | None] = dict(batch.variables)
         level = int(os.getenv("CANARY_LEVEL", "0"))
         variables.update(
@@ -119,7 +124,6 @@ class HPCConnectRunner:
             data["exec_prefix"] = exec_prefix
         with open(f, "w") as fh:
             fh.write(json_helper.dumps(layer, indent=2))
-        variables[canary.config.CONFIG_ENV_FILENAME] = str(f)
         return variables
 
     def batch_pool_layer(self, pool: dict[str, Any]) -> dict[str, Any]:
@@ -130,8 +134,8 @@ class HPCConnectRunner:
     def _absolute_pythonpath() -> str | None:
         """Return ``PYTHONPATH`` with every entry resolved to an absolute path.
 
-        The batch child runs ``python -m canary -C <workspace> hpc exec ...`` in
-        the batch workspace, not the directory canary was invoked from, so
+        The batch runs (``python -m canary_hpc.exec BATCH_DIR``) in its batch
+        directory, not the directory canary was invoked from, so
         relative ``PYTHONPATH`` entries would not resolve there.  Resolve them
         against the invocation directory so the child imports the same modules.
         """
@@ -574,6 +578,12 @@ class HPCConnectBatchRunner(HPCConnectRunner):
         invocation = self.canary_invocation(batch)
         node_count = self.nodes_required(batch)
         variables["CANARY_HPC_NODE_COUNT"] = str(node_count)
+        f = batch.workspace.joinpath(ENVIRONMENT_FILE)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(variables, indent=2, sort_keys=True))
+        # canary_hpc.exec sets the rest from environment.json; Python must have the
+        # path before it starts, to import canary_hpc.exec.
+        script_env = {"PYTHONPATH": variables["PYTHONPATH"]} if "PYTHONPATH" in variables else {}
         totals = self.resource_totals(batch)
         submit_args = self.scheduler_args(batch)
         estimated = batch.wall_limit(submit_args=submit_args)
@@ -581,11 +591,11 @@ class HPCConnectBatchRunner(HPCConnectRunner):
         # hpc-connect backends write `export NAME="value"` without escaping, so
         # values containing quotes, `$`, backticks, backslashes or newlines would
         # break the script or execute commands.  Ship those encoded instead.
-        variables = pack_environment(variables)
+        script_env = pack_environment(script_env)
         hpc_job = hpc_connect.JobSpec(
             name=self.batch_job_name(batch),
             commands=[invocation],
-            script_name="submit.sh",
+            script_name=batch.script,
             nodes=node_count,
             cpus=totals.get("cpus"),
             # Pass an explicit 0 (not None) when the batch requests no GPUs.
@@ -596,7 +606,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
             # An explicit 0 unambiguously means "no GPUs requested".
             gpus=totals.get("gpus", 0),
             time_limit=estimated,
-            env=variables,
+            env=script_env,
             output=str(batch.workspace.joinpath(batch.stdout)),
             error=str(batch.workspace.joinpath(batch.stdout)),
             workspace=batch.workspace.dir,
@@ -638,22 +648,6 @@ class HPCConnectBatchRunner(HPCConnectRunner):
             )
 
     def canary_invocation(self, batch: "TestBatch") -> str:
-        """Write the canary invocation used to run this batch."""
-        from . import allow_hyperthreading
-
-        # Forward on the CLI: the scheduler job runs with a fresh environment.
-        default_args = ["-C", str(batch.workspace.dir)]
-        if canary.config.get("debug"):
-            default_args.append("-d")
-        if allow_hyperthreading():
-            default_args.append("--hpc-allow-hyperthreading")
-        args: list[str] = [sys.executable, "-m", "canary", *default_args, "hpc", "exec"]
-        n = canary.config.getoption("hpc_batch_workers") or -1
-        args.extend(
-            [
-                f"--workers={n}",
-                f"--backend={self.backend.name}",
-                f"--workspace={batch.workspace.dir}",
-            ]
-        )
-        return shlex.join(args)
+        """The command that runs this batch; ``canary_hpc.exec`` takes the rest from the
+        batch directory."""
+        return shlex.join([sys.executable, "-m", "canary_hpc.exec", str(batch.workspace.dir)])

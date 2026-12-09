@@ -67,8 +67,9 @@ Points to know
   root, the session, cache and reports directories, and ``record``.
   ``default_runtests`` is registered ``trylast``, so a plugin backend runs
   first.
-* **Batch backends run** ``app.run_batch``. ``canary hpc exec`` runs one
-  batch's specs inside the existing session. Each batch job calls
+* **Batch backends run** ``app.run_batch``. ``python3 -m canary_hpc.exec``
+  runs one batch's specs inside the existing session, set up with
+  ``lifecycle.resume`` from the batch's ``config.json`` alone. Each batch job calls
   ``app.run_batch(spec_ids, session, workspace)``, which masks the batch's
   upstream jobs and runs with ``only="all"``.
 * **The API and TUI run the same way.** ``/canary/run`` is a ``work``

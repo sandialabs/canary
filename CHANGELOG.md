@@ -1,9 +1,26 @@
 # Changelog
 
-## 26.12.9: processes started from a saved configuration run on its pool as written
+## 26.12.9: batches run from their directories, plugin options in batches, pools as written, batch.lock names submit.sh
+
+Breaking changes:
+
+- **An HPC batch runs with `python3 -m canary_hpc.exec BATCH_DIR`,** in place of `canary
+  -C BATCH_DIR hpc exec --workers=N --backend=B --workspace=BATCH_DIR`; `canary hpc exec`
+  is gone.  The batch takes everything else from its directory: its configuration,
+  options, plugins and resource pool from `config.json`, and its environment variables
+  from the new `environment.json`.  `submit.sh` holds the scheduler's directives and that
+  one command, and exports only `PYTHONPATH`.  To debug a batch, run its `submit.sh`
+  again, or `python3 -m canary_hpc.exec .canary/sessions/<session>/hpc.batches/<batch>`
+  with the Python it names.
 
 Other changes:
 
+- **The options of a run reach the jobs in its HPC batches.**  A plugin option such as
+  `canary run -b scheduler=slurm --my-option 3` read with
+  `canary.config.getoption("my_option")` gave `None` in a batch's jobs, because the
+  `canary hpc exec` command line replaced the run's options.  The jobs now see the run's
+  options, as the jobs of a local run do.  `--hpc-allow-hyperthreading`, `--workers` and `-d` are no longer passed on to
+  batches: they are in the batch's configuration.
 - **A process that runs from a saved configuration runs on its resource pool as
   written.**  A batch, a Flux job and a job process take the pool their `config.json`
   holds, which the session (or `canary hpc run`, for a batch) built, without building it
@@ -11,6 +28,8 @@ Other changes:
   discovery does not run.  Before, a single-node batch whose pool had no GPUs got the
   compute node's GPUs from `-p canary_nvidia` or `-p canary_amd`; it now gets the GPUs
   its pool has.
+- **`batch.lock` names the batch's script `submit.sh`,** the file the scheduler runs; its
+  `files.script` said `canary-inp.sh`, a file no batch has.
 
 ## 26.12.8: resource-pool configuration, session config.json, finish hooks after failures, environment variables for config sections, exec prefix setting, exec prefix under flux and canary exec, node id lists, -r requests a pool, timeout and cache sections, app.bootstrap, canary hpc info --backend, serve from Python, timeout fixes
 

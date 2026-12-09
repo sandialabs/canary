@@ -1,0 +1,92 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+"""Run one HPC batch on its allocation: ``python3 -m canary_hpc.exec BATCH_DIR``.
+
+The batch's ``submit.sh`` runs this on the compute nodes, and it is how to rerun a batch
+by hand to debug it.  Everything comes from *BATCH_DIR*, which ``canary hpc run`` (or
+``canary run -b ...``) wrote:
+
+- ``environment.json``: the environment variables the batch runs with;
+- ``config.json``: the batch's configuration, a layer over the session's that sets the
+  batch's resource pool.  Its configuration, plugins, options and pool are used as
+  written; nothing on this machine or in this shell adds to them;
+- ``batch.lock``: the batch's session and jobs.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+#: The file in a batch directory that holds the environment the batch runs with.
+ENVIRONMENT_FILE = "environment.json"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python3 -m canary_hpc.exec",
+        description="Run the HPC batch in BATCH_DIR (internal: submit.sh runs it)",
+    )
+    parser.add_argument("batch_dir", metavar="BATCH_DIR", help="The batch's directory")
+    args = parser.parse_args(argv)
+    return run_batch_dir(args.batch_dir)
+
+
+def run_batch_dir(path: str | os.PathLike[str]) -> int:
+    """Run the batch in the directory *path* and return its exit code."""
+    from _canary.app import lifecycle
+
+    batch_dir = Path(path).absolute()
+    if not batch_dir.joinpath("batch.lock").is_file():
+        raise ValueError(f"{str(path)!r} is not an HPC batch directory (it has no batch.lock)")
+    environ = json.loads(batch_dir.joinpath(ENVIRONMENT_FILE).read_text())
+    for name, value in environ.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    os.chdir(batch_dir)
+    ctx = lifecycle.resume(batch_dir / "config.json")
+    try:
+        lifecycle.start(ctx)
+        return _run(batch_dir)
+    finally:
+        lifecycle.shutdown(ctx)
+
+
+def _run(batch_dir: Path) -> int:
+    import canary
+    from _canary.app.run import run_batch
+
+    from .batchspec import TestBatch
+
+    logger = canary.get_logger(__name__)
+    pool = canary.config.resource_manager.get_pool()
+    if (source := pool.get_property("source")) != "hpc-batch":
+        raise ValueError(f"{batch_dir}: expected a batch resource pool, got one from {source!r}")
+    cfg = TestBatch.loadconfig(str(batch_dir))
+    batch: str = cfg["id"]
+    if batch != os.environ.get("CANARY_BATCH_ID"):
+        raise ValueError(
+            f"{batch_dir}: CANARY_BATCH_ID={os.environ.get('CANARY_BATCH_ID')!r} "
+            f"does not name the batch, {batch!r}"
+        )
+    jobs = [job["id"] for job in cfg["jobs"]]
+    n = len(jobs)
+    logger.info(f"Selected {n} {canary.string.pluralize('test', n)} from batch {batch}")
+    workspace = canary.Workspace.load(start=batch_dir)
+    logger.trace(
+        f"hpc exec: batch {batch[:7]} session {cfg['session']} "
+        f"backend {pool.get_property('backend')}"
+    )
+    f = workspace.logs_dir / f"canary.{batch[:7]}.log"
+    canary.logging.add_handler(canary.logging.json_file_handler(f))
+    workers = canary.config.getoption("hpc_batch_workers") or -1
+    return run_batch(jobs, cfg["session"], workspace, workers=workers)
+
+
+if __name__ == "__main__":
+    from _canary.main import run_entry_point
+
+    raise SystemExit(run_entry_point(main))

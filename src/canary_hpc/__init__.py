@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from .batchspec import TestBatch
 
 
-__all__ = ["CanaryHPCBatchSpec", "CanaryHPCConductor", "CanaryHPCExecutor"]
+__all__ = ["CanaryHPCBatchSpec", "CanaryHPCConductor"]
 
 
 def __getattr__(name: str) -> Any:
@@ -36,10 +36,6 @@ def __getattr__(name: str) -> Any:
         from .conductor import CanaryHPCConductor
 
         return CanaryHPCConductor
-    if name == "CanaryHPCExecutor":
-        from .executor import CanaryHPCExecutor
-
-        return CanaryHPCExecutor
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -50,7 +46,7 @@ def allow_hyperthreading() -> bool:
     """Whether the slurm backend should count hardware threads as CPUs.
 
     Reads canary config (set by ``--allow-hyperthreading`` / ``-b
-    allow_hyperthreading``), falling back to the env var for subprocesses.
+    allow_hyperthreading``), falling back to ``$CANARY_HPC_ALLOW_HYPERTHREADING``.
     """
     if canary.config.getoption("hpc_allow_hyperthreading", False):
         return True
@@ -104,9 +100,9 @@ def canary_addoption(parser: "canary.Parser") -> None:
     )
     add_hpc_arguments(LegacyParserAdapter(parser))
     # ``canary hpc run`` builds its own parser, so core run options added by
-    # plugins are not inherited; offer the execution prefix explicitly.  The
-    # conductor forwards it to ``canary hpc exec``, where the jobs execute.
-    add_exec_prefix_option(parser, command=["hpc::run", "hpc::exec"])
+    # plugins are not inherited; offer the execution prefix explicitly.  The batch's
+    # configuration keeps it for the jobs, which run in the batch (canary_hpc.exec).
+    add_exec_prefix_option(parser, command="hpc::run")
     add_oversubscribe_option(parser, command="hpc::run")
     # Supplement (do not replace) the base `canary run --timeout` help with the HPC
     # queue type.  `-b queue_timeout=T` remains accepted for backward compatibility
@@ -284,8 +280,6 @@ class HPC(canary.CanarySubcommand):
     description = "Manage and run job batches on an HPC scheduler"
 
     def setup_parser(self, parser: canary.Parser):
-        from .executor import CanaryHPCExecutor
-
         subparsers = parser.add_subparsers(dest="hpc_cmd", title="subcommands", metavar="")
 
         p = subparsers.add_parser("run", help="Batch jobs and submit to HPC scheduler")
@@ -298,9 +292,6 @@ Slurm timeout types:\n\n
 """,
         )
         add_hpc_arguments(p.add_argument_group(title="Batched execution options"))
-
-        p = subparsers.add_parser("exec", help="Execute (run) the batch")
-        CanaryHPCExecutor.setup_parser(p)
 
         p = subparsers.add_parser("info", help="Show an HPC backend and its resource pool")
         p.add_argument(
@@ -327,7 +318,6 @@ Slurm timeout types:\n\n
         from _canary.cli.options import from_namespace
 
         from . import app
-        from .executor import CanaryHPCExecutor
 
         if args.hpc_cmd == "run":
             return app.run(from_namespace(app.HPCRunOptions, args))
@@ -339,14 +329,6 @@ Slurm timeout types:\n\n
             return 0
         elif args.hpc_cmd == "log":
             display_batch_log(args.batch_id)
-        elif args.hpc_cmd == "exec":
-            # Batch is being executed within an allocation
-            # register the CanaryHPCExector plugin so that executor.runtests is registered
-            backend_name = args.hpc_backend or canary.config.getoption("hpc_backend")
-            executor = CanaryHPCExecutor(
-                workspace=args.hpc_workspace, backend=backend_name, job=args.hpc_case
-            )
-            return executor.run(args)
         elif args.hpc_cmd == "help":
             self.extra_help(args)
         else:
@@ -365,9 +347,9 @@ def canary_resource_pool_fill(config: canary.Config) -> dict[str, Any] | None:
 
     Not ``tryfirst``: a pool another source fills first (``-r``, a configured pool) is
     not the backend's, and ``canary hpc run`` refuses it (:class:`CanaryHPCConductor`).
+    A batch (:mod:`canary_hpc.exec`) builds no pool: it runs on the one its configuration
+    holds.
     """
-    if config.getoption("hpc_cmd") == "exec":
-        return None  # the batch's pool is in its configuration
     backend = config.getoption("hpc_backend")
     if backend is None:
         return None

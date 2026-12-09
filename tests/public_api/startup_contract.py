@@ -122,8 +122,9 @@ def test_import_canary_does_not_load_pyyaml_or_psutil():
 def test_loading_the_plugins_does_not_import_hpc_connect():
     """Only ``canary hpc run`` and ``canary hpc info`` talk to the scheduler backend.
 
-    Every process loads the plugins, ``canary hpc exec`` on the compute nodes included;
-    ``hpc_connect`` (and the yaml and psutil it imports) loads only where it is used.
+    Every process loads the plugins, a batch (``canary_hpc.exec``) on the compute nodes
+    included; ``hpc_connect`` (and the yaml and psutil it imports) loads only where it is
+    used.
     """
     import subprocess
 

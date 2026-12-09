@@ -51,7 +51,7 @@ batch is set up and rewritten on every state change, so it can be read on its ow
      "workspace": ".canary/sessions/2026-12-01T08-03-35.645144/hpc.batches/16613fa",
      "jobs": [{"id": "d39455...", "name": "ok"}, {"id": "87d46b...", "name": "bad"}],
      "files": {
-       "script": ".../hpc.batches/16613fa/canary-inp.sh",
+       "script": ".../hpc.batches/16613fa/submit.sh",
        "stdout": ".../hpc.batches/16613fa/canary-out.txt"
      },
      "state": "finished",
@@ -128,14 +128,9 @@ resource_pool.json
 config.json
 ~~~~~~~~~~~
 
-**Purpose**: Configuration snapshot for nested execution
-
-**Content**:
-
-- Canary configuration
-- Batch-specific settings
-- Environment information
-- Execution parameters
+**Purpose**: The batch's configuration: a layer over the session's ``config.json`` that
+sets the batch's resource pool (and ``exec_prefix``).  The batch runs with the
+configuration, options, plugins and pool it records, as written.
 
 **Format**: JSON
 
@@ -144,54 +139,58 @@ config.json
 .. code-block:: json
 
    {
-     "config": {
-       "backend": "slurm",
-       "batch_spec": {
-         "layout": "flat",
-         "nodes": "same",
-         "duration": "30m"
-       },
-       "resources": {
-         "cpus": 8,
-         "nodes": 2
+     "layer_of": "../../config.json",
+     "data": {
+       "resource_pool": {
+         "allow_multinode": false,
+         "additional_properties": {"source": "hpc-batch", "backend": "slurm", "node_count": 1},
+         "nodes": [{"id": "0", "resources": {"cpus": [{"id": "0", "slots": 1}]}}]
        }
-     },
-     "environment": {
-       "CANARY_HPC_BACKEND": "slurm",
-       "CANARY_BATCH_ID": "abc1234"
      }
    }
 
-canary-inp.sh
-~~~~~~~~~~~~~
+environment.json
+~~~~~~~~~~~~~~~~
 
-**Purpose**: Input script for nested Canary execution
+**Purpose**: The environment variables the batch runs with (``null`` unsets one).
 
-**Content**:
+**Format**: JSON
 
-- Nested Canary command
-- Batch execution configuration
-- Environment setup
-- Execution parameters
+**Example**:
+
+.. code-block:: json
+
+   {
+     "CANARY_BATCH_ID": "16613fa2-5d0e-4b8e-9d55-1b0d2a3c4f5e",
+     "CANARY_DISABLE_KB": "1",
+     "CANARY_HPC_BATCH": "16613fa2-5d0e-4b8e-9d55-1b0d2a3c4f5e",
+     "CANARY_HPC_NODE_COUNT": "1",
+     "CANARY_LEVEL": "1",
+     "CANARY_LIVE": "0"
+   }
+
+submit.sh
+~~~~~~~~~
+
+**Purpose**: The script submitted to the scheduler.  It holds the scheduler's directives
+and one command, which runs the batch from its directory.  Only ``PYTHONPATH`` is
+exported, when set, since Python needs it to start; the batch sets the rest from
+``environment.json``.
 
 **Format**: Shell script
 
-**Example**:
+**Example** (the directives depend on the backend):
 
 .. code-block:: bash
 
    #!/bin/bash
-   # Canary HPC batch input script
-   # Batch ID: abc1234
-   # Backend: slurm
+   #SBATCH --nodes=1
+   #SBATCH --time=00:30:00
 
-   export CANARY_BATCH_ID="abc1234"
-   export CANARY_HPC_BACKEND="slurm"
+   /path/to/venv/bin/python3 -m canary_hpc.exec \
+     /path/to/workspace/.canary/sessions/2026-12-01T08-03-35.645144/hpc.batches/16613fa
 
-   canary -C /path/to/workspace hpc exec \
-     --batch-id=abc1234 \
-     --backend=slurm \
-     --workspace=/path/to/workspace
+Run ``submit.sh`` again (or the command in it) to debug a batch.
 
 canary-out.txt
 ~~~~~~~~~~~~~~

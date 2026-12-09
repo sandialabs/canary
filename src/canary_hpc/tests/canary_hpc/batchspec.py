@@ -213,7 +213,7 @@ def test_batch_setup_writes_allocation_to_lockfile(tmp_path):
     assert data["jobs"] == [{"id": "job-1", "name": "job-1"}]
     assert data["state"] == "pending"
     assert data["summary"] is None
-    assert data["files"]["script"].endswith("canary-inp.sh")
+    assert data["files"]["script"].endswith("submit.sh")
 
 
 def test_finished_batch_lock_reports_times_and_what_did_not_pass(tmp_path):
@@ -668,29 +668,25 @@ def _invocation_runner(tmp_path, jobs):
     return runner, make_batch(tmp_path, jobs)
 
 
-def test_canary_invocation_forwards_hyperthreading(tmp_path):
-    """--hpc-allow-hyperthreading is passed to the exec child when enabled."""
+def test_canary_invocation_is_the_batch_directory_alone(tmp_path):
+    """The batch runs from its directory: the options it runs with are in its config.json."""
+    import shlex
+    import sys
+
     import _canary.config as config
 
     runner, batch = _invocation_runner(tmp_path, [FakeJob(id="j1")])
     with config.override():
         config.options.hpc_allow_hyperthreading = True
+        config.options.hpc_batch_workers = 3
         invocation = runner.canary_invocation(batch)
 
-    assert "--hpc-allow-hyperthreading" in invocation
-    # It is a global option and must precede the `hpc exec` subcommand.
-    assert invocation.index("--hpc-allow-hyperthreading") < invocation.index(" hpc exec")
-
-
-def test_canary_invocation_omits_hyperthreading_when_disabled(tmp_path):
-    import _canary.config as config
-
-    runner, batch = _invocation_runner(tmp_path, [FakeJob(id="j1")])
-    with config.override():
-        config.options.hpc_allow_hyperthreading = False
-        invocation = runner.canary_invocation(batch)
-
-    assert "--hpc-allow-hyperthreading" not in invocation
+    assert shlex.split(invocation) == [
+        sys.executable,
+        "-m",
+        "canary_hpc.exec",
+        str(batch.workspace.dir),
+    ]
 
 
 # ---------------------------------------------------------------------------

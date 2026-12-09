@@ -652,7 +652,7 @@
           "agent_use": "Inspect outputs, perform post-processing, add measurements, and attach metadata."
         },
         "canary_runtests_finish": {
-          "purpose": "Runs once after every job in the session has a terminal status and before any canary_sessionfinish implementation. Fires in the process that executed the jobs (including nested runs such as canary hpc exec) from a finally block, so it also runs on exceptions, timeouts and interrupts.",
+          "purpose": "Runs once after every job in the session has a terminal status and before any canary_sessionfinish implementation. Fires in the process that executed the jobs (including an HPC batch, which canary_hpc.exec runs) from a finally block, so it also runs on exceptions, timeouts and interrupts.",
           "firstresult": false,
           "arguments": [
             "runner"
