@@ -9,7 +9,7 @@ pre-commit``.  ``pyproject.toml`` reads it from here (``[tool.setuptools.dynamic
 this file is the only place it is written and nothing is looked up at runtime.
 """
 
-__version__ = "26.12.8"
+__version__ = "26.12.9"
 version = __version__
 
 _major, _minor, _micro = (int(part) for part in __version__.split("."))

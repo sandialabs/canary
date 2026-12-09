@@ -18,7 +18,9 @@ canary with :func:`bootstrap` and ends it with :func:`shutdown`::
 
 :func:`bootstrap` is :func:`load` followed by :func:`configure`.  The command line calls
 the two separately: it can parse its main options (``-f``, ``-c``, ``-v``, ...) only
-after :func:`load` has loaded the plugins that add subcommands and options.
+after :func:`load` has loaded the plugins that add subcommands and options.  A process
+that runs work its parent wrote out (an HPC batch, a Flux job) starts with :func:`resume`,
+from the configuration file the parent wrote, instead.
 """
 
 import dataclasses
@@ -92,6 +94,18 @@ def load(options: BootstrapOptions) -> Context:
         config.pluginmanager.consider_plugin_spec(spec)
     config.set_bootstrap(dataclasses.asdict(options))
     return Context(options=options)
+
+
+def resume(file: str | os.PathLike[str]) -> Context:
+    """Set canary up as the configuration *file* (a ``config.json`` a session, a batch or
+    a job was given) records it, and nothing else; :func:`start` it next.
+
+    The file's configuration, plugins, options and resource pool are used as written: the
+    configuration scopes, ``CANARY_PLUGINS``, ``canaryhooks.py`` and main options that
+    :func:`bootstrap` applies are not.
+    """
+    config.load_snapshot_file(file)
+    return Context(options=BootstrapOptions())
 
 
 def configure(

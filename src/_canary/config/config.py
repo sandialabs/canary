@@ -194,6 +194,11 @@ class Config:
         self.resource_manager.clear()
         if resource_manager_snapshot := snapshot.get("resource_manager"):
             self.resource_manager.load_snapshot(resource_manager_snapshot)
+        elif "nodes" in (pool := self.data.get("resource_pool") or {}):
+            # A saved file holds the pool its process built (``save``), a batch's layer the
+            # batch's share of it.  Rebuilding it would apply --oversubscribe and GPU
+            # discovery a second time; the process runs on the pool as it was written.
+            self.resource_manager.load_snapshot({"resource_pool": pool})
 
     @staticmethod
     def _restore_sys_path(entries: list[str]) -> None:
@@ -557,12 +562,12 @@ def _nested(path: str, value: Any) -> dict[str, Any]:
     return data
 
 
-def read_snapshot_file(path: str | Path) -> dict[str, Any]:
+def read_snapshot_file(path: "str | os.PathLike[str]") -> dict[str, Any]:
     """Read a snapshot that :meth:`Config.save` wrote, or a layer over one.
 
     A layer, ``{"layer_of": FILE, "data": {...}}``, is the snapshot in *FILE* (relative to
     the layer's directory) with *data* merged over its data.  A layer that sets the
-    resource pool drops *FILE*'s built pool, so the pool is built from the layer's.
+    resource pool replaces *FILE*'s, and the process loading it runs on the layer's pool.
     """
     with open(path) as fh:
         snapshot = json.load(fh)

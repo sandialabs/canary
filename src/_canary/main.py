@@ -26,6 +26,8 @@ from .util.collections import contains_any
 from .util.rich import colorize
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .cli.base import CanarySubcommand
 
 
@@ -108,8 +110,6 @@ class CanaryMain:
         """Preparse the options that take effect before the command line is parsed: the
         plugins (which may add subcommands), ``-C``, ``--canary-dir`` and ``-d``."""
         global reraise
-        if contains_any(os.environ.keys(), "CANARY_RERAISE_ERRORS", "GITLAB_CI"):
-            reraise = True
         args = Parser(prog="canary").preparse(self.argv, addopts=True)
         if args.debug:
             reraise = True
@@ -218,23 +218,35 @@ def console_main() -> int:
 
     This function is not meant for programmable use; use `main()` instead.
     """
+    # Some CI/CD agents use yaml to describe jobs.  Quoting can get wonky between parsing the
+    # yaml and passing it to the shell.  So, we allow url encoded strings and unquote them
+    # here.
+    for i, arg in enumerate(sys.argv):
+        sys.argv[i] = urllib.parse.unquote(arg)
+    return run_entry_point(main)
+
+
+def run_entry_point(entry: "Callable[[], int]") -> int:
+    """Run *entry*, the body of a canary program, and return its exit code.
+
+    The command line and the internal entry points (``python -m canary_hpc.exec``) share
+    it, so that an error ends each with the same message and exit code.
+    """
     from .util import multiprocessing
     from .util.envtransport import restore_environment
 
+    global reraise
+    if contains_any(os.environ.keys(), "CANARY_RERAISE_ERRORS", "GITLAB_CI"):
+        reraise = True
     # Variables whose values are unsafe to embed in a batch script are shipped
     # base64-encoded (see util.envtransport); decode them before anything reads
     # the environment.
     restore_environment()
     multiprocessing.initialize()
 
-    # Some CI/CD agents use yaml to describe jobs.  Quoting can get wonky between parsing the
-    # yaml and passing it to the shell.  So, we allow url encoded strings and unquote them
-    # here.
     logger = logging.get_logger(__name__)
-    for i, arg in enumerate(sys.argv):
-        sys.argv[i] = urllib.parse.unquote(arg)
     try:
-        returncode = main()
+        returncode = entry()
         sys.stdout.flush()
         return returncode
     except BrokenPipeError:

@@ -54,7 +54,35 @@ def test_a_layer_is_its_base_with_its_data_merged_over(tmp_path, monkeypatch):
     snapshot = read_snapshot_file(layer)
     assert snapshot["data"]["timeout"]["mine"] == 8.0
     assert snapshot["data"]["resource_pool"]["nodes"][0]["id"] == "b0"
-    assert "resource_manager" not in snapshot  # the pool is built from the layer's
+    assert "resource_manager" not in snapshot  # the process runs on the layer's pool
     with config.override():
         config._config._apply_snapshot(snapshot)  # ty: ignore[unresolved-attribute]
         assert config.resource_manager.get_pool().node_ids() == ["b0"]
+
+
+def test_a_process_resumed_from_a_file_runs_on_its_pool_as_written(tmp_path, monkeypatch):
+    """No fill or update hook runs: ``--oversubscribe`` in the file's options and GPU
+    discovery were applied by the process that wrote the pool."""
+    from _canary.app import lifecycle
+    from _canary.plugins.hookspec import hookimpl
+
+    monkeypatch.setenv("CANARY_TESTING_CPUS", "2")
+    file = tmp_path / "config.json"
+    with config.override():
+        config.options.resource_pool_oversubscribe = {"cpus": 3}
+        config.save(file)
+        written = json.loads(file.read_text())["data"]["resource_pool"]
+        assert {cpu["slots"] for cpu in written["nodes"][0]["resources"]["cpus"]} == {3}
+
+    class Plugin:
+        @hookimpl(tryfirst=True)
+        def canary_resource_pool_fill(self, config):
+            raise AssertionError("a resumed process built a pool")
+
+    with config.override():
+        lifecycle.resume(file)
+        config.pluginmanager.register(Plugin(), "fill_probe")
+        assert config.file == str(file)
+        assert config.getoption("resource_pool_oversubscribe") == {"cpus": 3}
+        pool = config.resource_manager.get_pool().getstate()
+        assert {cpu["slots"] for cpu in pool["nodes"][0]["resources"]["cpus"]} == {3}

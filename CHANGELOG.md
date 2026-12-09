@@ -1,5 +1,17 @@
 # Changelog
 
+## 26.12.9: processes started from a saved configuration run on its pool as written
+
+Other changes:
+
+- **A process that runs from a saved configuration runs on its resource pool as
+  written.**  A batch, a Flux job and a job process take the pool their `config.json`
+  holds, which the session (or `canary hpc run`, for a batch) built, without building it
+  again: no pool hook runs, so `--oversubscribe` is not applied a second time and GPU
+  discovery does not run.  Before, a single-node batch whose pool had no GPUs got the
+  compute node's GPUs from `-p canary_nvidia` or `-p canary_amd`; it now gets the GPUs
+  its pool has.
+
 ## 26.12.8: resource-pool configuration, session config.json, finish hooks after failures, environment variables for config sections, exec prefix setting, exec prefix under flux and canary exec, node id lists, -r requests a pool, timeout and cache sections, app.bootstrap, canary hpc info --backend, serve from Python, timeout fixes
 
 Breaking changes:

@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import os
 import typing
 from contextlib import contextmanager
 
@@ -10,6 +11,7 @@ from .config import CONFIG_ENV_FILENAME
 from .config import Config
 from .config import ConfigError
 from .config import get_scope_filename
+from .config import read_snapshot_file
 
 __all__ = ["Config", "ConfigError", "CONFIG_ENV_CFG64", "CONFIG_ENV_FILENAME", "get_scope_filename"]
 
@@ -65,6 +67,14 @@ def load_snapshot(snapshot: dict[str, typing.Any]) -> None:
     global _config
     _config = None
     _config = Config.from_snapshot(snapshot)
+
+
+def load_snapshot_file(path: str | os.PathLike[str]) -> None:
+    """Load the configuration from the file :meth:`Config.save` wrote (or a layer over one),
+    which becomes :attr:`Config.file`, so the processes this one starts load it too."""
+    load_snapshot(read_snapshot_file(path))
+    assert _config is not None
+    _config.file = os.path.abspath(path)
 
 
 def get_timeout(name: str, default: float | None = None) -> float | None:
