@@ -19,20 +19,36 @@ from pathlib import Path
 import pytest
 
 from _canary.plugins.pluginmanager import CanaryPluginManager
+from _canary.plugins.pluginmanager import PluginAlreadyImportedError
 
 # --------------------------------------------------------------------------- #
 # Helpers                                                                      #
 # --------------------------------------------------------------------------- #
 
 
-@pytest.fixture
-def pm():
+def _new_pm() -> CanaryPluginManager:
     """A bare PluginManager without builtins (faster, no side-effects)."""
     from _canary.plugins import hookspec
 
     mgr = CanaryPluginManager(hookspec.project_name)
     mgr.add_hookspecs(hookspec)
     return mgr
+
+
+@pytest.fixture
+def pm():
+    return _new_pm()
+
+
+@pytest.fixture(autouse=True)
+def drop_imported_plugins(tmp_path_factory):
+    """Many tests here load plugins of the same name from their own tmp_path; a module
+    left in ``sys.modules`` is an error for the next test that loads that name."""
+    base = str(tmp_path_factory.getbasetemp())
+    yield
+    for name, module in list(sys.modules.items()):
+        if (getattr(module, "__file__", None) or "").startswith(base):
+            del sys.modules[name]
 
 
 def _write_file(path: Path, content: str) -> Path:
@@ -223,7 +239,49 @@ def test_import_plugin_spec_imports_module_from_explicit_path(tmp_path, pm):
     mod = pm.get_plugin("path_pkg")
     assert mod is not None
     assert mod.VALUE == 7  # type: ignore[attr-defined]
-    assert sys.path[0] == str(tmp_path)
+    assert str(tmp_path) not in sys.path
+
+
+def test_a_module_left_by_another_directory_is_not_taken_for_the_plugin(tmp_path, pm, monkeypatch):
+    stale = _write_file(tmp_path / "old" / "stale_probe.py", "VALUE = 1\n")
+    fresh = _write_file(tmp_path / "new" / "stale_probe.py", "VALUE = 2\n")
+    monkeypatch.setitem(sys.modules, "stale_probe", None)
+    monkeypatch.delitem(sys.modules, "stale_probe")
+    pm.import_plugin(str(stale))
+
+    with pytest.raises(PluginAlreadyImportedError, match="already imported module"):
+        _new_pm().import_plugin(str(fresh))
+
+
+def test_a_plugin_named_like_an_imported_module_is_an_error(tmp_path, pm):
+    hook_file = _write_file(tmp_path / "json.py", "VALUE = 1\n")
+    with pytest.raises(PluginAlreadyImportedError, match="rename the plugin"):
+        pm.import_plugin(str(hook_file))
+    assert pm.get_plugin("json") is None
+
+
+def test_files_beside_a_plugin_do_not_shadow_later_imports(tmp_path, pm, monkeypatch):
+    _write_file(tmp_path / "shadowed_mod.py", "SHADOW = True\n")
+    hook_file = _write_file(tmp_path / "beside_hook.py", "VALUE = 1\n")
+    pm.import_plugin(str(hook_file))
+    monkeypatch.setitem(sys.modules, "shadowed_mod", None)
+    monkeypatch.delitem(sys.modules, "shadowed_mod")
+    with pytest.raises(ModuleNotFoundError):
+        __import__("shadowed_mod")
+
+
+def test_a_package_plugin_imports_its_submodules(tmp_path, pm):
+    pkg = _write_package(tmp_path, "subs_pkg", "from .inner import VALUE\n")
+    _write_file(pkg / "inner.py", "VALUE = 11\n")
+    pm.import_plugin(str(pkg))
+    assert pm.get_plugin("subs_pkg").VALUE == 11  # type: ignore[union-attr]
+
+
+def test_a_plugin_that_fails_to_import_leaves_no_module(tmp_path, pm):
+    hook_file = _write_file(tmp_path / "raising_hook.py", "raise RuntimeError('boom')\n")
+    with pytest.raises(ImportError, match="boom"):
+        pm.import_plugin(str(hook_file))
+    assert "raising_hook" not in sys.modules
 
 
 def test_import_plugin_spec_duplicate_name_different_path_raises(tmp_path, pm):

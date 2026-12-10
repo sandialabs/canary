@@ -55,6 +55,11 @@ For example:
 ``-p`` is a global option, so it must appear before ``run``, ``status``, or any
 other subcommand.
 
+A file or directory plugin is imported from that path, and canary does not put its
+directory on ``sys.path``: it cannot import a module beside it.  Put shared helpers in an
+installed package or a directory on ``PYTHONPATH``.  Name the plugin so it does not clash
+with a module canary imports, such as ``json``.
+
 When to use a plugin
 --------------------
 

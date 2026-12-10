@@ -2,9 +2,11 @@
 #
 # SPDX-License-Identifier: MIT
 
+import importlib.util
 import os
 import pathlib
 import sys
+import types
 import warnings
 
 import pluggy
@@ -148,16 +150,18 @@ class CanaryPluginManager(pluggy.PluginManager):
             )
 
         path = spec.get("path")
-        if path and path not in sys.path:
-            sys.path.insert(0, path)
-
         try:
-            __import__(name)
+            if path:
+                mod = _import_from_path(name, path)
+            else:
+                __import__(name)
+                mod = sys.modules[name]
+        except PluginAlreadyImportedError:
+            raise
         except Exception as e:
-            msg = f"Error importing plugin {name!r}: {e.args[0]}"
+            msg = f"Error importing plugin {name!r}: {e.args[0] if e.args else e!r}"
             raise ImportError(msg).with_traceback(e.__traceback__) from e
         else:
-            mod = sys.modules[name]
             if mod in self._name2plugin.values():
                 other = next(k for k, v in self._name2plugin.items() if v == mod)
                 msg = f"Plugin {name} already registered under the name {other}"
@@ -166,6 +170,43 @@ class CanaryPluginManager(pluggy.PluginManager):
 
 
 class PluginAlreadyImportedError(Exception): ...
+
+
+def _import_from_path(name: str, path: str) -> types.ModuleType:
+    """Import plugin ``name`` from the module or package in directory ``path``.
+
+    ``path`` is not put on ``sys.path``: at its front, files beside the plugin would
+    shadow modules canary imports later, and ``__import__`` would return whatever module
+    of that name is already in ``sys.modules`` instead of the plugin.
+    """
+    package_init = os.path.join(path, name, "__init__.py")
+    if os.path.isfile(package_init):
+        location, search = package_init, [os.path.dirname(package_init)]
+    elif os.path.isfile(module_file := os.path.join(path, f"{name}.py")):
+        location, search = module_file, None
+    else:
+        raise ImportError(f"no {name}.py or {name}/__init__.py in {path}")
+
+    if (existing := sys.modules.get(name)) is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and os.path.abspath(existing_file) == os.path.abspath(location):
+            return existing
+        raise PluginAlreadyImportedError(
+            f"Plugin {name!r} ({location}) has the name of the already imported module "
+            f"{existing_file or name!r}; rename the plugin"
+        )
+
+    spec = importlib.util.spec_from_file_location(name, location, submodule_search_locations=search)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot import {location}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    return module
 
 
 def derive_plugin_name(name: str) -> str:

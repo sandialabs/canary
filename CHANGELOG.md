@@ -17,6 +17,13 @@ Breaking changes:
   `canary flux run` writes `job.json`, `environment.json` and `config.json` to each job's
   submit directory (`<cache>/canary-flux/<session>/jobs/<job>`), and the job runs from
   them, as a batch does.
+- **A `-p` plugin given as a file or directory is imported from that path alone,** and
+  its directory is no longer put on `sys.path`.  At the front of `sys.path`, files beside
+  the plugin shadowed modules canary imported later (`-p ./hooks.py` with a `json.py`
+  beside it broke canary), and a module of the plugin's name already imported from
+  elsewhere was registered in its place.  A plugin can no longer import a module beside
+  it; put shared helpers in a package or on `PYTHONPATH`.  A plugin named like a module
+  already imported, such as `json.py`, is an error that says to rename it.
 
 Other changes:
 
