@@ -54,7 +54,11 @@ Enumeration
 
 .. code-block:: console
 
-   nvidia-smi --query-gpu=index,uuid,name --format=csv,noheader,nounits
+   nvidia-smi --query-gpu=index,uuid,name,driver_version,mig.mode.current --format=csv,noheader,nounits
+
+Drivers too old to report ``mig.mode.current`` (before R450, where MIG does not exist) are
+queried with the historical ``--query-gpu=index,uuid,name``.  When a GPU has MIG enabled,
+``nvidia-smi -L`` and ``nvidia-smi -q -x`` are also run; see :doc:`mig`.
 
 **Output Format**:
 
@@ -270,6 +274,8 @@ Manual Override
 
 Discovery Limitations
 ---------------------
+
+See :doc:`mig` for MIG-specific limitations.
 
 1. **Local Node Only**: Auto-discovery only works for the local node
 2. **Tool Dependence**: Requires ``nvidia-smi`` to be installed

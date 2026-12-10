@@ -4,6 +4,8 @@
 
 """GPU discovery fills a single-node pool without GPUs, and no other pool."""
 
+import types
+
 import pytest
 
 import canary_nvidia
@@ -21,7 +23,11 @@ def _pool(nodes: int, gpus: int) -> ResourcePool:
 def test_discovered_gpus_fill_only_a_single_node_pool_without_gpus(
     monkeypatch, nodes, gpus, expected
 ):
-    monkeypatch.setattr(canary_nvidia, "_nvidia_smi_list_gpus", lambda config: list(FOUND))
+    monkeypatch.setattr(
+        canary_nvidia,
+        "_nvidia_smi_discover",
+        lambda config: types.SimpleNamespace(gpus=list(FOUND), mig_parents=[]),
+    )
     pool = _pool(nodes, gpus)
     canary_nvidia.canary_resource_pool_update(config=None, pool=pool)  # ty: ignore[invalid-argument-type]
     assert [len(node.resources["gpus"]) for node in pool.nodes] == [expected] * nodes

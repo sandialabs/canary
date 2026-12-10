@@ -41,6 +41,8 @@ NVIDIA Environment Configuration
 **Behavior**:
 
 - Sets ``CUDA_VISIBLE_DEVICES`` to the allocated GPU local IDs
+- If the allocation contains a MIG device, every entry is a UUID (``MIG-...`` or
+  ``GPU-...``) instead; see :doc:`mig`
 - Deduplicates IDs while preserving order
 - Only sets the variable if the user has not already set it
 - Only sets the variable if NVIDIA-compatible GPUs are allocated

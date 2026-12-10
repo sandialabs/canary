@@ -30,6 +30,9 @@ Run tests with the NVIDIA GPU backend:
 
    canary -p canary_nvidia run ./tests
 
+GPUs with Multi-Instance GPU (MIG) enabled are scheduled per MIG device with driver R570 or
+newer, and are never scheduled as full GPUs; see :doc:`mig`.
+
 For AMD GPU support, see the ``canary_amd`` plugin.
 
 .. note::
@@ -43,6 +46,7 @@ For AMD GPU support, see the ``canary_amd`` plugin.
 
    overview
    resource-discovery
+   mig
    runtime-environment
    backend-hooks
    debugging

@@ -84,16 +84,135 @@ class Inventory:
         return sum(int(inst["slots"]) for inst in self.resources.get(rtype, []))
 
 
+#: Optional resource-instance property naming an *allocation group*.  Within a
+#: single checkout from one node, at most one distinct instance of a given
+#: resource type is taken from each allocation group.  The same instance may
+#: still be taken more than once when it has spare (oversubscribed) slots.
+#: Instances without the property are unconstrained.  Plugins use this to
+#: describe devices that one process cannot use together, e.g. two MIG compute
+#: instances belonging to the same MIG GPU instance (see ``canary_nvidia``).
+ALLOCATION_GROUP_PROPERTY = "allocation_group"
+
+
+def allocation_group(instance: dict[str, Any]) -> str | None:
+    """Return the allocation group of a resource instance, if it declares one."""
+    properties = instance.get("properties")
+    if not isinstance(properties, dict):
+        return None
+    group = properties.get(ALLOCATION_GROUP_PROPERTY)
+    if group is None or group == "":
+        return None
+    return str(group)
+
+
+#: Optional resource-instance properties naming an *allocation class* and the
+#: maximum number of distinct instances of that class one checkout from one
+#: node may take (e.g. CUDA enumerates at most 64 MIG devices per process).
+#: The limit caps a single job; every instance stays available to the pool.
+ALLOCATION_CLASS_PROPERTY = "allocation_class"
+ALLOCATION_CLASS_LIMIT_PROPERTY = "allocation_class_limit"
+
+
+def allocation_class(instance: dict[str, Any]) -> tuple[str, int] | None:
+    """Return ``(class, limit)`` if the instance declares a valid allocation class."""
+    properties = instance.get("properties")
+    if not isinstance(properties, dict):
+        return None
+    name = properties.get(ALLOCATION_CLASS_PROPERTY)
+    limit = properties.get(ALLOCATION_CLASS_LIMIT_PROPERTY)
+    if name is None or name == "" or isinstance(limit, bool) or not isinstance(limit, int):
+        return None
+    if limit < 1:
+        return None
+    return str(name), limit
+
+
+def has_allocation_constraints(instance: dict[str, Any]) -> bool:
+    return allocation_group(instance) is not None or allocation_class(instance) is not None
+
+
 class Allocator:
-    def acquire(self, inventory: Inventory, rtype: str, slots: int) -> dict[str, Any]:
+    """Acquire resource slots for one checkout.
+
+    An ``Allocator`` is created per checkout so that it can remember which
+    instance was taken from each allocation group (see
+    :data:`ALLOCATION_GROUP_PROPERTY`) and how many distinct instances of each
+    allocation class were taken (see :data:`ALLOCATION_CLASS_PROPERTY`).
+    """
+
+    __slots__ = ("_group_owner", "_class_members")
+
+    def __init__(self) -> None:
+        self._group_owner: dict[tuple[str, str], str] = {}
+        self._class_members: dict[tuple[str, str], set[str]] = {}
+
+    def acquire(
+        self, inventory: Inventory, rtype: str, slots: int, *, constrained: bool = True
+    ) -> dict[str, Any]:
+        acquired = self._take(inventory, rtype, slots, constrained=constrained, materialize=True)
+        assert acquired is not None
+        return acquired
+
+    def simulate(self, inventory: Inventory, rtype: str, slots: int) -> None:
+        """Consume slots in a private inventory without copying an acquired spec."""
+        self._take(inventory, rtype, slots, constrained=True, materialize=False)
+
+    def _take(
+        self, inventory: Inventory, rtype: str, slots: int, *, constrained: bool, materialize: bool
+    ) -> dict[str, Any] | None:
         instances = sorted(inventory.resources[rtype], key=lambda x: x["slots"])
-        for instance in instances:
-            if slots <= instance["slots"]:
-                acquired = copy.deepcopy(instance)
-                acquired["slots"] = slots
-                instance["slots"] -= slots
-                return acquired
+        if not constrained:
+            # Ordinary resource types have no group or class metadata to inspect.
+            for instance in instances:
+                if slots <= instance["slots"]:
+                    return self._consume(instance, slots, materialize=materialize)
+            raise ResourceUnavailable
+
+        # Calculate membership and the freest member once for this acquire.
+        # The stable sort and strict comparison preserve the old tie-breaking.
+        grouped = [(instance, allocation_group(instance)) for instance in instances]
+        best: dict[str, dict[str, Any]] = {}
+        for instance, group in grouped:
+            if group is not None and (
+                group not in best or instance["slots"] > best[group]["slots"]
+            ):
+                best[group] = instance
+
+        for instance, group in grouped:
+            if slots > instance["slots"]:
+                continue
+            if group is not None:
+                owner = self._group_owner.get((rtype, group))
+                if owner is not None and owner != str(instance["id"]):
+                    continue
+                if owner is None:
+                    # A group is claimed by its freest member, not the first fit.
+                    instance = best[group]
+            rid = str(instance["id"])
+            cls = allocation_class(instance)
+            if cls is not None:
+                members = self._class_members.get((rtype, cls[0]))
+                if members is not None and rid not in members and len(members) >= cls[1]:
+                    continue
+            acquired = self._consume(instance, slots, materialize=materialize)
+            if group is not None:
+                self._group_owner[(rtype, group)] = rid
+            if cls is not None:
+                self._class_members.setdefault((rtype, cls[0]), set()).add(rid)
+            return acquired
         raise ResourceUnavailable
+
+    @staticmethod
+    def _consume(
+        instance: dict[str, Any], slots: int, *, materialize: bool
+    ) -> dict[str, Any] | None:
+        # Only real checkouts need a detached result. Copy before mutating the
+        # inventory, preserving rollback behaviour if copying raises.
+        acquired = copy.deepcopy(instance) if materialize else None
+        if acquired is not None:
+            acquired["slots"] = slots
+        instance["slots"] -= slots
+        return acquired
 
 
 class Node:
@@ -103,7 +222,14 @@ class Node:
     Resource IDs are node-local.
     """
 
-    __slots__ = ("id", "resources", "slots_per_resource_type", "_capacity", "additional_properties")
+    __slots__ = (
+        "id",
+        "resources",
+        "slots_per_resource_type",
+        "_capacity",
+        "_constrained_types",
+        "additional_properties",
+    )
 
     def __init__(
         self,
@@ -121,6 +247,7 @@ class Node:
         # static capacity and only changes when the resource *definition*
         # changes.  It is used to derive per-node topology (slots_per_node).
         self._capacity: Counter[str] = Counter()
+        self._constrained_types: set[str] = set()
         self.additional_properties = dict(additional_properties or {})
         self._recompute_slots()
         self._recompute_capacity()
@@ -151,8 +278,11 @@ class Node:
         capacity is unaffected by transient allocation.
         """
         self._capacity.clear()
+        self._constrained_types.clear()
         for rtype, instances in self.resources.items():
             self._capacity[rtype] = sum(int(inst["slots"]) for inst in instances)
+            if any(has_allocation_constraints(inst) for inst in instances):
+                self._constrained_types.add(rtype)
 
     def _resolve_type(self, rtype: str) -> str:
         if rtype in self.resources:
@@ -217,7 +347,63 @@ class Node:
                 reason = f"insufficient slots on node {self.id} of {types}"
             return Outcome(False, reason=reason)
 
+        grouped = [rtype for rtype in slots_needed if self._has_allocation_constraints(rtype)]
+        if grouped:
+            counts = Counter(
+                self._resolve_type(item["type"])
+                for item in request
+                if item["type"] not in ("node", "nodes")
+            )
+            # A single unit request cannot violate a group or class limit.
+            # A larger single item must fit on one instance, not merely in the
+            # aggregate slot count. Neither case needs a simulated allocation.
+            failed = [
+                rtype
+                for rtype in grouped
+                if counts[rtype] == 1
+                and slots_needed[rtype] != 1
+                and not any(inst["slots"] >= slots_needed[rtype] for inst in self.resources[rtype])
+            ]
+            multiple = [rtype for rtype in grouped if counts[rtype] > 1]
+            if multiple and not self._dry_run_checkout(request, multiple):
+                failed.extend(multiple)
+            if failed:
+                types = ", ".join("[bold]%s[/]" % t for t in sorted(failed))
+                return Outcome(
+                    False,
+                    reason=f"allocation-group/class constraints on node {self.id} cannot be met "
+                    f"for {types}",
+                )
+
         return Outcome(True)
+
+    def _has_allocation_constraints(self, rtype: str) -> bool:
+        return rtype in self._constrained_types
+
+    def _dry_run_checkout(self, request: ResourceRequest, rtypes: list[str]) -> bool:
+        """Simulate :meth:`checkout` for the grouped types in ``rtypes``.
+
+        Uses the same :class:`Allocator` as a real checkout, on a shallow copy
+        of each instance. Only the top-level ``slots`` field is mutated; all
+        nested properties are read-only. No acquired specs are materialized.
+        """
+        wanted = set(rtypes)
+        inventory = Inventory(
+            {rtype: [inst.copy() for inst in self.resources[rtype]] for rtype in wanted}
+        )
+        allocator = Allocator()
+        for item in request:
+            rtype = item["type"]
+            if rtype in ("node", "nodes"):
+                continue
+            rtype = self._resolve_type(rtype)
+            if rtype not in wanted:
+                continue
+            try:
+                allocator.simulate(inventory, rtype, int(item["slots"]))
+            except ResourceUnavailable:
+                return False
+        return True
 
     def score(self, request: ResourceRequest) -> float:
         """Score this node after satisfying request.
@@ -259,7 +445,9 @@ class Node:
                     continue
 
                 rtype = self._resolve_type(rtype)
-                rspec = allocator.acquire(inventory, rtype, slots)
+                rspec = allocator.acquire(
+                    inventory, rtype, slots, constrained=self._has_allocation_constraints(rtype)
+                )
                 rspec["node"] = self.id
 
                 acquired.setdefault(rtype, []).append(rspec)
@@ -320,6 +508,7 @@ class Node:
         if rtype in self.resources:
             del self.slots_per_resource_type[rtype]
             self._capacity.pop(rtype, None)
+            self._constrained_types.discard(rtype)
             return self.resources.pop(rtype)
         return None
 
@@ -668,6 +857,12 @@ class ResourcePool:
             )
         placements = self._place_node_requests(request)
         if placements is None:
+            if len(self.nodes) == 1 and len(request) == 1:
+                # Surface the node's own reason (e.g. insufficient slots or
+                # allocation-group constraints) instead of a generic message.
+                outcome = self.nodes[0].accommodates(request[0].resources)
+                if not outcome:
+                    return outcome
             return Outcome(
                 False,
                 reason=f"Cannot accommodate request requiring {len(request)} node(s) "
