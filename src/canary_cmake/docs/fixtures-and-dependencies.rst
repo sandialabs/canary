@@ -51,13 +51,13 @@ Key differences in dependency handling:
 +----------------------------+----------------------------+----------------------------+
 | Property                   | CTest Behavior             | Canary Behavior            |
 +============================+============================+============================+
-| ``DEPENDS``               | Execution order only       | Result consideration        |
+| ``DEPENDS``                | Execution order only       | Result consideration       |
 +----------------------------+----------------------------+----------------------------+
-| ``FIXTURES_REQUIRED``     | Fixture dependency        | Dependency chain             |
+| ``FIXTURES_REQUIRED``      | Fixture dependency         | Dependency chain           |
 +----------------------------+----------------------------+----------------------------+
-| ``FIXTURES_SETUP``        | Setup fixture             | Setup dependency             |
+| ``FIXTURES_SETUP``         | Setup fixture              | Setup dependency           |
 +----------------------------+----------------------------+----------------------------+
-| ``FIXTURES_CLEANUP``      | Cleanup fixture           | Cleanup dependency           |
+| ``FIXTURES_CLEANUP``       | Cleanup fixture            | Cleanup dependency         |
 +----------------------------+----------------------------+----------------------------+
 
 Dependency Resolution
