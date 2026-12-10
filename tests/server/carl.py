@@ -18,6 +18,7 @@ from _canary.service.fs.testing import request_dir
 from _canary.service.fs.testing import server_dir
 from _canary.service.fs.testing import status
 from _canary.service.fs.testing import wait_for
+from _canary.util.filesystem import atomic_write
 
 CLEAN_ENV = {"PATH": "/usr/bin:/bin"}
 
@@ -242,11 +243,16 @@ def test_carl_stops_waiting_when_the_server_stops_beating(root):
     beating = threading.Event()
     beating.set()
 
+    def write_beat(n):  # atomically, as the server does: carl reads an empty file as a stop
+        atomic_write(info, json.dumps({"state": "running", "beat": n}))
+
     def beat():  # a server that answers nothing and dies after a few heartbeats
-        for n in range(1, 8):
-            info.write_text(json.dumps({"state": "running", "beat": n}))
+        for n in range(2, 8):
             time.sleep(0.5)
+            write_beat(n)
         beating.clear()
+
+    write_beat(1)  # before carl starts, which finds no server without server.json
 
     threading.Thread(target=beat, daemon=True).start()
     code, _, err = _run_carl(root, "POST", _url(root, "/canary/status"))

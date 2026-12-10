@@ -152,7 +152,11 @@ def test_a_flux_job_reads_the_options_of_the_run(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "hpcc_flux", types.ModuleType("hpcc_flux"))
     monkeypatch.setitem(sys.modules, "hpcc_flux.allocation", allocation)
     monkeypatch.setenv("PROBE_DIR", str(tmp_path))
-    plugin = tmp_path / "probe_plugin.py"
+    # Tests share sys.modules in-process; setitem first so the undo also removes
+    # the module this test imports.
+    monkeypatch.setitem(sys.modules, "probe_plugin_flux", None)
+    monkeypatch.delitem(sys.modules, "probe_plugin_flux")
+    plugin = tmp_path / "probe_plugin_flux.py"
     plugin.write_text(OPTION_PLUGIN)
     with working_dir(str(tmp_path / "src"), create=True):
         for i in range(2):

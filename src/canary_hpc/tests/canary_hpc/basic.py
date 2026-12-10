@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
@@ -540,15 +541,23 @@ def canary_runteststart(case):
 """
 
 
+def drop_probe_plugin(monkeypatch):
+    """Keep another in-process test's probe plugin out of ``sys.modules``; setitem
+    first so the undo also removes the one this test imports."""
+    monkeypatch.setitem(sys.modules, "probe_plugin_hpc", None)
+    monkeypatch.delitem(sys.modules, "probe_plugin_hpc")
+
+
 def test_a_batch_job_reads_the_options_of_the_run(tmpdir, monkeypatch):
     """A plugin's run option reaches the jobs in a batch, as it reaches local jobs."""
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(1)
-        with open("probe_plugin.py", "w") as fh:
+        with open("probe_plugin_hpc.py", "w") as fh:
             fh.write(OPTION_PLUGIN)
         monkeypatch.setenv("PROBE_DIR", os.getcwd())
+        drop_probe_plugin(monkeypatch)
         run = CanaryCommand("run", in_process=True)
-        run.add_default_args("-p", os.path.abspath("probe_plugin.py"))
+        run.add_default_args("-p", os.path.abspath("probe_plugin_hpc.py"))
         cp = run("-w", "-b", "scheduler=shell", "--probe-count", "3", ".")
         assert_success(cp)
         probes = glob.glob("*.probe")
@@ -559,15 +568,14 @@ def test_a_batch_job_reads_the_options_of_the_run(tmpdir, monkeypatch):
 
 def test_a_batch_runs_again_from_its_directory(tmpdir, monkeypatch):
     """``python3 -m canary_hpc.exec BATCH_DIR`` reruns a batch with what the batch recorded."""
-    import sys
-
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(1)
-        with open("probe_plugin.py", "w") as fh:
+        with open("probe_plugin_hpc.py", "w") as fh:
             fh.write(OPTION_PLUGIN)
         monkeypatch.setenv("PROBE_DIR", os.getcwd())
+        drop_probe_plugin(monkeypatch)
         run = CanaryCommand("run", in_process=True)
-        run.add_default_args("-p", os.path.abspath("probe_plugin.py"))
+        run.add_default_args("-p", os.path.abspath("probe_plugin_hpc.py"))
         assert_success(run("-w", "-b", "scheduler=shell", "--probe-count", "3", "."))
         (batch_dir,) = {os.path.dirname(f) for f in glob_files_in_session("batch.lock")}
         environment = json.load(open(os.path.join(batch_dir, "environment.json")))
