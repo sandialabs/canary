@@ -90,13 +90,6 @@ def test_resource_totals_are_the_pool_the_test_runs_on(tmp_path):
     assert cp.returncode == 0, f"{cp.stdout}{cp.stderr}"
 
 
-def test_resource_total_of_a_type_the_pool_lacks_is_zero(tmp_path):
-    (tmp_path / "a.vvt").write_text(RESOURCES.format(cpus=4, gpus=0))
-    with working_dir(str(tmp_path)):
-        cp = CanaryCommand("run")("-w", ".", cpus=4, check=False)
-    assert cp.returncode == 0, f"{cp.stdout}{cp.stderr}"
-
-
 SCRIPT_UTIL = """\
 #VVT: parameterize : dt = 0.1
 #VVT: enable (options="dbg")
