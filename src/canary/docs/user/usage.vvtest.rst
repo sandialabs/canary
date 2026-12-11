@@ -106,8 +106,13 @@ The following behavioural differences apply when running ``.vvt`` tests under ``
   ``canary_pyt.directives.source()`` or ``canary_pyt.directives.load_module()`` from a ``.pyt`` wrapper
   if environment setup is needed.
 
-* **``DEPDIRMAP`` is always empty.** ``canary`` always writes ``vvtest_util.DEPDIRMAP = {}``.
-  Tests that rely on ``DEPDIRMAP`` will fail silently; use ``DEPDIRS`` instead.
+* **``OPTIONS`` lists the options the test was generated with.**  These are the ``-o`` options
+  its ``enable``, ``parameterize`` and other filters consumed, not every ``-o`` given on the
+  command line, and ``OPTIONS_OFF`` is empty.
+
+* **``PLATFORM`` is Python's ``sys.platform``** (``linux``, ``darwin``), not a vvtest platform
+  name.  ``platforms=`` filters also match ``$CANARY_PLATFORM`` and the ``SNL*`` variables, but
+  ``vvtest_util.PLATFORM`` and ``script_util.platform_expr`` do not.
 
 * **``analyze`` requires at least one ``parameterize``.** If ``#VVT: analyze`` is declared but
   no ``parameterize`` directive is present, ``canary`` raises an error.  Native vvtest allows
@@ -121,6 +126,41 @@ The following behavioural differences apply when running ``.vvt`` tests under ``
 
 * **Directive scanning stops at the first code token.** Directives placed after any ``import``
   statement or other code line are silently ignored.  Native vvtest scans the whole file.
+
+vvtest_util and script_util
+---------------------------
+
+Each ``.vvt`` job's ``vvtest_util.py`` holds the values vvtest writes, one ``NAME = value``
+line each, among them:
+
+* ``DEPDIRS``: the sorted execution directories of the job's dependencies.
+* ``DEPDIRMAP``: each ``depends on`` pattern, as written, mapped to the sorted execution
+  directories it matched, as in vvtest.  ``#VVT: depends on : a b*`` gives the keys ``a``
+  and ``b*``.  A dependency two patterns match is listed under the last, and an analyze
+  job's children, which no pattern names, are not listed.  Unlike vvtest, the patterns of
+  one ``depends on`` are one dependency: ``expect`` counts the matches of all of them.
+* ``RESOURCE_np``/``RESOURCE_IDS_np`` and ``RESOURCE_ndevice``/``RESOURCE_IDS_ndevice``: the
+  CPUs and GPUs the job was given; ``RESOURCE_TOTAL_np`` and ``RESOURCE_TOTAL_ndevice``: the
+  CPUs and GPUs in the resource pool it runs on (a batch's pool, in an HPC batch), 0 for a
+  type the pool lacks.
+* ``CONFIGDIR``: the vvtest configuration directories (below).
+
+``canary_vvtest`` ships vvtest's ``script_util`` Python package (``save_test_data``,
+``read_test_data``, ``find_depdir``, ``simple_aprepro``, ``platform_expr``,
+``parameter_expr``, ``option_expr``, ``runcmd``, ``unixdiff`` and the rest), so ``import
+script_util`` works in a ``.vvt`` test.  vvtest's shell ``script_util.sh`` is not shipped:
+``canary`` runs ``.vvt`` files with Python.
+
+The configuration directories are those given with ``canary run --vvtest-config DIR``
+(repeatable; ``DIR`` may be a colon-separated list), else ``$VVTEST_CONFIGDIR``, followed by
+``canary_vvtest``'s own, which holds ``script_util``.  As in vvtest, they are
+``vvtest_util.CONFIGDIR`` and are put on each ``.vvt`` job's ``PYTHONPATH`` and ``PATH``,
+after the job's directory and its test file's, so a project's configuration directory can
+provide its own modules or its own ``script_util``:
+
+.. code-block:: console
+
+   $ canary run --vvtest-config ./vvtest-config ./tests
 
 See Also
 --------

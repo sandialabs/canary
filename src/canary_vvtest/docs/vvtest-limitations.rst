@@ -74,7 +74,8 @@ Dependency count must match parameterization count:
 DEPDIRMAP
 ---------
 
-Currently empty in source (may be populated in future).
+Maps each ``depends on`` pattern, as written, to the sorted execution directories it matched,
+as in vvtest.  A dependency two patterns match is listed under the last of them.
 
 Compatibility
 -------------

@@ -15,6 +15,7 @@ resolution replaces each ``DependencySelector`` with matching spec IDs, and
 :meth:`JobSpecIR.finalize` converts the IR into a ``JobSpec``.
 """
 
+import dataclasses
 import fnmatch
 import shlex
 import string
@@ -57,12 +58,20 @@ class DependencySelector:
       value: The dependency name or glob pattern.
       expect: For glob patterns, how many dependencies are expected to be found
       result: The job will run if the dependency exits with this status.  Usually ``success``
+      label: The name the dependency was declared under, before any substitution.  Each
+        resolved edge records the labels of the selectors that produced it
+        (:attr:`~_canary.core.jobspec.SpecDependency.labels`), so a generator can tell a job
+        which of its declarations each dependency satisfies.  A pattern of several
+        whitespace-separated patterns may have a label of as many words, one for each: an
+        edge is then labeled with the words whose patterns matched it.  ``None`` records
+        nothing.
 
     """
 
     pattern: str
     expects: str | int = "+"
     when: str = "on_success"
+    label: str | None = None
 
     def __post_init__(self):
         """Validate ``expects`` to ensure it is a positive integer or one of ``'+', '?', '*'``."""
@@ -104,6 +113,29 @@ class DependencySelector:
                 if fnmatch.fnmatchcase(choice, pat):
                     return True
         return False
+
+    def labels_for(self, spec: Any) -> list[str]:
+        """The labels an edge to *spec*, which this selector matched, is given.
+
+        A label of one word per pattern gives the words whose patterns match *spec*; any
+        other label (or a match by a means no single pattern explains) is given whole.
+        """
+        if self.label is None:
+            return []
+        words = self.label.split()
+        try:
+            patterns = shlex.split(self.pattern)
+        except ValueError:
+            return [self.label]
+        if len(words) > 1 and len(words) == len(patterns):
+            matched = [
+                word
+                for word, pattern in zip(words, patterns)
+                if DependencySelector(pattern=pattern).matches(spec)
+            ]
+            if matched:
+                return matched
+        return [self.label]
 
     def verify(self, n: int) -> list[str]:
         """Return a list of error strings if the match count *n* violates ``expects``.
@@ -307,7 +339,10 @@ class JobSpecIR:
         for dp_index, ids in resolved:
             dp = self.dependencies[dp_index]
             for dep_id in ids:
-                deps.setdefault(dep_id, SpecDependency(spec=lookup[dep_id], when=dp.when))
+                dep = deps.setdefault(dep_id, SpecDependency(spec=lookup[dep_id], when=dp.when))
+                for label in dp.labels_for(lookup[dep_id]):
+                    if label not in dep.labels:
+                        dep.labels.append(label)
 
         return JobSpec(
             file_root=self.file_root,
@@ -363,8 +398,7 @@ class JobSpecIR:
             if isinstance(arg, DependencySelector):
                 t = string.Template(arg.pattern)
                 pattern = t.safe_substitute(**parameters)
-                d = DependencySelector(pattern=pattern, expects=arg.expects, when=arg.when)
-                dependency_specs.append(d)
+                dependency_specs.append(dataclasses.replace(arg, pattern=pattern))
             else:
                 t = string.Template(arg)
                 pattern = t.safe_substitute(**parameters)

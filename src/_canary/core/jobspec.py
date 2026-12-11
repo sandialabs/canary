@@ -156,6 +156,9 @@ class Mask:
 class SpecDependency:
     spec: "JobSpec"
     when: str = "on_success"
+    # Labels of the DependencySelectors this edge was resolved from (see
+    # DependencySelector.label), in declaration order
+    labels: list[str] = dataclasses.field(default_factory=list)
 
     def __serialize__(self) -> dict[str, Any]:
         # Store only the spec ID — the full spec object is stored separately in the
@@ -164,7 +167,10 @@ class SpecDependency:
         # deserialized without that re-wiring (a job rewriting its own lock file) still
         # holds the ``{"id": ...}`` stub.
         spec_id = self.spec["id"] if isinstance(self.spec, dict) else self.spec.id
-        return {"spec": {"id": spec_id}, "when": self.when}
+        d: dict[str, Any] = {"spec": {"id": spec_id}, "when": self.when}
+        if self.labels:
+            d["labels"] = list(self.labels)
+        return d
 
     @classmethod
     def __deserialize__(cls, d: dict) -> "SpecDependency":

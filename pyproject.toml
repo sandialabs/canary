@@ -108,11 +108,13 @@ canary_junit = ["py.typed"]
 canary_markdown = ["py.typed"]
 canary_nvidia = ["docs/**", "docs/.canary-ext-docs"]
 canary_pyt = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
-canary_vvtest = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
+canary_vvtest = ["data/*.json", "docs/**", "docs/.canary-ext-docs", "third_party/script_util/COPYRIGHT"]
 
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+# vvtest's script_util, vendored as written (see its COPYRIGHT)
+extend-exclude = ["src/canary_vvtest/third_party"]
 
 [tool.ruff.format]
 indent-style = "space"
@@ -222,6 +224,7 @@ python_version = "3.11"
 exclude = [
     "src/canary/examples/*",
     "src/_canary/third_party/*",
+    "src/canary_vvtest/third_party/*",
     "src/canary_gitlab/tests/*",
     "src/canary_amd/tests/canary_amd/amd_select.py",
     "src/canary_nvidia/tests/canary_nvidia/nvidia_select.py",
@@ -294,7 +297,7 @@ module = "psutil"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = [ "_canary.third_party.*" ]
+module = [ "_canary.third_party.*", "canary_vvtest.third_party.*" ]
 ignore_errors = true
 
 [tool.ty.environment]
@@ -308,6 +311,7 @@ exclude = [
     "src/_canary/third_party/monkeypatch.py",
     "src/_canary/third_party/cloudpickle.py",
     "src/_canary/third_party/docstring_parser/*",
+    "src/canary_vvtest/third_party/*",
     "src/_canary/config/schemas.py",
     "src/canary_cmake/cdash/xmlreporter.py",  # this file raises a bug in ty
     "src/_canary/testspec.py",  # this file raises a bug in ty
@@ -339,7 +343,7 @@ skips = [
     "B603",
     "B607", # start_process_with_partial_path"
 ]
-exclude_dirs = ["src/canary/docs/examples", "src/canary/docs/lib/python/sphinxext"]
+exclude_dirs = ["src/canary/docs/examples", "src/canary/docs/lib/python/sphinxext", "src/canary_vvtest/third_party"]
 
 [tool.deptry]
 known_first_party = [
@@ -365,11 +369,12 @@ ignore = ["DEP002", "DEP003", "DEP004"]
 extend_exclude = [
     "^src/.*/tests/",
     "^src/canary/docs/",
+    "^src/canary_vvtest/third_party/",
 ]
 per_rule_ignores = { DEP001 = ["pyinstrument", "pkg_resources"] }
 optional_dependencies_dev_groups = ["dev"]
 
 [tool.codespell]
-skip = "src/canary/docs/build/*,src/canary/docs/lib/python/*,src/canary/docs/dot/*.pdf,src/_canary/third_party/*,src/*/tests/*"
+skip = "src/canary/docs/build/*,src/canary/docs/lib/python/*,src/canary/docs/dot/*.pdf,src/_canary/third_party/*,src/canary_vvtest/third_party/*,src/*/tests/*"
 ignore-words = ".codespell-ignore-words.txt"
 quiet-level = 3

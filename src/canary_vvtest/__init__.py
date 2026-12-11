@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 import argparse
-import json
+import os
 import re
 import sys
 import typing
@@ -121,6 +121,7 @@ def canary_cdash_name(case: canary.Job) -> str | None:
 @canary.hookimpl
 def canary_runteststart(case: "canary.Job") -> None:
     if case.spec.file_path.suffix == ".vvt":
+        add_config_dirs_to_paths(case)
         with canary.filesystem.working_dir(case.workspace.dir):
             write_vvtest_util(case)
 
@@ -156,6 +157,18 @@ def canary_addoption(parser: "canary.Parser") -> None:
         help="Only run the analysis sections of each test. Note that a test must be written to "
         "support this option (using the vvtest_util.is_analysis_only flag) otherwise the whole "
         "test is run.",
+    )
+    parser.add_argument(
+        "--vvtest-config",
+        action="append",
+        command="run",
+        group="vvtest options",
+        dest="vvtest_config",
+        metavar="DIR",
+        help="A vvtest configuration directory, searched before canary_vvtest's own, which "
+        "provides script_util.  The directories are vvtest_util.CONFIGDIR and are put on the "
+        "PYTHONPATH and PATH of .vvt tests.  May be repeated; DIR may be a colon-separated list.  "
+        "Defaults to $VVTEST_CONFIGDIR.",
     )
 
 
@@ -200,22 +213,70 @@ class AnalyzeAction(argparse.Action):
         setattr(namespace, "canary_vvtest", opts)
 
 
+BUILTIN_CONFIG_DIR = os.path.join(os.path.dirname(__file__), "third_party")
+
+
+def config_dirs() -> list[str]:
+    """vvtest's configuration directories: those given by ``--vvtest-config`` (else
+    ``$VVTEST_CONFIGDIR``), then canary_vvtest's own, which holds ``script_util``."""
+    specs: list[str] = canary.config.getoption("vvtest_config") or []
+    if not specs and (env := os.getenv("VVTEST_CONFIGDIR", "").strip()):
+        specs = [env]
+    dirs: list[str] = []
+    for spec in specs:
+        for path in spec.split(":"):
+            if path and (path := os.path.normpath(os.path.abspath(path))) not in dirs:
+                dirs.append(path)
+    if BUILTIN_CONFIG_DIR not in dirs:
+        dirs.append(BUILTIN_CONFIG_DIR)
+    return dirs
+
+
+def add_config_dirs_to_paths(job: "canary.Job") -> None:
+    """Put the configuration directories on the job's ``PYTHONPATH`` and ``PATH``, after the
+    directories canary puts first (the job's and its test file's), as vvtest does."""
+    leading = {str(job.workspace.dir), str(job.spec.file.parent)}
+    for name in ("PYTHONPATH", "PATH"):
+        value = job.variables.get(name)
+        if value is None:
+            value = os.environ.get(name, "")
+        parts = [_ for _ in value.split(":") if _] if value else []
+        index = 0
+        while index < len(parts) and parts[index] in leading:
+            index += 1
+        new = [d for d in config_dirs() if d not in parts]
+        job.variables[name] = ":".join(parts[:index] + new + parts[index:])
+
+
 def write_vvtest_util(job: "canary.Job", *, baseline: bool = False) -> None:
     if not job.spec.file_path.suffix == ".vvt":
         return
     attrs = get_vvtest_attrs(job, baseline=baseline)
+    # One ``KEY = repr(value)`` line each, as vvtest writes them: script_util.deputils reads
+    # this file line by line rather than importing it
     with job.workspace.openfile("vvtest_util.py", "w") as fh:
         fh.write("import os\n")
         fh.write("import sys\n")
         for key, value in attrs.items():
-            if isinstance(value, bool):
-                fh.write(f"{key} = {value!r}\n")
-            elif value is None:
-                fh.write(f"{key} = None\n")
-            elif isinstance(value, str) and "in sys.argv" in value:
+            if isinstance(value, str) and "in sys.argv" in value:
                 fh.write(f"{key} = {value}\n")
             else:
-                fh.write(f"{key} = {json.dumps(value, indent=4)}\n")
+                fh.write(f"{key} = {python_literal(value)!r}\n")
+
+
+def python_literal(value: typing.Any) -> typing.Any:
+    """``value`` as plain Python containers and scalars, whose ``repr`` is a literal."""
+    if isinstance(value, dict):
+        return {str(k): python_literal(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [python_literal(v) for v in value]
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        return float(value)
+    return str(value)
 
 
 @typing.no_type_check
@@ -237,6 +298,7 @@ def get_vvtest_attrs(job: "canary.Job", *, baseline: bool = False) -> dict:
     attrs["OPTIONS"] = job.spec.options or []  # those -o options its generation used
     attrs["OPTIONS_OFF"] = []
     attrs["SRCDIR"] = str(job.spec.file.parent)
+    attrs["CONFIGDIR"] = config_dirs()
     attrs["TIMEOUT"] = job.spec.timeout
     attrs["KEYWORDS"] = job.spec.keywords
     attrs["diff_exit_status"] = 64
@@ -270,12 +332,8 @@ def get_vvtest_attrs(job: "canary.Job", *, baseline: bool = False) -> dict:
                     table.append(list(row))
 
     # DEPDIRS and DEPDIRMAP should always exist.
-    # DEPDIRMAP maps each dependency's test name (last path component) to its
-    # execution directory, mirroring vvtest's own DEPDIRMAP semantics.
-    attrs["DEPDIRS"] = [str(dep.job.workspace.dir) for dep in job.dependencies]
-    attrs["DEPDIRMAP"] = {
-        dep.job.name.split("/")[-1]: str(dep.job.workspace.dir) for dep in job.dependencies
-    }
+    attrs["DEPDIRS"] = sorted(str(dep.job.workspace.dir) for dep in job.dependencies)
+    attrs["DEPDIRMAP"] = dependency_directory_map(job)
 
     attrs["exec_dir"] = str(job.workspace.dir)
     attrs["exec_root"] = str(job.workspace.root)
@@ -286,7 +344,39 @@ def get_vvtest_attrs(job: "canary.Job", *, baseline: bool = False) -> dict:
 
     attrs["RESOURCE_np"] = job.cpus
     attrs["RESOURCE_IDS_np"] = [int(_) for _ in job.cpu_ids]
+    attrs["RESOURCE_TOTAL_np"] = resource_total("cpus")
     attrs["RESOURCE_ndevice"] = job.gpus
     attrs["RESOURCE_IDS_ndevice"] = [int(_) for _ in job.gpu_ids]
+    attrs["RESOURCE_TOTAL_ndevice"] = resource_total("gpus")
 
     return attrs
+
+
+def dependency_directory_map(job: "canary.Job") -> dict[str, list[str]]:
+    """vvtest's ``DEPDIRMAP``: each ``depends on`` pattern, as written, mapped to the sorted
+    execution directories of the dependencies it matched.
+
+    As in vvtest, a dependency matched by more than one pattern is listed under the last of
+    them, and dependencies no pattern names (an analyze test's children) are left out.
+    """
+    directories = {dep.job.id: str(dep.job.workspace.dir) for dep in job.dependencies}
+    pattern_of: dict[str, str] = {}
+    for spec_dep in job.spec.dependencies:
+        spec_id = spec_dep.spec["id"] if isinstance(spec_dep.spec, dict) else spec_dep.spec.id
+        if spec_dep.labels and spec_id in directories:
+            pattern_of[directories[spec_id]] = spec_dep.labels[-1]
+    depdirmap: dict[str, list[str]] = {}
+    for directory, pattern in pattern_of.items():
+        depdirmap.setdefault(pattern, []).append(directory)
+    return {pattern: sorted(dirs) for pattern, dirs in depdirmap.items()}
+
+
+def resource_total(type: str) -> int:
+    """The number of ``type`` resources in the pool the job runs on, vvtest's
+    ``RESOURCE_TOTAL_np``/``RESOURCE_TOTAL_ndevice``; 0 for a type the pool lacks."""
+    from _canary.resource_pool.rpool import ResourceUnavailable
+
+    try:
+        return canary.config.resource_manager.count(type)
+    except ResourceUnavailable:
+        return 0

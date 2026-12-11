@@ -119,14 +119,15 @@ class VVTestAdapter:
                 if dep is None:
                     continue
                 if isinstance(dep, str):
-                    d = DependencySelector(pattern=dep, when="on_success", expects="+")
+                    d = DependencySelector(pattern=dep, when="on_success", expects="+", label=dep)
                     self.m.add_dependency(d, when=arg.when)
                 else:
                     assert isinstance(dep, dict)
                     for dep_name, dep_params in dep.items():
                         p = ".".join(f"{k}={dep_params[k]}" for k in sorted(dep_params))
+                        pattern = f"{dep_name}.{p}"
                         d = DependencySelector(
-                            pattern=f"{dep_name}.{p}", when="on_success", expects="+"
+                            pattern=pattern, when="on_success", expects="+", label=pattern
                         )
                         self.m.add_dependency(d, when=arg.when)
 
@@ -201,7 +202,12 @@ class VVTestAdapter:
             result = re.sub(r"(?i)\bfail\b", "failed", result)
             result = re.sub(r"(?i)\bskip\b", "skipped", result)
             when = result
-        d = DependencySelector(pattern=arg.argument, expects=expects, when=when.lower())
+        # The patterns are one dependency, whose ``expect`` counts the matches of all of them
+        # (vvtest counts each pattern's).  Labeled with the patterns as written, each edge
+        # records the one (or ones) that matched it, the DEPDIRMAP keys.
+        d = DependencySelector(
+            pattern=arg.argument, expects=expects, when=when.lower(), label=arg.argument
+        )
         self.m.add_dependency(d, when=arg.when)
 
     def f_DESCRIPTION(self, arg: Directive) -> None:

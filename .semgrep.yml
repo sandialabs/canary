@@ -12,6 +12,7 @@ rules:
     paths:
       exclude:
         - /src/canary/docs/lib/python/sphinxext/**
+        - /src/canary_vvtest/third_party/**
 
   - id: canary-subprocess-run-must-set-check
     languages: [python]
@@ -24,6 +25,7 @@ rules:
     paths:
       exclude:
         - /src/canary/docs/lib/python/sphinxext/**
+        - /src/canary_vvtest/third_party/**
 
   - id: canary-no-subprocess-shell-true
     languages: [python]
@@ -40,3 +42,4 @@ rules:
     paths:
       exclude:
         - /src/canary/docs/lib/python/sphinxext/**
+        - /src/canary_vvtest/third_party/**

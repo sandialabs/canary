@@ -1,5 +1,37 @@
 # Changelog
 
+## 26.12.10: vvtest DEPDIRMAP, RESOURCE_TOTAL, script_util and configuration directories
+
+Breaking changes:
+
+- **`vvtest_util.DEPDIRMAP` maps each `depends on` pattern to the directories it matched,**
+  as vvtest's does: `{"setup.np=*": ["/.../setup.np=1", "/.../setup.np=2"]}`.  Before, it
+  mapped each dependency's name to its one directory, so `DEPDIRMAP["setup.np=*"]` was a
+  `KeyError` and `DEPDIRMAP[name][0]` gave the directory's first character.  An analyze
+  job's children, which no pattern names, are not in it, as in vvtest.
+- **`vvtest_util.py` writes one `NAME = repr(value)` line each,** as vvtest does, in place of
+  indented JSON.  Values with `true`, `false` or `null` in them (a `PARAM_DICT` with a
+  boolean) no longer fail to import, and `script_util` can read the file.
+- **`vvtest_util.DEPDIRS` is sorted,** as vvtest's is.
+
+Other changes:
+
+- **`vvtest_util.RESOURCE_TOTAL_np` and `RESOURCE_TOTAL_ndevice`** are the CPUs and GPUs of
+  the resource pool the job runs on, 0 for a type the pool lacks.
+- **`canary_vvtest` ships vvtest's `script_util`,** so `import script_util` works in a `.vvt`
+  test.  It is vvtest's, with the libvvtest functions it imports vendored beside it.
+  vvtest's `script_util.sh` is not shipped.
+- **`canary run --vvtest-config DIR` (or `$VVTEST_CONFIGDIR`) names vvtest configuration
+  directories.**  They, followed by `canary_vvtest`'s own, are `vvtest_util.CONFIGDIR` and are
+  put on the `PYTHONPATH` and `PATH` of `.vvt` jobs, after the job's directory and its test
+  file's, as vvtest puts them.
+- **`DependencySelector(label=...)`** names the declaration a dependency came from.  Each
+  resolved edge keeps the labels of the selectors that produced it in
+  `SpecDependency.labels`, which `canary_vvtest` reads for `DEPDIRMAP`.  A selector of
+  several patterns labeled with as many words labels each edge with the words whose
+  patterns matched it, so `#VVT: depends on : a b*` gives `DEPDIRMAP` the keys `a` and
+  `b*` while remaining one dependency, whose `expect` counts the matches of both.
+
 ## 26.12.9: batches and Flux jobs run from their directories, plugin options in batches, pools as written, batch.lock names submit.sh
 
 Breaking changes:

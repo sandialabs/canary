@@ -1,6 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
+import dataclasses
 import errno
 import glob
 import inspect
@@ -523,10 +524,8 @@ class PYTModel:
         deps = self.depends_on.eval(family=family, parameters=parameters, on_options=on_options)
         if subs:
             for i, dep in enumerate(deps):
-                deps[i] = DependencySelector(
-                    pattern=self.safe_substitute(dep.pattern, **subs),
-                    expects=dep.expects,
-                    when=dep.when,
+                deps[i] = dataclasses.replace(
+                    dep, pattern=self.safe_substitute(dep.pattern, **subs)
                 )
         return deps
 
