@@ -29,6 +29,9 @@ Other changes:
   configuration file writes it: `canary config set plugins "[myplug]"`.  Values were read as
   JSON only, so `[myplug]` stayed a string and failed validation.  Bare words, such as
   `no`, are still strings.
+- **A relative path in `canary_pyt.directives.source()` is relative to the test file's
+  directory,** as for `copy` and `link`.  It was sourced from whatever directory the worker
+  was in, and usually failed with `FileNotFoundError`.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

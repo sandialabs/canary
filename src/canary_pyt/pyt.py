@@ -229,7 +229,12 @@ class PYTModel:
         self.modules.add(ModuleSpec(name=name, use=use), when=when)
 
     def add_rcfile(self, name: str, when: WhenType | None = None) -> None:
-        self.rcfiles.add(name, when=when)
+        # Relative to the test file, as for copy and link; it is sourced before the job
+        # changes into its directory.
+        path = Path(name).expanduser()
+        if not path.is_absolute():
+            path = self.file.parent / path
+        self.rcfiles.add(str(path), when=when)
 
     def add_artifact(
         self,

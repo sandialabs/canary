@@ -9,6 +9,7 @@ PYTLockEmitter.  These are unit tests of the pyt generator layer, not of the
 higher-level collection pipeline.
 """
 
+import os
 import sys
 
 import canary_pyt.pyt as pyt
@@ -215,7 +216,8 @@ canary_pyt.directives.source('rc.sh')
 
         s = lock_file("test.pyt")[0]
         assert s.preload == "setup.sh"
-        assert "rc.sh" in (s.rcfiles or [])
+        # A relative rc file is resolved against the test file's directory.
+        assert s.rcfiles == [os.path.join(os.getcwd(), "rc.sh")]
 
 
 def test_execution_path_overrides_exec_path(tmpdir):

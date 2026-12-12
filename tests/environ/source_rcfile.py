@@ -95,3 +95,24 @@ def test_source(tmp_path):
         assert os.environ["SPAM"] == "WUBBLE"
         assert os.environ["PATH"] == f"/opt/baz/bin:{path}"
     assert os.environ["PATH"] == path
+
+
+def test_source_resolves_a_relative_rcfile_against_the_test_file(tmp_path):
+    """source('file.sh') names the file beside the .pyt, wherever canary runs from."""
+    root = tmp_path / "rcfile3"
+    write(root / "sub" / "file.sh", "export BAZ=SPAM\n")
+    write(
+        root / "sub" / "file.pyt",
+        """\
+import os
+import sys
+import canary_pyt
+canary_pyt.directives.source('file.sh')
+def test():
+    assert os.getenv("BAZ") == "SPAM", os.getenv("BAZ")
+if __name__ == "__main__":
+    sys.exit(test())
+""",
+    )
+
+    run_dir(root)

@@ -1291,7 +1291,8 @@ def source(name: str, *, when: WhenType | None = None) -> None:
     Parameters
     ----------
 
-    * ``name``: The name of the rc file
+    * ``name``: The name of the rc file.  A relative path is relative to the test file's
+      directory.
     * ``when``: Restrict processing of the directive to this condition
 
     Examples

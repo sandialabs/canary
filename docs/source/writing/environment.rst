@@ -61,7 +61,7 @@ Through the :func:`~canary_pyt.directives.source` directive:
 .. code-block:: python
 
    import canary_pyt
-   canary_pyt.directives.source("/path/to/setup-env.sh", when=...)
+   canary_pyt.directives.source("setup-env.sh", when=...)
 
    def test():
        # do work
@@ -77,9 +77,11 @@ or through the ``canary.shell.source`` context manager:
            # do work
 
 Canary sources the file in a shell, and the variables it defines or changes become the
-job's environment.  Only ``sh``-compatible files are supported.  Give the full path:
-Canary does not look for the file beside the test file.  A script that takes longer
-than ``CANARY_RCFILE_TIMEOUT`` seconds (default ``300``) fails the job.
+job's environment.  Only ``sh``-compatible files are supported.  The directive reads a
+relative path from the test file's directory; ``canary.shell.source`` reads it from the
+job's directory, where the test runs, so copy or link the file there or give the full
+path.  A script that takes longer than ``CANARY_RCFILE_TIMEOUT`` seconds (default
+``300``) fails the job.
 
 When the environment applies
 ----------------------------
