@@ -8,6 +8,7 @@ import sys
 import typing
 
 import canary
+from _canary.core.status import Outcome
 from _canary.util.query_data import load_query_data
 
 from .vvt import VVTestAdapter
@@ -301,8 +302,10 @@ def get_vvtest_attrs(job: "canary.Job", *, baseline: bool = False) -> dict:
     attrs["CONFIGDIR"] = config_dirs()
     attrs["TIMEOUT"] = job.spec.timeout
     attrs["KEYWORDS"] = job.spec.keywords
-    attrs["diff_exit_status"] = 64
-    attrs["skip_exit_status"] = 63
+    # Canary's own codes, so that exiting with them diffs or skips the job.  (vvtest's skip
+    # code is 63, which Canary would count as a failure.)
+    attrs["diff_exit_status"] = Outcome.DIFFED.value
+    attrs["skip_exit_status"] = Outcome.SKIPPED.value
 
     # tjfulle: the vvtest_util.opt_analyze and vvtest_util.is_analysis_only attributes seem to
     # always be the same to me.  so far as I can tell, if you set -a/--analyze on the command line

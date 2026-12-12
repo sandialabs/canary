@@ -77,12 +77,11 @@ def test_dep_result_expressions_analyze_filters_by_result(tmp_path):
     assert jobs_by_name["foo_diff"].status.is_diffed()
     assert jobs_by_name["foo_fail"].status.is_failure()
 
-    # NOTE: vvtest_util.skip_exit_status is classified as FAILED in this
-    # compatibility path; bar_analyze_skip is therefore BLOCKED.
-    assert jobs_by_name["foo_skip"].status.is_failure()
-    assert jobs_by_name["bar_analyze_skip"].status.is_blocked()
+    # Exiting with vvtest_util.skip_exit_status skips the job.
+    assert jobs_by_name["foo_skip"].status.is_skipped()
 
     for name in (
+        "bar_analyze_skip",
         "bar_analyze_pass",
         "bar_analyze_diff",
         "bar_analyze_fail",

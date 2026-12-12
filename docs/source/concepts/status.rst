@@ -204,4 +204,4 @@ A job's exit code sets its status.  Canary's own codes are the integer values of
    * - other non-zero
      - ``failed``
 
-``.vvt`` files are given ``skip_exit_status = 63`` and ``diff_exit_status = 64`` in ``vvtest_util``, the values vvtest uses.  Canary itself reads ``80`` as skip, not ``63``.
+``.vvt`` files read the same codes from ``vvtest_util.skip_exit_status`` and ``vvtest_util.diff_exit_status``.  vvtest's own skip code, ``63``, is a failure in Canary.

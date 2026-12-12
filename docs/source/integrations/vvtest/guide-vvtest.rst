@@ -50,9 +50,9 @@ The parameters ``np``, ``ndevice``, and ``nnode`` set the number of CPUs, GPUs, 
 the job requests, as ``cpus``, ``gpus``, and ``nodes`` do for a ``.pyt`` job.  Canary
 always reads these three as integers.
 
-A job that exits with status 64 is diffed, and one that exits with status 63 is skipped,
-as in vvtest.  The test reads the values from ``vvtest_util.diff_exit_status`` and
-``vvtest_util.skip_exit_status``.
+A job that exits with ``vvtest_util.diff_exit_status`` is diffed, and one that exits with
+``vvtest_util.skip_exit_status`` is skipped.  The values are Canary's, 64 and 80; vvtest's
+skip code is 63, so exit with the variable rather than the number.
 
 In CDash reports the name of a parameterized ``.vvt`` job is ``family[param1=val1,param2=val2]``.
 
@@ -137,7 +137,7 @@ Each parameter is also an attribute, so ``vvt.np`` is the value of ``np``.
    * - ``is_baseline``
      - True when the job is run to rebaseline.
    * - ``diff_exit_status``, ``skip_exit_status``
-     - 64 and 63.
+     - 64 and 80, the codes Canary reads as diffed and skipped.
    * - ``CONFIGDIR``
      - The list of configuration directories, below.
    * - ``VVTESTSRC``, ``PROJECT``

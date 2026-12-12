@@ -18,6 +18,10 @@ Other changes:
 - **AMD GPU discovery falls back to `rocm-smi`** when `amd-smi` is missing or finds no GPUs.
   The fallback was in an orphan `canary_gpu_list_gpus` hook that nothing called, so a node
   with only `rocm-smi` discovered no GPUs.
+- **`vvtest_util.skip_exit_status` is 80, Canary's skip code,** so a `.vvt` job that exits
+  with it is skipped.  It was vvtest's 63, which Canary counted as a failure, and a job
+  depending on it with `result="skip"` was blocked.  A script that exits with a literal `63`
+  still fails.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test
