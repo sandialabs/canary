@@ -130,3 +130,27 @@ def test_config_show_prints_plain_json_when_not_a_terminal(tmp_path):
     assert cp.returncode == 0, cp.stderr
     assert "\x1b[" not in cp.stdout
     assert json.loads(cp.stdout)["canary"]["timeout"]
+
+
+def test_config_set_reads_a_yaml_flow_list(tmp_path):
+    import json
+
+    with working_dir(str(tmp_path)):
+        assert CanaryCommand("init")(".").returncode == 0
+        cp = CanaryCommand("config")("set", "--local", "plugins", "[myplug]", check=False)
+        assert cp.returncode == 0, cp.stderr
+        data = json.loads((tmp_path / ".canary" / "config.json").read_text())
+    assert data["canary"]["plugins"] == ["myplug"]
+
+
+def test_command_line_values_are_json_then_yaml_flow_collections():
+    from _canary.config.config import load_config_value
+    from _canary.config.config import process_config_path
+
+    assert load_config_value('["a", "b"]') == ["a", "b"]
+    assert load_config_value("[a, b]") == ["a", "b"]
+    assert load_config_value("{fast: 3}") == {"fast": 3}
+    assert load_config_value("10.5") == 10.5
+    assert load_config_value("no") == "no"
+    assert load_config_value("[unclosed") == "[unclosed"
+    assert process_config_path("timeout:{fast: 3}") == ["timeout", {"fast": 3}]

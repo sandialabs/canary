@@ -88,14 +88,14 @@ class ConfigCmd(CanarySubcommand):
     def execute(self, args: "argparse.Namespace") -> int:
         """Dispatch to ``show`` or ``set`` subcommand logic and return an exit code."""
         from .. import config
-        from ..util.json_helper import try_loads
+        from ..config.config import load_config_value
 
         if args.subcommand == "show":
             show_config(args)
             return 0
         elif args.subcommand == "set":
             path, value = args.path_and_value
-            config.write_new(path, try_loads(value), args.scope)
+            config.write_new(path, load_config_value(value), args.scope)
             return 0
         elif args.subcommand is None:
             raise ValueError("canary config: missing required subcommand (choose from show, add)")

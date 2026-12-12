@@ -25,6 +25,10 @@ Other changes:
 - **`canary hpc log` with no batch ID** prints the log of the latest batched session's
   batch, or lists that session's batches if it ran several.  It failed with `No batch
   matching None`.
+- **`canary config set` and `-c PATH:VALUE` read a YAML flow-style list or mapping,** as a
+  configuration file writes it: `canary config set plugins "[myplug]"`.  Values were read as
+  JSON only, so `[myplug]` stayed a string and failed validation.  Bare words, such as
+  `no`, are still strings.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

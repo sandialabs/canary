@@ -836,9 +836,25 @@ def process_config_path(path: str) -> list[str]:
         front, _, path = path.partition(":")
         result.append(front)
         if path.startswith(("{", "[")):
-            result.append(json.try_loads(path))
+            result.append(load_config_value(path))
             return result
     return result
+
+
+def load_config_value(text: str) -> Any:
+    """Deserialize a value given on the command line (``config set``, ``-c``).
+
+    JSON first; then a YAML flow-style list or mapping, such as ``[a, b]``, as a
+    configuration file would write it; else the text itself.  Bare words stay strings
+    (YAML would read ``no`` as false).
+    """
+    value = json.try_loads(text)
+    if value is text and text.lstrip().startswith(("[", "{")):
+        try:
+            value = yaml.safe_load(text)
+        except yaml.YAMLError:
+            return text
+    return value
 
 
 def isnullpath(path: str) -> bool:
