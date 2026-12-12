@@ -29,6 +29,10 @@ Other changes:
   configuration file writes it: `canary config set plugins "[myplug]"`.  Values were read as
   JSON only, so `[myplug]` stayed a string and failed validation.  Bare words, such as
   `no`, are still strings.
+- **`canary config set` takes a setting in the same `PATH:VALUE` form as `-c`:**
+  `canary config set --local timeout:fast:10`.  The two-argument form, `timeout:fast 10`,
+  still works.  `-c` and `config set` now share one parser, so `-c 'timeout:{"fast": 3}'`
+  is no longer split at the colon inside the mapping.
 - **A relative path in `canary_pyt.directives.source()` is relative to the test file's
   directory,** as for `copy` and `link`.  It was sourced from whatever directory the worker
   was in, and usually failed with `FileNotFoundError`.

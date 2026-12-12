@@ -14,9 +14,9 @@ from _canary.app.selection import SelectOptions
 from _canary.cli.argparsing import HelpFormatter
 from _canary.cli.argparsing import Parser
 from _canary.cli.argparsing import make_argument_parser
-from _canary.cli.argparsing import safe_loads
 from _canary.cli.options import from_namespace
 from _canary.config import Config
+from _canary.config.config import load_config_value
 from _canary.plugins import hookspec
 from _canary.plugins.pluginmanager import CanaryPluginManager
 
@@ -376,10 +376,10 @@ def test_parser_get_group_returns_existing_or_creates():
     assert g3.title == "new group"
 
 
-def test_safe_loads_falls_back_to_string_on_non_json():
-    assert safe_loads("true") is True
-    assert safe_loads("1") == 1
-    assert safe_loads("not-json") == "not-json"
+def test_load_config_value_falls_back_to_string_on_non_json():
+    assert load_config_value("true") is True
+    assert load_config_value("1") == 1
+    assert load_config_value("not-json") == "not-json"
 
 
 def _make_parser_tree() -> Parser:

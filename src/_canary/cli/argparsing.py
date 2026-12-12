@@ -3,8 +3,6 @@
 # SPDX-License-Identifier: MIT
 
 import argparse
-import json
-import json.decoder
 import os
 import pstats
 import re
@@ -413,21 +411,19 @@ class RegisterPlugin(argparse.Action):
 
 class ConfigMods(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
+        from ..config.config import parse_config_assignment
+
         del option_string
         assert isinstance(values, str)
-        data = {}
-        parts = values.split(":", 2)
-        if len(parts) < 2:
-            parser.error(f"Invalid -c value {values!r}; expected key:value")
-        value = parts.pop()
-        if not parts or any(not part for part in parts):
-            parser.error(f"Invalid -c value {values!r}; expected key:value")
+        try:
+            keys, value = parse_config_assignment(values)
+        except ValueError as e:
+            parser.error(str(e))
+        data: dict[str, Any] = {}
         current = data
-        while len(parts) > 1:
-            key = parts.pop(0)
-            current[key] = {}
-            current = current[key]
-        current[parts[0]] = safe_loads(value)
+        for key in keys[:-1]:
+            current = current.setdefault(key, {})
+        current[keys[-1]] = value
         config = getattr(namespace, self.dest, None) or {}
         config = merge(config, data)
         setattr(namespace, self.dest, config)
@@ -572,13 +568,6 @@ def make_argument_parser(**kwargs):
         "--cache-dir", help="Store job cache info in the given folder [default: .canary_cache/]"
     )
     return parser
-
-
-def safe_loads(arg):
-    try:
-        return json.loads(arg)
-    except json.decoder.JSONDecodeError:
-        return arg
 
 
 def add_parser_help(p: argparse.ArgumentParser) -> None:

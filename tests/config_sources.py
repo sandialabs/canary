@@ -154,3 +154,28 @@ def test_command_line_values_are_json_then_yaml_flow_collections():
     assert load_config_value("no") == "no"
     assert load_config_value("[unclosed") == "[unclosed"
     assert process_config_path("timeout:{fast: 3}") == ["timeout", {"fast": 3}]
+
+
+def test_dash_c_and_config_set_take_the_same_settings(tmp_path):
+    import json
+
+    from _canary.config.config import parse_config_assignment
+
+    assert parse_config_assignment("debug:true") == (["debug"], True)
+    assert parse_config_assignment("timeout:fast:10") == (["timeout", "fast"], 10)
+    assert parse_config_assignment("plugins:[myplug]") == (["plugins"], ["myplug"])
+    assert parse_config_assignment('timeout:{"fast": 3}') == (["timeout"], {"fast": 3})
+    assert parse_config_assignment("timeout:{fast: 3}") == (["timeout"], {"fast": 3})
+
+    parser = make_argument_parser()
+    args = parser.parse_args(["-c", "timeout:fast:10", "-c", "plugins:[myplug]"])
+    assert args.config_mods == {"timeout": {"fast": 10}, "plugins": ["myplug"]}
+
+    with working_dir(str(tmp_path)):
+        assert CanaryCommand("init")(".").returncode == 0
+        set_ = CanaryCommand("config")
+        for argv in (["timeout:fast:10"], ["timeout:long", "20"]):
+            cp = set_("set", "--local", *argv, check=False)
+            assert cp.returncode == 0, cp.stderr
+        data = json.loads((tmp_path / ".canary" / "config.json").read_text())
+    assert data["canary"]["timeout"] == {"fast": 10, "long": 20}

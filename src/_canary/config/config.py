@@ -841,6 +841,29 @@ def process_config_path(path: str) -> list[str]:
     return result
 
 
+def parse_config_assignment(text: str) -> tuple[list[str], Any]:
+    """Split a ``PATH:VALUE`` setting, as ``-c`` and ``canary config set`` take it.
+
+    The path is one or two keys (``debug:true``, ``timeout:fast:10``), and the value is the
+    rest, read by :func:`load_config_value`; a list or mapping value may follow the first
+    key (``timeout:{fast: 10}``).
+
+    Raises:
+        ValueError: If *text* has no value or an empty key.
+    """
+    keys: list[str] = []
+    rest = text
+    while len(keys) < 2 and not rest.startswith(("{", "[")):
+        key, sep, tail = rest.partition(":")
+        if not sep:
+            break
+        keys.append(key)
+        rest = tail
+    if not keys or not all(keys):
+        raise ValueError(f"Invalid setting {text!r}; expected PATH:VALUE, e.g. debug:true")
+    return keys, load_config_value(rest)
+
+
 def load_config_value(text: str) -> Any:
     """Deserialize a value given on the command line (``config set``, ``-c``).
 

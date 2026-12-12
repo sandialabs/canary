@@ -76,26 +76,35 @@ class ConfigCmd(CanarySubcommand):
             dest="scope",
             const="global",
             action="store_const",
-            help="Set the local configuration value",
+            help="Set the global configuration value",
         )
         p.add_argument(
-            "path_and_value",
-            nargs=2,
-            metavar="PATH VALUE",
-            help="colon-separated path to config to be set, e.g. 'timeout:default 10.0'",
+            "setting",
+            metavar="PATH:VALUE",
+            help="The setting, as -c takes it, e.g. 'timeout:fast:10' or 'plugins:[myplug]'",
+        )
+        p.add_argument(
+            "value",
+            nargs="?",
+            help="The value, if PATH:VALUE gave only the path: 'timeout:fast 10'",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
         """Dispatch to ``show`` or ``set`` subcommand logic and return an exit code."""
         from .. import config
         from ..config.config import load_config_value
+        from ..config.config import parse_config_assignment
 
         if args.subcommand == "show":
             show_config(args)
             return 0
         elif args.subcommand == "set":
-            path, value = args.path_and_value
-            config.write_new(path, load_config_value(value), args.scope)
+            if args.value is None:
+                keys, value = parse_config_assignment(args.setting)
+                path = ":".join(keys)
+            else:
+                path, value = args.setting, load_config_value(args.value)
+            config.write_new(path, value, args.scope)
             return 0
         elif args.subcommand is None:
             raise ValueError("canary config: missing required subcommand (choose from show, add)")

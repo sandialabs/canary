@@ -52,11 +52,14 @@ The workspace file is the one you commit to version control to share settings wi
 Setting values on the command line
 ----------------------------------
 
-``-c`` sets a configuration value for one command.  The path is colon-separated YAML:
+``-c`` sets a configuration value for one command.  It takes the setting as
+``PATH:VALUE``: one or two colon-separated keys, then the value.  The value is read as
+JSON, or as a YAML list or mapping, and is otherwise a string:
 
 .. code-block:: console
 
    canary -c timeout:default:10m run .
+   canary -c "plugins:[myplug]" run .
 
 ``-e`` sets an environment variable in the environment of the jobs:
 
@@ -69,13 +72,14 @@ Options go before the subcommand.  Values given on the command line override eve
 Saving values with ``canary config set``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``canary config set`` writes a value to a file.  ``--local`` writes the workspace file and ``--global`` the global file:
+``canary config set`` saves a setting to a file, in the same ``PATH:VALUE`` form as ``-c``.
+``--local`` writes the workspace file and ``--global`` the global file:
 
 .. code-block:: console
 
-   canary config set --local timeout:default 600.0
+   canary config set --local timeout:default:10m
 
-The arguments are a colon-separated path and a value.
+The path and value may also be given as two arguments, ``timeout:default 10m``.
 
 .. _spec-id-anchor:
 
