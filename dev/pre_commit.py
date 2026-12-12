@@ -252,9 +252,9 @@ class Check(CanarySubcommand):
         """Run ``ruff format`` over all source, docs, and test trees."""
         with working_dir(self.root):
             pm = logger.progress_monitor(
-                f"[bold]Formatting[/] examples in {self.root}/src/canary/docs/examples"
+                f"[bold]Formatting[/] examples in {self.root}/src/canary/examples"
             )
-            paths = Check.find_pyt_files("./src/canary/docs/examples")
+            paths = Check.find_pyt_files("./src/canary/examples")
             ruff("format", *paths)
             ruff("format", "./src/canary")
             pm.done()
@@ -279,11 +279,10 @@ class Check(CanarySubcommand):
         """Run ``ruff check --fix`` over all source, docs, and test trees."""
         with working_dir(self.root):
             pm = logger.progress_monitor(
-                f"[bold]Linting[/] examples in {self.root}/src/canary/docs/examples"
+                f"[bold]Linting[/] examples in {self.root}/src/canary/examples"
             )
-            paths = Check.find_pyt_files("./src/canary/docs/examples")
+            paths = Check.find_pyt_files("./src/canary/examples")
             ruff_check(*paths)
-            ruff_check("./src/canary/docs")
             ruff_check("./docs")
             ruff_check("./bin")
             paths = Check.find_pyt_files("./docs")

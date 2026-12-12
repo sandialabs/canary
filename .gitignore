@@ -88,3 +88,4 @@ sphinx-build.log
 
 # Agent plans, notes, virtual environments, scratch tests
 local/
+CLAUDE.md

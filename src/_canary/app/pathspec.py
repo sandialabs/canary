@@ -25,6 +25,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from dataclasses import field
+from pathlib import Path
 from typing import Any
 from typing import Literal
 from typing import Optional
@@ -236,6 +237,10 @@ def _classify_item(
         builder.viewpaths.append(p)
         return
 
+    if workspace and workspace.is_session_dir(abspath):
+        _classify_session_path(Path(abspath), workspace, builder)
+        return
+
     if item.startswith(vc_prefixes):
         path_part = item.partition("@")[2]
         if not os.path.isdir(path_part):
@@ -262,6 +267,38 @@ def _classify_item(
         return
 
     possible_specs.append(item)
+
+
+def _classify_session_path(path: Path, workspace: Workspace, builder: RequestBuilder) -> None:
+    """Rerun the jobs that ran in *path*, a directory inside a session.
+
+    A job directory holds a copy of the job's test file.  Scanned as an ordinary
+    directory, that copy is a different test wanting the job's execution directory,
+    so the path is mapped back to the jobs that ran there instead.
+    """
+    rel = path.relative_to(workspace.sessions_dir)
+    if not rel.parts:
+        builder.errors.append(f"{path}: name a job directory inside a session, or a job ID")
+        return
+    session = rel.parts[0]
+    session_root = workspace.sessions_dir / session
+    rows = []
+    for row in workspace.db.get_results_for_session(session):
+        job_dir = (session_root / row["workspace"]).resolve()
+        # A path below a job (its artifacts) names that job; one above names every job under it.
+        if path.is_relative_to(job_dir) or job_dir.is_relative_to(path):
+            rows.append(row)
+    if not rows:
+        builder.errors.append(f"{path}: no job of session {session} ran in this directory")
+        return
+    builder.require_kind("specids", f"session directory {path}")
+    builder.specids.extend(row["id"] for row in rows)
+    ids = " ".join(row["id"][:7] for row in rows[:5]) + (" ..." if len(rows) > 5 else "")
+    if len(rows) == 1:
+        what = f"{rows[0]['spec_name']} from its directory in session {session}"
+    else:
+        what = f"{len(rows)} jobs from their directories in session {session}"
+    logger.warning(f"Rerunning {what}; to rerun by ID instead, use: canary run {ids}")
 
 
 def _classify_possible_specs(

@@ -1,0 +1,123 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _usage-plugins:
+
+Hooks for a project
+===================
+
+A hook is a function Canary calls at a fixed point in a run.  You write one by
+decorating a function with ``@canary.hookimpl`` and giving it the name of the hook.
+This page covers the three hooks most projects need, to record measurements from a
+job's output files and to summarize a session, and the three places you can put them.
+
+:Commands: :ref:`canary run <canary-run>`, :ref:`canary runhook <canary-runhook>`
+:See also: :doc:`/writing/canaryconf`, :doc:`/results/measurements`, :doc:`/developer/plugins/hooks`
+
+The hooks
+---------
+
+``canary_runteststart(case)``
+   Called for each job before its command runs, with the job's execution directory as
+   the working directory.  Use it to prepare inputs or record what is known before the
+   job starts.
+
+``canary_runtest_finish(case)``
+   Called for each job after its command ends, in the same directory, whether or not the
+   job passed.  Use it to read the job's output files and record measurements.  The
+   output may be missing if the job failed early, so check before reading.  If the hook
+   raises, the job keeps its outcome (a passing job becomes ``PASS_WITH_ERRORS``) and
+   the error is added to its reason.
+
+``canary_sessionfinish(session)``
+   Called once, in the process that ran the session, after every job has finished.  Use
+   it to aggregate across jobs.
+
+``case`` is a :class:`canary.Job` and ``session`` a :class:`canary.Session <_canary.workspace.session.Session>`.  Both have
+``add_measurement(name, value)``.  A name can be recorded once per run; recording it again
+raises ``MeasurementExists`` unless you pass ``replace=True``.  See
+:doc:`/results/measurements`.
+
+Hooks for the jobs in one directory
+-----------------------------------
+
+Put the hooks that belong to one study in a ``canaryconf.py`` beside its jobs.  Canary
+finds the file from each job's location, so there is nothing to load, and the hooks run
+only for jobs in that directory and below.  The job here writes ``result.txt``, and the hook
+turns it into a measurement:
+
+.. literalinclude:: /automation/extending/examples/study/solve.pyt
+   :language: python
+   :lines: 5-
+
+.. literalinclude:: /automation/extending/examples/study/canaryconf.py
+   :language: python
+   :caption: canaryconf.py
+   :lines: 5-
+
+``replace=True`` lets :ref:`canary runhook <canary-runhook>` (below) run the hook again
+on a job that already has the measurement.
+
+.. doc-run::
+   :before_script: [{"args": "cp -R ${doc_source_dir}/examples ."}]
+   :script: [{"args": "canary run examples/study"}, {"args": "canary query job solve measurements.max_stress"}]
+
+``canaryconf.py`` files can be nested, and their scoping and import rules are in
+:doc:`/writing/canaryconf`.  Hooks that run before jobs exist, such as the ones that add
+commands and options, are never seen from a ``canaryconf.py``.
+
+Hooks for every job
+-------------------
+
+To apply hooks to every job in a project, or to use a session hook, put them in a
+module and load it.  The simplest module is ``canaryhooks.py`` in the directory you run
+``canary`` from: Canary loads it without being asked.  Otherwise, load a module with
+the global ``-p`` option, which accepts an importable module name, a ``.py`` file, or a
+package directory:
+
+.. code-block:: console
+
+   canary -p mysite.hooks run .
+   canary -p ./hooks.py run .
+   canary -p ./hooks_pkg run .
+
+``-p`` is a global option, so it comes before the subcommand.  ``canary run -p`` is a
+different option, a parameter filter.  To load a module on every run without typing
+``-p``, see :doc:`/automation/extending/plugins`.
+
+This hook counts the jobs that recorded ``max_stress`` and stores the count on the
+session:
+
+.. literalinclude:: /automation/extending/examples/summary.py
+   :language: python
+   :lines: 5-
+
+Canary imports a module loaded from a file or directory by its path and does not add
+that directory to ``sys.path``, so it cannot import a module that sits beside it.  Put
+shared helpers in an installed package or a directory on ``PYTHONPATH``, and give the file
+a name that does not clash with a module Canary imports, such as ``json``.
+
+Replay a hook on stored results
+-------------------------------
+
+While you write a ``canary_runtest_finish`` or ``canary_sessionfinish`` hook, replay it
+on the results you already have instead of rerunning the jobs:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R ${doc_source_dir}/examples ."}, {"args": "canary run examples/study"}]
+   :script: [{"args": "canary -p examples/summary.py runhook canary_sessionfinish"}, {"args": "canary query session latest measurements.jobs_with_max_stress"}]
+
+See :doc:`/running/runhook` for selecting which jobs to replay.  To debug a hook
+interactively, run one job in a single process with ``canary exec JOB_ID``.
+
+Plugins loaded with ``-p``, from the configuration, or from an installed package also
+load in the worker processes that run the jobs, and in the batches of scheduler runs, so a
+hook behaves the same wherever the job runs.
+
+See also
+--------
+
+* :doc:`/writing/canaryconf` for directory-scoped hooks.
+* :doc:`/results/measurements` for the measurement API.
+* :doc:`/developer/plugins/hooks` for every hook.

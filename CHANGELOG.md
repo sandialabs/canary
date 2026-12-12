@@ -1,5 +1,17 @@
 # Changelog
 
+## 26.12.12: rerunning a job from its directory
+
+Other changes:
+
+- **`canary run` given a path inside a session's directory reruns the jobs that ran
+  there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test
+  file is copied into the job directory, `canary -C $(canary location JOB) run .` collected
+  that copy as a second test and failed with `Duplicate test exec paths in test suite`.  A
+  path below a job (its artifacts) names that job, a session's directory names its jobs,
+  and the sessions directory itself is an error.  `canary runhook` and the request server
+  resolve paths the same way.
+
 ## 26.12.10: vvtest DEPDIRMAP, RESOURCE_TOTAL, script_util and configuration directories
 
 Breaking changes:

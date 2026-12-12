@@ -1,0 +1,186 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _extending-measurements:
+
+Measurements and records
+========================
+
+A job can save structured results with its run: the numbers it computed (measurements)
+and facts about how the run came to be (records).  Both are stored with the run in the
+workspace, so you read them back with ``canary query`` instead of searching logs, and
+reports and later jobs can use them.
+
+:Commands: :ref:`canary annotate <canary-annotate>`, :ref:`canary query <canary-query>`
+:API: :func:`canary.get_instance`
+:See also: :doc:`/writing/canaryconf`, :doc:`/results/query`, :doc:`/results/provenance`, :doc:`/running/rerun`
+
+A measurement has a name and a JSON value: a number, a string, a list, or a mapping.  A
+record has a ``kind`` (``software``, ``note``, ...) and a dictionary of fields.  Measurements
+describe what the job produced; records describe the run: the code versions it used, what it
+was meant to check, what a person concluded.
+
+Record from a ``.pyt`` file
+---------------------------
+
+``canary.get_instance()`` returns the job the script is running as.  Its ``open()``
+method gives you the job's lock file, and the values you add are written when the block
+exits:
+
+.. literalinclude:: /examples/measurements/measurements.pyt
+   :language: python
+   :lines: 15-30
+
+Canary keeps what you added whether the job passed, failed, or timed out.  If the job is
+killed inside the ``with`` block, the values from that block are lost.
+
+Names are one flat namespace per run.  Recording a name twice raises
+``MeasurementExists`` when the block exits, so pass ``replace=True`` to
+``f.add_measurement`` to change a value you set earlier.  Canary records some
+measurements itself (see below), so give yours specific names: ``solve_time``, not
+``duration``.
+
+Record from a shell script
+--------------------------
+
+A job that is not Python, such as a shell script or a solver wrapper, uses ``canary
+annotate``.  Inside a job, it needs no arguments to find the job: Canary sets
+``CANARY_LOCKFILE`` (the job's ``testcase.lock``), ``CANARY_JOB_ID``, and
+``CANARY_SESSION`` in every job's environment, and ``canary annotate`` writes to that
+lock from any directory the job has moved to.
+
+.. code-block:: console
+
+   canary annotate -m max_stress=412.5 -m solver.iterations=17
+   canary annotate -r software name=my_fe_solver version=2026.2
+   canary annotate -r note text="refined mesh at fillet" --author Claude
+   canary annotate -r file '{"path": "out.exo", "bytes": 1024}'
+
+``-m NAME=VALUE`` adds a measurement.  The value is parsed as JSON and kept as a string
+if it is not JSON.  ``-r KIND`` adds a record, with fields given as ``KEY=VALUE`` (always
+strings, so ``version=2026.10`` stays ``"2026.10"``) or as one JSON object when you need
+numbers or nested values; ``-`` reads the object from standard input.  Repeat ``-m`` and
+``-r`` as needed.  Each call is one locked write, so several processes of one job may
+call it at the same time.  ``--author`` names who is adding the record and defaults to
+you.  ``--replace`` replaces measurements already recorded.
+
+Annotate a finished run
+-----------------------
+
+With ``--job``, ``canary annotate`` adds to a run that is done: the job's latest run, or
+its run in ``--session``.  This is how a person or an agent records a judgment of a
+result:
+
+.. code-block:: console
+
+   canary annotate --job JOB_ID -r note text="accepted for review" -m verdict=accepted
+   canary annotate --job JOB_ID --session SESSION -m verdict=rejected --replace
+
+Canary updates the run's lock file and its row in the workspace database.  Annotating an
+older run does not change which run is the job's latest.  If the lock file is gone, only
+the database is updated, with a warning.  Canary refuses to annotate a run that is not
+done.
+
+Each measurement added after the fact also gets a ``measurement`` record, with the
+``name``, the ``value``, and the ``previous`` value if it replaced one, so a value that
+someone added later is told apart from one the job produced.
+
+Records
+-------
+
+Canary stamps each record with an ``id``, the ``date``, and the ``author``:
+
+.. code-block:: json
+
+   {
+     "id": "5d0c0c3e9f8b4a51a0f6c1d2e3b4a5f6",
+     "author": "Claude",
+     "date": "2026-11-28T12:37:00-07:00",
+     "kind": "note",
+     "record": {"text": "refined mesh at the fillet"}
+   }
+
+The ``author`` is a person, an agent, a Canary feature such as the git provenance
+record (:doc:`/results/provenance`), or the job itself.  ``kind`` groups records.  The
+common kinds are ``description``, ``note``, ``software``, ``file``, ``dependency``,
+``run``, and ``measurement``; you can use others.  A job's records are only ever
+appended to.
+
+Give each job a ``description`` record that says what it checks and why, and a ``note``
+with its result in words, with a verdict or headline numbers, so the results explain
+themselves to whoever reads them later.  To write these for every job in a study
+without repeating the code in each file, record them from a ``canaryconf.py`` (see
+:doc:`/writing/canaryconf`).
+
+Canary adds a ``dependency`` record for each upstream job when a job starts.  It says
+which run of the upstream the job used, as the session that produced that result, which
+is an earlier session when only the downstream job is rerun.
+
+What Canary records for every job
+---------------------------------
+
+Every job has these measurements:
+
+``command_line``
+   The command Canary ran.
+``duration``
+   Wall-clock seconds.
+``inputs``
+   The files staged into the job's directory.
+``cpu_percent``, ``memory_rss_mb``, ``memory_vms_mb``, ``num_threads``
+   Resource use of the job's process.
+``samples``
+   The resource-use samples these were taken from.
+
+Query measurements and records
+------------------------------
+
+A job's measurements and records are under ``measurements`` and ``records``:
+
+.. code-block:: console
+
+   $ canary query -j JOB_ID measurements
+   $ canary query -j JOB_ID measurements.max_stress
+   412.5
+   $ canary query -j JOB_ID records
+   $ canary query job JOB_ID --all-runs
+
+``--all-runs`` shows every run of the job, oldest first.  A session has measurements
+too; ``canary query -s latest measurements`` shows them.  Quote a name that contains
+dots:
+
+.. code-block:: console
+
+   $ canary query -j JOB_ID 'measurements."solver.iterations"'
+   $ canary query jobs --session latest --where 'measurements."solver.iterations">20'
+
+To compare across jobs and sessions, use SQL.  The ``results`` table has one row per job
+per session, with its ``measurements`` as JSON.  The ``records`` view has one row per
+record, with the columns ``spec_id``, ``spec_name``, ``session``, ``id``, ``author``,
+``date``, ``kind``, and ``record``.  Records and measurements stay in the database after
+a session's lock files are removed.
+
+.. code-block:: console
+
+   $ canary query db "SELECT spec_name, session, json_extract(measurements, '$.max_stress') AS max_stress
+                      FROM results WHERE max_stress IS NOT NULL ORDER BY session"
+   $ canary query db "SELECT spec_name, session FROM records
+                      WHERE kind = 'software' AND json_extract(record, '$.version') = '2026.2'"
+
+SQLite quotes a dotted name as ``'$."solver.iterations"'``.  To see how two sessions
+differ, use ``canary query compare`` (:ref:`query-compare-sessions`).
+
+.. warning::
+
+   Rerunning jobs in place, from the view, replaces that run's measurements and records
+   (see :doc:`/running/rerun`).  Run a new session to keep both.
+
+If a measurement is missing
+---------------------------
+
+``canary query -j JOB_ID measurements`` lists what the job has, and the error for a
+missing name lists the names that exist.  A value added inside the test process is
+saved only through ``canary.get_instance().open()``; a bare call on the job object is
+lost.  If a ``canaryconf.py`` should have added it, see
+:ref:`developer-measurements-hooks`.

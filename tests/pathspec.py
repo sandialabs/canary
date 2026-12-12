@@ -301,3 +301,70 @@ def test_find_with_only_a_testpaths_file_does_not_also_search_cwd(tmp_path):
         specs = find(FindOptions(paths_file=str(file)))
 
     assert [str(spec.file_path) for spec in specs] == ["a/a.pyt"]
+
+
+AGGREGATE_PYT = """\
+import sys
+import canary
+import canary_pyt
+
+canary_pyt.directives.parameterize("a", [1, 2])
+canary_pyt.directives.aggregate()
+
+
+def test():
+    self = canary.get_instance()
+    if isinstance(self, canary.TestMultiInstance):
+        assert len(self.dependencies) == 2
+
+
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+
+def _job_dir(workspace: Workspace, name: str):
+    row = next(r for r in workspace.db.get_results().values() if r["spec_name"] == name)
+    return row["id"], workspace.sessions_dir / row["session"] / row["workspace"]
+
+
+def test_run_in_a_job_directory_reruns_that_job(tmp_path):
+    """The job directory holds a copy of the test file; scanning it would collect the copy
+    as a second test claiming the job's directory ("Duplicate test exec paths")."""
+    from _canary.testing import CanaryCommand
+
+    (tmp_path / "suite").mkdir()
+    (tmp_path / "suite" / "agg.pyt").write_text(AGGREGATE_PYT)
+    with working_dir(tmp_path):
+        assert CanaryCommand("run")("-w", "suite").returncode == 0
+        job_id, job_dir = _job_dir(Workspace.load(), "agg")
+    with working_dir(job_dir):
+        cp = CanaryCommand("run")(".", capture_output=True, text=True, check=False)
+    out = cp.stdout + cp.stderr
+    assert cp.returncode == 0, out
+    assert "Duplicate test exec paths" not in out
+    assert "Rerunning agg from its directory in session" in out
+    assert f"canary run {job_id[:7]}" in out
+    assert "1 total" in out
+
+
+def test_session_directory_paths_name_the_jobs_that_ran_there(tmp_path):
+    from _canary.app.pathspec import classify_pathspec
+    from _canary.testing import CanaryCommand
+
+    (tmp_path / "suite").mkdir()
+    (tmp_path / "suite" / "agg.pyt").write_text(AGGREGATE_PYT)
+    with working_dir(tmp_path):
+        assert CanaryCommand("run")("-w", "suite").returncode == 0
+        workspace = Workspace.load()
+        job_id, job_dir = _job_dir(workspace, "agg")
+        (job_dir / "artifacts").mkdir(exist_ok=True)
+
+        builder = classify_pathspec([str(job_dir / "artifacts")])
+        assert builder.kind == "specids" and builder.specids == [job_id], builder.errors
+
+        builder = classify_pathspec([str(job_dir.parent)])
+        assert builder.kind == "specids" and len(builder.specids) == 3, builder.errors
+
+        builder = classify_pathspec([str(workspace.sessions_dir)])
+        assert any("name a job directory inside a session" in e for e in builder.errors)

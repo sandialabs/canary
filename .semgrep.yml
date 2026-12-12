@@ -11,7 +11,7 @@ rules:
             ...
     paths:
       exclude:
-        - /src/canary/docs/lib/python/sphinxext/**
+        - /docs/source/lib/python/sphinxext/**
         - /src/canary_vvtest/third_party/**
 
   - id: canary-subprocess-run-must-set-check
@@ -24,7 +24,7 @@ rules:
       - pattern-not: subprocess.run(check=$CHECK, $ARGS, ...)
     paths:
       exclude:
-        - /src/canary/docs/lib/python/sphinxext/**
+        - /docs/source/lib/python/sphinxext/**
         - /src/canary_vvtest/third_party/**
 
   - id: canary-no-subprocess-shell-true
@@ -41,5 +41,5 @@ rules:
           )  # nosec B602 ...
     paths:
       exclude:
-        - /src/canary/docs/lib/python/sphinxext/**
+        - /docs/source/lib/python/sphinxext/**
         - /src/canary_vvtest/third_party/**

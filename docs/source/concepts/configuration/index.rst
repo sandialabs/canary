@@ -1,0 +1,94 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _configuration-overview:
+
+Configuration
+=============
+
+Canary runs without any configuration.  ``canary config show`` prints the configuration in effect, with every source merged:
+
+.. doc-run::
+   :script: [{"args": "canary config show"}]
+
+``canary config show SECTION`` prints one section, for example ``canary config show timeout``.
+
+:Commands: :ref:`canary config <canary-config>`
+:Environment: ``CANARY_SITE_CONFIG``, ``CANARY_GLOBAL_CONFIG``, ``XDG_CONFIG_HOME``
+:See also: :ref:`configuration-sections`
+
+Sources and precedence
+----------------------
+
+Canary reads configuration from these sources.  Each overrides the ones above it:
+
+1. Built-in defaults.
+2. The site file, ``etc/canary/config.yaml`` under the Python environment's prefix (``CANARY_SITE_CONFIG`` names another file).
+3. The global file, ``~/.config/canary.yaml`` (``CANARY_GLOBAL_CONFIG`` names another file).  If ``XDG_CONFIG_HOME`` is set and ``$XDG_CONFIG_HOME/canary/config.yaml`` exists, that file is used instead.
+4. The workspace file, ``.canary/config.json``.
+5. A file named with ``canary -f FILE``.
+6. ``-c`` and ``-e`` on the command line.
+
+``canary config show -p`` lists the configuration files in use.
+
+.. _configuration-file:
+
+Configuration files
+-------------------
+
+The site and global files are YAML; the workspace file is JSON.  All three hold the same ``canary`` mapping, for example:
+
+.. code-block:: yaml
+
+   canary:
+     timeout:
+       default: 10m
+
+The workspace file is the one you commit to version control to share settings with your team.  A workspace created before 26.12.3 has ``.canary/config.yaml`` instead; Canary converts it to ``config.json`` the first time it opens the workspace.
+
+.. _configuration-cli:
+
+Setting values on the command line
+----------------------------------
+
+``-c`` sets a configuration value for one command.  The path is colon-separated YAML:
+
+.. code-block:: console
+
+   canary -c timeout:default:10m run .
+
+``-e`` sets an environment variable in the environment of the jobs:
+
+.. code-block:: console
+
+   canary -e VAR1=VAL1 -e VAR2=VAL2 run .
+
+Options go before the subcommand.  Values given on the command line override every file.
+
+Saving values with ``canary config set``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``canary config set`` writes a value to a file.  ``--local`` writes the workspace file and ``--global`` the global file:
+
+.. code-block:: console
+
+   canary config set --local timeout:default 600.0
+
+The arguments are a colon-separated path and a value.
+
+.. _spec-id-anchor:
+
+Spec ID anchoring
+-----------------
+
+``canary`` generates a stable, content-independent ID for each job based on its family name,
+the test file's path relative to an *anchor* directory, and parameters.  The anchor is the
+nearest directory, from the test file upward, that is the root of a version-control checkout:
+one holding ``.git`` (Git), ``.hg`` (Mercurial), ``.jj`` (Jujutsu), ``.sl`` (Sapling),
+``.bzr`` (Bazaar/Breezy), ``_darcs`` (Darcs), ``.pijul`` (Pijul), ``.fslckout`` or ``_FOSSIL_``
+(Fossil), or ``.repo`` (the Android ``repo`` tool).
+
+The anchor depends only on where the file is, not on how a command names it, so the same checkout
+gives the same IDs on every machine.  If no anchor is found the filesystem root ``/`` is used,
+which makes IDs depend on the file's absolute path: moving the tree changes them.

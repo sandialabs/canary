@@ -545,7 +545,7 @@ def test_describe(capsys):
 def test_find():
     from importlib import resources
 
-    examples = str(resources.files("canary").joinpath("docs/examples"))
+    examples = str(resources.files("canary").joinpath("examples"))
     root = os.path.dirname(examples)
 
     with working_dir(root), canary.config.override():
@@ -783,7 +783,7 @@ if __name__ == '__main__':
 def test_tree():
     from importlib import resources
 
-    examples = str(resources.files("canary").joinpath("docs/examples"))
+    examples = str(resources.files("canary").joinpath("examples"))
 
     args = argparse.Namespace(a=False, d=False, exclude_results=False, directory=examples)
     assert Tree().execute(args) == 0

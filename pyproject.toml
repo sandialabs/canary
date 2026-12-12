@@ -93,22 +93,18 @@ version = { attr = "_canary.version.__version__" }
 
 [tool.setuptools.package-data]
 _canary = ["py.typed", "service/fs/carl.sh"]
-canary = ["py.typed", "docs/**", "data/*.json", "data/agent/*.md.in"]
-canary_amd = ["docs/**", "docs/.canary-ext-docs"]
-canary_cdash = ["data/*.json", "docs/**", "docs/.canary-ext-docs", "validators/*.xsd"]
-canary_cmake = ["Canary.cmake", "data/*.json", "docs/**", "docs/.canary-ext-docs", "tests/**/CTestTestfile.cmake"]
+canary = ["py.typed", "examples/**", "data/*.json", "data/agent/*.md.in"]
+canary_cdash = ["data/*.json", "validators/*.xsd"]
+canary_cmake = ["Canary.cmake", "data/*.json", "tests/**/CTestTestfile.cmake"]
 canary_dist = ["data/*.json"]
-canary_flux = ["docs/**", "docs/.canary-ext-docs"]
-canary_git = ["docs/**", "docs/.canary-ext-docs"]
 canary_gitlab = ["data/*.json"]
-canary_hpc = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
+canary_hpc = ["data/*.json"]
 canary_html = ["py.typed", "templates/html/style.css", "templates/html/canary.svg"]
 canary_json = ["py.typed"]
 canary_junit = ["py.typed"]
 canary_markdown = ["py.typed"]
-canary_nvidia = ["docs/**", "docs/.canary-ext-docs"]
-canary_pyt = ["data/*.json", "docs/**", "docs/.canary-ext-docs"]
-canary_vvtest = ["data/*.json", "docs/**", "docs/.canary-ext-docs", "third_party/script_util/COPYRIGHT"]
+canary_pyt = ["data/*.json"]
+canary_vvtest = ["data/*.json", "third_party/script_util/COPYRIGHT"]
 
 [tool.ruff]
 target-version = "py311"
@@ -228,8 +224,8 @@ exclude = [
     "src/canary_gitlab/tests/*",
     "src/canary_amd/tests/canary_amd/amd_select.py",
     "src/canary_nvidia/tests/canary_nvidia/nvidia_select.py",
-    "src/canary/docs/conf.py",
-    "src/canary/docs/lib/python/sphinxext/.*",
+    "docs/source/conf.py",
+    "docs/source/lib/python/sphinxext/.*",
 ]
 
 [[tool.mypy.overrides]]
@@ -305,9 +301,9 @@ python-version = "3.11"
 
 [tool.ty.src]
 exclude = [
-    "src/canary/docs/examples",
-    "src/canary/docs/conf.py",
-    "src/canary/docs/lib/python/sphinxext",
+    "src/canary/examples",
+    "docs/source/conf.py",
+    "docs/source/lib/python/sphinxext",
     "src/_canary/third_party/monkeypatch.py",
     "src/_canary/third_party/cloudpickle.py",
     "src/_canary/third_party/docstring_parser/*",
@@ -343,7 +339,7 @@ skips = [
     "B603",
     "B607", # start_process_with_partial_path"
 ]
-exclude_dirs = ["src/canary/docs/examples", "src/canary/docs/lib/python/sphinxext", "src/canary_vvtest/third_party"]
+exclude_dirs = ["src/canary/examples", "docs/source/lib/python/sphinxext", "src/canary_vvtest/third_party"]
 
 [tool.deptry]
 known_first_party = [
@@ -368,13 +364,13 @@ known_first_party = [
 ignore = ["DEP002", "DEP003", "DEP004"]
 extend_exclude = [
     "^src/.*/tests/",
-    "^src/canary/docs/",
+    "^docs/",
     "^src/canary_vvtest/third_party/",
 ]
 per_rule_ignores = { DEP001 = ["pyinstrument", "pkg_resources"] }
 optional_dependencies_dev_groups = ["dev"]
 
 [tool.codespell]
-skip = "src/canary/docs/build/*,src/canary/docs/lib/python/*,src/canary/docs/dot/*.pdf,src/_canary/third_party/*,src/canary_vvtest/third_party/*,src/*/tests/*"
+skip = "docs/build/*,docs/source/lib/python/*,docs/source/dot/*.pdf,docs/_archive/*,src/_canary/third_party/*,src/canary_vvtest/third_party/*,src/*/tests/*"
 ignore-words = ".codespell-ignore-words.txt"
 quiet-level = 3

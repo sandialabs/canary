@@ -343,13 +343,16 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
     ----------
 
     * ``arg``: The test that should run before this test.  Wildcards are allowed.
+    * ``arg`` may instead be a mapping ``{"job": name, "when": ..., "expects": ...}``.
+      Its ``when`` is the dependency outcome that lets this test run: ``on_success``
+      (the default), ``on_failure``, ``always``, or an outcome name such as ``diffed``.
     * ``when``: Restrict processing of the directive to this condition
 
     VVT Parameters
     --------------
 
     * ``result``: Control whether or not this test runs based on the result of the
-      dependent test.  By default, a test will run if its dependencies pass or diff.
+      dependent test.  By default, a test runs only if its dependencies pass.
     * ``expect``: How many dependencies to expect.
 
     The ``when`` expression is limited to the following conditions:
@@ -364,7 +367,7 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
     Examples
     --------
 
-    Run ``spam`` if ``baz`` passes or diffs.
+    Run ``spam`` if ``baz`` passes.
 
     ``.pyt``:
 
@@ -1494,8 +1497,8 @@ def filter_warnings(arg: bool) -> None:
     Evaluation namespace
     --------------------
 
-    ``python_expression`` is evaluated in a minimal namespace consisting of the
-    ``os`` module, ``sys`` module, and ``importable`` function.
+    In a ``.vvt`` file, ``python_expression`` is evaluated with no builtins and only the
+    ``importable`` function in scope.
 
     """
 
@@ -1567,8 +1570,8 @@ def skipif(arg: bool, *, reason: str) -> None:
     Evaluation namespace
     --------------------
 
-    ``python_expression`` is evaluated in a minimal namespace consisting of the
-    ``os`` module, ``sys`` module, and ``importable`` function.
+    In a ``.vvt`` file, ``python_expression`` is evaluated with no builtins and only the
+    ``importable`` function in scope.
 
     """
 

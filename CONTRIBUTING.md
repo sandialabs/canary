@@ -101,9 +101,13 @@ canary pre-commit
 
 ### Improving The Documentation
 
-The supported documentation tree lives under ``src/canary/src/canary/docs``.
-The top-level ``docs/`` directory is deprecated and should not be used for new
-documentation work or validation.
+The manual's sources are in `docs/source`, and builds go to `docs/build/<target>`.
+The examples the manual uses live in `src/canary/examples`, because they are installed
+with Canary for `canary fetch examples`; `docs/source/examples` links to them.
+`docs/source/developer/docs-style.rst` describes how pages are organized and written.
+
+The manual builds only from a source checkout, so install Canary in editable mode
+first (see above).
 
 Use the same docs build command that CI runs:
 

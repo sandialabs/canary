@@ -583,7 +583,7 @@ def fetch_execute_examples(args: "argparse.Namespace") -> "int | None":
 
     from ..util.filesystem import force_copy
 
-    path = str(ir.files("canary").joinpath("docs/examples"))
+    path = str(ir.files("canary").joinpath("examples"))
     if os.path.exists("examples"):
         raise ValueError(f"A folder named 'examples' already exists at {os.getcwd()}")
     force_copy(path, os.path.basename(path))

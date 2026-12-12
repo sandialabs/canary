@@ -9,7 +9,6 @@ import os
 import shutil
 import sys
 import webbrowser
-from importlib import resources
 from pathlib import Path
 
 from ..plugins.hookspec import hookimpl
@@ -18,6 +17,16 @@ from .argparsing import Parser
 from .base import CanarySubcommand
 
 logger = logging.get_logger(__name__)
+
+
+def source_docs_dir() -> Path:
+    root = Path(__file__).resolve().parents[3]
+    docs = root / "docs" / "source"
+    if (docs / "conf.py").is_file():
+        return docs
+    raise FileNotFoundError(
+        "Local documentation sources were not found. Use 'canary docs open' for the published documentation."
+    )
 
 
 @hookimpl
@@ -52,13 +61,13 @@ class Docs(CanarySubcommand):
         """Open documentation in a browser or exec Sphinx to build HTML docs locally."""
         if args.docs_action == "build":
             what = args.what or "html"
-            docs = Path(str(resources.files("canary").joinpath("docs")))
-            dest = Path(args.dest or "./build")
+            docs = source_docs_dir()
+            dest = Path(args.dest or "docs/build")
             if args.wipe:
                 if dest.exists():
                     logger.info(f"Removing {dest}")
                     shutil.rmtree(dest)
-                for p in ("api-docs", "user/commands", "user/directives"):
+                for p in ("api-docs", "reference/commands", "reference/directives"):
                     if (docs / p).exists():
                         logger.info(f"Removing {docs / p}")
                         shutil.rmtree(docs / p)

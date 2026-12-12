@@ -1,0 +1,90 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _usage-modules:
+.. _usage-rcfiles:
+
+Changing the job's environment
+==============================
+
+Some tests need an environment that differs from the one you launch Canary in: a
+compiler loaded from an environment module, or variables set by a site setup script.
+Canary can load modules and source shell scripts for a job.  Do this with a
+directive, which applies to the whole job, or with a context manager, which applies to
+a block of the test.
+
+:Directives: :func:`~canary_pyt.directives.load_module`, :func:`~canary_pyt.directives.source`
+:Environment: ``CANARY_MODULE_TIMEOUT``, ``CANARY_RCFILE_TIMEOUT``
+:See also: :ref:`pyt-when`
+
+Loading modules
+---------------
+
+Through the :func:`~canary_pyt.directives.load_module` directive:
+
+.. code-block:: python
+
+   import canary_pyt
+   canary_pyt.directives.load_module("modulename", use=..., when=...)
+
+   def test():
+       # do work
+
+or, for part of a test, through the ``canary.module.loaded`` context manager:
+
+.. code-block:: python
+
+   import canary
+
+   def test():
+       with canary.module.loaded("modulename"):
+           # do work
+
+``use`` is a directory to prepend to ``MODULEPATH`` before the module is loaded.  The
+context manager takes the same argument, and more module names:
+
+.. code-block:: python
+
+   def test():
+       with canary.module.loaded("modulename", use="/path/to/modulefiles"):
+           # do work
+
+A ``module`` command that takes longer than ``CANARY_MODULE_TIMEOUT`` seconds
+(default ``300``) fails the job.
+
+Sourcing rc files
+-----------------
+
+Through the :func:`~canary_pyt.directives.source` directive:
+
+.. code-block:: python
+
+   import canary_pyt
+   canary_pyt.directives.source("/path/to/setup-env.sh", when=...)
+
+   def test():
+       # do work
+
+or through the ``canary.shell.source`` context manager:
+
+.. code-block:: python
+
+   import canary
+
+   def test():
+       with canary.shell.source("/path/to/setup-env.sh"):
+           # do work
+
+Canary sources the file in a shell, and the variables it defines or changes become the
+job's environment.  Only ``sh``-compatible files are supported.  Give the full path:
+Canary does not look for the file beside the test file.  A script that takes longer
+than ``CANARY_RCFILE_TIMEOUT`` seconds (default ``300``) fails the job.
+
+When the environment applies
+----------------------------
+
+The directives set up the job's environment before the test body starts: Canary loads
+the modules first, then sources the rc files.  The changes last
+until the job ends and do not leak into other jobs.  The context managers restore the
+environment when the block exits, even if the block raises.

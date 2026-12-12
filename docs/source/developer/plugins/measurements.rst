@@ -1,0 +1,132 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _developer-measurements-hooks:
+
+Recording measurements and records from hooks
+=============================================
+
+Hooks record measurements and records in the process that owns the job, with the
+job and session objects Canary passes in.  This page is for hook writers.  For the
+user view (``canary annotate``, ``canary query``), see :doc:`/results/measurements`.
+
+The API
+-------
+
+``case.add_measurement(name, value, replace=False)``
+   Adds a job-level measurement.
+``session.add_measurement(name, value)``
+   Adds a session-level measurement.
+``case.add_record(kind, record, *, author)``
+   Appends a record to the job.
+
+Values must be JSON-serializable.  The first value recorded under a name in a run is
+kept: recording the name again raises ``MeasurementExists`` (a ``ValueError``), unless
+``replace=True``.  Canary's own features record ``duration``, ``samples``,
+``inputs``, ``command_line``, ``cpu_percent``, ``memory_rss_mb``, ``memory_vms_mb``
+and ``num_threads``, unprefixed.  A plugin should prefix its names (``myplugin.name``).
+
+Hook arguments are matched by name: the job hooks take ``case``, the session hooks
+``session``.
+
+Where to record
+---------------
+
+``canary_sessionstart(session)``
+   Session facts known up front.
+``canary_runteststart(case)``
+   Provenance or environment facts known before the job's command runs.
+``canary_runtest_finish(case)``
+   Post-processing of files the job created.
+``canary_sessionfinish(session)``
+   Values aggregated across jobs.
+
+``canary_runteststart`` and ``canary_runtest_finish`` run with the current directory set
+to the job's directory.  Use ``trylast=True`` on a finish hook that depends on files
+or values from other finish hooks.
+
+Per-job post-processing
+-----------------------
+
+This finish hook reads a ``metrics.json`` the job wrote and records selected values:
+
+.. code-block:: python
+
+   import json
+   from pathlib import Path
+
+   import canary
+
+
+   @canary.hookimpl(trylast=True)
+   def canary_runtest_finish(case: canary.Job) -> None:
+       metrics_file = Path("metrics.json")
+       if not metrics_file.exists():
+           return
+       data = json.loads(metrics_file.read_text())
+       for name in ("throughput", "accuracy"):
+           if name in data:
+               case.add_measurement(name, data[name])
+
+Prefer reading a file the job wrote for the purpose to parsing its log.
+
+Every job's description and note
+--------------------------------
+
+.. code-block:: python
+
+   @canary.hookimpl(trylast=True)
+   def canary_runtest_finish(case):
+       outcome = case.status.outcome.name
+       case.add_record("note", {"text": f"{outcome}: {case.status.reason or 'ok'}"}, author="myproject")
+
+Session aggregation
+-------------------
+
+.. code-block:: python
+
+   @canary.hookimpl
+   def canary_sessionfinish(session: canary.Session) -> None:
+       n = sum("accuracy" in job.measurements.data for job in session.jobs)
+       session.add_measurement("jobs_with_accuracy", n)
+
+Reading measurements from Python
+--------------------------------
+
+Code that reads results, such as an agent, can use the read API.  It returns plain
+dicts and lists for the workspace in the current directory:
+
+.. code-block:: python
+
+   from _canary.app import queries
+
+   for job in queries.session_jobs("latest"):
+       if job["measurements"].get("accuracy", 0) > 0.95:
+           mark_as_success(job["id"])
+
+   queries.job_document("JOB_ID")["measurements"]["loss"]
+   queries.session_document("latest")["measurements"]["campaign"]
+
+The request server serves the same data from ``/canary/query/job/ID/records`` and
+``/canary/query/db`` (:doc:`/automation/server/endpoints`).
+
+If a hook's measurement is missing
+----------------------------------
+
+- Is the hook module loaded?  Canary loads ``canaryhooks.py`` from the directory it runs
+  in, a ``canaryconf.py`` for jobs in its directory and below, or a module given with
+  ``canary -p MODULE run ...``.  The session log says ``Using hooks from FILE`` for each
+  one.
+- Does the hook take an argument named ``case`` (or ``session``)?
+- Was the run started with the ``canary run`` command?  The in-process
+  ``_canary.app.run_request.run`` does not load ``canaryhooks.py``.
+- Was the value added from inside the test process?  ``Job.add_measurement`` called there
+  is lost; use ``canary.get_instance().open()``.
+
+See also
+--------
+
+- :doc:`/developer/plugins/plugins`
+- :doc:`/developer/plugins/hooks`
+- :doc:`/reference/commands/query`
