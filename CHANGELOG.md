@@ -9,6 +9,9 @@ Other changes:
   parsed `PARSED_ARGS_NO_DEFAULT_LINK`, so the option had no effect.
 - **The `.pyt` files `Canary.cmake` generates import `canary_pyt` and call
   `canary_pyt.directives`,** in place of the backward-compatible `canary.directives`.
+- **`canary config show` prints plain text when stdout is not a terminal or color is off,**
+  so `canary config show --format json` can be piped to a JSON reader.  It highlighted and
+  numbered its lines regardless of `--color`.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

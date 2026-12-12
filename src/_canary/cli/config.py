@@ -133,6 +133,11 @@ def show_config(args: "argparse.Namespace"):
             text = json.dumps({"canary": state}, indent=2)
         else:
             text = yaml.dump({"canary": state}, default_flow_style=False)
+    from ..util.rich import color_enabled
+
+    if not color_enabled():
+        print(text)
+        return 0
     try:
         pretty_print(text, args.format)
     except ImportError:

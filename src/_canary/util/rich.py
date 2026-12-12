@@ -15,6 +15,7 @@ import os
 import re
 import sys
 from io import StringIO
+from typing import IO
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -78,6 +79,15 @@ def _color_when_value(when) -> bool | None:
     elif when not in color_when_values.values():
         raise ValueError("Invalid color setting: %s" % when)
     return when
+
+
+def color_enabled(stream: IO[str] | None = None) -> bool:
+    """Return whether output written to *stream* (default: stdout) should be colored:
+    as ``--color`` says, or, for ``auto``, if *stream* is a terminal."""
+    if _force_color is not None:
+        return _force_color
+    stream = sys.stdout if stream is None else stream
+    return hasattr(stream, "isatty") and stream.isatty()
 
 
 def colorize(message: str, *, color: bool | None = None) -> str:

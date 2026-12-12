@@ -118,3 +118,15 @@ def test_a_section_environment_variable_can_convert_its_value(monkeypatch):
         assert cfg.get("test_section:level") == 3  # the later variable wins
         cfg.load()
         assert cfg.get("test_section:level") == 3
+
+
+def test_config_show_prints_plain_json_when_not_a_terminal(tmp_path):
+    import json
+
+    with working_dir(str(tmp_path)):
+        cp = CanaryCommand("config")(
+            "show", "--format", "json", "timeout", capture_output=True, text=True
+        )
+    assert cp.returncode == 0, cp.stderr
+    assert "\x1b[" not in cp.stdout
+    assert json.loads(cp.stdout)["canary"]["timeout"]
