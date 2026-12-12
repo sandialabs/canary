@@ -55,11 +55,31 @@ def test_cmake_integration(tmpdir):
             assert set(files) == {".canary-view.json", "baz", "foo", "spam"}
 
 
+@pytest.mark.skipif(not good, reason="gcc and/or cmake not on PATH")
+def test_cmake_integration_no_default_link(tmpdir):
+    with fs.working_dir(tmpdir.strpath, create=True):
+        with open("foo.c", "w") as fh:
+            fh.write("int main() { return 0; }\n")
+        with open("CMakeLists.txt", "w") as fh:
+            fh.write("cmake_minimum_required(VERSION 3.18...3.28)\n")
+            fh.write("project(Foo VERSION 1.0 LANGUAGES C)\n")
+            fh.write(f"include({nvf})\n")
+            fh.write("add_executable(foo foo.c)\n")
+            fh.write("add_canary_test(NAME linked COMMAND foo)\n")
+            fh.write("add_canary_test(NAME unlinked COMMAND foo NO_DEFAULT_LINK)\n")
+        with fs.working_dir("build", create=True):
+            ex.Executable("cmake")("..")
+            with open("linked.pyt") as fh:
+                assert 'directives.link("foo")' in fh.read()
+            with open("unlinked.pyt") as fh:
+                assert "directives.link(" not in fh.read()
+
+
 f3 = fs.which("mpirun")
-good = good and f3 is not None
+has_mpi = good and f3 is not None
 
 
-@pytest.mark.skipif(not good, reason="gcc, cmake, and/or mpirun not found on PATH")
+@pytest.mark.skipif(not has_mpi, reason="gcc, cmake, and/or mpirun not found on PATH")
 def test_cmake_integration_parallel(tmpdir):
     assert f3 is not None
     mpi_home = os.path.dirname(os.path.dirname(f3))
@@ -97,11 +117,7 @@ def test_cmake_integration_parallel(tmpdir):
             assert set(files) == {".canary-view.json", "foo.cpus=4"}
 
 
-f3 = fs.which("mpirun")
-good = good and f3 is not None
-
-
-@pytest.mark.skipif(not good, reason="gcc, cmake, and/or mpirun not found on PATH")
+@pytest.mark.skipif(not has_mpi, reason="gcc, cmake, and/or mpirun not found on PATH")
 def test_cmake_integration_parallel_override(tmpdir):
     assert f3 is not None
     mpi_home = os.path.dirname(os.path.dirname(f3))
