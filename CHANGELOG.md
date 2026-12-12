@@ -22,6 +22,9 @@ Other changes:
   with it is skipped.  It was vvtest's 63, which Canary counted as a failure, and a job
   depending on it with `result="skip"` was blocked.  A script that exits with a literal `63`
   still fails.
+- **`canary hpc log` with no batch ID** prints the log of the latest batched session's
+  batch, or lists that session's batches if it ran several.  It failed with `No batch
+  matching None`.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

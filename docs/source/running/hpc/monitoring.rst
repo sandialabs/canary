@@ -96,7 +96,9 @@ line:
    14:43:48.23  progress       unit=job done=26/26 running=0 submitted=0 queued=0 fail=3 notrun=1 pass=22
 
 Give ``canary hpc log`` the batch ID.  It searches every session in the workspace for a
-batch with that prefix.  The output of an individual job is in the job's own log; read it
+batch with that prefix.  Without an ID it looks at the latest session that ran batches:
+if that session ran one batch, it prints that batch's log, and otherwise it lists the
+session's batch IDs.  The output of an individual job is in the job's own log; read it
 with ``canary log`` as after a local run (see :doc:`/start/tutorial/results`).
 
 Finding out why jobs did not pass

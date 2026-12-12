@@ -304,7 +304,12 @@ Slurm timeout types:\n\n
         p.add_argument("info_backend", nargs="?", metavar="backend", help="The same as --backend")
 
         p = subparsers.add_parser("log", help="Print the batch log")
-        p.add_argument("batch_id", nargs="?", help="Batch ID")
+        p.add_argument(
+            "batch_id",
+            nargs="?",
+            help="Batch ID or prefix [default: the latest batched session's batch, "
+            "or a list of its batches if it ran several]",
+        )
 
         p = subparsers.add_parser("help", help="Additional canary_hpc help topics")
         p.add_argument(
@@ -646,21 +651,46 @@ def _format_batch_progress(rows: list[dict]) -> str:
     return f"{total} {batch_word}: {' | '.join(parts)}"
 
 
-def display_batch_log(id: str) -> None:
+def display_batch_log(id: str | None) -> None:
+    """Print the log of batch *id* (a prefix), searching every session.
+
+    With no *id*, print the log of the latest batched session's batch if it has only one,
+    or else list that session's batch IDs.
+    """
     from _canary.util.pager import page
     from _canary.workspace.workspace import Workspace
 
     workspace = Workspace.load()
-    # Search all sessions for a batch matching the given ID prefix.
-    candidates = sorted(workspace.sessions_dir.glob(f"*/hpc.batches/{id}*"))
-    if not candidates:
-        raise FileNotFoundError(f"No batch matching {id!r} found under {workspace.sessions_dir}")
-    d = candidates[0]
+    if id is None:
+        session, batch_dirs = _latest_session_batches(workspace.sessions_dir)
+        if len(batch_dirs) > 1:
+            print(f"Session {session} ran {len(batch_dirs)} batches; name one to print its log:")
+            for batch_dir in batch_dirs:
+                print(f"  canary hpc log {batch_dir.name}")
+            return
+        d = batch_dirs[0]
+    else:
+        # Search all sessions for a batch matching the given ID prefix.
+        candidates = sorted(workspace.sessions_dir.glob(f"*/hpc.batches/{id}*"))
+        if not candidates:
+            raise FileNotFoundError(
+                f"No batch matching {id!r} found under {workspace.sessions_dir}"
+            )
+        d = candidates[0]
     file = d / "canary-out.txt"
     print(f"{file}:")
     if not file.exists():
         raise FileNotFoundError(file)
     page(file.read_text(), no_pager=canary.config.get("no_pager"))
+
+
+def _latest_session_batches(sessions_dir: "Path") -> "tuple[str, list[Path]]":
+    """The newest session (by name, its start time) that ran batches, and its batch dirs."""
+    for session_dir in sorted(sessions_dir.iterdir(), reverse=True):
+        batches = session_dir / "hpc.batches"
+        if batch_dirs := sorted(p for p in batches.glob("*") if p.is_dir()):
+            return session_dir.name, batch_dirs
+    raise FileNotFoundError(f"No batches found under {sessions_dir}")
 
 
 class CanaryHPCHooks:

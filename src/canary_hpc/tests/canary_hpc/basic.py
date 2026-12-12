@@ -658,3 +658,23 @@ def test_rerun_batches_a_failed_aggregate_without_its_passed_upstreams(tmpdir):
         assert rerun["agg"]["status"].outcome.name == "FAILED"  # ran again, not CANCELLED
         assert rerun["agg"]["session"] != first["agg"]["session"]
         assert rerun["leaf_a"]["session"] == first["leaf_a"]["session"]  # not rerun
+
+
+def test_hpc_log_without_an_id_uses_the_latest_batched_session(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        write_basic_tests(4)
+        hpc = CanaryCommand("hpc")
+        assert_success(hpc("run", "-w", "--batch-spec=count=2", "--scheduler=shell", "."))
+        cp = hpc("log", capture_output=True, text=True)
+        assert_success(cp)
+        assert len(re.findall(r"canary hpc log \w+", cp.stdout)) == 2, cp.stdout
+
+        # A later session with one batch: its log is printed.
+        os.mkdir("more")
+        with open("more/more.pyt", "w") as fh:
+            fh.write("def test():\n    pass\nif __name__ == '__main__':\n    test()\n")
+        assert_success(hpc("run", "--batch-spec=count=1", "--scheduler=shell", "more"))
+        cp = hpc("log", capture_output=True, text=True)
+        assert_success(cp)
+        assert "canary-out.txt:" in cp.stdout, cp.stdout
+        assert "canary hpc log" not in cp.stdout
