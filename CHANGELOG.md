@@ -7,6 +7,8 @@ Other changes:
 - **`add_canary_test(... NO_DEFAULT_LINK)` and `add_parallel_canary_test(... NO_DEFAULT_LINK)`
   no longer link the program.**  `Canary.cmake` tested `NO_DEFAULT_LINK` rather than the
   parsed `PARSED_ARGS_NO_DEFAULT_LINK`, so the option had no effect.
+- **The `.pyt` files `Canary.cmake` generates import `canary_pyt` and call
+  `canary_pyt.directives`,** in place of the backward-compatible `canary.directives`.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test
