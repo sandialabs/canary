@@ -25,3 +25,12 @@ def test_discovered_gpus_fill_only_a_single_node_pool_without_gpus(
     pool = _pool(nodes, gpus)
     canary_amd.canary_resource_pool_update(config=None, pool=pool)  # ty: ignore[invalid-argument-type]
     assert [len(node.resources["gpus"]) for node in pool.nodes] == [expected] * nodes
+
+
+@pytest.mark.parametrize("amd_smi", [None, []])
+def test_rocm_smi_fills_the_pool_when_amd_smi_finds_no_gpus(monkeypatch, amd_smi):
+    monkeypatch.setattr(canary_amd, "_amd_smi_list_gpus", lambda config: amd_smi)
+    monkeypatch.setattr(canary_amd, "_rocm_smi_list_gpus", lambda config: list(FOUND))
+    pool = _pool(1, 0)
+    canary_amd.canary_resource_pool_update(config=None, pool=pool)  # ty: ignore[invalid-argument-type]
+    assert len(pool.nodes[0].resources["gpus"]) == 2

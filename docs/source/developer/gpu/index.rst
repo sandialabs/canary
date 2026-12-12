@@ -72,9 +72,9 @@ Canary's numbering (see :doc:`/concepts/resources`); for discovered GPUs the two
 coincide, and that is what makes ``CUDA_VISIBLE_DEVICES=1`` select the second
 physical device.
 
-The AMD module also defines ``canary_gpu_list_gpus``, which falls back to
-parsing ``rocm-smi`` output for ``GPU[N]`` lines.  Nothing calls it, so
-``rocm-smi`` alone passes ``canary_configure`` but discovers no GPUs.
+When ``amd-smi`` is missing or finds no GPUs, the AMD module falls back to
+parsing ``rocm-smi`` output for ``GPU[N]`` lines.  ``rocm-smi`` reports no
+stable UUID there, so the index stands in for both ``id`` and ``uuid``.
 
 Environment
 -----------

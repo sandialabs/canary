@@ -35,7 +35,7 @@ def canary_resource_pool_update(config: "canary.Config", pool: "canary.ResourceP
     node = pool.first_node()
     if node.get_resource("gpus"):
         return
-    gpu_specs = _amd_smi_list_gpus(config)
+    gpu_specs = _list_gpus(config)
     if gpu_specs:
         node.set_resource("gpus", gpu_specs)
 
@@ -46,8 +46,8 @@ def canary_configure(config: canary.Config) -> str | None:
         raise ValueError("canary_amd plugin requires amd-smi or rocm-smi on PATH")
 
 
-@canary.hookimpl
-def canary_gpu_list_gpus(config: canary.Config) -> list[dict] | None:
+def _list_gpus(config: canary.Config) -> list[dict] | None:
+    """The node's GPUs from ``amd-smi``, or from ``rocm-smi`` when ``amd-smi`` finds none."""
     if gpu_specs := _amd_smi_list_gpus(config):
         return gpu_specs
     elif gpu_specs := _rocm_smi_list_gpus(config):

@@ -72,8 +72,8 @@ Canary can instead ask the machine.  Name the vendor's backend with ``-p``:
      - ``nvidia-smi --query-gpu=index,uuid,name``
      - ``nvidia-smi``
    * - AMD
-     - ``amd-smi list --json``
-     - ``amd-smi``.  ``rocm-smi`` alone is not enough.
+     - ``amd-smi list --json``, else ``rocm-smi``
+     - ``amd-smi`` or ``rocm-smi``
 
 Canary stops with an error if the tool is not on ``PATH``.  It adds the GPUs it finds
 to a pool of one node that has none, so GPUs given with ``-r`` or a pool file win,
