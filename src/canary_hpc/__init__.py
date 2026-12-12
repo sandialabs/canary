@@ -304,7 +304,7 @@ Slurm timeout types:\n\n
         p.add_argument("info_backend", nargs="?", metavar="backend", help="The same as --backend")
 
         p = subparsers.add_parser("log", help="Print the batch log")
-        p.add_argument("batch_id", nargs="?", help="Batch ID")
+        p.add_argument("batch_id", nargs="?", help="Batch ID [default: the most recent batch]")
 
         p = subparsers.add_parser("help", help="Additional canary_hpc help topics")
         p.add_argument(
@@ -646,16 +646,25 @@ def _format_batch_progress(rows: list[dict]) -> str:
     return f"{total} {batch_word}: {' | '.join(parts)}"
 
 
-def display_batch_log(id: str) -> None:
+def display_batch_log(id: "str | None" = None) -> None:
     from _canary.util.pager import page
     from _canary.workspace.workspace import Workspace
 
     workspace = Workspace.load()
-    # Search all sessions for a batch matching the given ID prefix.
-    candidates = sorted(workspace.sessions_dir.glob(f"*/hpc.batches/{id}*"))
-    if not candidates:
-        raise FileNotFoundError(f"No batch matching {id!r} found under {workspace.sessions_dir}")
-    d = candidates[0]
+    if id is None:
+        # No ID given: show the most recently modified batch of any session.
+        batch_dirs = [d for d in workspace.sessions_dir.glob("*/hpc.batches/*") if d.is_dir()]
+        if not batch_dirs:
+            raise FileNotFoundError(f"No batches found under {workspace.sessions_dir}")
+        d = max(batch_dirs, key=lambda path: (path.stat().st_mtime_ns, str(path)))
+    else:
+        # Search all sessions for a batch matching the given ID prefix.
+        candidates = sorted(workspace.sessions_dir.glob(f"*/hpc.batches/{id}*"))
+        if not candidates:
+            raise FileNotFoundError(
+                f"No batch matching {id!r} found under {workspace.sessions_dir}"
+            )
+        d = candidates[0]
     file = d / "canary-out.txt"
     print(f"{file}:")
     if not file.exists():

@@ -136,6 +136,42 @@ def test_batched_writes_meta(tmpdir):
             assert os.path.isdir(os.path.join(os.path.dirname(file), batch["dir"]))
 
 
+def _text(stream) -> str:
+    if stream is None:
+        return ""
+    return stream.decode() if isinstance(stream, bytes) else stream
+
+
+def test_hpc_log_without_an_id_shows_the_most_recent_batch(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        write_basic_tests(4)
+
+        hpc = CanaryCommand("hpc", in_process=True)
+        assert_success(
+            hpc("run", "-w", "--batch-spec=count=2", "--scheduler=shell", ".", debug=True)
+        )
+
+        batch_files = sorted(glob_files_in_session("canary-out.txt"))
+        assert len(batch_files) == 2
+        os.utime(batch_files[0], None)
+        newest_batch_dir = os.path.dirname(batch_files[0])
+        os.utime(newest_batch_dir, None)
+
+        cp = hpc("log")
+        assert_success(cp)
+        assert os.path.abspath(batch_files[0]) in _text(cp.stdout).replace("\n", "")
+
+
+def test_hpc_log_without_an_id_or_batches_names_the_problem(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        write_basic_tests(1)
+        CanaryCommand("run", in_process=True)("-w", ".")
+
+        cp = CanaryCommand("hpc", in_process=True)("log")
+        assert cp.returncode != 0
+        assert "No batches found" in _text(cp.stdout) + _text(cp.stderr)
+
+
 def test_batched_extra_args(tmpdir):
     # add long keyword so that batches have a length to minimize when partitioning
     with working_dir(tmpdir.strpath, create=True):
