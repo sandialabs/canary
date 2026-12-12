@@ -4,6 +4,7 @@
 
 import glob
 import importlib.resources
+import json
 import os
 import subprocess
 import sys
@@ -163,6 +164,7 @@ def test_cmake_integration_build_config(tmpdir):
             fh.write("project(Foo VERSION 1.0 LANGUAGES C)\n")
             fh.write(f"include({nvf})\n")
             fh.write("add_executable(foo foo.c)\n")
+            fh.write("add_canary_test_options(ON_OPTION feature1)\n")
             fh.write("write_canary_config()\n")
         with fs.working_dir("build", create=True):
             cmake = ex.Executable("cmake")
@@ -173,6 +175,22 @@ def test_cmake_integration_build_config(tmpdir):
             make = ex.Executable("make")
             make()
             p = subprocess.run(
-                [sys.executable, "-m", "canary", "-d", "config", "show"], capture_output=True
+                [
+                    sys.executable,
+                    "-m",
+                    "canary",
+                    "-f",
+                    "canary.yaml",
+                    "config",
+                    "show",
+                    "--format",
+                    "json",
+                    "cmake",
+                ],
+                capture_output=True,
             )
             assert p.returncode == 0, p.stderr.decode(errors="replace")
+            cmake_config = json.loads(p.stdout)["canary"]["cmake"]
+            assert cmake_config["project"] == "Foo@1.0"
+            assert cmake_config["compiler"]["vendor"]
+            assert cmake_config["options"] == {"feature1": True}

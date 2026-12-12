@@ -12,6 +12,9 @@ Other changes:
 - **`canary config show` prints plain text when stdout is not a terminal or color is off,**
   so `canary config show --format json` can be piped to a JSON reader.  It highlighted and
   numbered its lines regardless of `--color`.
+- **`write_canary_config` writes the `cmake` section,** which reports read for the project
+  and compiler (`canary -f build/canary.yaml ...`).  It wrote `build:`, which Canary
+  ignored.  The `cmake` section accepts the `options` that `add_canary_test_options` sets.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

@@ -194,6 +194,7 @@ cmake_schema = {
             },
             "additionalProperties": False,
         },
+        "options": {"type": "object", "additionalProperties": {"type": "boolean"}},
     },
     "additionalProperties": False,
 }

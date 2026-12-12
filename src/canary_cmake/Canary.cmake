@@ -240,7 +240,7 @@ endfunction()
 # --- WRITE_CANARY_CONFIG ------------------------------------------------------------ #
 function(write_canary_config)
   string(TIMESTAMP NOW)
-  set(CONTENT "build:\n")
+  set(CONTENT "cmake:\n")
   string(APPEND CONTENT "  project: \"${PROJECT_NAME}@${PROJECT_VERSION}\"\n")
   string(APPEND CONTENT "  type: \"${CMAKE_BUILD_TYPE}\"\n")
   string(APPEND CONTENT "  date: \"${NOW}\"\n")

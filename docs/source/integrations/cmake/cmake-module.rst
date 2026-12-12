@@ -148,9 +148,15 @@ Recording build information
 
 Writes ``canary.yaml`` to the project's build directory.  The file records the project
 name and version, the build type, the date, the source and build directories, the
-compiler, and the options set with ``add_canary_test_options``.  It is a Canary
-configuration file; see :doc:`/reference/configuration` for the settings Canary reads
-and :doc:`/concepts/configuration/index` for how configuration files are found.
+compiler, and the options set with ``add_canary_test_options``, in the ``cmake``
+section.  It is a Canary configuration file; give it to Canary with ``-f``:
+
+.. code-block:: console
+
+   canary -f build/canary.yaml run .
+
+Reports read the project name and compiler from this section.  See
+:doc:`/reference/configuration` for the other settings Canary reads.
 
 Call ``write_canary_config`` after the options are set.
 
@@ -172,7 +178,7 @@ writes this to ``canary.yaml``:
 
 .. code-block:: yaml
 
-   build:
+   cmake:
      options:
        feature1: true
        feature2: true
