@@ -30,7 +30,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 1
+PROJECTION_VERSION = 2
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.

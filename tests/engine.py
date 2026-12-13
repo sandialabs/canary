@@ -199,6 +199,9 @@ def test_interrupt_skips_session_finish_but_keeps_results(tmp_path):
     assert row["status"].outcome.name == "INTERRUPTED"
 
 
+@pytest.mark.journal_ahead_of_results(
+    "a nested run spools its results and no top-level process drains them"
+)
 def test_child_run_skips_session_finish(tmp_path):
     workspace, specs = make_workspace(tmp_path, "a")
     workspace.canary_level = 1
@@ -271,6 +274,9 @@ def test_exec_job_runs_one_job_and_writes_the_database(tmp_path):
     assert workspace.db.get_results()[specs["a"].id]["session"] == job.workspace.session
 
 
+@pytest.mark.journal_ahead_of_results(
+    "a nested run spools its results and no top-level process drains them"
+)
 def test_exec_job_in_a_nested_process_spools_instead(tmp_path, monkeypatch):
     workspace, _ = make_workspace(tmp_path, "a")
     spooled: list[Job] = []

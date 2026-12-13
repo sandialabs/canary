@@ -28,12 +28,14 @@ from typing import Callable
 from typing import Literal
 
 from .. import config
+from ..core import jobjournal
 from ..core import rules
 from ..core.job import Job
 from ..execution.context import ExecutionContext
 from ..execution.runtest import JobExecutor
 from ..execution.runtest import Runner
 from ..execution.runtest import canary_runtests
+from ..persistence.journal_index import JournalIndex
 from ..persistence.listener import ResultListener
 from ..plugins.user_execspace import exec_prefix_redirect
 from ..stop import StopExecution
@@ -75,6 +77,10 @@ def _in_use(method: Callable) -> Callable:
 JobEventObserver = Callable[[dict], None]
 
 _SESSION_DIR_VARIABLES = ("PYTHONPATH", "PATH")
+
+
+#: How the session closes a job it leaves unfinished.
+RECONCILED = {"outcome": "BROKEN", "reason": "Job did not finish before the session ended"}
 
 
 @dataclasses.dataclass
@@ -374,9 +380,11 @@ class Engine:
         # processes (eg, a canary instance launched inside a HPC scheduler)
         ws.db.close()
         listener: ResultListener | None = None
+        journal_env = os.environ.get(jobjournal.JOURNAL_ENV)
         if is_parent:
             listener = ResultListener(db_root=ws.db.root)
             listener.start()
+            os.environ[jobjournal.JOURNAL_ENV] = str(ws.journal_dir)
         if view_t is None:
             last = ws.latest_view()
             view_t = last.settings if last is not None else ViewSettings.default()
@@ -412,10 +420,23 @@ class Engine:
                 # Any rows still non-terminal (e.g. the run was killed and a job
                 # never reported a terminal state) are flipped to a failure so we
                 # never leave phantom "running" jobs persisted in the database.
+                for job in s.jobs:
+                    jobjournal.record_job(job)
+                    if not job.state.is_done():
+                        jobjournal.record_reconciled(job, **RECONCILED)
                 try:
-                    ws.db.reconcile_running_jobs(s.name)
+                    ws.db.reconcile_running_jobs(s.name, **RECONCILED)
                 except Exception:
                     logger.exception("Failed to reconcile non-terminal jobs for session %s", s.name)
+                jobjournal.close()
+                try:
+                    JournalIndex(ws.db.path, ws.journal_dir).catch_up()
+                except Exception:
+                    logger.exception("Failed to index the journal of session %s", s.name)
+                if journal_env is None:
+                    os.environ.pop(jobjournal.JOURNAL_ENV, None)
+                else:
+                    os.environ[jobjournal.JOURNAL_ENV] = journal_env
             view = view_manager.finish()
             if view is not None:
                 ws.register_view(view)
@@ -521,6 +542,7 @@ class Engine:
 
         def record(job: Job) -> None:
             ws.db.queue.put(job)
+            jobjournal.record_job(job)
             try:
                 view_manager.sync(job)
             except Exception:

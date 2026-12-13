@@ -18,6 +18,8 @@ from typing import Literal
 from typing import NoReturn
 
 from .. import config
+from ..core import jobjournal
+from ..core import jobrecords
 from ..core.job import BaseJob
 from ..core.job import JobPhase
 from ..events import Event
@@ -93,6 +95,7 @@ class JobFunctor:
     ) -> None:
         """Process entrypoint: bootstraps environment and executes a single job."""
         _inner_process_setup()
+        jobjournal.set_authority(jobrecords.RUNNER)
         config.load_snapshot(config_snapshot)
         logging.clear_handlers()
         h = logging.QueueHandler(logging_queue)

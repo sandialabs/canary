@@ -1,0 +1,93 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+"""What a run writes to the workspace journal (``core.jobjournal``)."""
+
+import collections
+import subprocess
+import sys
+
+from _canary.core import jobrecords as J
+from _canary.persistence.journal_index import JournalIndex
+from _canary.util import journal
+
+JOB = """\
+import sys
+import canary
+
+if __name__ == "__main__":
+    with canary.get_instance().open() as f:
+        f.add_measurement("answer", 42)
+        f.add_record("note", {"text": "from the test"})
+    sys.exit(1)
+"""
+
+
+def canary(cwd, *args):
+    cmd = [sys.executable, "-m", "canary", *args]
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+
+
+def column(table, row, name):
+    return row[table.columns.index(name)]
+
+
+def test_each_process_journals_a_change_once(tmp_path):
+    (tmp_path / "job.pyt").write_text(JOB)
+    assert canary(tmp_path, "run", "-w", ".").returncode != 0
+    root = tmp_path / ".canary"
+    records = list(journal.iter_records(root / "journal"))
+
+    states = [r for r in records if r["kind"] == J.JOB_STATE]
+    by_writer = collections.defaultdict(list)
+    for r in states:
+        by_writer[r["w"]].append(r["payload"])
+    for payloads in by_writer.values():
+        assert all(a != b for a, b in zip(payloads, payloads[1:]))
+    assert {r["authority"] for r in states} == {J.RUNNER, J.OBSERVER}
+
+    # The test writes its measurement, and the runner and the session each write it again
+    # when they read it back from the lock file.
+    answer = [
+        r for r in records if r["kind"] == J.JOB_MEASUREMENT and r["payload"]["name"] == "answer"
+    ]
+    assert len({r["w"] for r in answer}) == len(answer) == 3
+    assert {r["payload"]["value"] for r in answer} == {42}
+
+    ix = JournalIndex(root / "workspace.sqlite3", root / "journal")
+    (row,) = ix.rows(J.LATEST)
+    assert column(J.LATEST, row, "phase") == "DONE"
+    assert column(J.LATEST, row, "status") == "FAILED"
+    names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
+    assert {"answer", "inputs", "command_line"} <= names
+    kinds = {column(J.RECORDS, r, "kind") for r in ix.rows(J.RECORDS)}
+    assert "note" in kinds
+    (definition,) = ix.rows(J.DEFINITIONS)
+    (run,) = ix.rows(J.RUNS)
+    assert column(J.RUNS, run, "def_sha") == column(J.DEFINITIONS, definition, "sha")
+
+
+def test_a_rerun_in_a_new_session_is_a_second_run(tmp_path):
+    (tmp_path / "job.pyt").write_text(JOB)
+    canary(tmp_path, "run", "-w", ".")
+    canary(tmp_path, "run", "--only", "failed", ".")
+    root = tmp_path / ".canary"
+    rows = JournalIndex(root / "workspace.sqlite3", root / "journal").rows(J.LATEST)
+    assert len(rows) == 2 and len({column(J.LATEST, r, "session") for r in rows}) == 2
+
+
+def test_annotating_a_finished_run_journals_an_annotation(tmp_path):
+    (tmp_path / "job.pyt").write_text(JOB)
+    canary(tmp_path, "run", "-w", ".")
+    run = canary(
+        tmp_path, "annotate", "--job", "job", "-r", "note", "text=reviewed", "-m", "verdict=ok"
+    )
+    assert run.returncode == 0, run.stderr
+    root = tmp_path / ".canary"
+    ix = JournalIndex(root / "workspace.sqlite3", root / "journal")
+    ix.catch_up()
+    sources = collections.Counter(column(J.RECORDS, r, "source") for r in ix.rows(J.RECORDS))
+    assert sources["annotation"] == 2  # the note, and the record of the measurement
+    names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
+    assert "verdict" in names

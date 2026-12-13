@@ -166,6 +166,7 @@ class Workspace:
 
         # Text logs
         self.logs_dir: Path
+        self.journal_dir: Path
 
         # Reports
 
@@ -203,6 +204,7 @@ class Workspace:
         self.cache_dir = self.root / "cache"
         self.tmp_dir = self.root / "tmp"
         self.logs_dir = self.root / "logs"
+        self.journal_dir = self.root / "journal"
         self.canary_level = 0
         if var := os.getenv("CANARY_LEVEL_OVERRIDE"):
             self.canary_level = int(var)

@@ -189,7 +189,7 @@ def test_unknown_and_malformed_records_are_reported_and_passed_over(tmp_path):
     assert len(result.invalid) == 3
     assert ix.catch_up().invalid == []
     (row,) = ix.rows(J.LATEST)
-    assert row[7] == "RUNNING"
+    assert row[J.LATEST.columns.index("phase")] == "RUNNING"
 
 
 def test_an_index_of_another_projection_version_is_rebuilt(tmp_path):

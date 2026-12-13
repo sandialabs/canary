@@ -1159,10 +1159,13 @@ class Job(BaseJob):
         A job adds measurements and records to its lock through ``TestInstance.open``.
         Those this copy lacks are merged in under the lock; this copy owns everything else.
         """
+        from . import jobjournal
+
         path = Path(self.lockfile)
         with file_lock(path):
             self._merge_from_lock(path)
             json.safesave(path, self)
+        jobjournal.record_job(self)
 
     def _merge_from_lock(self, path: Path) -> None:
         try:

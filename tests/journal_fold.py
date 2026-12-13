@@ -14,6 +14,8 @@ from _canary.core import jobrecords as J
 from _canary.persistence import journal_index
 
 SESSIONS = ("s1", "s2")
+PHASE = J.LATEST.columns.index("phase")
+STATUS = J.LATEST.columns.index("status")
 
 
 def random_stream(rng: random.Random, job: str) -> list[dict]:
@@ -139,18 +141,19 @@ def test_a_rerun_replaces_every_state_of_the_earlier_attempt():
     done = J.job_state("j", "s", 0, phase="DONE", status="FAILED", t=50.0)
     rerun = J.job_state("j", "s", 1, phase="PENDING", t=10.0)
     (row,) = J.fold([done, rerun]).rows(J.LATEST)
-    assert (row[2], row[7], row[8]) == (1, "PENDING", None)
+    assert (row[2], row[PHASE], row[STATUS]) == (1, "PENDING", None)
 
 
-def test_the_runner_outranks_the_parent_at_the_same_phase():
-    runner = J.job_state("j", "s", 0, phase="DONE", status="SUCCESS", t=1.0)
-    parent = J.job_state("j", "s", 0, phase="DONE", status="TIMEOUT", authority=J.OBSERVER, t=2.0)
+def test_the_parent_outranks_the_runner_at_the_same_phase():
+    runner = J.job_state("j", "s", 0, phase="DONE", status="INTERRUPTED", authority=J.RUNNER, t=2.0)
+    parent = J.job_state("j", "s", 0, phase="DONE", status="TIMEOUT", authority=J.OBSERVER, t=1.0)
     reconciler = J.job_state("j", "s", 0, phase="DONE", status="BROKEN", authority=J.RECONCILER)
     for order in ([runner, parent, reconciler], [reconciler, parent, runner]):
         (row,) = J.fold(order).rows(J.LATEST)
-        assert row[8] == "SUCCESS"
-    (row,) = J.fold([J.job_state("j", "s", 0, phase="RUNNING"), parent]).rows(J.LATEST)
-    assert row[8] == "TIMEOUT"
+        assert row[STATUS] == "TIMEOUT"
+    running = J.job_state("j", "s", 0, phase="RUNNING", authority=J.OBSERVER)
+    (row,) = J.fold([running, runner, reconciler]).rows(J.LATEST)
+    assert row[STATUS] == "INTERRUPTED"
 
 
 def test_measurements_keep_the_first_value_unless_one_replaces():

@@ -17,6 +17,7 @@ from ..util import json_helper as json
 from ..util.filesystem import file_lock
 from ..util.paramview import MultiParameters
 from ..util.paramview import Parameters
+from . import jobjournal
 from .job import LOCKFILE_ENV
 from .job import SESSIONS_DIR_ENV
 from .job import JobState
@@ -154,6 +155,7 @@ class LockWriter:
             return
         path = Path(self.instance.lockfile)
         exists: list[str] = []
+        added: list[tuple[str, Any, bool]] = []
         with file_lock(path):
             job: "Job" = json.loads(path.read_text())
             job.records.extend(self.records)
@@ -162,7 +164,10 @@ class LockWriter:
                     job.add_measurement(name, value, replace=replace)
                 except MeasurementExists:
                     exists.append(name)
+                else:
+                    added.append((name, value, replace))
             json.safesave(path, job)
+        jobjournal.record_additions(job, added, self.records)
         self.measurements.clear()
         self.records.clear()
         if exists:

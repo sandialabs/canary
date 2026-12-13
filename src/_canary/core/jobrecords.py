@@ -37,11 +37,13 @@ from .job import JobPhase
 #: A higher phase always wins over a lower one in the same attempt.
 PHASE_RANK: dict[str, int] = {phase.value: rank for rank, phase in enumerate(JobPhase)}
 
-# Authority orders writers that report the same phase of the same attempt: the job's own
-# runner knows best, then the parent that observed it (a dead worker, a timeout), then the
-# reconciler that closes jobs left unfinished when a session ends.
-RUNNER = 2
-OBSERVER = 1
+# Authority orders writers that report the same phase of the same attempt.  The parent that
+# runs the session copies the runner's state when the job ends normally, and otherwise knows
+# why it stopped the job (a timeout, --fail-fast, a signal) where the runner saw only an
+# interrupt, so it outranks the runner.  The reconciler, which closes jobs left unfinished
+# when a session ends, ranks below both.
+OBSERVER = 2
+RUNNER = 1
 RECONCILER = 0
 MIGRATED = -1
 
@@ -65,6 +67,7 @@ KINDS = frozenset(
 )
 
 STATE_FIELDS = (
+    "category",
     "status",
     "reason",
     "exit_code",

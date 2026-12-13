@@ -8,9 +8,10 @@ The journal and its index
 =========================
 
 The journal is an append-only record of what happened to each job.  Its index is a set of
-SQLite tables folded from it, which can always be rebuilt from the journal.  Runs do not
-write the journal yet: job state is still kept in ``testcase.lock`` and the ``results``
-table, as :doc:`/developer/flow` describes.
+SQLite tables folded from it, which can always be rebuilt from the journal.  Runs write the
+journal beside ``testcase.lock`` and the ``results`` table, which are still what canary
+reads (:doc:`/developer/flow`).  The test suite checks after every test that the index
+and ``results`` agree.
 
 Segments
 --------
@@ -33,6 +34,23 @@ A writer never reopens a segment: a restarted or forked process starts its own.
 A reader keeps a byte offset per segment and reads only complete lines.  A last line
 without its newline is still being written, or was torn by a crash, and is not read.
 
+Who writes
+----------
+
+:mod:`_canary.core.jobjournal` writes a job's records.  ``Job.save()`` writes what
+changed since the process last wrote the job: a ``job.state`` when its narrow state
+changed, and the measurements and records it has not written.  ``TestInstance.open()``
+writes what the test added, and ``canary annotate --job`` its annotations.  The session's
+parent writes each job when it spools it and at the end of the session, closes the jobs
+left unfinished, and then catches up the index.
+
+A process finds the journal in ``CANARY_JOURNAL``, which the session sets for the
+processes it starts, or else beside the ``sessions`` directory that holds the job.
+
+``attempt`` is when the run was submitted, in microseconds
+(``Timekeeper._submitted``).  The ``results`` table orders a job's runs by the same time,
+so a rerun into the same session outranks the earlier run in both.
+
 Records
 -------
 
@@ -42,7 +60,7 @@ Every line is a record envelope:
 
    {"v": 1, "id": "9f2c…", "kind": "job.state", "t": 1765600000.123,
     "w": "node12~4711~1765599999000000000",
-    "job": "<spec id>", "session": "<session>", "attempt": 0, "authority": 2,
+    "job": "<spec id>", "session": "<session>", "attempt": 1765599989000000, "authority": 1,
     "payload": {"phase": "DONE", "status": "SUCCESS", "exit_code": 0, "started": 1765599990.0}}
 
 ``v`` is the envelope version and ``w`` the segment that holds the record.  ``t`` is the
@@ -61,8 +79,8 @@ defines the kinds and a function that builds each:
    * - ``job.created``
      - ``def`` (the definition's sha256) and ``exec_path``, for one attempt of a job.
    * - ``job.state``
-     - ``phase`` and the job's whole narrow state: ``status``, ``reason``, ``exit_code``,
-       the times, ``failure_sig``.  It replaces the previous state, so it repeats the
+     - ``phase`` and the job's whole narrow state: ``category``, ``status``, ``reason``,
+       ``exit_code``, the times, ``failure_sig``.  It replaces the previous state, so it repeats the
        fields that still hold.
    * - ``job.measurement``
      - ``name``, ``value`` and ``replace``.
@@ -84,9 +102,11 @@ key, the table's rule decides which is kept, looking only at the two rows:
 ``max`` (``job_latest``, ``job_runs``, ``job_allocations``)
    The row with the greater version wins.  The version of ``job_latest`` is
    ``(attempt, phase rank, authority, t, id)``: a rerun beats every state of an earlier
-   attempt, a later phase beats an earlier one, and at the same phase the job's runner
-   (authority 2) beats the parent that saw it die (1), which beats the reconciler that
-   closes jobs left running when a session ends (0).
+   attempt, a later phase beats an earlier one, and at the same phase the session's
+   parent (authority 2) beats the job's runner (1), which beats the reconciler that closes
+   jobs left running when a session ends (0).  The parent copies the runner's state when a
+   job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
+   why, where the runner saw only an interrupt.
 ``measurement`` (``job_measurements``)
    The first value recorded in a run is kept, unless a value was recorded with
    ``replace``; then the last of those is kept.

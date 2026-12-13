@@ -90,6 +90,7 @@ def test_run_w_refuses_while_the_workspace_is_in_use(tmp_path, monkeypatch):
         holder.wait()
 
 
+@pytest.mark.journal_ahead_of_results("the workspace is removed while its job runs")
 def test_a_running_canary_run_holds_the_workspace(tmp_path):
     (tmp_path / "slow").mkdir()
     (tmp_path / "slow" / "slow.pyt").write_text(
