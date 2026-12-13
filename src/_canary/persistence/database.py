@@ -791,6 +791,26 @@ class WorkspaceDatabase:
             ).fetchall()
         return {row[0]: self._reconstruct_results(row) for row in rows}
 
+    def get_result_measurement(
+        self, name: str, keys: "Collection[tuple[str, str]]"
+    ) -> dict[tuple[str, str], Any]:
+        """The measurement *name* of each result *keys* names (``(spec_id, session)``) that
+        has one, read without loading the rest of the result."""
+        wanted = set(keys)
+        if not wanted:
+            return {}
+        with self._temp_ids({spec_id for spec_id, _ in wanted}) as conn:
+            rows = conn.execute(
+                "SELECT spec_id, session, json_extract(measurements, ?) FROM results "
+                "WHERE spec_id IN (SELECT id FROM _ids) AND json_extract(measurements, ?) IS NOT NULL",
+                (f'$."{name}"', f'$."{name}"'),
+            ).fetchall()
+        return {
+            (spec_id, session): json.loads(value)
+            for spec_id, session, value in rows
+            if (spec_id, session) in wanted
+        }
+
     def get_result_history(self, id: str) -> list:
         """Return all historical result records for *id* in ascending session order.
 

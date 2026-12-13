@@ -74,20 +74,29 @@ def scan_log_text(text: str) -> dict[str, Any] | None:
     return None
 
 
-def log_warning(job: Any) -> dict[str, Any] | None:
-    """A ``warning`` record body for a passing *job* whose log holds a traceback or error line."""
-    for name in job_log_candidates(job):
+#: The measurement canary records on a job that failed, when its logs say why: what
+#: :func:`scan_job_log_files` found (``signature``, ``exception_type``, ``frames``,
+#: ``secondary_errors``, ``log``, ``log_line``).  ``canary status`` and ``canary query
+#: failures`` group failures by it instead of reading the logs again.
+FAILURE_MEASUREMENT = "failure"
+
+
+def scan_job_log_files(job: Any, names: list[str] | None = None) -> dict[str, Any] | None:
+    """What :func:`scan_log_text` finds in the first of *job*'s logs (or of its files *names*)
+    that holds a traceback or known error line, with that file's name as ``log``."""
+    for name in names or job_log_candidates(job):
         path = job.workspace.joinpath(name)
         if not path.is_file():
             continue
-        found = scan_log_text(path.read_text(encoding="utf-8", errors="replace"))
-        if found is not None:
-            return {
-                "signature": found["signature"],
-                "exception_type": found["exception_type"],
-                "log": name,
-                "log_line": found["log_line"],
-            }
+        if (found := scan_log_text(path.read_text(encoding="utf-8", errors="replace"))) is not None:
+            return {**found, "log": name}
+    return None
+
+
+def log_warning(job: Any) -> dict[str, Any] | None:
+    """A ``warning`` record body for a passing *job* whose log holds a traceback or error line."""
+    if found := scan_job_log_files(job):
+        return {key: found[key] for key in ("signature", "exception_type", "log", "log_line")}
     return None
 
 

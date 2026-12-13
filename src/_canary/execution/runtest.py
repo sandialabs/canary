@@ -55,7 +55,9 @@ from typing import Generator
 
 from .. import config
 from ..core.job import Job
+from ..core.logscan import FAILURE_MEASUREMENT
 from ..core.logscan import log_warning
+from ..core.logscan import scan_job_log_files
 from ..events import get_event_bus
 from ..history import HistoryStore
 from ..plugins import canaryconf
@@ -409,7 +411,7 @@ class JobExecutor:
                     _add_post_run_failure(job, error)
             job.timekeeper.close(at=time.time())
             job.on_finish()
-            _record_log_warning(job)
+            _record_log_scan(job)
 
             try:
                 job.save()
@@ -417,19 +419,27 @@ class JobExecutor:
                 logger.exception("Failed to save job %s", job.id[:7])
 
 
-def _record_log_warning(job: "Job") -> None:
-    """Add a ``warning`` record to a SUCCESS job whose log holds a traceback or error line.
+def _record_log_scan(job: "Job") -> None:
+    """Record what the logs of a finished *job* say went wrong, read once, here.
 
-    XFAIL and XDIFF jobs are expected to log errors; PASS_WITH_ERRORS already says what went
-    wrong.
+    A SUCCESS job whose log holds a traceback or error line gets a ``warning`` record
+    (XFAIL and XDIFF jobs are expected to log errors).  A job that failed, or passed with
+    errors, gets the :data:`FAILURE_MEASUREMENT` measurement, by which failures are grouped
+    later; its status already gives the reason.  A ``failure`` measurement a hook recorded
+    is kept.
     """
-    if job.status.outcome.name != "SUCCESS":
-        return
+    status = job.status
     try:
-        if warning := log_warning(job):
-            job.add_record("warning", warning, author="canary")
+        if status.outcome.name == "SUCCESS":
+            if warning := log_warning(job):
+                job.add_record("warning", warning, author="canary")
+        elif status.category.value == "FAIL" or status.outcome.name == "PASS_WITH_ERRORS":
+            if FAILURE_MEASUREMENT in job.measurements.data:
+                return
+            if failure := scan_job_log_files(job):
+                job.add_measurement(FAILURE_MEASUREMENT, failure)
     except Exception:
-        logger.exception("Failed to scan the log of job %s for warnings", job.id[:7])
+        logger.exception("Failed to scan the logs of job %s", job.id[:7])
 
 
 def _record_finish_failure(job: "Job", exc: Exception) -> None:

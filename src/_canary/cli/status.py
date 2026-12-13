@@ -448,14 +448,15 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
 def _build_failure_summary(rows: list[dict]) -> str:
     """Return a Rich-markup failure-summary block for the failed and blocked jobs of *rows*.
 
-    Groups them as ``canary query failures`` does and shows the job names in each
-    group.  Includes hint lines for the next actions an analyst should take.
+    Groups them by their status reason (reading no job's lock or logs; ``canary query
+    failures`` reads the logs for more) and shows the job names in each group.  Includes
+    hint lines for the next actions an analyst should take.
     """
-    from ..app.failure_analysis import collect_failure_groups
+    from ..app.failure_analysis import group_failures_by_reason
     from ..workspace.workspace import Workspace
 
     workspace = Workspace.load()
-    groups = collect_failure_groups(workspace, rows)
+    groups = group_failures_by_reason(workspace, rows)
     total = sum(group["count"] for group in groups)
     noun = "job" if total == 1 else "jobs"
 

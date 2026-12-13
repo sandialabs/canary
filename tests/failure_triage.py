@@ -4,6 +4,7 @@
 """Failure triage over a real session: every job that did not pass lands in one group."""
 
 import json
+import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -105,6 +106,38 @@ def test_status_group_counts_the_jobs_it_lists(triage):
     assert "Failure summary (5 jobs)" in out
     assert "blocked: no failing upstream" in out
     assert "unattributed" in out
+
+
+def failure_summary(out):
+    return out[out.index("Failure summary") :]
+
+
+def test_status_summary_reads_no_job_lock_or_log(triage, tmp_path):
+    """The reason a job failed was found when it finished: status groups by it from the
+    database, so it is the same with every job's lock and log files gone."""
+    copy = tmp_path / "copy"
+    shutil.copytree(triage.root, copy, symlinks=True)
+    removed = 0
+    for pattern in ("testcase.lock", "canary-out.txt", "execute.log"):
+        for path in (copy / ".canary" / "sessions").rglob(pattern):
+            path.unlink()
+            removed += 1
+    assert removed
+    expected = failure_summary(canary(triage.root, "status", "--group", "-a").stdout)
+    assert failure_summary(canary(copy, "status", "--group", "-a").stdout) == expected
+    assert "real failure" in expected
+
+
+def test_a_failed_job_records_what_its_log_held_when_it_finished(triage):
+    entry = query(triage.root, "job", "fail", "--session", triage.first)
+    failure = entry["measurements"]["failure"]
+    assert failure["signature"] == "RuntimeError: real failure"
+    assert failure["exception_type"] == "RuntimeError"
+    assert failure["log"] == "canary-out.txt"
+    assert failure["frames"]
+    assert "failure" not in query(triage.root, "job", "ok", "--session", triage.first).get(
+        "measurements", {}
+    )
 
 
 def test_pass_that_logged_a_traceback_gets_a_warning_record(triage):

@@ -4,13 +4,16 @@
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import re
 from pathlib import Path
 from typing import Any
 
 from ..core.execspace import ExecutionSpace
+from ..core.logscan import FAILURE_MEASUREMENT
 from ..core.logscan import job_log_candidates
+from ..core.logscan import scan_job_log_files
 from ..core.logscan import scan_log_text
 from ..core.status import Outcome
 from ..workspace.workspace import Workspace
@@ -112,6 +115,7 @@ def collect_failure_groups(
     matcher = re.compile(frame_filter) if frame_filter else _DEFAULT_FRAME_FILTER
     groups: dict[str, dict[str, Any]] = {}
     memo: dict[str, Any] = {}
+    stored = {} if log_names else stored_failures(workspace, rows)
 
     for row in rows:
         status = row["status"]
@@ -130,7 +134,12 @@ def collect_failure_groups(
             job = job_from_result_row(workspace, row)
             if needs_triage(row):
                 analysis = analyze_job_failure(
-                    workspace, job, row, frame_filter=matcher, log_names=log_names
+                    workspace,
+                    job,
+                    row,
+                    frame_filter=matcher,
+                    log_names=log_names,
+                    stored=stored.get((row["id"], row["session"])),
                 ) or unattributed(UNATTRIBUTED)
             elif include_pass_with_errors and status.category.value == "PASS":
                 analysis = scan_job_logs(workspace, job, frame_filter=matcher, log_names=log_names)
@@ -173,6 +182,61 @@ def collect_failure_groups(
     return sorted(groups.values(), key=lambda item: (-item["count"], item["signature_normalized"]))
 
 
+def group_failures_by_reason(
+    workspace: Workspace, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Every job of *rows* that needs triage (see :func:`needs_triage`) in one group, by
+    the reason its status gives, normalized: the summary ``canary status`` prints.
+
+    Reads the database only, never a job's lock or logs: the reason was found when the job
+    finished.  A BLOCKED job joins the group of its failed upstreams' most common reason
+    (``blocked: no failing upstream`` if none failed); a job with no reason is
+    ``unattributed``.
+    """
+    groups: dict[str, dict[str, Any]] = {}
+    memo: dict[str, str | None] = {}
+    for row in rows:
+        if not needs_triage(row):
+            continue
+        status = row["status"]
+        if status.outcome == Outcome.BLOCKED:
+            label = blocked_root_reason(workspace, row, memo) or BLOCKED_UNATTRIBUTED
+        else:
+            label = reason_label(status.reason, workspace) or UNATTRIBUTED
+        group = groups.setdefault(
+            label, {"signature_normalized": label, "count": 0, "outcomes": {}, "jobs": []}
+        )
+        group["count"] += 1
+        outcome = status.outcome.name
+        group["outcomes"][outcome] = group["outcomes"].get(outcome, 0) + 1
+        group["jobs"].append({"id": row["id"], "name": row["spec_name"]})
+    return sorted(groups.values(), key=lambda item: (-item["count"], item["signature_normalized"]))
+
+
+def reason_label(reason: str | None, workspace: Workspace) -> str | None:
+    """Status *reason* as one normalized line: a traceback's last line (its exception),
+    else the first."""
+    lines = [line.strip() for line in (reason or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    line = lines[-1] if lines[0].startswith("Traceback") else lines[0]
+    return normalize_signature(line, workspace)
+
+
+def blocked_root_reason(
+    workspace: Workspace, row: dict[str, Any], memo: dict[str, str | None]
+) -> str | None:
+    """The most common reason among the failed upstreams of blocked *row*, from the
+    database.  *memo* (kept for one listing) holds each upstream's reason."""
+    upstream_ids = workspace.db.get_upstream_ids({row["id"]})
+    if unread := [id for id in upstream_ids if id not in memo]:
+        for id, result in workspace.db.get_results(unread, summary=True).items():
+            failed = result["status"].category.value == "FAIL"
+            memo[id] = reason_label(result["status"].reason, workspace) if failed else None
+    counts = collections.Counter(label for id in upstream_ids if (label := memo.get(id)))
+    return counts.most_common(1)[0][0] if counts else None
+
+
 def unattributed(signature: str) -> dict[str, Any]:
     return {
         "signature": signature,
@@ -194,7 +258,38 @@ def failure_signature_for_row(
 ) -> dict[str, Any] | None:
     matcher = re.compile(frame_filter) if frame_filter else _DEFAULT_FRAME_FILTER
     job = job_from_result_row(workspace, row)
-    return analyze_job_failure(workspace, job, row, frame_filter=matcher, log_names=log_names)
+    stored = (
+        None if log_names else stored_failures(workspace, [row]).get((row["id"], row["session"]))
+    )
+    return analyze_job_failure(
+        workspace, job, row, frame_filter=matcher, log_names=log_names, stored=stored
+    )
+
+
+def stored_failures(
+    workspace: Workspace, rows: list[dict[str, Any]]
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """The :data:`FAILURE_MEASUREMENT` recorded when each job of *rows* that needs triage
+    finished, by ``(id, session)``: from the row if it carries its measurements, else from
+    the database."""
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    missing: list[tuple[str, str]] = []
+    for row in rows:
+        if not needs_triage(row) or row["status"].outcome == Outcome.BLOCKED:
+            continue
+        key = (row["id"], row["session"])
+        if "measurements" not in row:
+            missing.append(key)
+        elif failure := _measurements(row["measurements"]).get(FAILURE_MEASUREMENT):
+            found[key] = failure
+    if missing:
+        found.update(workspace.db.get_result_measurement(FAILURE_MEASUREMENT, missing))
+    return found
+
+
+def _measurements(measurements: Any) -> dict[str, Any]:
+    data = getattr(measurements, "data", measurements)
+    return data if isinstance(data, dict) else {}
 
 
 def blocked_root_signature(
@@ -252,8 +347,15 @@ def analyze_job_failure(
     *,
     frame_filter: re.Pattern[str],
     log_names: list[str] | None = None,
+    stored: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """The signature of *job*'s failure: from its logs, else its status reason, else None."""
+    """The signature of *job*'s failure: from what its logs held when it finished (*stored*,
+    its :data:`FAILURE_MEASUREMENT`), else from its logs, else its status reason, else None.
+
+    Its logs are read only for a job recorded without the measurement, or for *log_names*.
+    """
+    if stored is not None and not log_names:
+        return _analysis(stored, workspace, frame_filter)
     if analysis := scan_job_logs(workspace, job, frame_filter=frame_filter, log_names=log_names):
         return analysis
     reason = row["status"].reason
@@ -278,21 +380,20 @@ def scan_job_logs(
     log_names: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """The first traceback or error line in *job*'s logs, normalized for grouping."""
-    for name in log_names or job_log_candidates(job):
-        path = job.workspace.joinpath(name)
-        if not path.is_file():
-            continue
-        found = scan_log_text(path.read_text(encoding="utf-8", errors="replace"))
-        if found is None:
-            continue
-        frame = pick_frame(found.pop("frames"), frame_filter, workspace)
-        return {
-            **found,
-            "signature_normalized": normalize_signature(found["signature"], workspace),
-            "frame": frame,
-            "log": name,
-        }
+    if found := scan_job_log_files(job, log_names):
+        return _analysis(found, workspace, frame_filter)
     return None
+
+
+def _analysis(
+    found: dict[str, Any], workspace: Workspace, frame_filter: re.Pattern[str]
+) -> dict[str, Any]:
+    """What :func:`~_canary.core.logscan.scan_job_log_files` *found*, normalized for grouping:
+    its frames reduced to the one *frame_filter* picks."""
+    analysis = {key: value for key, value in found.items() if key != "frames"}
+    analysis["signature_normalized"] = normalize_signature(found["signature"], workspace)
+    analysis["frame"] = pick_frame(found.get("frames") or [], frame_filter, workspace)
+    return analysis
 
 
 def analyze_failure_log(
