@@ -775,17 +775,43 @@ def load_latest_job_outcomes() -> dict[str, str]:
 def add_licenses(path: str) -> None:
     """Recursively add missing license headers under *path*.
 
-    Skips ``third_party`` and ``TestResults`` trees.
+    Skips ``third_party`` and ``TestResults`` trees, and files git ignores: generated
+    output, such as the command and directive reference pages the docs build writes, is
+    rewritten without the header each time it is generated.
     """
+    candidates: list[str] = []
     for dirname, dirs, files in os.walk(path):
         if dirname.endswith(("third_party", "TestResults")):
             del dirs[:]
             continue
         for file in files:
-            if file.endswith((".py", ".pyt", ".vvt", ".cmake", ".sh")):
-                add_python_license(os.path.join(dirname, file))
-            elif file.endswith(".rst"):
-                add_rst_license(os.path.join(dirname, file))
+            if file.endswith((".py", ".pyt", ".vvt", ".cmake", ".sh", ".rst")):
+                candidates.append(os.path.join(dirname, file))
+    ignored = git_ignored(candidates)
+    for file in candidates:
+        if file in ignored:
+            continue
+        if file.endswith(".rst"):
+            add_rst_license(file)
+        else:
+            add_python_license(file)
+
+
+def git_ignored(files: list[str]) -> set[str]:
+    """The members of *files* that git ignores (none, outside a git checkout)."""
+    if not files or shutil.which("git") is None:
+        return set()
+    p = subprocess.run(
+        ["git", "check-ignore", "--stdin"],
+        input="\n".join(files),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # 0: some ignored; 1: none ignored; anything else (not a checkout, ...): assume none.
+    if p.returncode not in (0, 1):
+        return set()
+    return set(p.stdout.splitlines())
 
 
 def add_python_license(file: str) -> None:
