@@ -76,11 +76,16 @@ def test_the_policy_admits_by_name_uid_or_group(policy, outsider, key):
     import pwd
 
     entry = pwd.getpwuid(ME)
-    policy[
-        {"name": entry.pw_name, "uid": str(ME), "group": "@" + grp.getgrgid(entry.pw_gid).gr_name}[
-            key
-        ]
-    ] = ["read"]
+    if key == "name":
+        principal = entry.pw_name
+    elif key == "uid":
+        principal = str(ME)
+    else:
+        try:
+            principal = "@" + grp.getgrgid(entry.pw_gid).gr_name
+        except KeyError:  # a primary group with no entry, e.g. a directory-service account
+            pytest.skip(f"group {entry.pw_gid} has no name")
+    policy[principal] = ["read"]
     me = peer_principal(ME)
     assert me.scopes == {"read"} and me.may("read") and not me.may("work")
 
