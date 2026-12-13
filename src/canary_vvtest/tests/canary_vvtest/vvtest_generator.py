@@ -394,7 +394,8 @@ def test_adapter_metadata_resource_environment_and_artifact_directives(tmp_path:
     assert s.modules == ["gcc", "cmake"]
     assert s.environment["MODULEPATH"].split(":")[0] == "/opt/modules"
 
-    assert s.rcfiles == ["env.sh", "extra-env.sh"]
+    # Relative rc files are resolved against the test file's directory.
+    assert s.rcfiles == [str(tmp_path / "env.sh"), str(tmp_path / "extra-env.sh")]
 
     artifacts = {a.pattern: a.when for a in s.artifacts}
     assert artifacts["results/*.txt"] == "always"
