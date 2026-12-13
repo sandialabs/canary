@@ -344,6 +344,9 @@ class PYTModel:
         script: str | None = None,
         requires: str = "success",
     ) -> None:
+        if not isinstance(requires, str):
+            raise TypeError(f"aggregate(requires=...): expected a string, got {requires!r}")
+        requires = _normalize_dependency_when(requires, "aggregate(requires=...)", key=None)
         self.aggregate.add(AggregateSpec(flag=flag, script=script, requires=requires), when=when)
 
     def set_xfail(self, when: WhenType | None = None, code: int = -1) -> None:
@@ -1172,12 +1175,13 @@ def _validate_dependency_keys(arg: dict[str, Any], prefix: str) -> None:
         raise TypeError(f"{prefix}: invalid keys: {x}.  (choose from {s})")
 
 
-def _normalize_dependency_when(when: str, prefix: str) -> str:
+def _normalize_dependency_when(when: str, prefix: str, key: str | None = "when") -> str:
     choices = {name.lower() for name in Outcome._member_names_ if name != "NONE"}
     choices.update({"on_success", "on_failure", "always", "*"})
     if when.lower() not in choices:
         s = ", ".join(sorted(choices))
-        raise TypeError(f"{prefix}['when']: invalid choice: {when!r} (choose from {s})")
+        where = prefix if key is None else f"{prefix}[{key!r}]"
+        raise TypeError(f"{where}: invalid choice: {when!r} (choose from {s})")
     if when == "*":
         return "always"
     return when

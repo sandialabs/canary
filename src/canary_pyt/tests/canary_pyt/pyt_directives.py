@@ -12,6 +12,8 @@ higher-level collection pipeline.
 import os
 import sys
 
+import pytest
+
 import canary_pyt.pyt as pyt
 from _canary.core.jobspec import BaselineCopyAction
 from _canary.core.jobspec_ir import DependencySelector
@@ -273,3 +275,45 @@ def test_default_command_uses_python_and_basename(tmpdir):
         write("test.pyt", "import canary\n")
         s = lock_file("test.pyt")[0]
         assert s.command == [sys.executable, "test.pyt"]
+
+
+AGGREGATE_REQUIRES = """\
+import sys
+import canary
+import canary_pyt
+canary_pyt.directives.parameterize("x", [1, 2])
+canary_pyt.directives.aggregate(requires="always")
+def test():
+    self = canary.get_instance()
+    if isinstance(self, canary.TestMultiInstance):
+        assert len(self.dependencies) == 2
+    elif self.parameters.x == 2:
+        raise canary.TestFailed("x=2")
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+
+def test_aggregate_requires_runs_the_composite_job_on_that_condition(tmpdir):
+    """aggregate(requires="always") runs the composite job after a failed child."""
+    from _canary.testing import CanaryCommand
+
+    with working_dir(tmpdir.strpath, create=True):
+        write("a.pyt", AGGREGATE_REQUIRES)
+        (composite,) = [s for s in lock_file("a.pyt") if s.dependencies]
+        assert {d.when for d in composite.dependencies} == {"always"}
+        cp = CanaryCommand("run")(".", check=False, capture_output=True, text=True)
+    assert "2 pass, 1 failed" in cp.stdout + cp.stderr, cp.stdout + cp.stderr
+
+
+@pytest.mark.parametrize("requires", ['["x"]', '"sometimes"'])
+def test_aggregate_rejects_an_invalid_requires_at_load_time(tmpdir, requires):
+    with working_dir(tmpdir.strpath, create=True):
+        write(
+            "a.pyt",
+            "import canary_pyt\n"
+            'canary_pyt.directives.parameterize("x", [1, 2])\n'
+            f"canary_pyt.directives.aggregate(requires={requires})\n",
+        )
+        with pytest.raises(TypeError, match=r"aggregate\(requires=\.\.\.\)"):
+            lock_file("a.pyt")

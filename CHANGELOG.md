@@ -36,6 +36,10 @@ Other changes:
 - **A relative path in `canary_pyt.directives.source()` is relative to the test file's
   directory,** as for `copy` and `link`.  It was sourced from whatever directory the worker
   was in, and usually failed with `FileNotFoundError`.
+- **`aggregate(requires=...)` works at run time,** and an invalid value is an error when the
+  file loads.  The directive's runtime stub had no `requires` argument, so every job of a
+  file that gave it failed with `TypeError`; a non-string value then crashed the session
+  with an `AssertionError`.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

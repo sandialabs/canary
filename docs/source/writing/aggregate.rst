@@ -47,6 +47,15 @@ If any parameterized job does not pass, the aggregate job is not run.  It gets t
 status ``blocked`` (see :doc:`/writing/dependencies`).  The file must define at least
 one parameter, or collection fails.
 
+To run the aggregate job on another condition, give ``requires``.  It takes the values
+that ``when`` takes for a dependency: ``on_failure``, ``always``, or an outcome name
+such as ``diffed``.  ``requires="always"`` runs the aggregate job whatever its
+parameterized jobs did, for example to summarize a study in which some jobs fail:
+
+.. code-block:: python
+
+   canary_pyt.directives.aggregate(requires="always")
+
 One script for both kinds of job
 --------------------------------
 
