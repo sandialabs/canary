@@ -13,26 +13,44 @@ journal beside ``testcase.lock`` and the ``results`` table, which are still what
 reads (:doc:`/developer/flow`).  The test suite checks after every test that the index
 and ``results`` agree.
 
-Segments
---------
+Files
+-----
 
-A journal is a directory, ``.canary/journal`` in a workspace.  Its ``live/``
-subdirectory holds one segment per writing process, named
-``<host>~<pid>~<start_ns>.jsonl``:
+A journal is a directory, ``.canary/journal`` in a workspace, with a directory per state and
+in each a directory per session, so ``ls inflight`` shows the sessions being written now:
 
 .. code-block:: text
 
-   .canary/journal/live/
-     node12~4711~1765599999000000000.jsonl
-     node12~4790~1765600002000000000.jsonl
+   .canary/journal/
+     inflight/2026-12-13T06-08-32.659120/node12~4711~1765599999000000000.jsonl   being written
+     completed/2026-12-13T06-08-32.659120/node12~4790~1765600002000000000.jsonl  finished
+     completed/2026-12-12T21-40-03.112408/pack-3f9a….jsonl                       an ended session
 
-:class:`~_canary.util.journal.JournalWriter` creates its segment with ``O_EXCL`` on the
-first append and writes each record as one line with one ``write()``.  No two processes
-write the same file, so a segment needs no lock and lines never interleave, on NFS too.
-A writer never reopens a segment: a restarted or forked process starts its own.
+:class:`~_canary.util.journal.JournalWriter` keeps one file per session it writes to,
+created in ``inflight/<session>/`` with ``O_EXCL`` on the session's first record.  Each
+record is one line written with one ``write()``.  No two processes write the same file, so a
+file needs no lock and lines never interleave, on NFS too.  When the writer closes, it
+moves its files to ``completed/<session>/`` and removes ``inflight/<session>/`` if that
+left it empty; a restarted or forked process starts its own files.  A file that cannot be
+closed or moved is logged and left where it is.
 
-A reader keeps a byte offset per segment and reads only complete lines.  A last line
-without its newline is still being written, or was torn by a crash, and is not read.
+A reader keeps a byte offset per file, keyed by session and file name, which a file keeps
+when it moves.  It reads only complete lines: a last line without its newline is still
+being written, or was torn by a crash, and is not read.
+
+When a session ends, its parent moves the files that writers on its host left in
+``inflight/`` after they exited, then merges the session's completed files into one pack,
+keeping one copy of each record id.  The pack is synced and renamed into place before the
+files it replaces are removed.  A writer is known to have exited only from its pid on the
+same host and in the same pid namespace, which the host part of the file name records
+(``node12+4026531836``), since containers may share a host name: a file moved while its writer still has it open would lose what is written
+after.  So a file from another host, or from a writer that outlived the session, stays in
+``inflight/``, where catch-up still reads it.  If the parent is killed, nothing is packed.
+
+Any process may write into a session after it ended: ``canary annotate``, ``canary exec
+--session``, or a session that reruns an earlier session's jobs in place.  Its file is read
+like any other; ``annotate`` and the rerunning session pack the session again.  ``canary rm --session`` removes the
+session's journal and its rows in the index.
 
 Who writes
 ----------
@@ -151,16 +169,24 @@ in the workspace beside ``results``:
    * - ``job_allocations``
      - The resources of each job's latest attempt.
    * - ``journal_watermarks``
-     - How many bytes of each segment have been applied.
+     - How many bytes of each file (``session/name``) have been applied, and whether the
+       file was read in ``completed/``.
 
-``catch_up()`` reads the bytes of each segment past its watermark, applies them as
-upserts and moves the watermarks, all in one transaction.  ``reindex()`` drops the
-tables and folds the whole journal again in Python.
+``catch_up()`` reads the bytes of each file past its watermark, folds them in Python, upserts
+the folded rows and moves the watermarks, all in one transaction.  Upserting rows folded
+first gives the same tables as upserting each record's rows, since the fold does not depend
+on grouping.  A file in ``completed/`` never changes, so once read there its watermark is
+marked done and later catch-ups pass it by name, without a ``stat``: an ended session costs
+one directory listing.
+
+``finish_session()`` packs a session, drops its watermarks and reads the pack from the
+start, which changes nothing already applied.  ``reindex()`` drops the tables and applies the
+whole journal.
 
 ``journal_meta`` stores the projection version, ``PROJECTION_VERSION``.  The index is a
 cache, so when a table, a column or a rule changes, bump the version instead of writing a
 migration: an index of another version is dropped and folded again on its next
 catch-up.  ``PRAGMA user_version`` belongs to the ``results`` schema and is not used.
 
-A segment shorter than its watermark was replaced or truncated.  Catch-up reports it and
+A file shorter than its watermark was replaced or truncated.  Catch-up reports it and
 leaves it alone; ``reindex()`` rebuilds from what is there.

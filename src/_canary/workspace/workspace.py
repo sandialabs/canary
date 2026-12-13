@@ -38,6 +38,7 @@ from .. import version
 from ..config import config as config_mod
 from ..core.job import Job
 from ..persistence.database import WorkspaceDatabase
+from ..persistence.journal_index import JournalIndex
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import async_rmtree
@@ -475,6 +476,10 @@ class Workspace:
             self._unlink_upstreams_in(name)
             if self.latest_view() is not None:
                 self.rebuild_view()
+            try:
+                JournalIndex(self.db.path, self.journal_dir).remove_session(name)
+            except Exception:
+                logger.warning("Failed to remove the journal of session %s", name, exc_info=True)
         return removed
 
     def _unlink_upstreams_in(self, name: str) -> None:

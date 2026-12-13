@@ -381,10 +381,14 @@ class Engine:
         ws.db.close()
         listener: ResultListener | None = None
         journal_env = os.environ.get(jobjournal.JOURNAL_ENV)
+        journal_sessions: list[str] = []
         if is_parent:
             listener = ResultListener(db_root=ws.db.root)
             listener.start()
             os.environ[jobjournal.JOURNAL_ENV] = str(ws.journal_dir)
+            # A job writes under the session it belongs to, an earlier one when a session
+            # reruns jobs in place; each is packed again at the end.
+            journal_sessions = sorted({s.name} | {j.workspace.session or s.name for j in s.jobs})
         if view_t is None:
             last = ws.latest_view()
             view_t = last.settings if last is not None else ViewSettings.default()
@@ -429,10 +433,11 @@ class Engine:
                 except Exception:
                     logger.exception("Failed to reconcile non-terminal jobs for session %s", s.name)
                 jobjournal.close()
-                try:
-                    JournalIndex(ws.db.path, ws.journal_dir).catch_up()
-                except Exception:
-                    logger.exception("Failed to index the journal of session %s", s.name)
+                for name in journal_sessions:
+                    try:
+                        JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
+                    except Exception:
+                        logger.exception("Failed to index the journal of session %s", name)
                 if journal_env is None:
                     os.environ.pop(jobjournal.JOURNAL_ENV, None)
                 else:

@@ -13,8 +13,11 @@ Breaking changes:
 Other changes:
 
 - **Runs also record each job's state, measurements and records in `.canary/journal`,**
-  one append-only file per process, and index them in the workspace database.  Canary does
-  not read them yet; `testcase.lock` and the `results` table are unchanged.
+  one append-only file per process under `inflight/<session>/` while it runs and
+  `completed/<session>/` after, merged into one file when the session ends, and index them
+  in the workspace database.  Canary does not read
+  them yet; `testcase.lock` and the `results` table are unchanged.  `canary rm --session`
+  removes the session's journal.
 - **`add_canary_test(... NO_DEFAULT_LINK)` and `add_parallel_canary_test(... NO_DEFAULT_LINK)`
   no longer link the program.**  `Canary.cmake` tested `NO_DEFAULT_LINK` rather than the
   parsed `PARSED_ARGS_NO_DEFAULT_LINK`, so the option had no effect.

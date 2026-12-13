@@ -91,3 +91,29 @@ def test_annotating_a_finished_run_journals_an_annotation(tmp_path):
     assert sources["annotation"] == 2  # the note, and the record of the measurement
     names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
     assert "verdict" in names
+    (session,) = journal.sessions(root / "journal", "completed")
+    (pack,) = journal.files(root / "journal", "completed", session)
+    assert pack.name.startswith("pack-")
+
+
+def test_an_ended_session_is_one_pack(tmp_path):
+    (tmp_path / "job.pyt").write_text(JOB)
+    canary(tmp_path, "run", "-w", ".")
+    directory = tmp_path / ".canary" / "journal"
+    assert journal.sessions(directory, "inflight") == []
+    (session,) = journal.sessions(directory, "completed")
+    (pack,) = journal.files(directory, "completed", session)
+    assert pack.name.startswith("pack-")
+
+
+def test_removing_a_session_removes_its_journal(tmp_path):
+    (tmp_path / "job.pyt").write_text(JOB)
+    canary(tmp_path, "run", "-w", ".")
+    canary(tmp_path, "run", "--only", "failed", ".")
+    root = tmp_path / ".canary"
+    first, second = journal.sessions(root / "journal", "completed")
+    run = canary(tmp_path, "rm", "--session", first)
+    assert run.returncode == 0, run.stderr
+    assert journal.sessions(root / "journal", "completed") == [second]
+    rows = JournalIndex(root / "workspace.sqlite3", root / "journal").rows(J.LATEST)
+    assert [column(J.LATEST, r, "session") for r in rows] == [second]

@@ -2,16 +2,26 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Append-only journal segments: one JSON record per line, one writer per file.
+"""Append-only journal files: one JSON record per line, one writer per file.
 
-A journal is a directory whose ``live/`` subdirectory holds segment files named
-``<host>~<pid>~<start_ns>.jsonl``.  Each process writes only to a segment it created with
-``O_EXCL`` and never reopens one, so lines from different writers never interleave and a
-segment needs no locking.  Readers keep a byte offset per segment and read only complete
-lines: a final line without its newline is either still being written or was torn by a
-crash, and is never returned.
+A journal is a directory laid out by state, then by session::
+
+    <journal>/inflight/<session>/<host>~<pid>~<start_ns>.jsonl    a process is writing it
+    <journal>/completed/<session>/<host>~<pid>~<start_ns>.jsonl   finished, never written again
+    <journal>/completed/<session>/pack-<sha256>.jsonl             completed files merged
+
+so ``inflight/`` lists the sessions being written now.  Each process writes only to files it
+created with ``O_EXCL`` and never reopens one, so lines from different writers never
+interleave and a file needs no locking.  A writer moves its file to ``completed/`` when it
+closes; a file keeps its name when it moves, so a reader keys what it has read by session
+and name.  Readers keep a byte offset per file and read only complete lines: a final line
+without its newline is either still being written or was torn by a crash, and is never
+returned.
 """
 
+import dataclasses
+import functools
+import hashlib
 import json
 import os
 import time
@@ -19,15 +29,21 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from typing import NamedTuple
+from typing import TypeGuard
+
+from . import logging
+from .filesystem import gethost
+
+logger = logging.get_logger(__name__)
 
 #: Version of the record envelope.  Readers skip records with any other ``v``.
 RECORD_VERSION = 1
 
-SEGMENT_SUFFIX = ".jsonl"
-
-
-def new_record_id() -> str:
-    return uuid.uuid4().hex
+SUFFIX = ".jsonl"
+INFLIGHT = "inflight"
+COMPLETED = "completed"
+PACK_PREFIX = "pack-"
 
 
 def dumps(obj: Any) -> str:
@@ -46,7 +62,7 @@ def make_record(
     """A record envelope.  ``w`` (the writer) is filled in by :meth:`JournalWriter.append`."""
     return {
         "v": RECORD_VERSION,
-        "id": id or new_record_id(),
+        "id": id or uuid.uuid4().hex,
         "kind": kind,
         "t": time.time() if t is None else float(t),
         **fields,
@@ -54,55 +70,77 @@ def make_record(
     }
 
 
-class JournalWriter:
-    """Appends records to this process's segment of the journal at *directory*.
+def valid_session(name: Any) -> TypeGuard[str]:
+    """Whether *name* can name a session's directory: it becomes a path component."""
+    return isinstance(name, str) and bool(name) and "/" not in name and name[0] != "."
 
-    The segment is created on the first append.  A forked child that inherits the writer
-    starts its own segment on its first append, since two processes must never share one.
+
+@dataclasses.dataclass
+class _Open:
+    fd: int
+    path: Path
+    unsynced: int = 0
+
+
+class JournalWriter:
+    """Appends records to this process's files in the journal at *directory*, one file per
+    session, each created on the first record of its session.
+
+    A forked child that inherits the writer starts its own files and leaves its parent's
+    alone, since two processes must never write one file.
     """
 
     def __init__(self, directory: str | os.PathLike, *, fsync_every: int = 10) -> None:
         self.directory = Path(directory)
         self.fsync_every = fsync_every
-        self._fd: int | None = None
-        self._pid: int | None = None
-        self._unsynced = 0
-        self.segment: Path | None = None
+        self._files: dict[str, _Open] = {}
+        self._pid = os.getpid()
 
-    @property
-    def writer_id(self) -> str:
-        self._ensure_open()
-        assert self.segment is not None
-        return self.segment.name[: -len(SEGMENT_SUFFIX)]
+    def path(self, session: str) -> Path | None:
+        """The file this process is writing for *session*, if it has one."""
+        self._forget_if_forked()
+        entry = self._files.get(session)
+        return entry.path if entry else None
 
     def append(self, record: dict[str, Any], *, sync: bool = False) -> None:
-        """Append *record* as one line; with *sync*, fsync before returning."""
-        fd = self._ensure_open()
-        record = {**record, "w": self.writer_id}
-        data = (dumps(record) + "\n").encode("utf-8")
-        view = memoryview(data)
+        """Append *record* to its session's file; with *sync*, fsync before returning."""
+        session = record.get("session")
+        if not valid_session(session):
+            raise ValueError(f"a journal record needs a session, not {session!r}")
+        entry = self._open(session)
+        record = {**record, "w": entry.path.name[: -len(SUFFIX)]}
+        view = memoryview((dumps(record) + "\n").encode("utf-8"))
         while view:
             # A short write is possible only on errors such as a full disk; the rest of
             # the line still follows it, since no other process writes this file.
-            view = view[os.write(fd, view) :]
-        self._unsynced += 1
-        if sync or self._unsynced >= self.fsync_every:
-            self.sync()
+            view = view[os.write(entry.fd, view) :]
+        entry.unsynced += 1
+        if sync or entry.unsynced >= self.fsync_every:
+            os.fsync(entry.fd)
+            entry.unsynced = 0
 
     def sync(self) -> None:
-        if self._fd is not None and self._pid == os.getpid() and self._unsynced:
-            os.fsync(self._fd)
-            self._unsynced = 0
+        self._forget_if_forked()
+        for entry in self._files.values():
+            if entry.unsynced:
+                os.fsync(entry.fd)
+                entry.unsynced = 0
 
     def close(self) -> None:
-        if self._fd is None:
-            return
-        if self._pid == os.getpid():
-            self.sync()
-            os.close(self._fd)
-        self._fd = None
-        self._pid = None
-        self.segment = None
+        """Close this process's files and move them to ``completed/``.  A file that cannot
+        be moved is logged and left in ``inflight/``, where readers still find it."""
+        self._forget_if_forked()
+        files, self._files = self._files, {}
+        for session, entry in files.items():
+            try:
+                try:
+                    if entry.unsynced:
+                        os.fsync(entry.fd)
+                finally:
+                    os.close(entry.fd)
+                _move_to_completed(self.directory, session, entry.path.name)
+            except Exception:
+                logger.warning("Failed to close journal file %s", entry.path, exc_info=True)
 
     def __enter__(self) -> "JournalWriter":
         return self
@@ -110,56 +148,77 @@ class JournalWriter:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def _ensure_open(self) -> int:
-        pid = os.getpid()
-        if self._fd is not None and self._pid == pid:
-            return self._fd
-        # The descriptor of a parent process is left open: closing it here would not
-        # affect the parent, and the child must not write through it.
-        live = self.directory / "live"
-        live.mkdir(parents=True, exist_ok=True)
+    def _forget_if_forked(self) -> None:
+        if self._pid != os.getpid():
+            # The parent's descriptors stay open: closing them here would not affect the
+            # parent, and the child must neither write through them nor move their files.
+            self._files = {}
+            self._pid = os.getpid()
+
+    def _open(self, session: str) -> _Open:
+        self._forget_if_forked()
+        if entry := self._files.get(session):
+            return entry
+        inflight = self.directory / INFLIGHT / session
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND | getattr(os, "O_CLOEXEC", 0)
         while True:
-            path = live / f"{os.uname().nodename}~{pid}~{time.time_ns()}{SEGMENT_SUFFIX}"
+            path = inflight / f"{host_id()}~{self._pid}~{time.time_ns()}{SUFFIX}"
             try:
-                self._fd = os.open(path, flags, 0o644)
+                fd = os.open(path, flags, 0o644)
                 break
             except FileExistsError:
                 continue
-        self._pid = pid
-        self._unsynced = 0
-        self.segment = path
-        return self._fd
+            except FileNotFoundError:
+                # Not made yet, or removed when emptied by another process: make it again.
+                inflight.mkdir(parents=True, exist_ok=True)
+        entry = self._files[session] = _Open(fd, path)
+        return entry
 
 
-def segments(directory: str | os.PathLike) -> list[Path]:
-    """The live segments of the journal at *directory*, sorted by name."""
-    live = Path(directory) / "live"
+def _move_to_completed(directory: Path, session: str, name: str) -> None:
+    completed = directory / COMPLETED / session
+    completed.mkdir(parents=True, exist_ok=True)
+    os.replace(directory / INFLIGHT / session / name, completed / name)
     try:
-        entries = list(os.scandir(live))
+        (directory / INFLIGHT / session).rmdir()
+    except OSError:
+        pass  # another file of the session is still being written
+
+
+def sessions(directory: str | os.PathLike, state: str) -> list[str]:
+    """The sessions with a directory in ``inflight`` or ``completed`` of the journal."""
+    try:
+        return sorted(e.name for e in os.scandir(Path(directory) / state) if valid_session(e.name))
     except FileNotFoundError:
         return []
-    return sorted(Path(e.path) for e in entries if e.name.endswith(SEGMENT_SUFFIX) and e.is_file())
 
 
-class SegmentChunk:
-    """The complete lines of a segment past an offset, parsed."""
+def files(directory: str | os.PathLike, state: str, session: str) -> list[Path]:
+    """The journal files of *session* in ``inflight`` or ``completed``, by name."""
+    try:
+        names = os.listdir(Path(directory) / state / session)
+    except FileNotFoundError:
+        return []
+    folder = Path(directory) / state / session
+    return [folder / n for n in sorted(names) if n.endswith(SUFFIX) and n[0] != "."]
 
-    def __init__(self, records: list[dict[str, Any]], end: int, invalid: list[str]) -> None:
-        self.records = records
-        #: Offset just past the last complete line, the next read's starting point.
-        self.end = end
-        #: Complete lines that are not a JSON object.
-        self.invalid = invalid
+
+class Chunk(NamedTuple):
+    """The complete lines of a file past an offset: the records, the offset just past the
+    last complete line, and the complete lines that are not a JSON object."""
+
+    records: list[dict[str, Any]]
+    end: int
+    invalid: list[str]
 
 
-def read_segment(path: str | os.PathLike, offset: int = 0) -> SegmentChunk:
+def read_segment(path: str | os.PathLike, offset: int = 0) -> Chunk:
     with open(path, "rb") as fh:
         fh.seek(offset)
         data = fh.read()
     last = data.rfind(b"\n")
     if last < 0:
-        return SegmentChunk([], offset, [])
+        return Chunk([], offset, [])
     records: list[dict[str, Any]] = []
     invalid: list[str] = []
     for line in data[: last + 1].splitlines():
@@ -168,16 +227,127 @@ def read_segment(path: str | os.PathLike, offset: int = 0) -> SegmentChunk:
         try:
             record = json.loads(line)
         except ValueError:
-            invalid.append(line.decode("utf-8", errors="replace"))
-            continue
+            record = None
         if isinstance(record, dict):
             records.append(record)
         else:
             invalid.append(line.decode("utf-8", errors="replace"))
-    return SegmentChunk(records, offset + last + 1, invalid)
+    return Chunk(records, offset + last + 1, invalid)
+
+
+def segments(directory: str | os.PathLike) -> list[Path]:
+    """Every journal file under *directory*, inflight and completed."""
+    return sorted(
+        path
+        for state in (INFLIGHT, COMPLETED)
+        for session in sessions(directory, state)
+        for path in files(directory, state, session)
+    )
 
 
 def iter_records(directory: str | os.PathLike) -> Iterator[dict[str, Any]]:
     """Every complete record of the journal at *directory*."""
     for path in segments(directory):
         yield from read_segment(path).records
+
+
+@functools.cache
+def host_id() -> str:
+    """This host's name, with its pid namespace where it has one: a pid names a process
+    only within both, and containers may share a host name but not a pid namespace."""
+    try:
+        return f"{gethost()}+{os.stat('/proc/self/ns/pid').st_ino}"
+    except OSError:
+        return gethost()
+
+
+def _writer_gone(name: str) -> bool:
+    """Whether the process that named a file *name* (``<host>~<pid>~...``) has exited, as
+    far as this process can tell."""
+    try:
+        host, pid, _ = name.split("~", 2)
+        if host != host_id():
+            return False
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return True
+    except (OSError, ValueError):
+        return False
+    return False
+
+
+def complete_inflight(directory: Path, session: str) -> list[str]:
+    """Move the files of *session* left in ``inflight/`` by writers that have exited.
+
+    Only a writer on this host can be seen to have exited; a file of any other host is left
+    for its writer to move, and is read where it is until then.
+    """
+    moved = []
+    for path in files(directory, INFLIGHT, session):
+        if not _writer_gone(path.name):
+            continue
+        try:
+            _move_to_completed(directory, session, path.name)
+        except FileNotFoundError:
+            continue
+        moved.append(path.name)
+    return moved
+
+
+class Pack(NamedTuple):
+    name: str
+    size: int
+    #: The files merged into the pack, now removed, and how many of their bytes it holds.
+    merged: dict[str, int]
+
+
+def pack(directory: Path, session: str) -> Pack | None:
+    """Merge the completed files of *session*, an earlier pack among them, into one pack.
+
+    Records repeated across the files (the same id) are kept once.  The pack is written
+    under a temporary name, synced and renamed before any merged file is removed, so a crash
+    leaves either the files or the pack and files with the same records.
+    """
+    completed = directory / COMPLETED / session
+    paths = files(directory, COMPLETED, session)
+    if not paths or (len(paths) == 1 and paths[0].name.startswith(PACK_PREFIX)):
+        return None
+    for stale in completed.glob(".tmp-*"):
+        if _writer_gone(stale.name[len(".tmp-") :]):
+            stale.unlink(missing_ok=True)  # left by a pack that was killed
+    seen: set[str] = set()
+    merged: dict[str, int] = {}
+    sha = hashlib.sha256()
+    size = 0
+    tmp = completed / f".tmp-{host_id()}~{os.getpid()}~{time.time_ns()}{SUFFIX}"
+    try:
+        with open(tmp, "wb") as out:
+            for path in paths:
+                merged[path.name] = 0
+                with open(path, "rb") as fh:
+                    for line in fh:
+                        if not line.endswith(b"\n"):
+                            break
+                        merged[path.name] += len(line)
+                        try:
+                            rid = json.loads(line).get("id")
+                        except (ValueError, AttributeError):
+                            rid = None
+                        if rid is not None:
+                            if rid in seen:
+                                continue
+                            seen.add(rid)
+                        out.write(line)
+                        sha.update(line)
+                        size += len(line)
+            out.flush()
+            os.fsync(out.fileno())
+        name = f"{PACK_PREFIX}{sha.hexdigest()}{SUFFIX}"
+        os.replace(tmp, completed / name)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    for path in paths:
+        if path.name != name:
+            path.unlink(missing_ok=True)
+    return Pack(name=name, size=size, merged=merged)

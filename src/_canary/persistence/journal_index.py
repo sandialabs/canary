@@ -5,19 +5,26 @@
 """The index: job state folded from the journal into SQLite tables.
 
 The journal is canonical and the index is a cache of it.  :meth:`JournalIndex.catch_up`
-applies the journal lines written since the last call, as SQL upserts over the candidate
-rows of ``core.jobrecords``, and records in ``journal_watermarks`` how many bytes of each
-segment have been applied.  :meth:`JournalIndex.reindex` drops the tables and folds the
-whole journal again, in Python.  Both give the same rows (the equivalence is tested), so
-an index whose projection version differs from :data:`PROJECTION_VERSION` is rebuilt
-rather than migrated.
+reads the journal lines written since the last call, folds them in Python
+(``core.jobrecords.Fold``) and upserts the folded rows in SQL, whose merge rule is the same
+fold; ``journal_watermarks`` holds how many bytes of each file have been applied.
+:meth:`JournalIndex.reindex` drops the tables and applies the whole journal again.  An
+index whose projection version differs from :data:`PROJECTION_VERSION` is rebuilt rather
+than migrated.
+
+A file in ``completed/`` never changes, so once it has been read there its watermark is
+marked done and catch-up passes it by its name alone, without a ``stat``.
 
 The index tables live beside the workspace's other tables; their names start with
 ``job_`` and ``journal_`` so they do not collide with ``results`` and its ``records`` view.
 """
 
 import dataclasses
+import shutil
 import sqlite3
+from collections.abc import Generator
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from ..core import jobrecords
@@ -30,7 +37,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 2
+PROJECTION_VERSION = 4
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -45,7 +52,14 @@ _SECONDARY_INDEXES = (
 
 _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, value TEXT)"
 _WATERMARKS_DDL = """CREATE TABLE IF NOT EXISTS journal_watermarks (
-  segment TEXT PRIMARY KEY, offset INTEGER NOT NULL) WITHOUT ROWID"""
+  segment TEXT PRIMARY KEY, offset INTEGER NOT NULL, done INTEGER NOT NULL) WITHOUT ROWID"""
+_MARK_SQL = """INSERT INTO journal_watermarks (segment, offset, done) VALUES (?, ?, ?)
+ON CONFLICT (segment) DO UPDATE SET offset = excluded.offset, done = excluded.done"""
+#: Deletes the watermarks of one session: keys from ``session/`` up to ``session0``, ``0``
+#: being the character after ``/``.
+_DELETE_SESSION_MARKS = (
+    "DELETE FROM journal_watermarks WHERE segment >= ? || '/' AND segment < ? || '0'"
+)
 
 
 def _column_type(column: str) -> str:
@@ -124,53 +138,12 @@ class JournalIndex:
         _configure_connection(conn)
         return conn
 
-    def catch_up(self) -> CatchUp:
-        """Apply the journal lines written since the last catch-up."""
-        result = CatchUp()
+    @contextmanager
+    def _transaction(self) -> Generator[sqlite3.Connection]:
         conn = self.connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            result.rebuilt = self._ensure_schema(conn)
-            applied = dict(conn.execute("SELECT segment, offset FROM journal_watermarks"))
-            batches: dict[str, list[tuple]] = {table.name: [] for table in jobrecords.TABLES}
-            marks: list[tuple[str, int]] = []
-            for path in journal.segments(self.journal_dir):
-                offset = applied.get(path.name, 0)
-                size = path.stat().st_size
-                if size < offset:
-                    result.shrunk.append(path.name)
-                    continue
-                if size == offset:
-                    continue
-                chunk = journal.read_segment(path, offset)
-                if chunk.end == offset:
-                    continue
-                result.segments += 1
-                result.invalid.extend(
-                    f"{path.name}: not a JSON object: {line}" for line in chunk.invalid
-                )
-                for record in chunk.records:
-                    try:
-                        candidates = jobrecords.candidate_rows(record)
-                    except jobrecords.UnknownKind:
-                        label = jobrecords.unknown_label(record)
-                        result.unknown[label] = result.unknown.get(label, 0) + 1
-                        continue
-                    except jobrecords.InvalidRecord as e:
-                        result.invalid.append(f"{path.name}: {e}")
-                        continue
-                    result.records += 1
-                    for table, row in candidates:
-                        batches[table.name].append(row)
-                marks.append((path.name, chunk.end))
-            for name, rows in batches.items():
-                if rows:
-                    conn.executemany(UPSERTS[name], rows)
-            conn.executemany(
-                "INSERT INTO journal_watermarks (segment, offset) VALUES (?, ?)\n"
-                "ON CONFLICT (segment) DO UPDATE SET offset = excluded.offset",
-                marks,
-            )
+            yield conn
             conn.execute("COMMIT")
         except BaseException:
             if conn.in_transaction:
@@ -178,49 +151,105 @@ class JournalIndex:
             raise
         finally:
             conn.close()
+
+    def catch_up(self) -> CatchUp:
+        """Apply the journal lines written since the last catch-up."""
+        result = CatchUp()
+        with self._transaction() as conn:
+            result.rebuilt = self._ensure_schema(conn)
+            self._apply(conn, result)
         self._report(result)
         return result
 
     def reindex(self) -> CatchUp:
         """Drop the index tables and fold the whole journal into them again."""
         result = CatchUp(rebuilt=True)
-        fold = jobrecords.Fold()
-        marks: list[tuple[str, int]] = []
-        for path in journal.segments(self.journal_dir):
-            chunk = journal.read_segment(path)
-            result.segments += 1
-            result.invalid.extend(
-                f"{path.name}: not a JSON object: {line}" for line in chunk.invalid
-            )
-            for record in chunk.records:
-                result.records += fold.add(record)
-            marks.append((path.name, chunk.end))
-        result.unknown = dict(fold.unknown)
-        result.invalid.extend(fold.invalid)
-        conn = self.connect()
-        try:
-            conn.execute("BEGIN IMMEDIATE")
+        with self._transaction() as conn:
             self._create_schema(conn, drop=True)
-            for table in jobrecords.TABLES:
-                rows = list(fold.tables[table.name].values())
-                if rows:
-                    values = ", ".join("?" for _ in table.columns)
-                    conn.executemany(
-                        f"INSERT INTO {table.name} ({', '.join(table.columns)}) VALUES ({values})",  # nosec B608
-                        rows,
-                    )
-            conn.executemany(
-                "INSERT INTO journal_watermarks (segment, offset) VALUES (?, ?)", marks
-            )
-            conn.execute("COMMIT")
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-        finally:
-            conn.close()
+            self._apply(conn, result)
         self._report(result)
         return result
+
+    def finish_session(self, session: str) -> journal.Pack | None:
+        """Merge the completed files of *session* into one pack and apply it.
+
+        The session's watermarks are dropped and the pack read from the start, which changes
+        nothing already applied.
+        """
+        journal.complete_inflight(self.journal_dir, session)
+        pack = journal.pack(self.journal_dir, session)
+        result = CatchUp()
+        with self._transaction() as conn:
+            result.rebuilt = self._ensure_schema(conn)
+            conn.execute(_DELETE_SESSION_MARKS, (session, session))
+            self._apply(conn, result)
+        self._report(result)
+        return pack
+
+    def remove_session(self, session: str) -> None:
+        """Remove the journal of *session* and what the index holds of it."""
+        for state in (journal.INFLIGHT, journal.COMPLETED):
+            shutil.rmtree(self.journal_dir / state / session, ignore_errors=True)
+        with self._transaction() as conn:
+            self._ensure_schema(conn)
+            for table in jobrecords.TABLES:
+                if "session" in table.columns:
+                    conn.execute(f"DELETE FROM {table.name} WHERE session = ?", (session,))  # nosec B608
+            # Definitions are shared by content; keep those another session's runs still use.
+            conn.execute(
+                "DELETE FROM job_definitions WHERE sha NOT IN (SELECT def_sha FROM job_runs)"
+            )
+            conn.execute(_DELETE_SESSION_MARKS, (session, session))
+
+    def _apply(self, conn: sqlite3.Connection, result: CatchUp) -> None:
+        """Read what is new in the journal, fold it, and upsert the folded rows; upserting
+        rows folded first gives the same tables as upserting every record's rows."""
+        applied = {
+            key: (offset, done)
+            for key, offset, done in conn.execute(
+                "SELECT segment, offset, done FROM journal_watermarks"
+            )
+        }
+        fold = jobrecords.Fold()
+        marks: list[tuple[str, int, bool]] = []
+        for key, path, completed in self._files():
+            offset, done = applied.get(key, (0, False))
+            if done:
+                continue
+            applied[key] = (offset, True)  # read once a pass, though listed twice when moved
+            try:
+                size = path.stat().st_size
+                chunk = journal.read_segment(path, offset) if size > offset else None
+            except FileNotFoundError:
+                continue  # moved or packed since it was listed; the next pass reads it
+            if size < offset:
+                result.shrunk.append(key)
+                continue
+            if chunk is not None and chunk.end > offset:
+                result.segments += 1
+                result.invalid.extend(f"{key}: not a JSON object: {line}" for line in chunk.invalid)
+                n = len(fold.invalid)
+                for record in chunk.records:
+                    result.records += fold.add(record)
+                result.invalid.extend(f"{key}: {reason}" for reason in fold.invalid[n:])
+                offset = chunk.end
+            elif not completed:
+                continue
+            marks.append((key, offset, completed))
+        result.unknown = fold.unknown
+        for table in jobrecords.TABLES:
+            if rows := list(fold.tables[table.name].values()):
+                conn.executemany(UPSERTS[table.name], rows)
+        conn.executemany(_MARK_SQL, marks)
+
+    def _files(self) -> Iterator[tuple[str, Path, bool]]:
+        """Each journal file's watermark key and path, and whether it is completed.  Inflight
+        is listed first: a file moves only from inflight to completed, so it may be listed
+        twice, which is harmless, but never missed."""
+        for state in (journal.INFLIGHT, journal.COMPLETED):
+            for session in journal.sessions(self.journal_dir, state):
+                for path in journal.files(self.journal_dir, state, session):
+                    yield f"{session}/{path.name}", path, state == journal.COMPLETED
 
     def rows(self, table: Table) -> list[tuple]:
         """The rows of *table*, ordered by key."""

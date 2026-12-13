@@ -115,6 +115,7 @@ class JobFunctor:
                 logger.exception("Failed to put job state into queue")
                 raise
             finally:
+                jobjournal.close()
                 logging.clear_handlers()
                 h.close()
 

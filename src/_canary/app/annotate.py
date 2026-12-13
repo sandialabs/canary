@@ -20,9 +20,11 @@ from ..core.job import default_author
 from ..core.job import make_record
 from ..core.job import unnest_measurements
 from ..core.testinst import load_instance
+from ..persistence.journal_index import JournalIndex
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import file_lock
+from ..util.journal import JournalWriter
 from ..workspace.workspace import Workspace
 from .options import field
 from .query_helpers import job_row_in_session
@@ -148,17 +150,35 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
         records, measurements = list(row["records"]), as_measurements(row["measurements"])
         added = add_annotations(records, measurements, options)
         submitted = row["timekeeper"]._submitted
-    jobjournal.record_additions_to(
-        workspace.journal_dir,
-        job_id,
-        row["session"],
-        jobjournal.attempt_of(submitted),
-        [(name, value, options.replace) for name, value in options.measurements.items()],
-        added,
-        annotation=True,
-    )
+    journal_annotations(workspace, job_id, row["session"], submitted, options, added)
     workspace.db.update_annotations(job_id, row["session"], measurements, records)
     return added
+
+
+def journal_annotations(
+    workspace: Workspace,
+    job_id: str,
+    session: str,
+    submitted: float,
+    options: AnnotateOptions,
+    added: list[dict[str, Any]],
+) -> None:
+    """Write the annotations to the session's journal and pack it again, so an ended session
+    stays one file."""
+    with JournalWriter(workspace.journal_dir) as out:
+        jobjournal.record_additions(
+            out,
+            job_id,
+            session,
+            jobjournal.attempt_of(submitted),
+            [(name, value, options.replace) for name, value in options.measurements.items()],
+            added,
+            annotation=True,
+        )
+    try:
+        JournalIndex(workspace.db.path, workspace.journal_dir).finish_session(session)
+    except Exception:
+        logger.warning("Failed to pack the journal of session %s", session, exc_info=True)
 
 
 def add_annotations(

@@ -7,7 +7,7 @@
 A job's journal is the one in ``CANARY_JOURNAL``, which a session sets for itself and the
 processes it starts, or else the ``journal`` beside the ``sessions`` directory that holds
 the job.  A job outside any workspace session writes nothing.  Each process remembers what
-it has written for each job (:class:`Sent`), so a save writes only what changed since that
+it has written for each job (``_sent``), so a save writes only what changed since that
 process last wrote: a ``job.state`` when the job's narrow state changed, and the
 measurements and records it has not written yet.
 
@@ -16,7 +16,7 @@ every other process (the session's parent, a tool) with ``OBSERVER``.
 Writing the journal never fails a job: an error is logged and the job goes on.
 """
 
-import dataclasses
+import atexit
 import json as rawjson
 import os
 from pathlib import Path
@@ -56,8 +56,7 @@ def writer(directory: str | os.PathLike | None = None) -> JournalWriter | None:
     if not directory:
         return None
     if _writer is None or str(_writer.directory) != directory:
-        if _writer is not None:
-            _writer.close()
+        close()
         _writer = JournalWriter(directory)
     return _writer
 
@@ -72,10 +71,17 @@ def journal_dir(job: "Job") -> Path | None:
 
 
 def close() -> None:
+    """Close this process's journal files, which moves them to ``completed/``."""
     global _writer
-    if _writer is not None:
-        _writer.close()
-        _writer = None
+    out, _writer = _writer, None
+    if out is not None:
+        try:
+            out.close()
+        except Exception:
+            logger.warning("Failed to close the journal", exc_info=True)
+
+
+atexit.register(close)
 
 
 def attempt_of(submitted: float) -> int:
@@ -93,21 +99,20 @@ def plain(value: Any) -> Any:
     return rawjson.loads(json.dumps_min(value))
 
 
-@dataclasses.dataclass
-class Sent:
-    attempt: int = -1
-    created: bool = False
-    state: tuple | None = None
-    measurements: dict[str, str] = dataclasses.field(default_factory=dict)
-    records: set[str] = dataclasses.field(default_factory=set)
-
-
-def _sent(job: "Job", attempt: int) -> Sent:
+def _sent(job: "Job", attempt: int) -> dict[str, Any]:
+    """What this process wrote of *job*'s run *attempt*: whether its definition, its last
+    state, its measurements' JSON by name, and its record ids."""
     # A forked child inherits its parent's copy and so starts from what the parent wrote;
     # a spawned one starts empty and writes the job again, which the fold ignores.
-    sent: Sent | None = job.__dict__.get("_journal_sent")
-    if sent is None or sent.attempt != attempt:
-        sent = Sent(attempt=attempt)
+    sent = job.__dict__.get("_journal_sent")
+    if sent is None or sent["attempt"] != attempt:
+        sent = {
+            "attempt": attempt,
+            "created": False,
+            "state": None,
+            "measurements": {},
+            "records": set(),
+        }
         job.__dict__["_journal_sent"] = sent
     return sent
 
@@ -147,9 +152,9 @@ def _record_job(job: "Job") -> None:
         return
     attempt = attempt_of(job.timekeeper._submitted)
     sent = _sent(job, attempt)
-    if not sent.created:
+    if not sent["created"]:
         spec = plain(job.spec)
-        out.append(jobrecords.definition(spec))
+        out.append(jobrecords.definition(spec, session=session))
         created = jobrecords.job_created(
             job.id,
             session,
@@ -158,52 +163,32 @@ def _record_job(job: "Job") -> None:
             exec_path=str(job.workspace.path),
         )
         out.append(created)
-        sent.created = True
+        sent["created"] = True
     for name, value in job.measurements.data.items():
         value = plain(value)
         text = dumps(value)
-        previous = sent.measurements.get(name)
+        previous = sent["measurements"].get(name)
         if previous == text:
             continue
         measurement = jobrecords.job_measurement(
             job.id, session, attempt, name, value, replace=previous is not None
         )
         out.append(measurement)
-        sent.measurements[name] = text
+        sent["measurements"][name] = text
     for record in job.records:
-        if record["id"] not in sent.records:
+        if record["id"] not in sent["records"]:
             out.append(jobrecords.job_record(job.id, session, attempt, record))
-            sent.records.add(record["id"])
+            sent["records"].add(record["id"])
     current = state_of(job)
     key = tuple(current.values())
-    if key != sent.state:
+    if key != sent["state"]:
         record = jobrecords.job_state(job.id, session, attempt, authority=_authority, **current)
         out.append(record, sync=job.state.is_done())
-        sent.state = key
+        sent["state"] = key
 
 
 def record_additions(
-    job: "Job",
-    measurements: list[tuple[str, Any, bool]],
-    records: list[dict[str, Any]],
-    *,
-    annotation: bool = False,
-    directory: str | os.PathLike | None = None,
-) -> None:
-    """Write measurements ``(name, value, replace)`` and records added to *job* by a
-    process that does not run it: the test, through ``TestInstance.open``, or
-    ``canary annotate``."""
-    session = job.workspace.session
-    if session:
-        directory = directory or journal_dir(job)
-        attempt = attempt_of(job.timekeeper._submitted)
-        record_additions_to(
-            directory, job.id, session, attempt, measurements, records, annotation=annotation
-        )
-
-
-def record_additions_to(
-    directory: str | os.PathLike | None,
+    out: JournalWriter | None,
     job_id: str,
     session: str,
     attempt: int,
@@ -212,9 +197,10 @@ def record_additions_to(
     *,
     annotation: bool = False,
 ) -> None:
-    """:func:`record_additions` for a run known only by its id, session and attempt."""
+    """Write measurements ``(name, value, replace)`` and records added to run *attempt* of
+    job *job_id* by a process that does not run it: the test, through
+    ``TestInstance.open``, or ``canary annotate``."""
     try:
-        out = writer(directory)
         if out is None:
             return
         for name, value, replace in measurements:

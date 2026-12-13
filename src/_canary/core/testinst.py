@@ -167,7 +167,15 @@ class LockWriter:
                 else:
                     added.append((name, value, replace))
             json.safesave(path, job)
-        jobjournal.record_additions(job, added, self.records)
+        if session := job.workspace.session:
+            jobjournal.record_additions(
+                jobjournal.writer(jobjournal.journal_dir(job)),
+                job.id,
+                session,
+                jobjournal.attempt_of(job.timekeeper._submitted),
+                added,
+                self.records,
+            )
         self.measurements.clear()
         self.records.clear()
         if exists:
