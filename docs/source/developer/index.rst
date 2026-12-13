@@ -18,6 +18,7 @@ This guide is for people working on Canary itself or writing plugins for it.  It
    /developer/plugins/index
    /developer/resource-pool
    /developer/executor
+   /developer/journal
    /developer/gpu/index
    /developer/cdash-internals
    /developer/contributing

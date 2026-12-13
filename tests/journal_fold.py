@@ -1,0 +1,186 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+"""The Python fold and the SQL upserts give the same rows for any delivery of records."""
+
+import random
+import sqlite3
+import uuid
+
+import pytest
+
+from _canary.core import jobrecords as J
+from _canary.persistence import journal_index
+
+SESSIONS = ("s1", "s2")
+
+
+def random_stream(rng: random.Random, job: str) -> list[dict]:
+    records = []
+    for _ in range(rng.randint(1, 30)):
+        session = rng.choice(SESSIONS)
+        attempt = rng.randint(0, 2)
+        # Few distinct times, so that versions often tie on t and fall through to the id.
+        t = round(rng.uniform(0, 100), rng.choice([0, 0, 3]))
+        rid = uuid.UUID(int=rng.getrandbits(128)).hex
+        kind = rng.choice(
+            [J.JOB_STATE, J.JOB_STATE, J.JOB_MEASUREMENT, J.JOB_MEASUREMENT, J.JOB_RECORD]
+            + [J.JOB_ANNOTATION, J.JOB_CREATED, J.JOB_ALLOCATION, J.DEFINITION]
+        )
+        if kind == J.DEFINITION:
+            spec = {
+                "id": job,
+                "family": "f",
+                "keywords": rng.sample("abc", 2),
+                "x": rng.randint(0, 3),
+            }
+            records.append(J.definition(spec, t=t))
+            continue
+        envelope = {"v": 1, "id": rid, "kind": kind, "t": t, "job": job}
+        envelope |= {"session": session, "attempt": attempt}
+        if kind == J.JOB_STATE:
+            payload = {
+                "phase": rng.choice(list(J.PHASE_RANK)),
+                "status": rng.choice([None, "SUCCESS", "FAILED", "BROKEN"]),
+                "reason": rng.choice([None, "r", "é", "中"]),
+                "exit_code": rng.choice([None, 0, 1, -9]),
+                "started": rng.choice([None, t]),
+                "finished": rng.choice([None, t, 7]),
+                "failure_sig": rng.choice([None, "sig"]),
+            }
+            envelope["authority"] = rng.choice([J.RUNNER, J.OBSERVER, J.RECONCILER])
+        elif kind == J.JOB_MEASUREMENT:
+            payload = {
+                "name": rng.choice("abc"),
+                "replace": rng.random() < 0.3,
+                "value": rng.choice([1, 2.5, "x", [1, 2], {"k": None}, None]),
+            }
+        elif kind in (J.JOB_RECORD, J.JOB_ANNOTATION):
+            payload = {"kind": "note", "author": "u", "date": "2026-12-12", "record": {"n": t}}
+        elif kind == J.JOB_CREATED:
+            payload = {"def": rng.choice(["d1", "d2"]), "exec_path": f"{job}/{attempt}"}
+        else:
+            payload = {"resources": [{"cpus": rng.randint(1, 4)}]}
+        records.append({**envelope, "payload": payload})
+    return records
+
+
+def sql_fold(records: list[dict], upserts: dict[str, str]) -> dict[str, list[tuple]]:
+    conn = sqlite3.connect(":memory:")
+    for table in J.TABLES:
+        conn.execute(journal_index.table_ddl(table))
+    for record in records:
+        for table, row in J.candidate_rows(record):
+            conn.execute(upserts[table.name], row)
+    result = {}
+    for table in J.TABLES:
+        sql = f"SELECT {', '.join(table.columns)} FROM {table.name} ORDER BY {', '.join(table.key)}"
+        result[table.name] = [tuple(row) for row in conn.execute(sql)]
+    conn.close()
+    return result
+
+
+def python_fold(records: list[dict]) -> dict[str, list[tuple]]:
+    fold = J.fold(records)
+    return {table.name: fold.rows(table) for table in J.TABLES}
+
+
+def deliveries(rng: random.Random, n: int) -> list[tuple[list[dict], list[dict]]]:
+    """*n* streams, each with a shuffled delivery that repeats half of its records."""
+    out = []
+    for i in range(n):
+        records = random_stream(rng, f"job{i:05d}")
+        delivered = records + rng.sample(records, k=len(records) // 2)
+        rng.shuffle(delivered)
+        out.append((records, delivered))
+    return out
+
+
+def count_mismatches(upserts: dict[str, str], n: int = 2000, seed: int = 7) -> int:
+    rng = random.Random(seed)
+    mismatches = 0
+    for records, delivered in deliveries(rng, n):
+        if sql_fold(delivered, upserts) != python_fold(records):
+            mismatches += 1
+    return mismatches
+
+
+def test_python_and_sql_folds_agree_on_any_delivery():
+    assert count_mismatches(journal_index.UPSERTS) == 0
+
+
+@pytest.mark.parametrize(
+    "table,old,new",
+    [
+        ("job_measurements", "(excluded.t, excluded.rid) < (", "(excluded.t, excluded.rid) > ("),
+        ("job_latest", "excluded.authority, excluded.t", "excluded.t, excluded.authority"),
+    ],
+)
+def test_the_equivalence_test_detects_a_changed_rule(table, old, new):
+    mutated = dict(journal_index.UPSERTS)
+    assert old in mutated[table]
+    mutated[table] = mutated[table].replace(old, new)
+    assert count_mismatches(mutated, n=500) > 0
+
+
+def test_python_fold_ignores_order_duplicates_and_grouping():
+    rng = random.Random(11)
+    for records, delivered in deliveries(rng, 300):
+        expected = python_fold(records)
+        assert python_fold(list(reversed(delivered))) == expected
+        cut = rng.randint(0, len(delivered))
+        left, right = J.fold(delivered[:cut]), J.fold(delivered[cut:])
+        left.update(right)
+        assert {table.name: left.rows(table) for table in J.TABLES} == expected
+
+
+def test_a_rerun_replaces_every_state_of_the_earlier_attempt():
+    done = J.job_state("j", "s", 0, phase="DONE", status="FAILED", t=50.0)
+    rerun = J.job_state("j", "s", 1, phase="PENDING", t=10.0)
+    (row,) = J.fold([done, rerun]).rows(J.LATEST)
+    assert (row[2], row[7], row[8]) == (1, "PENDING", None)
+
+
+def test_the_runner_outranks_the_parent_at_the_same_phase():
+    runner = J.job_state("j", "s", 0, phase="DONE", status="SUCCESS", t=1.0)
+    parent = J.job_state("j", "s", 0, phase="DONE", status="TIMEOUT", authority=J.OBSERVER, t=2.0)
+    reconciler = J.job_state("j", "s", 0, phase="DONE", status="BROKEN", authority=J.RECONCILER)
+    for order in ([runner, parent, reconciler], [reconciler, parent, runner]):
+        (row,) = J.fold(order).rows(J.LATEST)
+        assert row[8] == "SUCCESS"
+    (row,) = J.fold([J.job_state("j", "s", 0, phase="RUNNING"), parent]).rows(J.LATEST)
+    assert row[8] == "TIMEOUT"
+
+
+def test_measurements_keep_the_first_value_unless_one_replaces():
+    first = J.job_measurement("j", "s", 0, "m", 1)
+    second = J.job_measurement("j", "s", 0, "m", 2)
+    first["t"], second["t"] = 1.0, 2.0
+    (row,) = J.fold([second, first]).rows(J.MEASUREMENTS)
+    assert row[-1] == "1"
+    replaced = J.job_measurement("j", "s", 0, "m", 3, replace=True)
+    replaced["t"] = 0.5
+    (row,) = J.fold([second, replaced, first]).rows(J.MEASUREMENTS)
+    assert row[-1] == "3"
+
+
+def test_invalid_and_unknown_records_are_counted_not_folded():
+    good = J.job_state("j", "s", 0, phase="RUNNING")
+    records = [
+        good,
+        {**good, "id": "x1", "kind": "job.future"},
+        {**good, "id": "x2", "v": 2},
+        {**good, "id": "x3", "attempt": True},
+        {**good, "id": "x4", "payload": {"phase": "SUBMITTED"}},
+        {**J.definition({"id": "a"}), "id": "not-the-hash"},
+    ]
+    fold = J.fold(records)
+    assert len(fold.rows(J.LATEST)) == 1 and len(fold.rows(J.DEFINITIONS)) == 0
+    assert fold.unknown == {"job.future (v1)": 1, "job.state (v2)": 1}
+    assert len(fold.invalid) == 3
+
+
+def test_job_state_rejects_fields_it_does_not_fold():
+    with pytest.raises(TypeError, match="returncode"):
+        J.job_state("j", "s", 0, phase="DONE", returncode=0)
