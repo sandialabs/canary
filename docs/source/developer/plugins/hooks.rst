@@ -205,6 +205,14 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - yes
      -
      - Describe the resource pool
+   * - ``canary_hpc_batch_runner``
+     - yes
+     - ``trylast``
+     - Return the runner that submits a batch
+   * - ``canary_hpc_batch_setup``
+     - no
+     -
+     - Add scheduler submit options to a batch before it is submitted
 
 Initialization
 --------------
@@ -313,6 +321,24 @@ Resource pool
 -------------
 
 See :doc:`/developer/plugins/resources`.
+
+Batches
+-------
+
+These hooks are called only by ``canary hpc run``.
+
+``canary_hpc_batch_runner(batch, backend)``
+   Return the object that submits *batch* to the scheduler *backend* and waits for it.
+   The default (``trylast``) submits through the ``hpc_connect`` backend.
+
+``canary_hpc_batch_setup(batch)``
+   Called once for each batch, after the jobs are batched and before the batch is
+   submitted.  Look at ``batch.jobs`` (each job's ``spec`` holds its keywords,
+   parameters, and attributes) or ``batch.spec.node_count``, and add scheduler options
+   with ``batch.add_submit_option(*options)``.  Canary passes the options to the
+   scheduler as they are, before the ``--submit-arg`` options of the command line, so a
+   flag given on the command line wins.  See
+   :doc:`/automation/extending/customization` for an example.
 
 Ordering and wrappers
 ---------------------

@@ -11,8 +11,9 @@ A hook is a function Canary calls at a fixed point in a run.  You write one by
 decorating a function with ``@canary.hookimpl`` and giving it the name of the hook.
 This page covers the three hooks most projects need, to record measurements from a
 job's output files and to summarize a session, and the three places you can put them.
+It also covers the hook that sets scheduler options for each batch of an HPC run.
 
-:Commands: :ref:`canary run <canary-run>`, :ref:`canary runhook <canary-runhook>`
+:Commands: :ref:`canary run <canary-run>`, :ref:`canary runhook <canary-runhook>`, :ref:`canary hpc run <canary-hpc-run>`
 :See also: :doc:`/writing/canaryconf`, :doc:`/results/measurements`, :doc:`/developer/plugins/hooks`
 
 The hooks
@@ -97,6 +98,29 @@ Canary imports a module loaded from a file or directory by its path and does not
 that directory to ``sys.path``, so it cannot import a module that sits beside it.  Put
 shared helpers in an installed package or a directory on ``PYTHONPATH``, and give the file
 a name that does not clash with a module Canary imports, such as ``json``.
+
+Scheduler options for each batch
+--------------------------------
+
+When ``canary hpc run`` submits batches, ``--submit-arg`` gives every batch the same
+scheduler options.  To choose options batch by batch, implement
+``canary_hpc_batch_setup``.  Canary calls it once for each batch before submitting it.
+This hook sends a batch holding a job with the keyword ``long`` to the ``long``
+partition:
+
+.. code-block:: python
+
+   # canaryhooks.py
+   import canary
+
+   @canary.hookimpl
+   def canary_hpc_batch_setup(batch):
+       if any("long" in job.spec.keywords for job in batch.jobs):
+           batch.add_submit_option("--partition=long")
+
+Canary passes the options to the scheduler unchanged.  When an option is also given with
+``--submit-arg``, the command line wins.  See :doc:`/running/hpc/batching` for how jobs
+are grouped into batches.
 
 Replay a hook on stored results
 -------------------------------
