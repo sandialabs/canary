@@ -158,11 +158,17 @@ def test_server_started_as_its_workspace_disappears_does_not_recreate_it(tmp_pat
     assert not root.exists()
 
 
-def _write_info(root, pid=1, host="elsewhere", **fields):
-    """What a server writes: ``pid@host`` in the lock, the public fields in server.json."""
+def _write_info(root, pid=1, host="elsewhere", *, lock=True, **fields):
+    """What a server writes: ``pid@host`` in the lock, the public fields in server.json.
+
+    A server writes its lock once and then only rewrites server.json, so a heartbeat
+    passes ``lock=False``: rewriting the lock truncates it, and a reader that catches it
+    empty takes the server for stopped.
+    """
     directory = server.server_dir(root)
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "server.lock").write_text(f"{pid}@{host}\n")
+    if lock:
+        (directory / "server.lock").write_text(f"{pid}@{host}\n")
     info = {"version": 1, "started": 0.0, "heartbeat": time.time(), "canary_version": "0"}
     info.update(fields)
     # Atomic, as the server writes it: live_server polls this file while a test rewrites it.
@@ -185,7 +191,7 @@ def test_another_hosts_server_is_alive_while_it_beats_whatever_the_clocks_say(tm
         n = 1
         while not stop.wait(0.1):
             n += 1
-            _write_info(tmp_path, heartbeat=time.time() - 3600.0, beat=n)
+            _write_info(tmp_path, heartbeat=time.time() - 3600.0, beat=n, lock=False)
 
     beater = threading.Thread(target=beat, daemon=True)
     beater.start()
