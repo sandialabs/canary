@@ -27,15 +27,16 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Log(CanarySubcommand):
-    """Display the session log or a specific job's stdout, stderr, or workspace file."""
+    """Display the session history, the events canary logged, or a job's stdout, stderr, or
+    workspace file."""
 
     name = "log"
     group = "results"
-    description = "Show the session or a job's log file"
+    description = "Show the session history or a job's log file"
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register ``testspec``, ``-e/--error``, ``-l/--lock``, ``-f/--file``, ``--tail``,
-        ``--raw``, ``--json``, ``--list``, ``--grep`` and ``--context``."""
+        ``--events``, ``--raw``, ``--json``, ``--list``, ``--grep`` and ``--context``."""
         group = parser.add_mutually_exclusive_group()
         group.add_argument(
             "-e",
@@ -68,10 +69,18 @@ class Log(CanarySubcommand):
             help="Show only the last N lines of the log file (useful for finding errors quickly)",
         )
         parser.add_argument(
+            "--events",
+            dest="events",
+            default=False,
+            action="store_true",
+            help="Show the events canary logged (the workspace's JSONL event log) instead of "
+            "the session history",
+        )
+        parser.add_argument(
             "--raw",
             default=False,
             action="store_true",
-            help="Show raw log file contents (applicable only to the session log file)",
+            help="Show raw log file contents (applicable only to the event log, with --events)",
         )
         parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
         parser.add_argument(
@@ -101,7 +110,7 @@ class Log(CanarySubcommand):
         parser.add_argument(
             "testspec",
             nargs="*",
-            help="Test name or TEST_ID.  If not given, the session log will be shown",
+            help="Test name or TEST_ID.  If not given, the session history is shown",
         )
 
     def get_file_from_workspace(self, job: "Job", args: argparse.Namespace) -> Path | None:
@@ -123,7 +132,7 @@ class Log(CanarySubcommand):
         return job.workspace.joinpath(job.stdout)
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Display the session log or a specific job log file, paging if needed."""
+        """Display the session history, the logged events, or job log files, paging if needed."""
         from ..app.failure_analysis import list_existing_logs
         from ..app.failure_analysis import tail_lines
         from ..workspace.workspace import Workspace
@@ -135,7 +144,9 @@ class Log(CanarySubcommand):
                 raise ValueError("canary log: --grep and --list cannot be combined")
             return grep(workspace, args)
 
-        if not args.testspec:
+        if getattr(args, "events", False):
+            if args.testspec:
+                raise ValueError("canary log: --events takes no job")
             file = workspace.logs_dir / "canary.0.log"
             if file.exists():
                 text: str
@@ -148,6 +159,9 @@ class Log(CanarySubcommand):
                 page_text(text)
                 return 0
             raise ValueError(f"no log file found in {workspace.root}")
+
+        if not args.testspec:
+            return print_session_history(workspace, args)
 
         results = []
         testspecs = args.testspec if isinstance(args.testspec, list) else [args.testspec]
@@ -173,6 +187,50 @@ class Log(CanarySubcommand):
         if getattr(args, "json", False):
             print(json.dumps(results, indent=2))
         return 0
+
+
+def print_session_history(workspace: "Workspace", args: argparse.Namespace) -> int:
+    """``canary log`` without a job: every session in the order it started, the last *N*
+    with ``--tail N``."""
+    from ..app.queries import session_history
+
+    history = session_history(workspace)
+    if args.tail is not None:
+        history = history[-args.tail :] if args.tail > 0 else []
+    if getattr(args, "json", False):
+        print(json.dumps(history, indent=2))
+        return 0
+    if not history:
+        print(f"No sessions in {workspace.root}")
+        return 0
+    page_text(format_session_history(history))
+    return 0
+
+
+def format_session_history(history: list[dict[str, Any]]) -> str:
+    header = ("SESSION", "STARTED", "DURATION", "STATE", "RC", "JOBS", "OUTCOMES", "COMMAND")
+    rows = [header]
+    for entry in history:
+        started = entry.get("started_on")
+        duration = entry.get("duration")
+        returncode = entry.get("returncode")
+        outcomes = entry.get("outcomes") or {}
+        rows.append(
+            (
+                entry["name"],
+                started.replace("T", " ").split(".")[0] if started else "-",
+                str(datetime.timedelta(seconds=round(duration))) if duration is not None else "-",
+                entry["state"],
+                "-" if returncode is None else str(returncode),
+                str(entry.get("job_count", 0)),
+                ", ".join(f"{n} {name}" for name, n in sorted(outcomes.items())) or "-",
+                # argv[0] is however canary was started (a path, under python -m canary)
+                " ".join(["canary", *argv[1:]]) if (argv := entry.get("argv")) else "-",
+            )
+        )
+    widths = [max(len(row[i]) for row in rows) for i in range(len(header) - 1)]
+    lines = ["  ".join(v.ljust(w) for v, w in zip(row, widths)) + "  " + row[-1] for row in rows]
+    return "\n".join(line.rstrip() for line in lines)
 
 
 def grep(workspace: "Workspace", args: argparse.Namespace) -> int:

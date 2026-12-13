@@ -146,6 +146,35 @@ def session_summaries(start: Path | str | None = None) -> list[dict[str, Any]]:
     return [s for s in summaries if s is not None]
 
 
+def session_history(ws: Workspace) -> list[dict[str, Any]]:
+    """Every session of *ws* in the order it started, each a :func:`session_summary`
+    with its ``state`` and ``duration`` in seconds.
+
+    ``state`` is ``running`` until the session finishes, then ``finished``, or ``crashed`` if
+    canary raised an exception that stopped it.  A session that never started sorts first.
+    """
+    from datetime import datetime
+
+    history: list[dict[str, Any]] = []
+    if not ws.sessions_dir.is_dir():
+        return history
+    for path in ws.sessions_dir.iterdir():
+        if (entry := session_summary(ws, path)) is None:
+            continue
+        started, finished = entry.get("started_on"), entry.get("finished_on")
+        if entry.get("error"):
+            entry["state"] = "crashed"
+        else:
+            entry["state"] = "finished" if finished else "running"
+        entry["duration"] = (
+            (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
+            if started and finished
+            else None
+        )
+        history.append(entry)
+    return sorted(history, key=lambda entry: (entry.get("started_on") or "", entry["name"]))
+
+
 def lookup(data: Any, path: str) -> Any:
     """The value at *path* in *data*: keys separated by ``/``; a list's items by index.
 

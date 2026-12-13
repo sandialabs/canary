@@ -2,6 +2,14 @@
 
 ## 26.12.12: rerunning a job from its directory
 
+Breaking changes:
+
+- **`canary log` without a job lists the workspace's sessions** in the order they started:
+  when each started, how long it ran, its state (`running`, `finished`, `crashed`), return
+  code, outcomes and command.  `--tail N` shows the last `N` and `--json` prints them as
+  JSON.  It printed the events canary logged (its JSONL event log), which
+  `canary log --events` prints now (`--raw` and `--tail` apply to it as before).
+
 Other changes:
 
 - **`add_canary_test(... NO_DEFAULT_LINK)` and `add_parallel_canary_test(... NO_DEFAULT_LINK)`

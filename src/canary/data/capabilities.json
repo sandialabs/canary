@@ -822,8 +822,11 @@
         ]
       },
       "log": {
-        "purpose": "Display session or job log files, list a job's logs, or search job logs.",
+        "purpose": "Without a job, list the workspace's sessions in the order they started (state, duration, return code, outcomes, command); display a job's log files, list a job's logs, or search job logs; --events displays the events canary logged (the JSONL event log).",
         "typical": [
+          "canary log",
+          "canary log --tail 5 --json",
+          "canary log --events --tail 50",
           "canary log JOBID",
           "canary log JOBID --list",
           "canary log --grep REGEX",

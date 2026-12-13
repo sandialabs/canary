@@ -98,3 +98,58 @@ def test_grep_json_and_no_match(logs):
 def test_grep_and_list_cannot_be_combined(logs):
     run = canary(logs, "log", "--grep", "x", "--list", "loud")
     assert run.returncode != 0 and "cannot be combined" in run.stderr
+
+
+FAIL = 'import sys\nif __name__ == "__main__":\n    sys.exit(1)\n'
+
+
+@pytest.fixture(scope="module")
+def sessions(tmp_path_factory):
+    """A workspace with two sessions: a run with one failure, then a rerun of the failure."""
+    root = tmp_path_factory.mktemp("sessions")
+    (root / "fail.pyt").write_text(FAIL)
+    (root / "quiet.pyt").write_text(QUIET)
+    assert canary(root, "run", "-w", ".").returncode != 0
+    assert canary(root, "run", "--only", "failed", ".").returncode != 0
+    return root
+
+
+def test_log_without_a_job_lists_sessions_in_the_order_they_started(sessions):
+    run = canary(sessions, "log", "--json")
+    assert run.returncode == 0, run.stderr
+    first, second = json.loads(run.stdout)
+    assert first["started_on"] < second["started_on"]
+    assert (first["state"], second["state"]) == ("finished", "finished")
+    assert first["returncode"] != 0 and first["duration"] >= 0
+    assert first["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
+    assert second["outcomes"] == {"FAILED": 1}
+    assert first["argv"][1:] == ["run", "-w", "."]
+    assert second["argv"][1:] == ["run", "--only", "failed", "."]
+
+
+def test_log_history_text_and_tail(sessions):
+    lines = canary(sessions, "--no-pager", "log").stdout.splitlines()
+    assert lines[0].split()[:4] == ["SESSION", "STARTED", "DURATION", "STATE"]
+    assert len(lines) == 3
+    assert lines[1].endswith("canary run -w .")
+    assert lines[2].endswith("canary run --only failed .")
+    assert "1 FAILED, 1 SUCCESS" in lines[1]
+    (last,) = json.loads(canary(sessions, "log", "--tail", "1", "--json").stdout)
+    assert last["argv"][1:] == ["run", "--only", "failed", "."]
+
+
+def test_log_events_shows_the_events_canary_logged(sessions):
+    run = canary(sessions, "--no-pager", "log", "--events", "--tail", "5")
+    assert run.returncode == 0, run.stderr
+    assert re.match(r"\[\d{4}-\d\d-\d\d [\d:,]+\] [A-Z]+: ", run.stdout.splitlines()[-1])
+    raw = canary(sessions, "--no-pager", "log", "--events", "--raw").stdout.splitlines()
+    assert raw and all(json.loads(line)["message"] is not None for line in raw)
+    run = canary(sessions, "log", "--events", "fail")
+    assert run.returncode != 0 and "--events takes no job" in run.stderr
+
+
+def test_log_without_sessions(tmp_path):
+    assert canary(tmp_path, "init", ".").returncode == 0
+    run = canary(tmp_path, "log")
+    assert run.returncode == 0 and run.stdout.startswith("No sessions in ")
+    assert json.loads(canary(tmp_path, "log", "--json").stdout) == []

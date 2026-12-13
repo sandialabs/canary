@@ -53,7 +53,7 @@ in the snapshot: each process finds it from the job's path.  Its hookimpls that 
 ``case`` are wrapped to do nothing for jobs outside its directory.
 
 ``user_hook_modules()`` in :mod:`_canary.execution.runtest` lists the
-user-supplied modules a run loaded, and the session log prints them.
+user-supplied modules a run loaded, and the logged events (``canary log --events``) list them.
 
 Hook order in a run
 -------------------

@@ -7,8 +7,9 @@
 Logs and job locations
 ======================
 
-``canary log`` prints a job's output.  ``canary location`` prints where a job's
-directories and files are, so you can ``cd`` to them or hand them to another tool.
+``canary log`` prints a job's output, or without a job the workspace's session history.
+``canary location`` prints where a job's directories and files are, so you can ``cd`` to
+them or hand them to another tool.
 Both take a job name or the ID that ``canary status`` prints.
 
 :Commands: :ref:`canary log <canary-log>`, :ref:`canary location <canary-location>`
@@ -24,7 +25,7 @@ directory.  ``canary log`` prints the file:
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary run ./basic/first", "ellipsis": 0, "cwd": "examples"}, {"args": "canary log first", "cwd": "examples"}]
 
-Without a job, ``canary log`` prints the session log.  Other files:
+Other files of the job:
 
 .. list-table::
    :widths: 25 75
@@ -48,6 +49,24 @@ Without a job, ``canary log`` prints the session log.  Other files:
 ``canary log`` accepts several jobs.  To read the logs of many jobs from a script, use
 ``canary query jobs --with logs:40`` (the last 40 lines of each log) rather than one
 ``canary log`` per job.
+
+Session history
+---------------
+
+Without a job, ``canary log`` lists the workspace's sessions in the order they started:
+when each started, how long it ran, whether it is ``running``, ``finished`` or
+``crashed``, its return code, its jobs' outcomes, and the command that ran it.
+``--tail N`` shows the last ``N`` sessions and ``--json`` prints them as JSON.
+
+.. code-block:: console
+
+   $ canary log
+   SESSION                     STARTED              DURATION  STATE     RC  JOBS  OUTCOMES               COMMAND
+   2026-12-12T09-14-02.118204  2026-12-12 09:14:02  0:00:41   finished  1   12    1 FAILED, 11 SUCCESS   canary run tests
+   2026-12-12T09-20-37.904511  2026-12-12 09:20:37  0:00:05   finished  0   1     1 SUCCESS              canary run --only failed tests
+
+``canary log --events`` prints the events canary logged instead, the record of what canary
+did (``--raw`` for its JSON lines, ``--tail N`` for the last ``N``).
 
 Search the logs
 ---------------
