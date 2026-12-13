@@ -3,7 +3,7 @@
   "namespace": "cdash",
   "capabilities": {
     "overview": {
-      "summary": "The canary_cdash extension creates CDash XML reports, uploads results to CDash, generates HTML CDash summaries, and can derive GitLab issues from failed CDash tests."
+      "summary": "Canary creates CDash XML reports, uploads results to CDash, generates HTML CDash summaries, and can derive GitLab issues from failed CDash tests."
     },
     "xml_reporting": {
       "class": "CDashXMLReporter",

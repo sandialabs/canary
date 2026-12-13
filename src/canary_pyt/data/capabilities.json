@@ -3,7 +3,7 @@
   "namespace": "pyt",
   "capabilities": {
     "overview": {
-      "summary": "The canary_pyt extension provides the reference Python-based job definition format for Canary, commonly written as .pyt files.",
+      "summary": ".pyt files are Canary's reference Python-based job definition format; directives come from `import canary_pyt`.",
       "file_patterns": [
         "*.pyt"
       ],

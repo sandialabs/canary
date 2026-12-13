@@ -3,7 +3,7 @@
   "namespace": "vvtest",
   "capabilities": {
     "overview": {
-      "summary": "The canary_vvtest extension provides a generator for VVTest .vvt files.",
+      "summary": "Canary reads and runs VVTest .vvt files.",
       "file_patterns": [
         "*.vvt"
       ],
@@ -39,7 +39,7 @@
     },
     "compatibility": {
       "vvtest_util": "Before running .vvt jobs, Canary writes vvtest_util.py into the job workspace with compatibility attributes such as NAME, TESTID, PARAM_DICT, DEPDIRS, RESOURCE_np, and RESOURCE_ndevice.",
-      "stdout": "The canary_vvtest plugin sets stdout to execute.log.",
+      "stdout": "A .vvt job's stdout is execute.log.",
       "parameter_aliases": {
         "np": "Mapped to cpus meta-parameter.",
         "ndevice": "Mapped to gpus meta-parameter.",
@@ -47,7 +47,7 @@
       }
     },
     "cdash": {
-      "name_mapping": "The plugin provides canary_cdash_name for .vvt jobs so CDash names resemble VVTest-style names."
+      "name_mapping": "Canary implements canary_cdash_name for .vvt jobs so CDash names resemble VVTest-style names."
     }
   }
 }

@@ -3,7 +3,7 @@
   "namespace": "gitlab",
   "capabilities": {
     "overview": {
-      "summary": "The canary_gitlab extension provides GitLab API helpers and a merge-request reporter for posting Canary results to GitLab merge requests."
+      "summary": "Canary provides GitLab API helpers and a merge-request reporter for posting Canary results to GitLab merge requests."
     },
     "merge_request_reporter": {
       "reporter_type": "gitlab-mr",

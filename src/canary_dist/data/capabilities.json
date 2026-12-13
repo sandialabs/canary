@@ -3,7 +3,7 @@
   "namespace": "dist",
   "capabilities": {
     "overview": {
-      "summary": "The canary_dist extension provides a distributed resource-pool adapter that checks out resources from a remote server and translates them into Canary's topology-aware allocation model."
+      "summary": "Canary's distributed resource-pool adapter checks out resources from a remote server and translates them into Canary's topology-aware allocation model."
     },
     "adapter": {
       "class": "DistributedResourcePoolAdapter",

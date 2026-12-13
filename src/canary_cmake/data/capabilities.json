@@ -3,7 +3,7 @@
   "namespace": "cmake",
   "capabilities": {
     "overview": {
-      "summary": "The canary_cmake extension provides CMake and CTest integration. It can generate Canary jobs from CTestTestfile.cmake files and provides CMake helper functions for generating .pyt tests.",
+      "summary": "Canary integrates with CMake and CTest. It can generate Canary jobs from CTestTestfile.cmake files and provides CMake helper functions for generating .pyt tests.",
       "file_patterns": [
         "CTestTestfile.cmake"
       ],

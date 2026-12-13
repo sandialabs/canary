@@ -3,7 +3,7 @@
   "namespace": "hpc",
   "capabilities": {
     "overview": {
-      "summary": "The canary_hpc extension batches Canary jobs and submits batches to HPC schedulers through hpc_connect."
+      "summary": "Canary batches jobs and submits batches to HPC schedulers through hpc_connect."
     },
     "batching": {
       "primary_objects": [

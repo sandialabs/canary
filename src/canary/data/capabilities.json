@@ -8,7 +8,7 @@
       "when_to_use": [
         "Run computational tests or simulations with structured status, logs, artifacts, and measurements.",
         "Define parameter sweeps and dependency-aware workflows.",
-        "Execute jobs locally or through extension-provided execution backends.",
+        "Execute jobs locally, on HPC schedulers, under Flux, or on a distributed resource pool.",
         "Expose structured results to scripts, CI systems, reports, or AI agents."
       ],
       "major_concepts": {
@@ -142,7 +142,7 @@
         ".canary/workspace.sqlite3": "SQLite index/result/state store.",
         ".canary/sessions/<session>/session.lock": "Session manifest and session-level state.",
         ".canary/sessions/<session>/<job-path>/testcase.lock": "Serialized job state.",
-        ".canary/sessions/<session>/batches/<id>/batch.lock": "HPC batch execution record (written by canary_hpc extension).",
+        ".canary/sessions/<session>/batches/<id>/batch.lock": "HPC batch execution record (written by canary hpc run).",
         ".canary/logs": "JSON log files.",
         ".canary/cache": "Runtime caches: job timing cache, the registered view, and the view lock.",
         ".canary/tmp": "Temporary files.",
