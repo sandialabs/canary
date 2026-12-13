@@ -39,6 +39,7 @@ from typing import Any
 from typing import Collection
 from typing import Generator
 
+from ..core import jobjournal
 from ..core import jobspec
 from ..core.job import JobPhase
 from ..core.job import JobState
@@ -81,6 +82,7 @@ class WorkspaceDatabase:
         self.root = Path(root)
         self.queue = FSQueue(self.root / "var" / "spool")
         self.path = root / "workspace.sqlite3"
+        self.journal_dir = self.root / "journal"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._connection: sqlite3.Connection | None = None
         self._ready: bool = False
@@ -241,6 +243,9 @@ class WorkspaceDatabase:
             conn.execute("DROP INDEX IF EXISTS ix_results_id")
             conn.execute("CREATE INDEX IF NOT EXISTS ix_results_session ON results (session)")
             conn.execute(RECORDS_VIEW_DDL)
+            from .journal_index import ensure_schema
+
+            ensure_schema(conn)
             if _get_user_version(conn) != SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self._ready = True
@@ -279,6 +284,107 @@ class WorkspaceDatabase:
             raise
         else:
             conn.commit()
+
+    def catch_up(self) -> None:
+        """Apply what the journal holds that the index does not yet, before reading results.
+
+        Skipped inside a transaction: catch-up writes through a connection of its own, which
+        would wait on this one's lock.  ``SCHEMA_VERSION`` does not cover the index, whose
+        tables catch-up creates or rebuilds.
+        """
+        from .journal_index import JournalIndex
+
+        if self._connection is not None and self._connection.in_transaction:
+            return
+        try:
+            index = JournalIndex(self.path, self.journal_dir, timeout=2.0)
+            index.catch_up()
+            if self._journal_results():
+                index.catch_up()
+        except sqlite3.OperationalError as e:
+            # Locked by another catch-up or a running session's write: read the index as
+            # it is rather than wait.
+            logger.debug("Journal not indexed: %s", e)
+        except Exception:
+            logger.warning("Failed to index the journal", exc_info=True)
+
+    def _journal_results(self) -> bool:
+        """Journal, once, the results of sessions that have no journal: those a canary that
+        kept none ran.  Returns whether it wrote any.
+
+        A session with a journal directory is left alone, even if a result of it is not
+        indexed yet: it may be running, its writes still being caught up."""
+        from ..core import jobrecords
+        from ..util import journal
+
+        conn = self.connection
+        if conn.execute("SELECT 1 FROM journal_meta WHERE key = 'results_journaled'").fetchone():
+            return False
+        cols = ", ".join(f"r.{c}" for c in RESULTS_COLUMNS)
+        journaled = {
+            session
+            for state in (journal.INFLIGHT, journal.COMPLETED)
+            for session in journal.sessions(self.journal_dir, state)
+        }
+        rows = [
+            row
+            for row in conn.execute(f"SELECT {cols} FROM results AS r")  # nosec B608
+            if row[5] not in journaled and journal.valid_session(row[5])
+        ]
+        with journal.JournalWriter(self.journal_dir) as out:
+            for row in rows:
+                result = self._reconstruct_results(row)
+                session = result["session"]
+                # A legacy row's timekeeper and measurements may be plain objects.
+                tk = (
+                    vars(result["timekeeper"])
+                    if not isinstance(result["timekeeper"], dict)
+                    else result["timekeeper"]
+                )
+                measurements = getattr(result["measurements"], "data", result["measurements"])
+                attempt = jobjournal.attempt_of(float(tk.get("_submitted", -1.0)))
+                spec_id, status = result["id"], result["status"]
+                created = jobrecords.job_created(
+                    spec_id,
+                    session,
+                    attempt,
+                    def_sha="",
+                    exec_path=result["workspace"],
+                    name=result["spec_name"],
+                    fullname=result["spec_fullname"],
+                    file_root=result["file_root"],
+                    file_path=result["file_path"],
+                )
+                out.append(created)
+                times = {
+                    name: jobjournal.time_or_none(float(tk.get(f"_{name}", -1.0)))
+                    for name in jobjournal.TIMES
+                }
+                state = jobrecords.job_state(
+                    spec_id,
+                    session,
+                    attempt,
+                    authority=jobrecords.MIGRATED,
+                    phase=result["state"].phase.value,
+                    category=status.category.value,
+                    status=status.outcome.name,
+                    reason=status.reason or None,
+                    exit_code=status.code,
+                    **times,
+                )
+                out.append(state)
+                for name, value in measurements.items():
+                    if name == "__type__":
+                        continue
+                    value = jobjournal.plain(value)
+                    out.append(jobrecords.job_measurement(spec_id, session, attempt, name, value))
+                for record in result["records"]:
+                    out.append(jobrecords.job_record(spec_id, session, attempt, record))
+        with self.transaction():
+            conn.execute(
+                "INSERT OR REPLACE INTO journal_meta (key, value) VALUES ('results_journaled', '1')"
+            )
+        return bool(rows)
 
     @contextlib.contextmanager
     def _temp_ids(self, ids: "Collection[str]") -> Generator[sqlite3.Connection, None, None]:
@@ -449,7 +555,8 @@ class WorkspaceDatabase:
 
         Their dependency links are not rehydrated: the specs are for listing, not running.
         """
-        sql = "SELECT * FROM specs WHERE spec_id NOT IN (SELECT spec_id FROM results)"
+        self.catch_up()
+        sql = "SELECT * FROM specs WHERE spec_id NOT IN (SELECT spec_id FROM job_latest)"
         if not ids:
             rows = self.connection.execute(sql).fetchall()
         else:
@@ -519,9 +626,10 @@ class WorkspaceDatabase:
 
     def spec_id_for_name(self, name: str) -> str | None:
         """The id of the job last run under the name or full name *name*, if any."""
+        self.catch_up()
         row = self.connection.execute(
-            "SELECT spec_id FROM results WHERE spec_name = ? OR spec_fullname = ? "
-            "ORDER BY rowid DESC LIMIT 1",
+            "SELECT spec_id FROM job_results WHERE spec_name = ? OR spec_fullname = ? "
+            "ORDER BY attempt DESC LIMIT 1",
             (name, name),
         ).fetchone()
         return None if row is None else row[0]
@@ -646,6 +754,8 @@ class WorkspaceDatabase:
         Args:
             *jobs: One or more :class:`~_canary.core.job.Job` objects to persist.
         """
+        for job in jobs:
+            jobjournal.record_job(job, self.journal_dir)
         rows = [self.format_single_result(job) for job in jobs]
         cols = ", ".join(RESULTS_COLUMNS)
         placeholders = ", ".join("?" for _ in RESULTS_COLUMNS)
@@ -707,12 +817,11 @@ class WorkspaceDatabase:
         Returns:
             The number of rows updated.
         """
-        from ..core.status import Category
         from ..core.status import Outcome
         from ..core.status import get_category
 
         o = Outcome.factory(outcome)
-        category: Category = get_category(o)
+        category = get_category(o)
         with self.transaction():
             cursor = self.connection.execute(
                 """
@@ -734,7 +843,29 @@ class WorkspaceDatabase:
                     JobPhase.DONE.value,
                 ),
             )
-            return cursor.rowcount
+        self._journal_reconciled(session, outcome, reason)
+        return cursor.rowcount
+
+    def _journal_reconciled(self, session: str, outcome: str, reason: str) -> None:
+        """Write a ``RECONCILER`` state for each run of *session* the index holds unfinished."""
+        self.catch_up()
+        rows = self.connection.execute(
+            f"SELECT spec_id, attempt, {', '.join(jobjournal.TIMES)} FROM job_latest "  # nosec B608
+            "WHERE session = ? AND phase != ?",
+            (session, JobPhase.DONE.value),
+        ).fetchall()
+        records = [
+            jobjournal.reconciled_state(
+                spec_id,
+                session,
+                attempt,
+                dict(zip(jobjournal.TIMES, times)),
+                outcome=outcome,
+                reason=reason,
+            )
+            for spec_id, attempt, *times in rows
+        ]
+        jobjournal.append(jobjournal.writer(self.journal_dir), records)
 
     def get_results(
         self,
@@ -756,39 +887,17 @@ class WorkspaceDatabase:
             for the dict schema).
         """
         rows: list[tuple[str, ...]]
-        cols = "r.*" if not summary else ", ".join(f"r.{c}" for c in _SUMMARY_RESULT_COLUMNS)
+        cols = ", ".join(_SUMMARY_RESULT_COLUMNS if summary else RESULTS_COLUMNS)
+        sql = f"SELECT {cols} FROM job_latest_results"  # nosec B608
+        self.catch_up()
         if not ids:
-            with self.transaction():
-                rows = self.connection.execute(
-                    f"""
-                    WITH latest_session AS (
-                      SELECT spec_id, MAX(rowid) AS rowid
-                      FROM results
-                      GROUP BY spec_id
-                    )
-                    SELECT {cols}
-                    FROM results r
-                    JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
-                    """  # nosec B608
-                ).fetchall()
-            return {row[0]: self._reconstruct_results(row) for row in rows}
-        self.resolve_spec_ids(ids)
-        upstream = self.get_upstream_ids(ids) if include_upstreams else set()
-        load_ids = list(upstream.union(ids))
-        with self._temp_ids(load_ids):
-            rows = self.connection.execute(
-                f"""
-                WITH latest_session AS (
-                  SELECT spec_id, MAX(rowid) AS rowid
-                  FROM results
-                  WHERE spec_id IN (SELECT id FROM _ids)
-                  GROUP BY spec_id
-                )
-                SELECT {cols}
-                FROM results r
-                JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
-                """  # nosec B608
-            ).fetchall()
+            rows = self.connection.execute(sql).fetchall()
+        else:
+            self.resolve_spec_ids(ids)
+            upstream = self.get_upstream_ids(ids) if include_upstreams else set()
+            with self._temp_ids(upstream.union(ids)):
+                where = " WHERE spec_id IN (SELECT id FROM _ids)"
+                rows = self.connection.execute(sql + where).fetchall()  # nosec B608
         return {row[0]: self._reconstruct_results(row) for row in rows}
 
     def get_result_measurement(
@@ -799,11 +908,14 @@ class WorkspaceDatabase:
         wanted = set(keys)
         if not wanted:
             return {}
+        self.catch_up()
         with self._temp_ids({spec_id for spec_id, _ in wanted}) as conn:
             rows = conn.execute(
-                "SELECT spec_id, session, json_extract(measurements, ?) FROM results "
-                "WHERE spec_id IN (SELECT id FROM _ids) AND json_extract(measurements, ?) IS NOT NULL",
-                (f'$."{name}"', f'$."{name}"'),
+                "SELECT m.spec_id, m.session, m.value FROM job_measurements AS m "
+                "JOIN job_latest AS l "
+                "  ON l.spec_id = m.spec_id AND l.session = m.session AND l.attempt = m.attempt "
+                "WHERE m.name = ? AND m.spec_id IN (SELECT id FROM _ids)",
+                (name,),
             ).fetchall()
         return {
             (spec_id, session): json.loads(value)
@@ -820,8 +932,10 @@ class WorkspaceDatabase:
         Returns:
             List of result dicts (see :meth:`_reconstruct_results`), oldest first.
         """
+        self.catch_up()
         rows = self.connection.execute(
-            "SELECT * FROM results WHERE spec_id LIKE ? ESCAPE '\\' ORDER BY session ASC",
+            f"SELECT {', '.join(RESULTS_COLUMNS)} FROM job_results "  # nosec B608
+            "WHERE spec_id LIKE ? ESCAPE '\\' ORDER BY session ASC",
             (_escape_like(id) + "%",),
         ).fetchall()
         data: list[dict] = []
@@ -840,8 +954,11 @@ class WorkspaceDatabase:
             List of result dicts (see :meth:`_reconstruct_results` for the dict
             schema), ordered by ``spec_name``.
         """
+        self.catch_up()
         rows = self.connection.execute(
-            "SELECT * FROM results WHERE session = ? ORDER BY spec_name", (session,)
+            f"SELECT {', '.join(RESULTS_COLUMNS)} FROM job_results "  # nosec B608
+            "WHERE session = ? ORDER BY spec_name",
+            (session,),
         ).fetchall()
         return [self._reconstruct_results(row) for row in rows]
 
@@ -852,9 +969,9 @@ class WorkspaceDatabase:
         ``results`` table; callers are responsible for mapping them to
         human-readable outcome names.
         """
+        self.catch_up()
         rows = self.connection.execute(
-            "SELECT status_outcome, COUNT(*) FROM results WHERE session = ? GROUP BY status_outcome",
-            (session,),
+            "SELECT status, COUNT(*) FROM job_latest WHERE session = ? GROUP BY status", (session,)
         ).fetchall()
         return {outcome: count for outcome, count in rows}
 
@@ -889,25 +1006,16 @@ class WorkspaceDatabase:
             of raw ``status_outcome`` → count for the latest result of each
             spec).
         """
+        self.catch_up()
         conn = self.connection
-        total = conn.execute("SELECT COUNT(*) FROM results").fetchone()[0]
+        total = conn.execute("SELECT COUNT(*) FROM job_latest").fetchone()[0]
         outcome_rows = conn.execute(
-            """
-            WITH latest_session AS (
-              SELECT spec_id, MAX(rowid) AS rowid
-              FROM results
-              GROUP BY spec_id
-            )
-            SELECT r.status_outcome, COUNT(*)
-            FROM results r
-            JOIN latest_session l ON r.spec_id = l.spec_id AND r.rowid = l.rowid
-            GROUP BY r.status_outcome
-            ORDER BY COUNT(*) DESC
-            """
+            "SELECT status_outcome, COUNT(*) FROM job_latest_results "
+            "GROUP BY status_outcome ORDER BY COUNT(*) DESC"
         ).fetchall()
-        session_count = conn.execute("SELECT COUNT(DISTINCT session) FROM results").fetchone()[0]
+        session_count = conn.execute("SELECT COUNT(DISTINCT session) FROM job_latest").fetchone()[0]
         latest_row = conn.execute(
-            "SELECT session FROM results ORDER BY rowid DESC LIMIT 1"
+            "SELECT session FROM job_latest ORDER BY attempt DESC LIMIT 1"
         ).fetchone()
         latest = None if latest_row is None else latest_row[0]
         spec_count = conn.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
@@ -1152,31 +1260,16 @@ class WorkspaceDatabase:
             tag = None
 
         params: list[str] = []
-        latest_filter = join = ""
+        join = ""
         if tag is not None:
-            # Filter the results scan too, not just the final rows.
-            latest_filter = "WHERE spec_id IN (SELECT spec_id FROM selections WHERE tag = ?)"
             join = "JOIN selections ss ON ss.spec_id = s.spec_id AND ss.tag = ?"
-            params = [tag, tag]
+            params = [tag]
+        self.catch_up()
         sql = f"""
-        WITH latest_session AS (
-          SELECT spec_id, MAX(rowid) AS rowid
-          FROM results
-          {latest_filter}
-          GROUP BY spec_id
-        ),
-        latest_results AS (
-          SELECT
-            r.spec_id,
-            r.timekeeper,
-            r.status_category,
-            r.status_outcome,
-            r.status_reason,
-            r.status_code
-          FROM results r
-          JOIN latest_session ls
-          ON r.spec_id = ls.spec_id
-          AND r.rowid = ls.rowid
+        WITH latest_results AS (
+          SELECT spec_id, timekeeper, status_category, status_outcome, status_reason,
+            status_code
+          FROM job_latest_results
         )
         SELECT
           s.spec_id,

@@ -37,7 +37,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 4
+PROJECTION_VERSION = 9
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -50,6 +50,48 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
 )
 
+#: The rows of ``results``, by the same column names, from the index.
+_RESULTS_SELECT = """SELECT
+  l.spec_id AS spec_id,
+  json_extract(r.payload, '$.name') AS spec_name,
+  json_extract(r.payload, '$.fullname') AS spec_fullname,
+  json_extract(r.payload, '$.file_root') AS file_root,
+  json_extract(r.payload, '$.file_path') AS file_path,
+  l.session AS session,
+  r.exec_path AS workspace,
+  l.phase AS job_state,
+  l.category AS status_category,
+  l.status AS status_outcome,
+  COALESCE(l.reason, '') AS status_reason,
+  l.exit_code AS status_code,
+  json_object(
+    '_submitted', COALESCE(l.submitted, -1.0), '_staged', COALESCE(l.staged, -1.0),
+    '_started', COALESCE(l.started, -1.0), '_stopped', COALESCE(l.stopped, -1.0),
+    '_finished', COALESCE(l.finished, -1.0), '__type__', '_canary.core.timekeeper::Timekeeper'
+  ) AS timekeeper,
+  json_set((SELECT json_group_object(m.name, json(m.value)) FROM (
+     SELECT name, value FROM job_measurements
+     WHERE spec_id = l.spec_id AND session = l.session AND attempt = l.attempt
+     ORDER BY t, rid) AS m), '$.__type__', '_canary.core.job::Measurements') AS measurements,
+  (SELECT json_group_array(json_object(
+     'id', x.rid, 'author', x.author, 'date', x.date, 'kind', x.kind, 'record', json(x.body)))
+   FROM (
+     SELECT rid, author, date, kind, body FROM job_records
+     WHERE spec_id = l.spec_id AND session = l.session AND attempt = l.attempt
+     ORDER BY t, rid) AS x) AS records,
+  l.attempt AS attempt
+FROM job_latest AS l
+LEFT JOIN job_runs AS r
+  ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt"""
+#: One row per job and session.
+_RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_results AS\n" + _RESULTS_SELECT  # nosec B608
+#: Each job's latest run over every session: its highest attempt, then its latest state.  A
+#: correlated test on the key rather than a window, so a filter on ``spec_id`` uses the index.
+_LATEST_RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_latest_results AS\n" + _RESULTS_SELECT  # nosec B608
+_LATEST_RESULTS_VIEW_DDL += """
+WHERE NOT EXISTS (
+  SELECT 1 FROM job_latest AS o
+  WHERE o.spec_id = l.spec_id AND (o.attempt > l.attempt OR o.attempt = l.attempt AND o.t > l.t))"""
 _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, value TEXT)"
 _WATERMARKS_DDL = """CREATE TABLE IF NOT EXISTS journal_watermarks (
   segment TEXT PRIMARY KEY, offset INTEGER NOT NULL, done INTEGER NOT NULL) WITHOUT ROWID"""
@@ -125,16 +167,51 @@ class CatchUp:
     rebuilt: bool = False
 
 
+def ensure_schema(conn: sqlite3.Connection) -> bool:
+    """Create the tables, or rebuild them empty if their projection version is not
+    :data:`PROJECTION_VERSION`.  Returns whether existing tables were dropped."""
+    conn.execute(_META_DDL)
+    row = conn.execute("SELECT value FROM journal_meta WHERE key = 'projection'").fetchone()
+    if row is not None and row[0] == str(PROJECTION_VERSION):
+        return False
+    _create_schema(conn, drop=row is not None)
+    return row is not None
+
+
+def _create_schema(conn: sqlite3.Connection, *, drop: bool) -> None:
+    if drop:
+        conn.execute("DROP VIEW IF EXISTS job_latest_results")
+        conn.execute("DROP VIEW IF EXISTS job_results")
+        for table in jobrecords.TABLES:
+            conn.execute(f"DROP TABLE IF EXISTS {table.name}")
+        conn.execute("DROP TABLE IF EXISTS journal_watermarks")
+    conn.execute(_META_DDL)
+    for table in jobrecords.TABLES:
+        conn.execute(table_ddl(table))
+    for ddl in _SECONDARY_INDEXES:
+        conn.execute(ddl)
+    conn.execute(_WATERMARKS_DDL)
+    conn.execute(_RESULTS_VIEW_DDL)
+    conn.execute(_LATEST_RESULTS_VIEW_DDL)
+    conn.execute(
+        "INSERT INTO journal_meta (key, value) VALUES ('projection', ?)\n"
+        "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (str(PROJECTION_VERSION),),
+    )
+
+
 class JournalIndex:
     """The index at *path* (an SQLite file) of the journal in the directory *journal_dir*."""
 
-    def __init__(self, path: str | Path, journal_dir: str | Path) -> None:
+    def __init__(self, path: str | Path, journal_dir: str | Path, *, timeout: float = 60.0) -> None:
         self.path = Path(path)
         self.journal_dir = Path(journal_dir)
+        #: How long to wait for another writer's lock.
+        self.timeout = timeout
 
     def connect(self) -> sqlite3.Connection:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.path, timeout=60.0, isolation_level=None)
+        conn = sqlite3.connect(self.path, timeout=self.timeout, isolation_level=None)
         _configure_connection(conn)
         return conn
 
@@ -155,8 +232,10 @@ class JournalIndex:
     def catch_up(self) -> CatchUp:
         """Apply the journal lines written since the last catch-up."""
         result = CatchUp()
+        if self._current():
+            return result
         with self._transaction() as conn:
-            result.rebuilt = self._ensure_schema(conn)
+            result.rebuilt = ensure_schema(conn)
             self._apply(conn, result)
         self._report(result)
         return result
@@ -165,7 +244,7 @@ class JournalIndex:
         """Drop the index tables and fold the whole journal into them again."""
         result = CatchUp(rebuilt=True)
         with self._transaction() as conn:
-            self._create_schema(conn, drop=True)
+            _create_schema(conn, drop=True)
             self._apply(conn, result)
         self._report(result)
         return result
@@ -180,7 +259,7 @@ class JournalIndex:
         pack = journal.pack(self.journal_dir, session)
         result = CatchUp()
         with self._transaction() as conn:
-            result.rebuilt = self._ensure_schema(conn)
+            result.rebuilt = ensure_schema(conn)
             conn.execute(_DELETE_SESSION_MARKS, (session, session))
             self._apply(conn, result)
         self._report(result)
@@ -191,7 +270,7 @@ class JournalIndex:
         for state in (journal.INFLIGHT, journal.COMPLETED):
             shutil.rmtree(self.journal_dir / state / session, ignore_errors=True)
         with self._transaction() as conn:
-            self._ensure_schema(conn)
+            ensure_schema(conn)
             for table in jobrecords.TABLES:
                 if "session" in table.columns:
                     conn.execute(f"DELETE FROM {table.name} WHERE session = ?", (session,))  # nosec B608
@@ -242,6 +321,35 @@ class JournalIndex:
                 conn.executemany(UPSERTS[table.name], rows)
         conn.executemany(_MARK_SQL, marks)
 
+    def _current(self) -> bool:
+        """Whether the index holds the whole journal, found without the write lock that
+        applying takes, so that a reader of an index already current waits on no writer."""
+        conn = self.connect()
+        try:
+            row = conn.execute("SELECT value FROM journal_meta WHERE key = 'projection'").fetchone()
+            if row is None or row[0] != str(PROJECTION_VERSION):
+                return False
+            applied = {
+                key: (offset, done)
+                for key, offset, done in conn.execute(
+                    "SELECT segment, offset, done FROM journal_watermarks"
+                )
+            }
+        except sqlite3.OperationalError:
+            return False  # no index yet
+        finally:
+            conn.close()
+        for key, path, completed in self._files():
+            offset, done = applied.get(key, (0, False))
+            if done:
+                continue
+            try:
+                if completed or path.stat().st_size != offset:
+                    return False
+            except FileNotFoundError:
+                return False
+        return True
+
     def _files(self) -> Iterator[tuple[str, Path, bool]]:
         """Each journal file's watermark key and path, and whether it is completed.  Inflight
         is listed first: a file moves only from inflight to completed, so it may be listed
@@ -264,33 +372,6 @@ class JournalIndex:
             return [tuple(row) for row in conn.execute(sql)]
         finally:
             conn.close()
-
-    def _ensure_schema(self, conn: sqlite3.Connection) -> bool:
-        """Create the tables, or rebuild them empty if their projection version is not
-        :data:`PROJECTION_VERSION`.  Returns whether existing tables were dropped."""
-        conn.execute(_META_DDL)
-        row = conn.execute("SELECT value FROM journal_meta WHERE key = 'projection'").fetchone()
-        if row is not None and row[0] == str(PROJECTION_VERSION):
-            return False
-        self._create_schema(conn, drop=row is not None)
-        return row is not None
-
-    def _create_schema(self, conn: sqlite3.Connection, *, drop: bool) -> None:
-        if drop:
-            for table in jobrecords.TABLES:
-                conn.execute(f"DROP TABLE IF EXISTS {table.name}")
-            conn.execute("DROP TABLE IF EXISTS journal_watermarks")
-        conn.execute(_META_DDL)
-        for table in jobrecords.TABLES:
-            conn.execute(table_ddl(table))
-        for ddl in _SECONDARY_INDEXES:
-            conn.execute(ddl)
-        conn.execute(_WATERMARKS_DDL)
-        conn.execute(
-            "INSERT INTO journal_meta (key, value) VALUES ('projection', ?)\n"
-            "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            (str(PROJECTION_VERSION),),
-        )
 
     def _report(self, result: CatchUp) -> None:
         for kind, n in result.unknown.items():

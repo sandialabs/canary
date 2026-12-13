@@ -8,10 +8,10 @@ The journal and its index
 =========================
 
 The journal is an append-only record of what happened to each job.  Its index is a set of
-SQLite tables folded from it, which can always be rebuilt from the journal.  Runs write the
-journal beside ``testcase.lock`` and the ``results`` table, which are still what canary
-reads (:doc:`/developer/flow`).  The test suite checks after every test that the index
-and ``results`` agree.
+SQLite tables folded from it, which can always be rebuilt from the journal.  Canary reads job
+state from the index (see `Readers`_).  Runs still write ``testcase.lock`` and the
+``results`` table beside the journal (:doc:`/developer/flow`); the test suite checks after
+every test that the index and ``results`` agree.
 
 Files
 -----
@@ -59,8 +59,10 @@ Who writes
 changed since the process last wrote the job: a ``job.state`` when its narrow state
 changed, and the measurements and records it has not written.  ``TestInstance.open()``
 writes what the test added, and ``canary annotate --job`` its annotations.  The session's
-parent writes each job when it spools it and at the end of the session, closes the jobs
-left unfinished, and then catches up the index.
+parent writes each job when it spools it and at the end of the session, and ``put_results``
+writes each job it stores.  At the end of a session the parent closes the runs the index
+holds unfinished (``reconcile_running_jobs``) with a ``RECONCILER`` state, and packs each
+session its jobs wrote to.
 
 A process finds the journal in ``CANARY_JOURNAL``, which the session sets for the
 processes it starts, or else beside the ``sessions`` directory that holds the job.
@@ -190,3 +192,23 @@ catch-up.  ``PRAGMA user_version`` belongs to the ``results`` schema and is not 
 
 A file shorter than its watermark was replaced or truncated.  Catch-up reports it and
 leaves it alone; ``reindex()`` rebuilds from what is there.
+
+Readers
+-------
+
+:class:`~_canary.persistence.database.WorkspaceDatabase` reads job state from two views of
+the index with the columns of ``results``: ``job_results``, one row per run in each session,
+and ``job_latest_results``, each job's latest run (highest ``attempt``, then the latest
+state written).  ``status``, ``find``, ``list``, ``log``, the API, the TUI, the HTML report
+and :class:`~_canary.workspace.reconstruction.JobReconstructor` all read through it.
+
+Each read catches up first.  When every file is already applied it learns so without the
+index's write lock and returns; otherwise it waits at most two seconds for that lock, and a
+reader that finds it held reads the index as it stands.  The first catch-up on a workspace
+whose ``results`` holds runs of sessions that have no journal (sessions run by a canary that
+kept none) journals those runs once, with the authority ``MIGRATED``, which every other
+writer outranks.  A session that has a journal is never migrated: it may be running, its
+writes not yet caught up.
+
+The ``results`` table is still written, by ``put_results``, which also journals each job
+it stores, and by ``reconcile_running_jobs``, which also journals the runs it closes.

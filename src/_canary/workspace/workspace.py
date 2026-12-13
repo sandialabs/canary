@@ -471,15 +471,13 @@ class Workspace:
         if not session_dir.is_dir():
             raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
         with inuse.removing(self.root, what=f"session {name} from the workspace"):
+            # First: readers read the index, so a failure must leave the session whole.
+            JournalIndex(self.db.path, self.journal_dir).remove_session(name)
             removed = self.db.delete_session(name)
             force_remove(session_dir)
             self._unlink_upstreams_in(name)
             if self.latest_view() is not None:
                 self.rebuild_view()
-            try:
-                JournalIndex(self.db.path, self.journal_dir).remove_session(name)
-            except Exception:
-                logger.warning("Failed to remove the journal of session %s", name, exc_info=True)
         return removed
 
     def _unlink_upstreams_in(self, name: str) -> None:
