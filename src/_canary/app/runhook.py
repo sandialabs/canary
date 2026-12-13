@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .. import config
+from ..core import jobjournal
 from ..core.job import Measurements
 from ..engine import rerun
 from ..engine.rerun import RerunRule
@@ -61,8 +62,7 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
     """Run ``canary_runtest_finish`` on the stored jobs *options* selects.
 
     What the hook changes (its measurements, say) is saved to each job's lock file and
-    to its result in the workspace database.  Returns the number of jobs whose hook
-    raised.
+    journaled.  Returns the number of jobs whose hook raised.
     """
     workspace = workspace or Workspace.load()
     jobs = _resolve_hook_jobs(workspace, _request(options.items), options)
@@ -76,10 +76,12 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
             f"[bold]Running hook[/] {FINISH} on {job.display_name(style='rich', resolve=True)}"
         )
         try:
+            # The stored run is journaled first, so what the hook changes is journaled as
+            # replacing it rather than as a first value, which the run's own would outrank.
+            jobjournal.record_job(job)
             with job.workspace.enter():
                 config.pluginmanager.hook.canary_runtest_finish(case=job)
             job.save()
-            workspace.db.put_results(job)
         except Exception:
             failures += 1
             logger.exception("%s failed for %s", FINISH, job.id[:7])

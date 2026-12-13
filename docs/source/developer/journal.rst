@@ -9,9 +9,9 @@ The journal and its index
 
 The journal is an append-only record of what happened to each job.  Its index is a set of
 SQLite tables folded from it, which can always be rebuilt from the journal.  Canary reads job
-state from the index (see `Readers`_).  Runs still write ``testcase.lock`` and the
-``results`` table beside the journal (:doc:`/developer/flow`); the test suite checks after
-every test that the index and ``results`` agree.
+state from the index (see `Readers`_); ``results`` is a view of it.  Runs still write
+``testcase.lock`` beside the journal, and processes that wait on a running job read the
+lock (``Job.refresh()``).
 
 Files
 -----
@@ -59,17 +59,20 @@ Who writes
 changed since the process last wrote the job: a ``job.state`` when its narrow state
 changed, and the measurements and records it has not written.  ``TestInstance.open()``
 writes what the test added, and ``canary annotate --job`` its annotations.  The session's
-parent writes each job when it spools it and at the end of the session, and ``put_results``
-writes each job it stores.  At the end of a session the parent closes the runs the index
-holds unfinished (``reconcile_running_jobs``) with a ``RECONCILER`` state, and packs each
-session its jobs wrote to.
+parent writes each job at every change of state it sees and at the end of the session.  At
+the end of a session the parent closes the runs the index holds unfinished
+(``reconcile_running_jobs``) with a ``RECONCILER`` state, and packs each session its jobs
+wrote to.  A nested ``canary`` (one started inside a job) does none of that: it writes with
+the authority ``NESTED`` and leaves the session to the top level.
 
-A process finds the journal in ``CANARY_JOURNAL``, which the session sets for the
-processes it starts, or else beside the ``sessions`` directory that holds the job.
+A process finds the journal in ``CANARY_JOURNAL``, which each ``canary run`` sets to its own
+workspace's journal for the processes it starts (so a canary started inside a job of another
+workspace writes to its own), or else beside the ``sessions`` directory that holds the job.
+``canary runhook`` journals the stored run before the hook runs, so a measurement the hook
+changes is written as a replacement.
 
 ``attempt`` is when the run was submitted, in microseconds
-(``Timekeeper._submitted``).  The ``results`` table orders a job's runs by the same time,
-so a rerun into the same session outranks the earlier run in both.
+(``Timekeeper._submitted``), so a rerun into the same session outranks the earlier run.
 
 Records
 -------
@@ -122,9 +125,11 @@ key, the table's rule decides which is kept, looking only at the two rows:
 ``max`` (``job_latest``, ``job_runs``, ``job_allocations``)
    The row with the greater version wins.  The version of ``job_latest`` is
    ``(attempt, phase rank, authority, t, id)``: a rerun beats every state of an earlier
-   attempt, a later phase beats an earlier one, and at the same phase the session's
-   parent (authority 2) beats the job's runner (1), which beats the reconciler that closes
-   jobs left running when a session ends (0).  The parent copies the runner's state when a
+   attempt, a later phase beats an earlier one, and at the same phase a nested ``canary``
+   (authority 3) beats the session's parent (2), which beats the job's runner (1), which
+   beats the reconciler that closes jobs left running when a session ends (0), which beats
+   results migrated from a workspace that kept no journal (-1).  A nested ``canary`` ran the
+   job and the top level saw only its own copy of the job, never updated.  The parent copies the runner's state when a
    job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
    why, where the runner saw only an interrupt.
 ``measurement`` (``job_measurements``)
@@ -204,11 +209,13 @@ and :class:`~_canary.workspace.reconstruction.JobReconstructor` all read through
 
 Each read catches up first.  When every file is already applied it learns so without the
 index's write lock and returns; otherwise it waits at most two seconds for that lock, and a
-reader that finds it held reads the index as it stands.  The first catch-up on a workspace
-whose ``results`` holds runs of sessions that have no journal (sessions run by a canary that
-kept none) journals those runs once, with the authority ``MIGRATED``, which every other
-writer outranks.  A session that has a journal is never migrated: it may be running, its
-writes not yet caught up.
+reader that finds it held reads the index as it stands.
 
-The ``results`` table is still written, by ``put_results``, which also journals each job
-it stores, and by ``reconcile_running_jobs``, which also journals the runs it closes.
+``results`` and ``records`` are views over ``job_results``, kept for ``canary query db``
+and scripts that read them.  A workspace whose ``results`` is a table, written by an earlier
+canary, is converted when it is first opened: the runs of sessions that have no journal are
+journaled once with the authority ``MIGRATED``, which every other writer outranks, and the
+table is replaced by the view.  The runs are written under ``journal/.migrating`` and moved
+into ``completed/`` once all are written, so a migration that fails leaves no session half
+journaled.  The runs of a session that has a journal are not migrated:
+they are in its journal already.

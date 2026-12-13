@@ -51,7 +51,9 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
                 "finished": rng.choice([None, t, 7]),
                 "failure_sig": rng.choice([None, "sig"]),
             }
-            envelope["authority"] = rng.choice([J.RUNNER, J.OBSERVER, J.RECONCILER])
+            envelope["authority"] = rng.choice(
+                [J.NESTED, J.OBSERVER, J.RUNNER, J.RECONCILER, J.MIGRATED]
+            )
         elif kind == J.JOB_MEASUREMENT:
             payload = {
                 "name": rng.choice("abc"),
@@ -154,6 +156,15 @@ def test_the_parent_outranks_the_runner_at_the_same_phase():
     running = J.job_state("j", "s", 0, phase="RUNNING", authority=J.OBSERVER)
     (row,) = J.fold([running, runner, reconciler]).rows(J.LATEST)
     assert row[STATUS] == "INTERRUPTED"
+
+
+def test_a_nested_canary_outranks_the_top_level_and_migrated_results_rank_last():
+    nested = J.job_state("j", "s", 0, phase="DONE", status="SUCCESS", authority=J.NESTED, t=1.0)
+    top = J.job_state("j", "s", 0, phase="DONE", status="FAILED", authority=J.OBSERVER, t=2.0)
+    migrated = J.job_state("j", "s", 0, phase="DONE", status="PASS", authority=J.MIGRATED, t=3.0)
+    for order in ([nested, top, migrated], [migrated, top, nested]):
+        (row,) = J.fold(order).rows(J.LATEST)
+        assert row[STATUS] == "SUCCESS"
 
 
 def test_measurements_keep_the_first_value_unless_one_replaces():

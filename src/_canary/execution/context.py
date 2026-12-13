@@ -26,6 +26,6 @@ class ExecutionContext:
     sessions_dir: Path
     #: Workspace cache directory.
     cache_dir: Path
-    #: Spool the job's current result to the database and sync the live view.  Safe to
-    #: call more than once per job: an older result never replaces a newer one.
+    #: Journal what changed in the job and sync the live view.  Safe to call more than
+    #: once per job: an older state never replaces a newer one.
     record: Callable[["Job"], None]

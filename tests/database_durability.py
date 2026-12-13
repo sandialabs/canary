@@ -172,8 +172,8 @@ def test_legacy_results_tables_are_migrated(tmp_path: Path, layout: str, with_ro
         cols = [r[1] for r in db.connection.execute("PRAGMA table_info(results)")]
         assert list(cols) == list(dbmod.RESULTS_COLUMNS)
         assert _pragma(db, "user_version") == SCHEMA_VERSION
-        indexes = {r[1] for r in db.connection.execute("PRAGMA index_list(results)")}
-        assert "ix_results_session" in indexes and "ix_results_id" not in indexes
+        kind = db.connection.execute("SELECT type FROM sqlite_master WHERE name = 'results'")
+        assert kind.fetchone() == ("view",)
         # Previously failed with "no such column: job_state" for empty tables.
         db.reconcile_running_jobs("s1")
         results = db.get_results()
@@ -276,7 +276,7 @@ def test_version_1_results_gain_records(tmp_path: Path):
         db.connect()
         cols = [r[1] for r in db.connection.execute("PRAGMA table_info(results)")]
         assert cols == list(dbmod.RESULTS_COLUMNS)
-        assert _pragma(db, "user_version") == SCHEMA_VERSION == 2
+        assert _pragma(db, "user_version") == SCHEMA_VERSION == 3
         assert db.get_results()["a"]["records"] == []
         assert db.select("SELECT * FROM records") == []
     finally:
@@ -299,3 +299,36 @@ def test_opening_a_current_database_does_not_wait_for_a_writer(tmp_path: Path, m
         db.close()
         writer.rollback()
         writer.close()
+
+
+def test_a_migration_that_fails_journals_no_session_in_part(tmp_path: Path, monkeypatch):
+    conn = sqlite3.connect(tmp_path / "workspace.sqlite3")
+    conn.execute(dbmod.RESULTS_DDL.format(name="results"))
+    for spec_id, session in (("a", "s1"), ("b", "s1"), ("c", "s2")):
+        values = [spec_id, "t", "t", "/r", "t.pyt", session, "t", "DONE", "PASS", "SUCCESS"]
+        values += ["", 0, '{"_submitted": 1.0}', "{}", "[]"]
+        conn.execute(f"INSERT INTO results VALUES ({', '.join('?' for _ in values)})", values)
+    conn.execute("PRAGMA user_version = 2")
+    conn.commit()
+    conn.close()
+
+    reconstruct = WorkspaceDatabase._reconstruct_results
+
+    def fail_on_b(self, row):
+        if row[0] == "b":
+            raise ValueError("unreadable row")
+        return reconstruct(self, row)
+
+    monkeypatch.setattr(WorkspaceDatabase, "_reconstruct_results", fail_on_b)
+    db = WorkspaceDatabase.load(tmp_path)
+    with pytest.raises(ValueError):
+        db.connect()
+    db.close()
+    monkeypatch.undo()
+
+    db = WorkspaceDatabase.load(tmp_path)
+    try:
+        db.connect()
+        assert set(db.get_results()) == {"a", "b", "c"}
+    finally:
+        db.close()

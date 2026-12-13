@@ -38,7 +38,6 @@ from .. import version
 from ..config import config as config_mod
 from ..core.job import Job
 from ..persistence.database import WorkspaceDatabase
-from ..persistence.journal_index import JournalIndex
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import async_rmtree
@@ -472,7 +471,6 @@ class Workspace:
             raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
         with inuse.removing(self.root, what=f"session {name} from the workspace"):
             # First: readers read the index, so a failure must leave the session whole.
-            JournalIndex(self.db.path, self.journal_dir).remove_session(name)
             removed = self.db.delete_session(name)
             force_remove(session_dir)
             self._unlink_upstreams_in(name)

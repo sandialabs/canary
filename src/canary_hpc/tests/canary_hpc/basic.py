@@ -9,8 +9,6 @@ import re
 import subprocess
 import sys
 
-import pytest
-
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
 
@@ -568,9 +566,6 @@ def test_a_batch_job_reads_the_options_of_the_run(tmpdir, monkeypatch):
             assert open(probe).read() == "3 hpc-batch"
 
 
-@pytest.mark.journal_ahead_of_results(
-    "a nested run spools its results and no top-level process drains them"
-)
 def test_a_batch_runs_again_from_its_directory(tmpdir, monkeypatch):
     """``python3 -m canary_hpc.exec BATCH_DIR`` reruns a batch with what the batch recorded."""
     with working_dir(tmpdir.strpath, create=True):

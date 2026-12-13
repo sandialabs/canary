@@ -265,20 +265,26 @@ class JournalIndex:
         self._report(result)
         return pack
 
-    def remove_session(self, session: str) -> None:
-        """Remove the journal of *session* and what the index holds of it."""
+    def remove_session(self, session: str) -> int:
+        """Remove the journal of *session* and what the index holds of it; return how many
+        jobs the index held of it."""
         for state in (journal.INFLIGHT, journal.COMPLETED):
             shutil.rmtree(self.journal_dir / state / session, ignore_errors=True)
         with self._transaction() as conn:
             ensure_schema(conn)
+            jobs = 0
             for table in jobrecords.TABLES:
                 if "session" in table.columns:
-                    conn.execute(f"DELETE FROM {table.name} WHERE session = ?", (session,))  # nosec B608
+                    sql = f"DELETE FROM {table.name} WHERE session = ?"  # nosec B608
+                    deleted = conn.execute(sql, (session,)).rowcount
+                    if table is jobrecords.LATEST:
+                        jobs = deleted
             # Definitions are shared by content; keep those another session's runs still use.
             conn.execute(
                 "DELETE FROM job_definitions WHERE sha NOT IN (SELECT def_sha FROM job_runs)"
             )
             conn.execute(_DELETE_SESSION_MARKS, (session, session))
+        return jobs
 
     def _apply(self, conn: sqlite3.Connection, result: CatchUp) -> None:
         """Read what is new in the journal, fold it, and upsert the folded rows; upserting

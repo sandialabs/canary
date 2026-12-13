@@ -10,16 +10,12 @@ the workspace root.  It stores four main collections:
 * **specs** — serialised :class:`~_canary.core.jobspec.JobSpec` blobs indexed by
   content-independent spec ID.
 * **spec_deps** — dependency edges between specs.
-* **results** — per-job execution results keyed by ``(spec_id, session)``.
+* **results** — a view of per-job results keyed by ``(spec_id, session)``, over the
+  index of the journal (:mod:`~_canary.persistence.journal_index`).
 * **selections** — named tag → spec_id membership sets (used for ``canary tag``).
 
-Results are written asynchronously: producers put records on the workspace-wide
-result spool ``.canary/var/spool/`` (an :class:`~_canary.util.fsqueue.FSQueue`) and
-:class:`~_canary.persistence.listener.ResultListener` drains it in batches, decoupling
-worker processes from direct SQLite access.  Several sessions and their listeners may
-share the spool: no consumer recovers live items destructively, and
-:meth:`WorkspaceDatabase.put_results` never lets an older record replace a newer one,
-so delivery order does not matter.
+Results are not written here: every process appends to the journal and readers catch
+the index up before they read.
 
 :class:`PartialSpec` is a lightweight projection of the spec + latest-result
 data returned by :meth:`WorkspaceDatabase.get_partial_specs`.  It is used by
@@ -32,6 +28,7 @@ import contextlib
 import dataclasses
 import datetime
 import os
+import shutil
 import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -48,7 +45,6 @@ from ..core.jobspec_graph import make_spec_graph
 from ..core.status import Status
 from ..util import json_helper as json
 from ..util import logging
-from ..util.fsqueue import FSQueue
 
 if TYPE_CHECKING:
     from ..core.job import Job
@@ -74,13 +70,10 @@ class WorkspaceDatabase:
     Attributes:
         root: Root directory of the workspace.
         path: Absolute path to the SQLite database file.
-        queue: The shared result spool (:class:`~_canary.util.fsqueue.FSQueue` at
-            ``var/spool``); producers ``queue.put(job)``, the listener drains it.
     """
 
     def __init__(self, root: Path):
         self.root = Path(root)
-        self.queue = FSQueue(self.root / "var" / "spool")
         self.path = root / "workspace.sqlite3"
         self.journal_dir = self.root / "journal"
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -159,7 +152,7 @@ class WorkspaceDatabase:
                 f"{self.path} has schema version {version}, but this version of canary only "
                 f"understands up to version {SCHEMA_VERSION}.  Upgrade canary to use this workspace."
             )
-        if version == SCHEMA_VERSION and not _has_index(conn, "ix_results_id"):
+        if version == SCHEMA_VERSION and not _has_object(conn, "index", "ix_results_id"):
             # Already current: skip the setup transaction, whose write lock would make every
             # reader wait on a running session and whose migration probes scan ``results``.
             self._ready = True
@@ -229,23 +222,23 @@ class WorkspaceDatabase:
                 """
             )
 
-            conn.execute(RESULTS_DDL.format(name="results"))
-
-            # Bring legacy ``results`` tables up to the current layout.  This runs
-            # inside the same transaction as table creation so a crash part-way
-            # through leaves the database exactly as it was.
-            _migrate_results_table(conn)
-            _migrate_status_category_skip_to_notrun(conn)
-            _migrate_status_category_cancel_to_aborted(conn)
-            _migrate_results_add_records(conn)
-            # After the migrations: a legacy rebuild drops the table's indexes.  The
-            # primary key's (spec_id, session) prefix already serves spec_id lookups.
-            conn.execute("DROP INDEX IF EXISTS ix_results_id")
-            conn.execute("CREATE INDEX IF NOT EXISTS ix_results_session ON results (session)")
-            conn.execute(RECORDS_VIEW_DDL)
             from .journal_index import ensure_schema
 
             ensure_schema(conn)
+            if _has_object(conn, "table", "results"):
+                # A ``results`` table of an earlier canary: bring it to the current layout,
+                # journal the runs it holds of sessions with no journal, and replace it with
+                # the view.  One transaction: after a crash the table is still there, and the next
+                # connect journals the sessions this one did not move into the journal.
+                _migrate_results_table(conn)
+                _migrate_status_category_skip_to_notrun(conn)
+                _migrate_status_category_cancel_to_aborted(conn)
+                _migrate_results_add_records(conn)
+                self._journal_results()
+                conn.execute("DROP VIEW IF EXISTS records")
+                conn.execute("DROP TABLE results")
+            conn.execute(RESULTS_VIEW_DDL)
+            conn.execute(RECORDS_VIEW_DDL)
             if _get_user_version(conn) != SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self._ready = True
@@ -297,10 +290,7 @@ class WorkspaceDatabase:
         if self._connection is not None and self._connection.in_transaction:
             return
         try:
-            index = JournalIndex(self.path, self.journal_dir, timeout=2.0)
-            index.catch_up()
-            if self._journal_results():
-                index.catch_up()
+            JournalIndex(self.path, self.journal_dir, timeout=2.0).catch_up()
         except sqlite3.OperationalError as e:
             # Locked by another catch-up or a running session's write: read the index as
             # it is rather than wait.
@@ -308,30 +298,36 @@ class WorkspaceDatabase:
         except Exception:
             logger.warning("Failed to index the journal", exc_info=True)
 
-    def _journal_results(self) -> bool:
-        """Journal, once, the results of sessions that have no journal: those a canary that
-        kept none ran.  Returns whether it wrote any.
+    def _journal_results(self) -> None:
+        """Journal the runs the legacy ``results`` table holds of sessions that have no
+        journal: those a canary that kept none ran.  A session with a journal is left alone:
+        its runs are journaled already, or it is running and will be.
 
-        A session with a journal directory is left alone, even if a result of it is not
-        indexed yet: it may be running, its writes still being caught up."""
+        The runs are written under ``.migrating`` and each session's file moved into the
+        journal only once all are written, so a migration that fails or is killed leaves no
+        session half journaled, which the next one would take for journaled.
+        """
         from ..core import jobrecords
         from ..util import journal
 
         conn = self.connection
-        if conn.execute("SELECT 1 FROM journal_meta WHERE key = 'results_journaled'").fetchone():
-            return False
         cols = ", ".join(f"r.{c}" for c in RESULTS_COLUMNS)
         journaled = {
             session
             for state in (journal.INFLIGHT, journal.COMPLETED)
             for session in journal.sessions(self.journal_dir, state)
         }
-        rows = [
-            row
-            for row in conn.execute(f"SELECT {cols} FROM results AS r")  # nosec B608
-            if row[5] not in journaled and journal.valid_session(row[5])
-        ]
-        with journal.JournalWriter(self.journal_dir) as out:
+        rows, invalid = [], 0
+        for row in conn.execute(f"SELECT {cols} FROM results AS r"):  # nosec B608
+            if not journal.valid_session(row[5]):
+                invalid += 1
+            elif row[5] not in journaled:
+                rows.append(row)
+        if invalid:
+            logger.warning("Dropping %d result(s) whose session cannot name a directory", invalid)
+        staging = self.journal_dir / ".migrating"
+        shutil.rmtree(staging, ignore_errors=True)  # left by a migration that did not finish
+        with journal.JournalWriter(staging) as out:
             for row in rows:
                 result = self._reconstruct_results(row)
                 session = result["session"]
@@ -380,11 +376,14 @@ class WorkspaceDatabase:
                     out.append(jobrecords.job_measurement(spec_id, session, attempt, name, value))
                 for record in result["records"]:
                     out.append(jobrecords.job_record(spec_id, session, attempt, record))
-        with self.transaction():
-            conn.execute(
-                "INSERT OR REPLACE INTO journal_meta (key, value) VALUES ('results_journaled', '1')"
-            )
-        return bool(rows)
+        if journal.sessions(staging, journal.INFLIGHT):
+            raise OSError(f"failed to close the journal files in {staging}")
+        for session in journal.sessions(staging, journal.COMPLETED):
+            completed = self.journal_dir / journal.COMPLETED / session
+            completed.mkdir(parents=True, exist_ok=True)
+            for path in journal.files(staging, journal.COMPLETED, session):
+                os.replace(path, completed / path.name)
+        shutil.rmtree(staging, ignore_errors=True)
 
     @contextlib.contextmanager
     def _temp_ids(self, ids: "Collection[str]") -> Generator[sqlite3.Connection, None, None]:
@@ -706,91 +705,10 @@ class WorkspaceDatabase:
             ).fetchall()
         return rows
 
-    @staticmethod
-    def format_single_result(job: "Job") -> tuple[Any, ...]:
-        """Serialise *job* into a flat tuple suitable for ``INSERT INTO results``."""
-        phase = job.state.phase
-        if isinstance(phase, str):
-            phase = JobPhase(phase)
-        row = (
-            job.id,
-            job.spec.name,
-            job.spec.fullname,
-            str(job.spec.file_root),
-            str(job.spec.file_path),
-            str(job.workspace.session),
-            str(job.workspace.path),
-            phase.value,
-            job.status.category.value,
-            job.status.outcome.name,
-            job.status.reason or "",
-            job.status.code,
-            json.dumps_min(job.timekeeper),
-            json.dumps_min(job.measurements),
-            json.dumps_min(job.records),
-        )
-        return row
-
-    def put_result(self, job: "Job") -> None:
-        """Store a single job result; convenience wrapper around :meth:`put_results`."""
-        return self.put_results(job)
-
     def put_results(self, *jobs: "Job") -> None:
-        """Store one or more job results in the database.
-
-        Each job is serialised via :meth:`format_single_result` and upserted into the
-        ``results`` table keyed by ``(spec_id, session)``.
-
-        The upsert is order-independent: a row is only replaced by a record whose
-        version ``(attempt, phase rank)`` is not older than the stored one,
-        where *attempt* is the timekeeper's submission time (reset at the start of
-        every attempt) and the phase rank follows ``PENDING < STAGING < RUNNING <
-        FINISHING < DONE``.  Result records are spooled several times per job and may
-        be delivered out of order (several listeners share the spool, and producers on
-        different hosts have different clocks), so a late ``RUNNING`` record must never
-        replace a ``DONE`` one.  A new attempt (e.g. an in-place rerun) has a later
-        submission time and therefore replaces the previous attempt's row.
-
-        Args:
-            *jobs: One or more :class:`~_canary.core.job.Job` objects to persist.
-        """
+        """Journal what changed in *jobs* since this process last wrote them."""
         for job in jobs:
             jobjournal.record_job(job, self.journal_dir)
-        rows = [self.format_single_result(job) for job in jobs]
-        cols = ", ".join(RESULTS_COLUMNS)
-        placeholders = ", ".join("?" for _ in RESULTS_COLUMNS)
-        # INSERT OR REPLACE (not ON CONFLICT DO UPDATE) so an accepted write gets a new
-        # rowid: "latest result" queries order by rowid.
-        sql = f"""
-        WITH new ({cols}) AS (VALUES ({placeholders}))
-        INSERT OR REPLACE INTO results ({cols})
-        SELECT {cols} FROM new
-        WHERE NOT EXISTS (
-          SELECT 1 FROM results AS cur
-          WHERE cur.spec_id = new.spec_id AND cur.session = new.session
-            AND ({_result_version_sql("cur")}) > ({_result_version_sql("new")})
-        )
-        """  # nosec B608
-        with self.transaction(immediate=True):
-            self.connection.executemany(sql, rows)
-
-    def update_annotations(
-        self, spec_id: str, session: str, measurements: Any, records: list[dict[str, Any]]
-    ) -> None:
-        """Replace one result's measurements and records in place.
-
-        A plain ``UPDATE`` (not :meth:`put_results`): the row keeps its rowid, so which result
-        is a job's latest does not change.
-
-        Raises:
-            LookupError: If there is no result of *spec_id* in *session*.
-        """
-        sql = "UPDATE results SET measurements = ?, records = ? WHERE spec_id = ? AND session = ?"
-        params = (json.dumps_min(measurements), json.dumps_min(records), spec_id, session)
-        with self.transaction():
-            cursor = self.connection.execute(sql, params)
-        if cursor.rowcount == 0:
-            raise LookupError(f"no result of {spec_id[:7]} in session {session}")
 
     def reconcile_running_jobs(
         self,
@@ -799,56 +717,16 @@ class WorkspaceDatabase:
         outcome: str = "BROKEN",
         reason: str = "Job did not finish before the session ended",
     ) -> int:
-        """Flip any non-terminal result rows for *session* to a terminal failure.
+        """Close the runs of *session* the index holds unfinished as *outcome*, with a
+        ``RECONCILER`` state that any state their own writers left outranks.  Returns how
+        many.
 
-        Intermediate rows (``PENDING``/``STAGING``/``RUNNING``/``FINISHING``)
-        are spooled to the results table while a job is in flight so that
-        ``canary status`` can reflect running work.  If the session ends without
-        those jobs reaching a terminal state (e.g. the run was killed, a worker
-        died, or a batch never reported back), the stale rows would otherwise
-        persist as perpetually "running".  This rewrites them to a terminal
-        (``DONE``) failure state.
-
-        Args:
-            session: The session whose rows should be reconciled.
-            outcome: The :class:`~_canary.core.status.Outcome` name to assign.
-            reason: The status reason to record.
-
-        Returns:
-            The number of rows updated.
+        A run is left unfinished when its session ends first: the run was killed, a worker
+        died, or a batch never reported back.  Unlike a read, this waits for the index.
         """
-        from ..core.status import Outcome
-        from ..core.status import get_category
+        from .journal_index import JournalIndex
 
-        o = Outcome.factory(outcome)
-        category = get_category(o)
-        with self.transaction():
-            cursor = self.connection.execute(
-                """
-                UPDATE results
-                SET job_state = ?,
-                    status_category = ?,
-                    status_outcome = ?,
-                    status_reason = ?,
-                    status_code = ?
-                WHERE session = ? AND job_state != ?
-                """,
-                (
-                    JobPhase.DONE.value,
-                    category.value,
-                    o.name,
-                    reason,
-                    int(o.value),
-                    session,
-                    JobPhase.DONE.value,
-                ),
-            )
-        self._journal_reconciled(session, outcome, reason)
-        return cursor.rowcount
-
-    def _journal_reconciled(self, session: str, outcome: str, reason: str) -> None:
-        """Write a ``RECONCILER`` state for each run of *session* the index holds unfinished."""
-        self.catch_up()
+        JournalIndex(self.path, self.journal_dir).catch_up()
         rows = self.connection.execute(
             f"SELECT spec_id, attempt, {', '.join(jobjournal.TIMES)} FROM job_latest "  # nosec B608
             "WHERE session = ? AND phase != ?",
@@ -866,6 +744,7 @@ class WorkspaceDatabase:
             for spec_id, attempt, *times in rows
         ]
         jobjournal.append(jobjournal.writer(self.journal_dir), records)
+        return len(records)
 
     def get_results(
         self,
@@ -1047,6 +926,7 @@ class WorkspaceDatabase:
         """
         if not sql.strip().lower().startswith("select"):
             raise ValueError("only SELECT statements are permitted")
+        self.catch_up()
         cursor = self.connection.execute(sql, params)
         columns = [c[0] for c in cursor.description]
         rows = cursor.fetchall() if limit is None else cursor.fetchmany(limit)
@@ -1157,14 +1037,15 @@ class WorkspaceDatabase:
         return True
 
     def delete_session(self, session: str) -> int:
-        """Delete the results recorded by *session*; return how many rows were removed.
+        """Remove *session*'s journal and its runs from the index; return how many runs.
 
-        A job's latest result is its newest remaining row, so the jobs *session* ran fall
+        A job's latest result is its newest remaining run, so the jobs *session* ran fall
         back to their previous results.
         """
-        with self.transaction():
-            cur = self.connection.execute("DELETE FROM results WHERE session = ?", (session,))
-        return cur.rowcount
+        from .journal_index import JournalIndex
+
+        self.catch_up()
+        return JournalIndex(self.path, self.journal_dir).remove_session(session)
 
     def get_updownstream_ids(self, seeds: list[str] | None = None) -> tuple[set[str], set[str]]:
         """Return both the upstream prerequisites and downstream dependants of *seeds*.
@@ -1447,7 +1328,7 @@ class NotASelection(Exception):
 #: already at this version skips schema setup on open.  Version 0 means
 #: "unversioned" (any database written before versioning was introduced); such
 #: databases are migrated in place on open.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SELECTIONS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
   tag TEXT,
@@ -1475,6 +1356,13 @@ RESULTS_COLUMNS = (
     "records",
 )
 
+#: The view of ``results`` an earlier canary kept as a table, for SQL across jobs and
+#: sessions: one row per run in each session.
+RESULTS_VIEW_DDL = (
+    f"CREATE VIEW IF NOT EXISTS results AS SELECT {', '.join(RESULTS_COLUMNS)} "  # nosec B608
+    "FROM job_results"
+)
+
 #: The leading ``results`` columns that ``get_results(summary=True)`` reads.
 _SUMMARY_RESULT_COLUMNS = RESULTS_COLUMNS[: RESULTS_COLUMNS.index("measurements")]
 
@@ -1500,25 +1388,11 @@ RESULTS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
 #: One row per record of each result (``Job.add_record``), for SQL across jobs and
 #: sessions.  ``record`` is JSON: ``json_extract(record, '$.version')``.
 RECORDS_VIEW_DDL = """CREATE VIEW IF NOT EXISTS records AS
-  SELECT r.spec_id, r.spec_name, r.session,
-    json_extract(e.value, '$.id') AS id,
-    json_extract(e.value, '$.author') AS author,
-    json_extract(e.value, '$.date') AS date,
-    json_extract(e.value, '$.kind') AS kind,
-    json_extract(e.value, '$.record') AS record
-  FROM results AS r, json_each(r.records) AS e"""
-
-
-_PHASE_RANK_SQL = (
-    "CASE {t}.job_state WHEN 'PENDING' THEN 0 WHEN 'STAGING' THEN 1 WHEN 'RUNNING' THEN 2 "
-    "WHEN 'FINISHING' THEN 3 WHEN 'DONE' THEN 4 ELSE 0 END"
-)
-
-
-def _result_version_sql(table: str) -> str:
-    """SQL row value ``(attempt, phase rank)`` used to order result records of one job."""
-    attempt = f"COALESCE(json_extract({table}.timekeeper, '$._submitted'), -1.0)"
-    return f"{attempt}, {_PHASE_RANK_SQL.format(t=table)}"
+  SELECT r.spec_id, r.spec_name, r.session, x.rid AS id, x.author, x.date, x.kind,
+    json_extract(x.body, '$') AS record
+  FROM job_results AS r JOIN job_records AS x
+    ON x.spec_id = r.spec_id AND x.session = r.session AND x.attempt = r.attempt
+  ORDER BY r.spec_id, r.session, x.t, x.rid"""
 
 
 class DatabaseVersionError(RuntimeError):
@@ -1529,9 +1403,9 @@ def _get_user_version(conn: sqlite3.Connection) -> int:
     return int(conn.execute("PRAGMA user_version").fetchone()[0])
 
 
-def _has_index(conn: sqlite3.Connection, name: str) -> bool:
-    sql = "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?"
-    return conn.execute(sql, (name,)).fetchone() is not None
+def _has_object(conn: sqlite3.Connection, type: str, name: str) -> bool:
+    sql = "SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?"
+    return conn.execute(sql, (type, name)).fetchone() is not None
 
 
 #: Filesystem types on which SQLite's WAL mode is unsafe (no shared-memory

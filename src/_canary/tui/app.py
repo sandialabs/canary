@@ -13,7 +13,7 @@ goes through ``_canary.app``.
 
 Keyboard input is read from the terminal in raw mode on a background thread so
 the display can also refresh on a timer (picking up results a running session
-spools to the database).  When stdin is not a TTY the loop degrades to a single
+journals).  When stdin is not a TTY the loop degrades to a single
 rendered frame, which keeps it usable in tests and pipelines.
 """
 

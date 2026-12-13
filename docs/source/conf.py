@@ -54,7 +54,7 @@ nitpick_ignore_regex = [
         "py:class",
         r"('JobView'|A request id|A route parameter|Category|DependencyResolver|Entries marking a directory as a job ID's anchor|"
         r"EventBus|Fields a request may not set|Full job name|Non-empty when the user submitted the run prompt|"
-        r"Outcome|PartialSpec|RequestNode|ResultListener|ResultsView|Rows a Rich table spends on its own frame regardless|"
+        r"Outcome|PartialSpec|RequestNode|ResultsView|Rows a Rich table spends on its own frame regardless|"
         r"Resources by type|RunOptions|RunProgress|RunProgressView|RunRequest|SchemaError|Set in a job's environment|Short job name|Status|The file this configuration was saved to|"
         r"The shared inbox is sticky|The test|ViewManager|ViewManifestEntry|ViewSettings|Workspace|WorkspaceDatabase|body length|canary\.(CanarySubcommand|Config|Job|JobSpec|TestMultiInstance)|"
         r"canary_hpc\.batchspec\.TestBatch|enums|environ|exe|loaded from|optional|permission bits|pydantic\.main\.BaseModel|result)",
@@ -62,7 +62,7 @@ nitpick_ignore_regex = [
     (
         "py:class",
         r"_canary\.(app\.(pathspec\.RequestNode|run\.RunOptions)|core\.status\.(Category|Outcome)|events\..+|"
-        r"persistence\.database\.(NotASelection|PartialSpec|ResultListener)|resource_pool\.rpool\.(NodeRequest|ResourcePool)|tui\.(progress\.RunProgress|state\.ExplorerState)|"
+        r"persistence\.database\.(NotASelection|PartialSpec)|resource_pool\.rpool\.(NodeRequest|ResourcePool)|tui\.(progress\.RunProgress|state\.ExplorerState)|"
         r"util\.(conditional\.(Conditional|T)|field\.(R|T)|level_graph\.(LevelGraph|T)|multiprocessing\.FSQueue|reducer\.(R|Reducer|T))|"
         r"view\.(ViewManifestEntry|ViewSettings)|workspace\.view\.(ViewManifestEntry|ViewSettings))",
     ),
@@ -82,7 +82,7 @@ nitpick_ignore_regex = [
         r"ParameterSet|ResourcePool\.fill|ResourceQueue\._update_costs_locked|ResourceQueueExecutor\.notify_listeners|SUCCESS|SpecSelector\.(apply_selection_rules|select|select_from_specs|select_from_tag)|"
         r"Status\.set|TIMEOUT|TestBatch\.wall_limit|ViewSettings\.include_job|Workspace\.(create|info|load|tag_info)|"
         r"WorkspaceDatabase\.(get_partial_specs|get_result_history|get_results|put_results)|_canary\.persistence\.database\.WorkspaceDatabase\.put_results|"
-        r"_reconstruct_results|begin|connect|consume_(edit|rerun)_request|create|end|finish|format_single_result|handle_key|load|on_event|put_results|"
+        r"_reconstruct_results|begin|connect|consume_(edit|rerun)_request|create|end|finish|handle_key|load|on_event|put_results|"
         r"resolve_spec_ids|scroll_log|set|snapshot|start|update_log|wall_limit)",
     ),
     (

@@ -86,6 +86,9 @@ The ``.canary/`` directory has the following internal layout:
    ├── VERSION                # Workspace format version (do not edit)
    ├── config.json            # Workspace-specific configuration (safe to edit)
    ├── workspace.sqlite3      # Main database (do not edit manually)
+   ├── journal/               # What happened to each job, append-only (do not edit)
+   │   ├── inflight/          # Sessions being written now
+   │   └── completed/         # Finished sessions, one file each
    ├── sessions/              # One subdirectory per execution run
    │   └── {session_name}/
    │       ├── session.lock   # Session manifest
@@ -106,7 +109,8 @@ Key files and directories:
 
 ``workspace.sqlite3``
   The SQLite database storing all persistent ``canary`` data: job specifications
-  (``specs`` table), execution results (``results`` table), tagged selections
+  (``specs`` table), execution results (the ``results`` view, an index of
+  ``journal/`` that ``canary`` rebuilds when it needs to), tagged selections
   (``selections`` table), dependency relationships (``spec_deps`` table), and
   source-file/view mappings (``specs_meta`` table).  Use ``canary`` commands to
   query or modify this data — do not edit the file directly.

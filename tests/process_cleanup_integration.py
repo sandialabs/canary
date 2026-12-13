@@ -131,7 +131,6 @@ def test_sigterm_reaps_test_processes(tmp_path):
 
 
 @pytest.mark.skipif(os.getenv("CI") is not None, reason="Fails in CI container")
-@pytest.mark.journal_ahead_of_results("canary is killed before it writes the final results")
 def test_sigkill_of_canary_reaps_test_processes(tmp_path):
     if not sys.platform.startswith("linux"):
         pytest.skip("relies on PR_SET_PDEATHSIG")

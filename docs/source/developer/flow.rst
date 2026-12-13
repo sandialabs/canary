@@ -36,7 +36,6 @@ describes the packages named here.
      |     canary_sessionstart           (parent process, new session)
      |
      '-- execute(session)
-           ResultListener.start          drains the result spool into the database
            ViewManager.start             live view of the session
            _run_session
              execution.runtest.canary_runtests(Runner)
@@ -45,9 +44,10 @@ describes the packages named here.
                  canary_hpc / canary_dist / canary_flux, or
                  default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool)
                    JobExecutor per job:  canary_runteststart -> canary_runtest -> canary_runtest_finish
-                   job events            -> ExecutionContext.record -> result spool, live view
+                   job events            -> ExecutionContext.record -> journal, live view
                canary_runtests_finish
-           ResultListener.stop           put_results(final jobs), reconcile_running_jobs
+           end of session                journal final jobs, reconcile_running_jobs,
+                                         pack the session's journal
            canary_sessionfinish
            Session.save                  session.lock with finished_on: now the latest session
      |
@@ -56,11 +56,12 @@ describes the packages named here.
 Points to know
 --------------
 
-* **Only the parent process writes the database.** Workers, batch jobs and
-  nested ``canary`` processes put results on the spool. The parent's
-  ``ResultListener`` writes them, then writes the final in-memory state of every
-  job when the run ends. ``reconcile_running_jobs`` marks any job still left
-  running as a failure.
+* **Every process journals; readers fold.** Workers, batch jobs and nested
+  ``canary`` processes append what changed in their jobs to the journal, and every
+  read of job state catches the index up from it first
+  (:doc:`/developer/journal`). The parent journals the final in-memory state of
+  every job when the run ends, and ``reconcile_running_jobs`` marks any job still
+  left running as a failure.
 * **Backends see the context, not the workspace.** A ``canary_runtests``
   implementation gets a ``Runner`` that holds the jobs and an
   :class:`~_canary.execution.context.ExecutionContext`, whose fields are the

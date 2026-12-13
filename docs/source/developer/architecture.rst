@@ -67,7 +67,8 @@ reason.
    * - 2
      - ``generation``, ``persistence``, ``history``, ``resource_pool``
      - Domain services: finding test files and generating specs, the SQLite
-       database and its result spool, runtime history, and resources.
+       database and the index it folds from the journal, runtime history, and
+       resources.
    * - 1
      - ``core``, ``util``
      - Domain types (``JobSpec``, ``Job``, graphs, status, rules) and helpers.
@@ -247,9 +248,9 @@ Where a change goes
 * **A new read:** add it to ``app/queries.py``, answering from result rows.
 * **New run-time behavior:** put it in ``engine`` or ``execution``, or in a
   plugin that implements a hook. Never put it in an interface.
-* **Stored data:** put it in ``workspace`` or ``persistence``. Only the parent
-  process writes results to the database. Workers send results through the
-  spool.
+* **Stored data:** put it in ``workspace`` or ``persistence``. Job state is
+  appended to the journal by whichever process changes it and read from the
+  index (:doc:`/developer/journal`); nothing writes results to the database.
 
 See also
 --------

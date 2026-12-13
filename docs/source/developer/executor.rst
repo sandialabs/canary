@@ -35,7 +35,7 @@ Processes
                  +-- test     the job's command, launched in its own process group
 
 * **The parent** owns the queue and the pool, so only the parent checks
-  resources out and in. It also owns the listeners and the database writer
+  resources out and in. It also owns the listeners and ends the session
   (:doc:`/developer/flow`).
 * **Workers** are long-lived ``spawn`` processes, ``max_workers`` of them.
   ``--workers`` sets the count, and ``CANARY_MAX_WORKERS`` caps the default.
@@ -100,7 +100,7 @@ each event to the job's ``ExecutionSlot`` and passes it to the listeners:
      - The job process exited without finishing. It finishes as ``ERROR``.
 
 Listeners are ``record_job_event``, which calls ``ExecutionContext.record``
-to spool the result and update the live view, and the event bus
+to journal the job and update the live view, and the event bus
 (:mod:`_canary.events`). With ``--fail-fast``, the first job that does not
 pass raises ``FailFast`` and stops the session.
 

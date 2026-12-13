@@ -19,12 +19,10 @@ application :class:`~_canary.events.EventBus`, so existing subscribers (the TUI
 today) observe the child's progress as if it were local.  The spool is used
 instead of a :class:`multiprocessing.Queue` because a file-backed queue has no
 background feeder thread and so lets the child exit cleanly regardless of how
-fast the parent drains -- the same reason Canary funnels test results to the
-single database writer through an ``FSQueue``.
+fast the parent drains.
 
-The database's single-writer discipline is preserved: the child is its own
-``canary_level == 0`` process and owns the writer for its session; the parent
-only reads.
+The child is its own ``canary_level == 0`` process and so ends its session (reconciles
+and packs its journal); the parent only reads.
 """
 
 from __future__ import annotations

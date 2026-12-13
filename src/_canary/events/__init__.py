@@ -16,8 +16,8 @@ registered listeners.  This package provides a typed equivalent:
   whose delivery semantics match ``ResourceQueueExecutor.notify_listeners``.
 
 The bus does not own any delivery mechanism: the cross-process transport
-(mp.Queue/Pipe) and the durable spool (``FSQueue``) remain in the execution
-layer.
+(mp.Queue/Pipe) is the execution layer's, and the durable spool is
+:mod:`~_canary.events.spool`.
 """
 
 from .bus import Event

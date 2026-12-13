@@ -11,8 +11,9 @@ it has written for each job (``_sent``), so a save writes only what changed sinc
 process last wrote: a ``job.state`` when the job's narrow state changed, and the
 measurements and records it has not written yet.
 
-The job's runner, the process forked to run one job, writes with authority ``RUNNER``;
-every other process (the session's parent, a tool) with ``OBSERVER``.
+The job's runner, the process forked to run one job, writes with authority ``RUNNER``; a
+canary below the top level with ``NESTED``; every other process (the session's parent, a
+tool) with ``OBSERVER``.
 Writing the journal never fails a job: an error is logged and the job goes on.
 """
 
@@ -39,10 +40,10 @@ logger = logging.get_logger(__name__)
 
 JOURNAL_ENV = "CANARY_JOURNAL"
 
-_authority = jobrecords.OBSERVER
+_authority: int | None = None
 _writer: JournalWriter | None = None
 _written: dict[tuple[Path, str, int], dict[str, Any]] = {}
-#: Guards the writer and the memo: the session's result listener journals from a thread.
+#: Guards the writer and the memo, which every thread of a process shares.
 _lock = threading.RLock()
 
 
@@ -58,6 +59,15 @@ def set_authority(authority: int) -> None:
     """Make this process write its records with *authority*."""
     global _authority
     _authority = authority
+
+
+def authority() -> int:
+    """The authority of this process's ``job.state`` records: as set, or else ``NESTED``
+    below the top-level canary, which ran the job where the top level holds only its copy."""
+    if _authority is not None:
+        return _authority
+    level = int(os.getenv("CANARY_LEVEL_OVERRIDE") or os.getenv("CANARY_LEVEL") or 0)
+    return jobrecords.NESTED if level > 0 else jobrecords.OBSERVER
 
 
 def writer(directory: str | os.PathLike | None = None) -> JournalWriter | None:
@@ -118,8 +128,7 @@ def plain(value: Any) -> Any:
 def _sent(job: "Job", attempt: int, directory: Path) -> dict[str, Any]:
     """What this process wrote of *job*'s run *attempt* to the journal at *directory*:
     whether its definition, its last state, its measurements' JSON by name, and its record
-    ids.  Kept by job id, since a process may hold several copies of one job (the session
-    parent reads them back from the result spool)."""
+    ids.  Kept by job id, since a process may hold several copies of one job."""
     # A forked child inherits its parent's memo and so starts from what the parent wrote;
     # a spawned one starts empty and writes the job again, which the fold ignores.
     key = (directory, job.id, attempt)
@@ -205,7 +214,7 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
     current = state_of(job)
     key = tuple(current.values())
     if key != sent["state"]:
-        record = jobrecords.job_state(job.id, session, attempt, authority=_authority, **current)
+        record = jobrecords.job_state(job.id, session, attempt, authority=authority(), **current)
         out.append(record, sync=job.state.is_done())
         sent["state"] = key
 

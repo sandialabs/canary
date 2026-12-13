@@ -75,7 +75,7 @@
   <!-- rank 4: engine -->
   <rect x="130" y="325" width="650" height="65" class="box" fill="#fef7e0"/>
   <text x="140" y="347" class="pkg">engine/   Engine(workspace)</text>
-  <text x="140" y="367" class="sub">collect · select · prepare (build jobs, runtime/rerun rules → Session) · execute (result listener, live view,</text>
+  <text x="140" y="367" class="sub">collect · select · prepare (build jobs, runtime/rerun rules → Session) · execute (live view,</text>
   <text x="140" y="382" class="sub">ExecutionContext → canary_runtests backends) · exec_job</text>
 
   <path d="M455,285 L455,323" class="edge"/>
@@ -106,7 +106,7 @@
   <rect x="297" y="550" width="149" height="70" class="box" fill="#f3e8fd"/>
   <text x="307" y="572" class="pkg">persistence/</text>
   <text x="307" y="591" class="sub">SQLite database</text>
-  <text x="307" y="606" class="sub">result spool + listener</text>
+  <text x="307" y="606" class="sub">index of the journal</text>
 
   <rect x="464" y="550" width="149" height="70" class="box" fill="#f3e8fd"/>
   <text x="474" y="572" class="pkg">history/</text>

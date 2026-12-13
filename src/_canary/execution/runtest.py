@@ -301,12 +301,9 @@ def default_runtests(runner: Runner) -> bool:
 def record_job_event(context: "ExecutionContext", event: "ExecutionEvent") -> None:
     """Executor listener: record a job's result when it is submitted, starts, or finishes.
 
-    Results are spooled to the database not only when a job finishes but
-    also when it is submitted or starts running, so that ``canary status``
-    (which reads the results database) reflects in-progress jobs mid-run.
-    :meth:`~_canary.persistence.database.WorkspaceDatabase.put_results` is
-    order-independent, so each transition replaces the previous row for
-    that job only if it is newer.
+    Results are journaled not only when a job finishes but also when it is
+    submitted or starts running, so that ``canary status`` reflects in-progress
+    jobs mid-run.
     """
     if event.name not in ("job_submitted", "job_started", "job_finished"):
         return

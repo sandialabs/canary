@@ -533,16 +533,12 @@ class CanaryHPCConductor:
         finishes, this listener reloads each child
         :class:`~_canary.core.job.Job` from its ``testcase.lock`` and passes it
         to ``record`` (:attr:`ExecutionContext.record
-        <_canary.execution.context.ExecutionContext.record>`), which spools it to
-        the results database and live view.
+        <_canary.execution.context.ExecutionContext.record>`), which journals it
+        and syncs the live view.
 
-        In-progress child state is not published from here.  The ``canary hpc
-        exec`` process running inside the allocation owns its jobs and spools
-        their transitions as they happen; the parent's in-memory copies of those
-        jobs are only brought up to date when the batch finishes, so writing
-        them earlier could replace newer results.  Only the parent process
-        (which owns the running :class:`ResultListener`) persists to the
-        database.
+        In-progress child state is not published from here: the ``canary hpc
+        exec`` process inside the allocation journals its jobs' transitions as
+        they happen, and the parent's copies are stale until the batch finishes.
         """
 
         def listener(event: Any) -> None:
@@ -557,7 +553,7 @@ class CanaryHPCConductor:
                         logger.debug("Failed to refresh job %s", job.id[:7], exc_info=True)
                     record(job)
             except Exception:
-                logger.exception("Failed to spool results for batch %s", batch.id[:7])
+                logger.exception("Failed to record results for batch %s", batch.id[:7])
 
         return listener
 

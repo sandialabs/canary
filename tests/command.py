@@ -32,6 +32,7 @@ from _canary.cli.log import Log
 from _canary.cli.query import Query
 from _canary.cli.status import Status
 from _canary.cli.tree import Tree
+from _canary.core import jobjournal
 from _canary.engine.engine import Engine
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
@@ -643,19 +644,27 @@ if __name__ == '__main__':
         session = Engine(workspace).run(specs, only="all")
 
         class Measure:
+            value = 42
+
             @canary.hookimpl
             def canary_runtest_finish(self, case):
-                case.add_measurement("replayed", 42)
+                case.add_measurement("replayed", self.value, replace=True)
 
-        config_mod.pluginmanager.register(Measure(), name="test.runhook.measure")
+        hook = Measure()
+        config_mod.pluginmanager.register(hook, name="test.runhook.measure")
         try:
+            assert run_finish_hook(RunHookOptions()) == 0
+            (row,) = Workspace.load().db.get_results_for_session(session.name)
+            assert row["measurements"].data["replayed"] == 42
+            hook.value = 43  # a replay replaces what an earlier replay recorded
+            jobjournal.close()  # forget what was written, as a new process would
             assert run_finish_hook(RunHookOptions()) == 0
         finally:
             config_mod.pluginmanager.unregister(name="test.runhook.measure")
 
         (row,) = Workspace.load().db.get_results_for_session(session.name)
 
-    assert row["measurements"].data["replayed"] == 42
+    assert row["measurements"].data["replayed"] == 43
 
 
 def test_runhook_finish_replays_latest_session_for_the_all_tag(tmp_path):
@@ -2650,11 +2659,11 @@ def test_query_job_blockers(setup, capsys):
         jobs = {job.name: job for job in workspace.load_jobs()}
         jobs["g.a=1"].status = Status.FAILED("forced failure", code=1)
         jobs["g.a=1"].save()
-        workspace.db.put_result(jobs["g.a=1"])
+        workspace.db.put_results(jobs["g.a=1"])
         jobs["g"].status = Status.BLOCKED(
             "Dependency g.a=1 finished with 'FAILED'; needed 'on_success'"
         )
-        workspace.db.put_result(jobs["g"])
+        workspace.db.put_results(jobs["g"])
         args = argparse.Namespace(
             query_subcmd="job",
             jobid=jobs["g"].id,

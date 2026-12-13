@@ -9,6 +9,11 @@ Breaking changes:
   code, outcomes and command.  `--tail N` shows the last `N` and `--json` prints them as
   JSON.  It printed the events canary logged (its JSONL event log), which
   `canary log --events` prints now (`--raw` and `--tail` apply to it as before).
+- **`results` and `records` in `workspace.sqlite3` are read-only views of the journal's
+  index.**  `canary query db` and scripts that read them see the same columns, without
+  `rowid`.  The first command run in an existing workspace journals the results of its
+  earlier sessions and replaces the table by the view; an older canary then refuses the
+  workspace as written by a newer version.
 
 Other changes:
 
@@ -18,9 +23,9 @@ Other changes:
   in the workspace database.  `status`, `find`, `list`, `log`, the API, the TUI and the
   HTML report read job state from that index, through the views `job_results` and
   `job_latest_results`, which have the columns of `results`; the first command run in an
-  existing workspace adds its earlier results to the journal.  `testcase.lock` and the
-  `results` table are still written.  `canary rm --session`
-  removes the session's journal.
+  existing workspace adds its earlier results to the journal.  `testcase.lock` is still
+  written.  `canary rm --session` removes the session's journal.  The result spool
+  (`.canary/var/spool`) and the thread that drained it are gone.  A canary run started inside a job of another workspace journals into its own workspace.
 - **`add_canary_test(... NO_DEFAULT_LINK)` and `add_parallel_canary_test(... NO_DEFAULT_LINK)`
   no longer link the program.**  `Canary.cmake` tested `NO_DEFAULT_LINK` rather than the
   parsed `PARSED_ARGS_NO_DEFAULT_LINK`, so the option had no effect.

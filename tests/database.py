@@ -574,13 +574,8 @@ def test_a_new_attempt_replaces_the_sessions_records(db: WorkspaceDatabase, make
     job.add_record("note", {"text": "second attempt"}, author="me")
     db.put_results(job)
 
-    texts = [
-        json_text
-        for (json_text,) in db.connection.execute(
-            "SELECT json_extract(record, '$.text') FROM records"
-        )
-    ]
-    assert texts == ["second attempt"]
+    rows = db.select("SELECT json_extract(record, '$.text') AS text FROM records")
+    assert rows == [{"text": "second attempt"}]
 
 
 def test_get_partial_specs_with_tag_filters_early(db: WorkspaceDatabase, make_random_specs):

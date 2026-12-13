@@ -214,7 +214,7 @@ def test_db_schema_lists_tables_and_columns(get):
     assert {"results", "specs"} <= set(tables)
     columns = _done(get("/canary/query/db/schema/results/columns"))
     assert {"spec_name", "session", "measurements"} <= {c["name"] for c in columns}
-    assert tables["results"]["sql"].startswith("CREATE TABLE results")
+    assert tables["results"]["sql"].startswith("CREATE VIEW results")
     assert get("/canary/query/db/schema/nope").status_code == 404
 
 

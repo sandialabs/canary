@@ -60,7 +60,7 @@ def query_jobs(cwd: Path, *args: str) -> list[dict]:
 
 
 def results(cwd: Path) -> list[dict]:
-    sql = "SELECT rowid, session, measurements, records FROM results ORDER BY rowid"
+    sql = "SELECT session, measurements, records FROM results ORDER BY session"
     cp = canary(cwd, "query", "db", "--terse", sql)
     assert cp.returncode == 0, cp.stderr
     return [
@@ -100,7 +100,7 @@ def test_annotate_a_finished_run(tmp_path):
     )  # fmt: skip
     assert cp.returncode == 0, cp.stderr
     old, latest = results(tmp_path)
-    assert [old["rowid"], latest["rowid"]] == [first["rowid"], second["rowid"]]
+    assert old["session"] == first["session"]
     assert latest == second  # annotating an older run leaves the latest alone
     assert old["measurements"]["verdict"] == "accepted"
     note, measured = old["records"][-2:]
@@ -136,7 +136,7 @@ def test_annotate_a_run_whose_lock_is_gone(tmp_path):
     (Path(job["exec_dir"]) / "testcase.lock").unlink()
     cp = canary(tmp_path, "annotate", "--job", job["id"], "-r", "note", "text=lock lost")
     assert cp.returncode == 0, cp.stderr
-    assert "annotating the database only" in cp.stderr
+    assert "annotating the journal only" in cp.stderr
     (row,) = results(tmp_path)
     assert row["records"][-1]["record"] == {"text": "lock lost"}
 

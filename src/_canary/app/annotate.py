@@ -119,8 +119,8 @@ def annotate_this_job(options: AnnotateOptions) -> list[dict[str, Any]]:
 def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[str, Any]]:
     """Annotate the finished run *options* names.
 
-    Its lock file is updated, then its database row in place, so which run is the job's
-    latest does not change.  Each measurement also gets a ``measurement`` record by the
+    Its lock file is updated and the annotations journaled into the run's session, so
+    which run is the job's latest does not change.  Each measurement also gets a ``measurement`` record by the
     author, so a value added after the fact is told apart from one the job produced.
     Nothing is written if a measurement exists and not *replace*.
     """
@@ -143,15 +143,13 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
             stored: "Job" = json.loads(lockfile.read_text())
             added = add_annotations(stored.records, stored.measurements, options)
             json.safesave(lockfile, stored)
-        records, measurements = stored.records, stored.measurements
         submitted = stored.timekeeper._submitted
     else:
-        logger.warning(f"{lockfile} is gone; annotating the database only")
+        logger.warning(f"{lockfile} is gone; annotating the journal only")
         records, measurements = list(row["records"]), as_measurements(row["measurements"])
         added = add_annotations(records, measurements, options)
         submitted = row["timekeeper"]._submitted
     journal_annotations(workspace, job_id, row["session"], submitted, options, added)
-    workspace.db.update_annotations(job_id, row["session"], measurements, records)
     return added
 
 

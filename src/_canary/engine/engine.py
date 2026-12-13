@@ -8,8 +8,8 @@ Session preparation and execution.
 
 * :meth:`Engine.prepare` -- specs -> Jobs, runtime selection, session-directory
   retargeting, and the :class:`~_canary.workspace.session.Session` manifest.
-* :meth:`Engine.execute` -- result listener, live view, the run itself, and
-  finalization (persist final state, reconcile, hooks).
+* :meth:`Engine.execute` -- live view, the run itself, and finalization (journal final
+  state, reconcile, pack the session's journal, hooks).
 
 ``Engine.run()`` is ``execute(prepare(...))``.  The engine also collects and selects specs
 (:mod:`~_canary.engine.collection`, :mod:`~_canary.engine.selection`).
@@ -36,7 +36,6 @@ from ..execution.runtest import JobExecutor
 from ..execution.runtest import Runner
 from ..execution.runtest import canary_runtests
 from ..persistence.journal_index import JournalIndex
-from ..persistence.listener import ResultListener
 from ..plugins.user_execspace import exec_prefix_redirect
 from ..stop import StopExecution
 from ..util import logging
@@ -270,8 +269,8 @@ class Engine:
         The job runs through :class:`~_canary.execution.runtest.JobExecutor` (the same
         lifecycle as a scheduled job).  A job that is not ready has its readiness
         refreshed: if an upstream outcome blocks it, it is recorded as BLOCKED and
-        returned without running.  Results are written to the database by the
-        parent process and spooled for the parent's listener by nested processes.
+        returned without running.  The result is journaled; a nested process
+        journals it with the authority that outranks the top level.
 
         Args:
             job: A job from :meth:`job_for`.
@@ -296,10 +295,7 @@ class Engine:
             if not job.state.is_done():
                 raise RuntimeError(f"{job}: job is not ready to run")
             job.save()
-        if self.workspace.canary_level == 0:
-            self.workspace.db.put_results(job)
-        else:
-            self.workspace.db.queue.put(job)
+        jobjournal.record_job(job)
         return job
 
     @_in_use
@@ -371,21 +367,15 @@ class Engine:
         s = session
         is_parent = ws.canary_level == 0
 
-        # We need to take great care to only write results into the database from the parent
-        # process.  On the parent process, create a results listener that looks for results in
-        # the spool.  As test jobs finish, the context's ``record`` callback puts the results
-        # into the spool.  When the listener detects the results, it will write them to the
-        # database.  This way, the database is only receiving results from a single writer.
-        # Otherwise, results can be written from many writers originating from many different
-        # processes (eg, a canary instance launched inside a HPC scheduler)
+        # Job state goes to the journal, and the index is written by whoever reads it next;
+        # closed so the forked workers do not inherit the connection.
         ws.db.close()
-        listener: ResultListener | None = None
         journal_env = os.environ.get(jobjournal.JOURNAL_ENV)
+        # Set by a nested canary too: one started in another workspace must not write into
+        # the journal of the canary that started it.
+        os.environ[jobjournal.JOURNAL_ENV] = str(ws.journal_dir)
         journal_sessions: list[str] = []
         if is_parent:
-            listener = ResultListener(db_root=ws.db.root)
-            listener.start()
-            os.environ[jobjournal.JOURNAL_ENV] = str(ws.journal_dir)
             # A job writes under the session it belongs to, an earlier one when a session
             # reruns jobs in place; each is packed again at the end.
             journal_sessions = sorted({s.name} | {j.workspace.session or s.name for j in s.jobs})
@@ -413,17 +403,10 @@ class Engine:
                 shutil.rmtree(s.prefix, ignore_errors=True)
             raise
         finally:
-            if listener is not None:
-                listener.stop_and_join()
-                # Persist the authoritative final in-memory state of every job.
-                # Running/pending rows may have been spooled mid-run; writing the
-                # final state here overwrites them so the DB reflects the true
-                # outcome.  ``s.jobs`` are the same objects the runner executed.
-                if s.jobs:
-                    ws.db.put_results(*s.jobs)
-                # Any rows still non-terminal (e.g. the run was killed and a job
-                # never reported a terminal state) are flipped to a failure so we
-                # never leave phantom "running" jobs persisted in the database.
+            if is_parent:
+                # The final in-memory state of every job, then a failure for each run left
+                # unfinished (the run was killed, a job never reported), so none is shown
+                # running for ever.
                 for job in s.jobs:
                     jobjournal.record_job(job)
                     if not job.state.is_done():
@@ -438,10 +421,10 @@ class Engine:
                         JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
                     except Exception:
                         logger.exception("Failed to index the journal of session %s", name)
-                if journal_env is None:
-                    os.environ.pop(jobjournal.JOURNAL_ENV, None)
-                else:
-                    os.environ[jobjournal.JOURNAL_ENV] = journal_env
+            if journal_env is None:
+                os.environ.pop(jobjournal.JOURNAL_ENV, None)
+            else:
+                os.environ[jobjournal.JOURNAL_ENV] = journal_env
             view = view_manager.finish()
             if view is not None:
                 ws.register_view(view)
@@ -546,7 +529,6 @@ class Engine:
         ws = self.workspace
 
         def record(job: Job) -> None:
-            ws.db.queue.put(job)
             jobjournal.record_job(job)
             try:
                 view_manager.sync(job)

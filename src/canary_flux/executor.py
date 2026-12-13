@@ -750,9 +750,8 @@ class FluxDirectExecutor:
         except Exception:
             logger.debug("Failed to save finished job %s", job.id[:7], exc_info=True)
 
-        # The canary_flux.exec child already spooled this job's results;
-        # _record_on_finish records the refreshed copy again (and syncs the live
-        # view).  put_results never lets an older record replace a newer one.
+        # The canary_flux.exec child already journaled this job; recording the
+        # refreshed copy again writes only what differs and syncs the live view.
         self.notify_listeners(ExecutionEvent(name="job_finished", slot=slot))
 
     def _record_flux_timing(

@@ -9,10 +9,8 @@ one process.  When a run executes in a *child* process (so it cannot fight an
 observing interface for the terminal, the CWD, or signal handling) its events
 must still reach the parent's bus, where interfaces such as the TUI subscribe.
 
-This module carries events across that boundary using the same disk-backed queue
-Canary already uses to funnel test results to the single database writer
-(:class:`~_canary.util.multiprocessing.FSQueue`, drained by
-:class:`~_canary.persistence.database.ResultListener`).  That pattern -- pickled
+This module carries events across that boundary in a disk-backed queue
+(:class:`~_canary.util.fsqueue.FSQueue`).  That pattern -- pickled
 records written with an atomic rename, drained FIFO by a daemon thread -- is
 deadlock-free across *fully independent* processes because a file has no
 background feeder thread to flush (unlike :class:`multiprocessing.Queue`, whose
@@ -23,8 +21,7 @@ feeder blocks process exit until the parent drains it).
   the event ``name`` and its primitives-only ``payload`` are stored, so nothing
   that cannot be pickled crosses the boundary.
 * :class:`SpoolListener` (consumer side, the parent) is a daemon thread that
-  drains the spool and republishes each event onto a local :class:`EventBus`,
-  mirroring :class:`~_canary.persistence.database.ResultListener`.
+  drains the spool and republishes each event onto a local :class:`EventBus`.
 
 The transport is agnostic to how the child process is launched.
 """
