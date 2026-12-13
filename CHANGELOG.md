@@ -59,6 +59,15 @@ Other changes:
   path below a job (its artifacts) names that job, a session's directory names its jobs,
   and the sessions directory itself is an error.  `canary runhook` and the request server
   resolve paths the same way.
+- **A plugin's `canary_finish` runs once, at the end of the run,** not also in each HPC
+  batch, Flux job and job process (`CANARY_LEVEL` above 0).  A plugin that cleaned up or
+  sent a notification from `canary_finish` did it once per batch.  `canary_configure` still
+  runs in every process.
+- **`canary status` groups its failure summary by the reason in the Details column,** and
+  reads no job's logs to build it.  On a large failing run it read every failed job's logs
+  in full, on every call.  A failed job's logs are now scanned once, when it finishes, and
+  what they hold (exception, frames, log and line) is its `failure` measurement, which
+  `canary query failures` groups by.
 
 ## 26.12.10: vvtest DEPDIRMAP, RESOURCE_TOTAL, script_util and configuration directories
 
