@@ -48,6 +48,9 @@ Other changes:
   with `-o big` is a variant too, and reaches its upstream as a sibling (`../solve`) under
   `+big`.  Names, `exec_path`, CDash names, and dependency patterns are unchanged; jobs that
   ignore `-o` keep their directories.  An option may not contain `/` or `+`.
+- **`canary status` shows the options a job was generated with after its name,** `check +big`,
+  so a test collected with and without `-o` options is told apart; `canary status --json`
+  gives them as `options`.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

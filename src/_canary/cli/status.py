@@ -163,9 +163,9 @@ class Status(CanarySubcommand):
             return 0
         db = Workspace.load().db
         if getattr(args, "output_json", False):
-            self.print_json(db.get_results(), args)
+            self.print_json(attach_options(db, db.get_results()), args)
             return 0
-        results = db.get_results(summary=True)
+        results = attach_options(db, db.get_results(summary=True))
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)
@@ -219,6 +219,8 @@ class Status(CanarySubcommand):
         rows = filter_by_status(rows, _shown_statuses(args, len(rows)))
         workspace = Workspace.load()
         out = [row_to_job_entry(workspace, row, details=False) for row in rows]
+        for record, row in zip(out, rows):
+            record["options"] = row.get("options")
         if not getattr(args, "full_ids", False):
             for record in out:
                 record["id"] = record["id"][:7]
@@ -280,9 +282,10 @@ class Status(CanarySubcommand):
         db = workspace.db
         for arg in ids:
             results = db.get_result_history(resolve_job_id(workspace, arg))
+            options = db.spec_options([entry["id"] for entry in results])
             for entry in results:
                 row: list[str] = []
-                row.append(entry["spec_name"])
+                row.append(display_name({**entry, "options": options.get(entry["id"])}))
                 sid = entry["id"] if args.full_ids else entry["id"][:7]
                 row.append(sid)
                 row.append(entry["session"])
@@ -383,6 +386,26 @@ def _build_summary_line(rows: list[dict]) -> str:
     return f"[bold]{total} {job_word}:[/bold] {detail}"
 
 
+def attach_options(db: Any, results: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Give each of *results*' rows the ``-o`` options its spec was generated with."""
+    options = db.spec_options(list(results)) if results else {}
+    for id, row in results.items():
+        row["options"] = options.get(id)
+    return results
+
+
+def display_name(row: dict[str, Any]) -> str:
+    """The job's name, followed by the options it was generated with: ``check +big``.
+
+    A test collected with and without ``-o`` options is two jobs of one name.
+    """
+    from ..core.jobspec import options_dirname
+
+    if variant := options_dirname(row.get("options")):
+        return f"{row['spec_name']} {variant}"
+    return row["spec_name"]
+
+
 def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> str:
     """Extract a display string for column *attr* from a result *row*.
 
@@ -400,7 +423,7 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
     if attr == "id":
         return row["id"] if full_ids else row["id"][:7]
     elif attr == "name":
-        return row["spec_name"]
+        return display_name(row)
     elif attr == "fullname":
         return row["spec_fullname"]
     elif attr == "file_path":
@@ -548,7 +571,7 @@ def format_durations(results: dict[str, Any], N: int) -> str:
         duration = rows[i]["timekeeper"].duration()
         if duration < 0:
             continue
-        name = rows[i]["spec_name"]
+        name = display_name(rows[i])
         id = rows[i]["id"][:7]
         fp.write("  %6.2f   %s %s\n" % (duration, id, name))
     return fp.getvalue().strip()

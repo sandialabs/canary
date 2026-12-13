@@ -9,6 +9,8 @@ session and in the results view, so both variants can be collected, selected, an
 together while the job name, ``exec_path``, and dependencies stay as they are.
 """
 
+import json
+import os
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,8 @@ from _canary.core.jobspec import validate_options
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
+
+NO_COLOR = {**os.environ, "NO_COLOR": "1", "COLUMNS": "200", "CANARY_NO_PAGER": "1"}
 
 SOLVE = """\
 import sys
@@ -84,6 +88,14 @@ def test_variants_collected_apart_run_together(tmp_path):
         assert CanaryCommand("select")("both").returncode == 0
         cp = CanaryCommand("run")("both", check=False, capture_output=True, text=True)
         assert cp.returncode == 0, cp.stdout + cp.stderr
+
+        # status tells the variants apart by their options.
+        status = CanaryCommand("status")
+        cp = status("-r", "A", capture_output=True, text=True, env=NO_COLOR)
+        assert "check +big" in cp.stdout and "solve +big" in cp.stdout, cp.stdout
+        cp = status("--json", capture_output=True, text=True)
+        records = sorted((r["name"], r["options"] or []) for r in json.loads(cp.stdout))
+        assert records == [("check", []), ("check", ["big"]), ("solve", []), ("solve", ["big"])]
 
     (session,) = (tmp_path / ".canary" / "sessions").iterdir()
     for variant, said in (("", "small"), ("+big", "big")):

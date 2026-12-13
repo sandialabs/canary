@@ -494,6 +494,21 @@ class WorkspaceDatabase:
             paths[exec_path] = (id, Path(source))
         return paths
 
+    def spec_options(self, spec_ids: list[str] | None = None) -> dict[str, list[str]]:
+        """The ``-o`` options of each stored spec that has any, by ID (of *spec_ids*, or all)."""
+        sql = (
+            "SELECT spec_id, json_extract(data, '$.options') FROM specs "
+            "WHERE json_extract(data, '$.options') IS NOT NULL"
+        )
+        if spec_ids is None:
+            rows = self.connection.execute(sql).fetchall()
+        else:
+            with self._temp_ids(spec_ids):
+                rows = self.connection.execute(
+                    sql + " AND spec_id IN (SELECT id FROM _ids)"
+                ).fetchall()
+        return {id: json.loads(options) for id, options in rows if options}
+
     def spec_stdout(self, spec_id: str) -> str | None:
         """The name of the file spec *spec_id* writes its output to, without loading it."""
         row = self.connection.execute(
