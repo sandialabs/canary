@@ -128,9 +128,14 @@ interfaces that build it; each interface derives its own view of it:
   (``timeout``, ``console_style``, ``copy_all_resources``), which every process of
   the session reads. Core never reads an option with ``config.getoption``. A
   plugin reads the options it registered that way, and ``install(options)`` makes
-  a plugin command's own fields available to it. ``tests/layering.py`` checks that
-  each package reads only the options it declares, and that nothing but ``config``
-  touches ``config.options``.
+  a plugin command's own fields available to it. The hook modules in ``_canary``
+  are plugins canary ships: each reads the options it adds, in its hooks, and
+  gives anything else what it needs through them (a pool another plugin fills
+  without CPUs gets them from the resource-pool hooks, counted as
+  ``--enable-hyperthreads`` says). ``tests/layering.py`` checks that each package
+  reads only the options it declares, that in ``_canary`` an option is read only in
+  a hook of the module that adds it, and that nothing but ``config`` touches
+  ``config.options``.
 
 Before any operation, an interface sets canary up with ``app.bootstrap(BootstrapOptions)``
 (:mod:`_canary.app.lifecycle`): the directory, the workspace directory, the plugins, the

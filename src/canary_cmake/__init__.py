@@ -7,8 +7,6 @@ import os
 from typing import Any
 
 import canary
-from _canary.resource_pool.modifiers import hyperthreads
-from _canary.util import cpu_count
 from _canary.util.query_data import load_query_data
 
 from .ctest import CTestTestGenerator
@@ -153,15 +151,9 @@ def canary_resource_pool_fill(config: canary.Config) -> dict[str, Any] | None:
     logger.info("Setting resource pool from ctest resource spec file")
 
     resource_specs = read_resource_specs(f)
+    # CTest resource specs often list accelerators or custom resources but no CPUs; the
+    # resource pool plugin gives a node without CPUs the ones it detects.
     ctest_resources = dict(resource_specs["local"])
-
-    # CTest resource specs often describe accelerator/custom resources but may
-    # omit CPUs. Since this hook creates the base pool, provide the same default
-    # CPU discovery used by Canary's local resource-pool creator.
-    if "cpus" not in ctest_resources:
-        ht = hyperthreads()
-        cpus = int(var) if (var := os.getenv("CANARY_TESTING_CPUS")) else cpu_count(logical=ht)
-        ctest_resources["cpus"] = [{"id": str(j), "slots": 1} for j in range(cpus)]
     return {
         "allow_multinode": True,
         "additional_properties": {"ctest": {"resource_spec_file": os.path.abspath(f)}},

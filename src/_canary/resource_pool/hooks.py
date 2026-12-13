@@ -95,6 +95,25 @@ def add_oversubscribe_options(parser: "Parser") -> None:
     add_oversubscribe_option(parser, command=("run", "config"))
 
 
+@hookimpl(specname="canary_resource_pool_update")
+def fill_missing_cpus(config: "CanaryConfig", pool: "ResourcePool") -> None:
+    """Give a single-node pool with no CPUs the node's CPUs, logical ones with
+    ``--enable-hyperthreads``.
+
+    A pool another plugin fills may give only the resources it knows (a CTest resource
+    spec often lists only GPUs).  A multi-node (HPC) pool and one whose CPUs are set are
+    left alone.  Runs before :func:`canary_resource_pool_update`, so ``--oversubscribe``
+    multiplies these CPUs too.
+    """
+    if len(pool.nodes) != 1:
+        return
+    node = pool.first_node()
+    if node.get_resource("cpus"):
+        return
+    hyperthreads = bool(config.getoption("resource_pool_enable_hyperthreads"))
+    node.set_resource_count("cpus", _detected_cpus(hyperthreads=hyperthreads))
+
+
 # trylast: the slots of every instance other plugins add (discovered GPUs) are multiplied.
 @hookimpl(trylast=True)
 def canary_resource_pool_update(config: "CanaryConfig", pool: "ResourcePool") -> None:

@@ -11,7 +11,6 @@ import pytest
 from _canary import config
 from _canary.cli.argparsing import make_argument_parser
 from _canary.config.config import merge_config
-from _canary.resource_pool import modifiers
 from _canary.resource_pool.rpool import ResourcePool
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
@@ -101,7 +100,6 @@ def test_enable_hyperthreads_counts_logical_cpus(monkeypatch):
     assert len(config.resource_manager.get_pool().nodes[0].resources["cpus"]) == 4
     _apply("--enable-hyperthreads", "run", ".")
     assert len(config.resource_manager.get_pool().nodes[0].resources["cpus"]) == 8
-    assert modifiers.hyperthreads() is True
 
 
 def test_dash_c_shorthand_is_dash_r_and_an_option_wins_over_it():
@@ -120,7 +118,6 @@ def test_a_configuration_file_cannot_request_counts(tmp_path):
 def test_options_left_at_their_defaults_request_nothing():
     _apply("run", ".")
     assert config.get("resource_pool") is None
-    assert modifiers.hyperthreads() is False
     assert config.resource_manager.get_pool().get_property("source") is None
 
 
@@ -132,6 +129,37 @@ def test_a_configured_pool_is_the_pool_and_oversubscribe_multiplies_its_slots(tm
     assert (_slots(pool, "cpus"), _slots(pool, "gpus")) == ([1, 1], [4])
     assert pool.allow_multinode is False
     assert pool.get_property("oversubscribe") == {"gpus": 4}
+
+
+NO_CPUS = """\
+canary:
+  resource_pool:
+    nodes:
+      - id: n0
+        resources:
+          gpus: [{id: "0"}, {id: "1"}]
+"""
+
+
+def test_a_one_node_pool_without_cpus_gets_the_detected_ones(tmp_path):
+    """A pool a plugin or file fills with only some resources (a CTest resource spec often
+    lists only GPUs) gets the node's CPUs, and --oversubscribe multiplies them.  (With
+    --enable-hyperthreads, a pool request, the configured pool is not used; the
+    canary_cmake tests cover logical CPUs.)"""
+    (tmp_path / "pool.yaml").write_text(NO_CPUS)
+    _apply("-f", "pool.yaml", "run", "--oversubscribe", "cpus=2", ".")
+    pool = config.resource_manager.get_pool()
+    assert _slots(pool, "cpus") == [2, 2]  # CANARY_TESTING_CPUS=2
+    assert _slots(pool, "gpus") == [1, 1]
+
+
+def test_a_multinode_pool_without_cpus_is_left_alone(tmp_path):
+    (tmp_path / "pool.yaml").write_text(
+        NO_CPUS + '      - id: n1\n        resources:\n          gpus: [{id: "0"}]\n'
+    )
+    _apply("-f", "pool.yaml", "run", ".")
+    pool = config.resource_manager.get_pool()
+    assert [node.get_resource("cpus") for node in pool.nodes] == [None, None]
 
 
 def test_dash_r_replaces_a_configured_pool(tmp_path):

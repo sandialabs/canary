@@ -62,8 +62,3 @@ def configured_pool() -> dict[str, Any] | None:
     if "nodes" not in section:
         return None
     return copy.deepcopy(section)
-
-
-def hyperthreads() -> bool:
-    """Whether ``--enable-hyperthreads`` asks resource detection to count logical CPUs."""
-    return bool(config.getoption("resource_pool_enable_hyperthreads"))

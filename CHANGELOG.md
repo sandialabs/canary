@@ -68,6 +68,11 @@ Other changes:
   in full, on every call.  A failed job's logs are now scanned once, when it finishes, and
   what they hold (exception, frames, log and line) is its `failure` measurement, which
   `canary query failures` groups by.
+- **A one-node resource pool with no CPUs gets the node's CPUs,** counted with
+  `--enable-hyperthreads` as for any detected pool, and `--oversubscribe` multiplies them.
+  A pool file or `resource_pool` section that listed only GPUs had no CPUs, so jobs needing
+  CPUs could not run.  A CTest resource spec without CPUs (`--ctest-resource-spec-file`)
+  gets them the same way, as before.
 
 ## 26.12.10: vvtest DEPDIRMAP, RESOURCE_TOTAL, script_util and configuration directories
 

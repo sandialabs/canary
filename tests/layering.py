@@ -21,8 +21,8 @@ The interfaces (``cli``, ``tui``, ``api``, ``service``, ``agent``) import each o
 only as ``INTERFACE_IMPORTS`` allows: the CLI starts the others and the file server is the
 API's transport.  Below the interfaces nothing imports ``argparse`` or ``_canary.cli``,
 except ``plugins`` and the hook modules, whose hooks take the parser.  A package reads
-with ``config.getoption`` only the options it declares, and only ``config`` touches
-``config.options``.
+with ``config.getoption`` only the options it declares; in ``_canary`` an option is read
+only in a hook of the module that adds it.  Only ``config`` touches ``config.options``.
 
 ``KNOWN_VIOLATIONS`` records the violations that exist today, keyed by
 ``(importer_module, imported_module)`` with the import kind (``module``, ``function``
@@ -408,6 +408,57 @@ def test_a_package_reads_only_the_options_it_declares():
         if name is None or name not in declared[package]
     ]
     assert not found, "\n".join(found)
+
+
+def _misplaced_option_reads(source: str) -> list[tuple[int, str | None]]:
+    """The ``(line, name)`` of each ``config.getoption(name)`` in core module *source* that
+    is not in a hook of that module reading an option the module adds."""
+    tree = ast.parse(source)
+    added = {
+        dest
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        if (dest := _dest(node.func.attr, node))
+    }
+    found: list[tuple[int, str | None]] = []
+
+    def visit(node: ast.AST, in_hook: bool) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            in_hook = any("hookimpl" in ast.unparse(d) for d in node.decorator_list)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr == "getoption":
+                arg = node.args[0] if node.args else None
+                name = arg.value if isinstance(arg, ast.Constant) else None
+                if not in_hook or name not in added:
+                    found.append((node.lineno, name))
+        for child in ast.iter_child_nodes(node):
+            visit(child, in_hook)
+
+    visit(tree, False)
+    return found
+
+
+def test_core_reads_an_option_only_in_a_hook_of_the_module_that_adds_it():
+    """Core never reads an option: a hook module of ``_canary`` (a plugin canary ships)
+    reads the options it adds, in its hooks.  Anything else gets what it needs from the
+    hook, so one plugin does not read another's option through core."""
+    found = [
+        f"{path.relative_to(SRC)}:{line}: getoption({name!r})"
+        for path in _source_files()
+        if path.relative_to(SRC).parts[0] == "_canary"
+        for line, name in _misplaced_option_reads(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_core_option_check_flags_a_read_outside_its_hooks():
+    adds = 'def add(parser):\n    parser.add_argument("--flag")\n'
+    hook = "@hookimpl\ndef canary_configure(config):\n    config.getoption({!r})\n"
+    helper = "def helper():\n    return config.getoption('flag')\n"
+    assert _misplaced_option_reads(adds + hook.format("flag")) == []
+    assert _misplaced_option_reads(adds + hook.format("other")) == [(5, "other")]
+    assert _misplaced_option_reads(adds + helper) == [(4, "flag")]
+    assert _misplaced_option_reads(hook.format("flag")) == [(3, "flag")]
 
 
 def test_options_check_knows_a_plugins_options():
