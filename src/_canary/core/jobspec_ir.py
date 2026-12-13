@@ -334,6 +334,10 @@ class JobSpecIR:
 
         Returns:
             A fully resolved, immutable :class:`~_canary.core.jobspec.JobSpec`.
+
+        The spec takes on the ``-o`` options of its upstreams: a job downstream of one
+        generated with ``-o big`` depends on that variant, so it is a variant too, with
+        its own ID and directory (see :attr:`~_canary.core.jobspec.JobSpec.exec_dir`).
         """
         deps: dict[str, SpecDependency] = {}
         for dp_index, ids in resolved:
@@ -343,6 +347,13 @@ class JobSpecIR:
                 for label in dp.labels_for(lookup[dep_id]):
                     if label not in dep.labels:
                         dep.labels.append(label)
+
+        options = set(self.options or ())
+        for dep in deps.values():
+            options.update(dep.spec.options or ())
+        inherited = normalize_options(options)
+        # New options mean a new ID, which JobSpec computes as this IR computed its own.
+        id = self.id if inherited == self.options else ""
 
         return JobSpec(
             file_root=self.file_root,
@@ -367,9 +378,9 @@ class JobSpecIR:
             environment=self.environment,
             stdout=self.stdout,
             stderr=self.stderr,
-            id=self.id,
+            id=id,
             command=self.command,
-            options=self.options,
+            options=inherited,
             exec_path=NULL_PATH if not self.exec_path else Path(self.exec_path),
             view_path=NULL_PATH if not self.view_path else Path(self.view_path),
         )

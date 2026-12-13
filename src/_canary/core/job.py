@@ -676,7 +676,7 @@ class Job(BaseJob):
 
     @property
     def view_path(self) -> Path:
-        return self.spec.view_path
+        return self.spec.view_dir
 
     def display_name(self, **kwargs) -> str:
         return self.spec.display_name(**kwargs)

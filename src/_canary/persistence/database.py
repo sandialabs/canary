@@ -304,7 +304,7 @@ class WorkspaceDatabase:
 
         def process_one_spec(spec: JobSpec) -> tuple[str, str, str, str, list[str]]:
             blob = json.dumps_min(spec)
-            view = spec.exec_path / spec.file.name
+            view = spec.exec_dir / spec.file.name
             source = spec.file
             dep_ids = [dep.spec.id for dep in spec.dependencies]
             return spec.id, blob, source.as_posix(), view.as_posix(), dep_ids
@@ -477,12 +477,22 @@ class WorkspaceDatabase:
         return {id: (Path(root), Path(path)) for id, root, path in rows if root and path}
 
     def spec_exec_paths(self) -> dict[str, tuple[str, Path]]:
-        """Maps each stored spec's ``exec_path`` to its ID and source file."""
+        """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to its ID and source file."""
+        from ..core.jobspec import options_dirname
+
         rows = self.connection.execute(
-            "SELECT s.spec_id, json_extract(s.data, '$.exec_path'), m.source "
+            "SELECT s.spec_id, json_extract(s.data, '$.exec_path'), "
+            "json_extract(s.data, '$.options'), m.source "
             "FROM specs s JOIN specs_meta m ON m.spec_id = s.spec_id"
         ).fetchall()
-        return {exec_path: (id, Path(source)) for id, exec_path, source in rows if exec_path}
+        paths: dict[str, tuple[str, Path]] = {}
+        for id, exec_path, options, source in rows:
+            if not exec_path:
+                continue
+            if variant := options_dirname(json.loads(options) if options else None):
+                exec_path = str(Path(variant) / exec_path)
+            paths[exec_path] = (id, Path(source))
+        return paths
 
     def spec_stdout(self, spec_id: str) -> str | None:
         """The name of the file spec *spec_id* writes its output to, without loading it."""

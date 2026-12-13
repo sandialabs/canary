@@ -25,17 +25,16 @@ out otherwise:
 .. literalinclude:: /examples/enable/enable.pyt
     :language: python
 
-Without the option, no job is selected, and ``canary run`` exits with code ``7``:
-
-.. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./enable", "returns": 7, "cwd": "examples"}]
-
+Without the option, no job is selected, and ``canary run`` exits with code ``7``.
 With the option, the job runs:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run -o enable ./enable", "cwd": "examples"}]
+   :script: [{"args": "canary run ./enable", "returns": 7, "cwd": "examples"}, {"args": "canary run -o enable ./enable", "cwd": "examples"}]
+
+A job whose generation used an option runs in a directory under the options it used,
+here ``+enable/enable``, so the job collected with and without ``-o enable`` keep
+separate directories.  See :ref:`test-exec-dir`.
 
 ``enable(True, when=...)`` enables the job only where ``when`` holds, and
 ``enable(False, when=...)`` disables it where ``when`` holds.  ``enable(False)``

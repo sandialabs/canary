@@ -135,13 +135,13 @@ class Generator:
             specs = self.resolve_against_stored(arg_specs, stored)
         counts: dict[str, int] = {}
         for spec in specs:
-            counts[str(spec.exec_path)] = counts.get(str(spec.exec_path), 0) + 1
+            counts[str(spec.exec_dir)] = counts.get(str(spec.exec_dir), 0) + 1
         dup_exec_paths = {ep for ep, count in counts.items() if count > 1}
         if dup_exec_paths:
             duplicates: dict[str, list["JobSpecIR | JobSpec"]] = {}
             for exec_path in dup_exec_paths:
                 duplicates.setdefault(exec_path, []).extend(
-                    [_ for _ in specs if _.exec_path == exec_path]
+                    [_ for _ in specs if str(_.exec_dir) == exec_path]
                 )
             logger.error("Duplicate test exec paths generated for the following test cases")
             for exec_path, dspecs in duplicates.items():

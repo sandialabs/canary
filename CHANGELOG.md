@@ -40,6 +40,14 @@ Other changes:
   file loads.  The directive's runtime stub had no `requires` argument, so every job of a
   file that gave it failed with `TypeError`; a non-string value then crashed the session
   with an `AssertionError`.
+- **A job generated with `-o` options runs under a directory named for them:**
+  `sessions/<session>/+baz+spam/<path>` and `TestResults/+baz+spam/<path>`.  The options
+  entered the job ID but not its directory, so `canary run -o enable` after `canary run`
+  failed with `Duplicate test exec paths`, and two variants could not run in one session.
+  A job also takes on the options of its upstreams, so a test downstream of one collected
+  with `-o big` is a variant too, and reaches its upstream as a sibling (`../solve`) under
+  `+big`.  Names, `exec_path`, CDash names, and dependency patterns are unchanged; jobs that
+  ignore `-o` keep their directories.  An option may not contain `/` or `+`.
 
 - **`canary run` given a path inside a session's directory reruns the jobs that ran
   there,** and warns with the job IDs to use instead (`canary run ID`).  Since the test

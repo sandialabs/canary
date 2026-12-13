@@ -42,7 +42,7 @@ def construct_jobs(workspace: "Workspace", specs: list["JobSpec"], session: Path
         if spec.id in latest:
             job = job_from_result(workspace.sessions_dir, spec, deps, latest[spec.id])
         else:
-            space = ExecutionSpace(root=session, path=spec.exec_path, session=session.name)
+            space = ExecutionSpace(root=session, path=spec.exec_dir, session=session.name)
             job = Job(spec=spec, workspace=space, dependencies=deps)
         lookup[spec.id] = job
         jobs.append(job)

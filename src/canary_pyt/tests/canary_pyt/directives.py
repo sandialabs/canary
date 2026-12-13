@@ -548,7 +548,9 @@ if __name__ == '__main__':
 
     workspace, session = run_specs(root_enabled, on_options=["baz"], expected_returncode=0)
     assert session.returncode == 0
-    assert set(os.listdir(root_enabled / "TestResults")) == {".canary-view.json", "f1"}
+    # Generated with -o baz, the job runs (and is viewed) under +baz.
+    assert set(os.listdir(root_enabled / "TestResults")) == {".canary-view.json", "+baz"}
+    assert os.listdir(root_enabled / "TestResults" / "+baz") == ["f1"]
     assert workspace.db.get_results()
 
 

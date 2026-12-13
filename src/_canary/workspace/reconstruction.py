@@ -73,7 +73,7 @@ class JobReconstructor:
             if mine := latest.get(spec.id):
                 lookup[spec.id] = job_from_result(self.sessions_dir, spec, deps, mine)
             else:
-                space = ExecutionSpace(root=self.sessions_dir, path=Path(spec.exec_path))
+                space = ExecutionSpace(root=self.sessions_dir, path=spec.exec_dir)
                 unrun[spec.id] = Job(spec=spec, workspace=space, dependencies=deps)
         if ids:
             return [job for job in lookup.values() if job.id in ids]

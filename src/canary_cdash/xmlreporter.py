@@ -227,7 +227,7 @@ class CDashXMLReporter:
         pm = canary.config.pluginmanager.hook
         for job in jobs:
             name = pm.canary_cdash_name(case=job) or job.display_name()
-            add_text_node(testlist, "Test", f"./{job.workspace.path.parent}/{name}")
+            add_text_node(testlist, "Test", f"./{job.spec.exec_path.parent}/{name}")
         l1.appendChild(testlist)
 
         status: str
@@ -267,7 +267,7 @@ class CDashXMLReporter:
             test_node.setAttribute("Status", status)
             name_fmt = canary.config.getoption("name_format")
             name = pm.canary_cdash_name(case=job) or job.display_name()
-            fullname = f"{job.workspace.path.parent}/{name}"
+            fullname = f"{job.spec.exec_path.parent}/{name}"
             command = job.measurements.data.get("command_line", "")
             add_text_node(
                 test_node, "Name", truncate_middle(fullname if name_fmt == "long" else name)

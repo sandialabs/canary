@@ -68,10 +68,15 @@ def test_rerun_analyze_job_reaches_upstreams_from_an_earlier_session(tmp_path):
     assert not any(p.is_symlink() for p in (first / "rod").iterdir())
 
 
-def job(session_root: Path, path: str, deps=()):
-    space = ExecutionSpace(root=session_root, path=Path(path), session=session_root.name)
+def job(session_root: Path, path: str, deps=(), options=None):
+    """A job at *path* (its exec_path) of *session_root*, under ``+a+b`` with *options*."""
+    exec_dir = Path("".join(f"+{o}" for o in sorted(options or ()))) / path
+    space = ExecutionSpace(root=session_root, path=exec_dir, session=session_root.name)
+    spec = SimpleNamespace(options=options, exec_path=Path(path))
     dependencies = [SimpleNamespace(job=d) for d in deps]
-    return SimpleNamespace(workspace=space, dependencies=dependencies, display_name=lambda: path)
+    return SimpleNamespace(
+        spec=spec, workspace=space, dependencies=dependencies, display_name=lambda: path
+    )
 
 
 def test_no_link_where_a_job_of_this_session_lives(tmp_path):
@@ -87,6 +92,23 @@ def test_no_link_where_a_job_of_this_session_lives(tmp_path):
 
     assert made == [new / "b"]
     assert not (new / "a").is_symlink()
+
+
+def test_a_job_with_options_finds_its_upstreams_beside_it(tmp_path):
+    """A job under +big reaches ../solve: its upstream is linked under +big, even one
+    without options and one that ran in this same session."""
+    old, new = tmp_path / "s1", tmp_path / "s2"
+    solve = job(old, "solve", options=["big"])
+    mesh = job(new, "mesh")  # no options, this session
+    for j in (solve, mesh):
+        j.workspace.dir.mkdir(parents=True)
+    check = job(new, "check", deps=[solve, mesh], options=["big"])
+
+    made = link_upstreams_from_earlier_sessions([mesh, check])
+
+    assert sorted(made) == [new / "+big" / "mesh", new / "+big" / "solve"]
+    assert (new / "+big" / "solve").resolve() == solve.workspace.dir.resolve()
+    assert (new / "+big" / "mesh").resolve() == mesh.workspace.dir.resolve()
 
 
 def test_a_name_finds_the_job_of_that_name_not_one_of_its_family(tmp_path):

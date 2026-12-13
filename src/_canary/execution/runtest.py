@@ -169,20 +169,29 @@ def link_upstreams_from_earlier_sessions(jobs: list["Job"]) -> list[Path]:
     A job rerun without its upstreams runs in a new session directory, while the upstreams'
     results stay in theirs.  Tests written for vvtest reach their upstreams as siblings
     (``../NAME.p=1/out.exo``, from a ``.vcomp`` file say), so each such upstream gets a
-    relative symlink at its own path in this session.  Runs after ``--exec-prefix`` moved
-    the jobs (the link goes where they run), skips paths a job of this session uses, and
-    returns the links made.
+    relative symlink at its own path in this session.  A job generated with ``-o`` options
+    runs under their directory (``+a+b``, see :attr:`~_canary.core.jobspec.JobSpec.exec_dir`), so its upstreams
+    are linked under the job's directory, wherever they ran, even in this session.  Runs after
+    ``--exec-prefix`` moved the jobs (the link goes where they run), skips paths a job of
+    this session uses, and returns the links made.
     """
+    from ..core.jobspec import options_dirname
+
     running = [job.workspace.path for job in jobs]
     made: list[Path] = []
     for job in jobs:
+        variant = options_dirname(job.spec.options)
         for dep in job.dependencies:
             upstream = dep.job.workspace
-            if upstream.session in (None, job.workspace.session) or not upstream.dir.is_dir():
+            if upstream.session is None or not upstream.dir.is_dir():
                 continue
-            if any(_overlaps(upstream.path, path) for path in running):
+            # Where the job looks for its upstream: at the upstream's exec_path, beside its own.
+            path = Path(variant or "") / dep.job.spec.exec_path
+            if upstream.session == job.workspace.session and path == upstream.path:
+                continue  # already there
+            if any(_overlaps(path, other) for other in running):
                 continue
-            link = job.workspace.root / upstream.path
+            link = job.workspace.root / path
             if link.is_symlink() or link.exists():
                 continue
             link.parent.mkdir(parents=True, exist_ok=True)

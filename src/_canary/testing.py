@@ -245,7 +245,7 @@ def generate_random_jobs(
     graph = make_spec_graph(specs)
     for spec in graph.topo_order():
         deps = [Dependency(job=lookup[d.spec.id], when=d.when) for d in spec.dependencies]
-        space = ExecutionSpace(root=session, path=spec.exec_path, session=session.name)
+        space = ExecutionSpace(root=session, path=spec.exec_dir, session=session.name)
         job: Job = Job(spec=spec, workspace=space, dependencies=deps)
         lookup[spec.id] = job
         jobs.append(job)

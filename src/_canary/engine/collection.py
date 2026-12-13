@@ -86,14 +86,14 @@ def check_stored_exec_paths(specs: list["JobSpec"], db: "WorkspaceDatabase") -> 
     stored = db.spec_exec_paths()
     clashes: list[tuple["JobSpec", Path]] = []
     for spec in specs:
-        hit = stored.get(str(spec.exec_path))
+        hit = stored.get(str(spec.exec_dir))
         if hit is not None and hit[0] not in ids and hit[1].exists():
             clashes.append((spec, hit[1]))
     if not clashes:
         return
     logger.error("Test exec paths already used by previously collected tests")
     for spec, other in clashes:
-        logger.error(f"{spec.exec_path}:")
+        logger.error(f"{spec.exec_dir}:")
         logger.log(logging.EMIT, f"  - {spec.display_name()}: {spec.file}", extra={"prefix": ""})
         logger.log(logging.EMIT, f"  - {other}", extra={"prefix": ""})
     raise ValueError("Duplicate test exec paths in test suite")

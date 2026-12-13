@@ -286,6 +286,7 @@ class JobSpec:
         validate_parameter_component("test name", self.family)
         validate_parameters(self.parameters, family=self.family)
         self.options = normalize_options(self.options)
+        validate_options(self.options, family=self.family)
         if not self.id:
             kwds = self.parameters | self.meta_parameters
             kwds.pop("runtime", None)
@@ -318,6 +319,24 @@ class JobSpec:
             exec_path=NULL_PATH if self.exec_path == default else self.exec_path,
             view_path=NULL_PATH if self.view_path == default else self.view_path,
         )
+
+    @property
+    def exec_dir(self) -> Path:
+        """The job's directory relative to its session.
+
+        That is :attr:`exec_path` under the :func:`options_dirname` of the job's options.
+        Names and reports use :attr:`exec_path`.
+        """
+        if variant := options_dirname(self.options):
+            return Path(variant) / self.exec_path
+        return self.exec_path
+
+    @property
+    def view_dir(self) -> Path:
+        """The job's entry in the results view, :attr:`view_path` placed as :attr:`exec_dir` is."""
+        if variant := options_dirname(self.options):
+            return Path(variant) / self.view_path
+        return self.view_path
 
     def _default_job_path(self) -> Path:
         parent = self.file_path.parent
@@ -685,6 +704,29 @@ def build_spec_id(*args: Any, **kwargs: Any) -> str:
 def normalize_options(options: Iterable[str] | None) -> list[str] | None:
     """Return *options* sorted and de-duplicated, or ``None`` if empty."""
     return sorted(set(options)) if options else None
+
+
+def options_dirname(options: Iterable[str] | None) -> str | None:
+    """The directory a job generated with ``-o`` *options* runs under: ``+a+b``, or ``None``.
+
+    A test collected with and without ``-o`` options is two jobs with one name and one
+    ``exec_path``; this directory, in front of the ``exec_path``, keeps their directories
+    apart (in a session and in the results view) while names and dependencies are unchanged.
+    """
+    names = normalize_options(options)
+    return "".join(f"+{name}" for name in names) if names else None
+
+
+def validate_options(options: Iterable[str] | None, *, family: str | None = None) -> None:
+    """Raise :class:`UnsafeParameterError` if an option cannot be part of a directory name."""
+    for option in options or ():
+        validate_parameter_component("option", option, family=family)
+        if "+" in option:
+            where = f" (test {family!r})" if family else ""
+            raise UnsafeParameterError(
+                f"Invalid option {option!r}{where}: '+' is not allowed because options "
+                "name the directory the job runs under (+a+b)"
+            )
 
 
 def default_timeout(keywords: list[str]) -> float:

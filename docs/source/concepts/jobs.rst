@@ -147,4 +147,18 @@ Test execution directory
 
     The test execution directory is an implementation detail and could change.  Do not rely on it for dependent tests.  Instead, use the ``canary.test.instance.dependencies`` object to get the ``exec_dir`` of each dependency.
 
-The current test exeuction directory naming scheme matches ``vvtest``'s: ``<work_tree>/<path>/<name>``, where ``path`` is the test file's path *relative* to the test file's search root.  Eg, if ``/the/search/root`` is passed to ``canary run`` and the test file is found in ``some/sub_directory/file.pyt``, the test execution directory would be ``<work_tree>/some/sub_directory/<name>``.
+A job runs in ``<session>/<path>/<name>``, where ``path`` is the test file's path
+*relative* to the search root.  If ``/the/search/root`` is passed to ``canary run`` and
+the test file is ``some/sub_directory/file.pyt`` below it, the job runs in
+``<session>/some/sub_directory/<name>``, and its results view entry is
+``TestResults/some/sub_directory/<name>``.
+
+A job whose generation used ``-o`` options (an ``options=`` condition in its file held,
+or one of its upstreams used them) runs under a directory named for those options,
+``+`` before each, sorted: ``canary run -o spam -o baz`` puts such a job in
+``<session>/+baz+spam/some/sub_directory/<name>`` and ``TestResults/+baz+spam/...``.  A
+test collected with and without options is then two jobs that can be run together,
+even in one session, without sharing a directory.  The job's name, the path that
+reports and names use, and its dependencies do not change, and a job that ignores
+``-o`` stays where it was.  An option may not contain
+``/`` or ``+``.
