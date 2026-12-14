@@ -720,6 +720,21 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         assert_success(cp)
         assert "SUCCESS" in cp.stdout, cp.stdout
 
+        cp = status("--json", capture_output=True, text=True)
+        assert {entry["name"] for entry in json.loads(cp.stdout)} == names
+
+        # The same jobs make the same batches, so each batch has two runs; --meta lists the later.
+        first = {Path(d).parent.name for d in batch_dirs()}
+        assert_success(hpc("run", "--only=all", "--batch-spec=count=2", "--scheduler=shell", "."))
+        cp = status("--meta", "--json", capture_output=True, text=True)
+        assert_success(cp)
+        entries = json.loads(cp.stdout)
+        assert sorted(entry["id"] for entry in entries) == sorted(
+            short_id(lock["spec"]["id"]) for lock in locks
+        )
+        (second,) = {Path(d).parent.name for d in batch_dirs()} - first
+        assert {entry["session"] for entry in entries} == {second}
+
 
 UPSTREAM = """\
 import sys

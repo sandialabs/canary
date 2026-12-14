@@ -760,6 +760,7 @@ class WorkspaceDatabase:
         include_upstreams: bool = False,
         *,
         summary: bool = False,
+        meta: bool = False,
     ) -> dict[str, dict[str, Any]]:
         """Return the latest result record for each spec as a plain dict.
 
@@ -768,6 +769,7 @@ class WorkspaceDatabase:
             include_upstreams: Also include upstream prerequisite specs.
             summary: Leave out ``measurements`` and ``records``, the bulk of each row
                 (most of the cost for large workspaces).
+            meta: Return the meta jobs (batches) in place of the jobs.
 
         Returns:
             Mapping of spec_id → result dict (see :meth:`_reconstruct_results`
@@ -775,7 +777,14 @@ class WorkspaceDatabase:
         """
         rows: list[tuple[str, ...]]
         cols = ", ".join(_SUMMARY_RESULT_COLUMNS if summary else RESULTS_COLUMNS)
-        sql = f"SELECT {cols} FROM job_latest_results"  # nosec B608
+        if meta:
+            from .journal_index import LATEST_RUN
+            from .journal_index import RESULTS_SELECT
+
+            source = f"({RESULTS_SELECT}\nWHERE meta = 1 AND {LATEST_RUN})"
+        else:
+            source = "job_latest_results"
+        sql = f"SELECT {cols} FROM {source}"  # nosec B608
         self.catch_up()
         if not ids:
             rows = self.connection.execute(sql).fetchall()

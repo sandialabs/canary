@@ -161,6 +161,7 @@ def run_status(
         sort_by=sort_by,
         show_all=show_all,
         show_failed_only=show_failed_only,
+        meta=False,
         specs=[],
     )
     return Status().execute(args)
@@ -2198,6 +2199,7 @@ def test_status_group_flag(setup, capsys):
         group=True,
         show_all=False,
         show_failed_only=False,
+        meta=False,
         specs=[],
     )
     with working_dir(setup.results_path), canary.config.override():

@@ -52,7 +52,7 @@ _SECONDARY_INDEXES = (
 )
 
 #: The rows of ``results``, by the same column names, from the index.
-_RESULTS_SELECT = """SELECT
+RESULTS_SELECT = """SELECT
   l.spec_id AS spec_id,
   json_extract(r.payload, '$.name') AS spec_name,
   json_extract(r.payload, '$.fullname') AS spec_fullname,
@@ -88,15 +88,18 @@ FROM job_latest AS l
 LEFT JOIN job_runs AS r
   ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt"""
 #: One row per job and session.
-_RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_results AS\n" + _RESULTS_SELECT  # nosec B608
+_RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_results AS\n" + RESULTS_SELECT  # nosec B608
 #: Each job's latest run over every session: its highest attempt, then its latest state.  A
 #: correlated test on the key rather than a window, so a filter on ``spec_id`` uses the index.
 #: A meta job (a batch) is not listed: the jobs it ran are.
-_LATEST_RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_latest_results AS\n" + _RESULTS_SELECT  # nosec B608
-_LATEST_RESULTS_VIEW_DDL += """
-WHERE meta IS NOT 1 AND NOT EXISTS (
+#: Whether a row of :data:`RESULTS_SELECT` is its job's latest run.
+LATEST_RUN = """NOT EXISTS (
   SELECT 1 FROM job_latest AS o
   WHERE o.spec_id = l.spec_id AND (o.attempt > l.attempt OR o.attempt = l.attempt AND o.t > l.t))"""
+_LATEST_RESULTS_VIEW_DDL = (
+    "CREATE VIEW IF NOT EXISTS job_latest_results AS\n"  # nosec B608
+    f"{RESULTS_SELECT}\nWHERE meta IS NOT 1 AND {LATEST_RUN}"
+)
 _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, value TEXT)"
 _WATERMARKS_DDL = """CREATE TABLE IF NOT EXISTS journal_watermarks (
   segment TEXT PRIMARY KEY, offset INTEGER NOT NULL, done INTEGER NOT NULL) WITHOUT ROWID"""

@@ -29,7 +29,9 @@ batch; name the batch, or its backend, to see it:
 
 ``canary status BACKEND`` lists every batch of that backend in the workspace, each run of
 it with the jobs that run started beneath it.  The ``shell`` backend's name is ``local``.
-Name one batch (``canary status local-3f2a91c``) to see only its runs.
+Name one batch (``canary status local-3f2a91c``) to see only its runs.  ``canary status
+--meta`` lists the latest run of every batch, of any backend, in place of the jobs; the
+summary line then counts batches.
 
 Examining one batch
 -------------------

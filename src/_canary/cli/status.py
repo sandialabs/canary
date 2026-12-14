@@ -137,6 +137,13 @@ class Status(CanarySubcommand):
             help="Show only failed/not-pass jobs (always uses the failures filter, even for small runs)",
         )
         parser.add_argument(
+            "--meta",
+            action="store_true",
+            default=False,
+            help="Show the jobs canary made to run others (HPC batches) in place of the "
+            "jobs they ran",
+        )
+        parser.add_argument(
             "specs",
             nargs=argparse.REMAINDER,
             help="Show the result history of these jobs (id prefixes or names)",
@@ -164,9 +171,9 @@ class Status(CanarySubcommand):
             return 0
         db = Workspace.load().db
         if getattr(args, "output_json", False):
-            self.print_json(attach_options(db, db.get_results()), args)
+            self.print_json(attach_options(db, db.get_results(meta=args.meta)), args)
             return 0
-        results = attach_options(db, db.get_results(summary=True))
+        results = attach_options(db, db.get_results(summary=True, meta=args.meta))
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)

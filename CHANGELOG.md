@@ -50,7 +50,8 @@ Breaking changes:
   `BatchJob`, and the old name still imports.  A distributed batch keeps `batch.lock`.
 - **`canary hpc log`, `canary query batch` and `canary query batches` are removed.**  A
   batch is found like any job: `canary status slurm` lists every Slurm batch, each run with
-  its jobs beneath it; `canary log BATCH_ID` prints its output and `--stat` its runs; and
+  its jobs beneath it, and `canary status --meta` every batch's latest run in place of the
+  jobs; `canary log BATCH_ID` prints its output and `--stat` its runs; and
   `canary query job BATCH_ID measurements.batch` prints its record.  A batch is named by its
   backend and the sha256 of its sorted job ids (`slurm-1f3a9c2…`), so the same jobs give the
   same id; its directory is `sessions/<session>/<backend>-<7 hex>/`.  The event log of the
