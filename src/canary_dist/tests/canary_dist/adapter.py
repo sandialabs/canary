@@ -4,13 +4,10 @@
 
 import subprocess
 from typing import Any
-from typing import cast
 
 import pytest
 
-import canary
 from _canary.resource_pool.rpool import NodeRequest
-from _canary.resource_pool.rpool import Outcome
 from _canary.resource_pool.rpool import ResourceUnavailable
 from canary_dist.adapter import DistributedResourcePoolAdapter
 from canary_dist.adapter import _with_node
@@ -221,29 +218,6 @@ def test_current_state_maps_transport_failures_to_resource_unavailable(monkeypat
         adapter.current_state()
 
 
-def test_accommodates_remote_returns_negative_outcome_on_transport_failure(monkeypatch):
-    monkeypatch.setattr("canary.config.getoption", lambda name, default=None: None)
-
-    class FakeCase:
-        def required_resources(self):
-            return [counted_node_request(cpus=1)]
-
-    adapter = FakeAdapter(responses={})
-
-    def failing_curl(endpoint: str, method: str = "POST", data: Any = None, **parameters: str):
-        return subprocess.CompletedProcess(
-            args=["curl"], returncode=56, stdout="", stderr="recv failure"
-        )
-
-    monkeypatch.setattr(adapter, "curl", failing_curl)
-
-    outcome = adapter.accommodates_remote(cast(canary.TestCase, FakeCase()))
-
-    assert isinstance(outcome, Outcome)
-    assert outcome.ok is False
-    assert outcome.reason == "recv failure"
-
-
 def test_curl_sets_connect_and_request_timeouts(monkeypatch):
     monkeypatch.setattr("canary.config.getoption", lambda name, default=None: None)
     monkeypatch.setattr(DistributedResourcePoolAdapter, "update_resource_counts", lambda self: None)
@@ -266,10 +240,13 @@ def test_curl_sets_connect_and_request_timeouts(monkeypatch):
     assert "--max-time" in called["args"]
 
 
+LEASE = {"metadata": {"transaction_id": "tx-1"}, "resources": {"cpus": [{"id": "0"}]}}
+
+
 def test_checkin_uses_transaction_id():
     adapter = FakeAdapter(responses={"/checkin": {"success": True}})
 
-    allocation = {"metadata": {"transaction_id": "tx-1"}, "resources": {}}
+    allocation = LEASE
 
     adapter.checkin(allocation)
 
@@ -280,21 +257,31 @@ def test_checkin_requires_transaction_id():
     adapter = FakeAdapter(responses={})
 
     with pytest.raises(ValueError, match="transaction_id"):
-        adapter.checkin({"metadata": {}, "resources": {}})
+        adapter.checkin({"metadata": {}, "resources": LEASE["resources"]})
 
 
-def test_max_capacity_by_type_uses_resource_counts(monkeypatch):
-    from canary_dist.adapter import DistributedResourcePoolAdapter
+def test_checkin_of_nothing_checked_out_asks_nothing():
+    adapter = FakeAdapter(responses={})
+    adapter.checkin({"metadata": {}, "resources": {}})
+    assert adapter.requests == []
 
-    def fake_update(self):
-        self.resource_counts = {"host-a": {"cpus": 8, "gpus": 1}, "host-b": {"cpus": 16, "gpus": 4}}
-        self.resource_types = ["cpus", "gpus"]
 
-    monkeypatch.setattr(DistributedResourcePoolAdapter, "update_resource_counts", fake_update)
-    monkeypatch.setattr(
-        DistributedResourcePoolAdapter, "current_state", lambda self: {"database": {"machines": []}}
-    )
+def test_checkin_logs_an_unreachable_server_and_returns(monkeypatch):
+    adapter = FakeAdapter(responses={})
 
-    adapter = DistributedResourcePoolAdapter(server_url="http://server")
+    def failing_curl(endpoint: str, method: str = "POST", data: Any = None, **parameters: str):
+        return subprocess.CompletedProcess(args=["curl"], returncode=7, stdout="", stderr="down")
 
-    assert adapter.max_capacity_by_type() == {"cpus": 16, "gpus": 4}
+    monkeypatch.setattr(adapter, "curl", failing_curl)
+    adapter.checkin(LEASE)
+
+
+def test_count_and_accommodates_read_the_eligible_machines():
+    adapter = FakeAdapter(responses={})
+    adapter.resource_counts = {"host-a": {"cpus": 8, "gpus": 1}, "host-b": {"cpus": 4}}
+
+    assert adapter.count("cpus") == 12
+    assert adapter.count("gpus") == 1
+    assert adapter.accommodates([counted_node_request(cpus=8, gpus=1)])
+    assert not adapter.accommodates([counted_node_request(cpus=8, gpus=2)])
+    assert not adapter.accommodates([counted_node_request(cpus=1), counted_node_request(cpus=1)])

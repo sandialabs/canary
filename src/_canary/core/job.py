@@ -318,13 +318,9 @@ class BaseJob(ABC):
         return None
 
     def resource_checkout_timeout(self) -> float | None:
-        """Requested lease duration for resource checkout, or ``None``.
-
-        Some resource pools hand out expiring leases rather than static local
-        allocations.  Jobs that need a lease long enough to cover queue wait and
-        execution time can override this to return a timeout in seconds.
-        """
-        return None
+        """Seconds a pool that leases its resources (a pool server) is asked to hold them:
+        the job's hard limit, past which it is killed.  Local pools ignore it."""
+        return config.timeout_multiplier() * self.timeout
 
     @abstractmethod
     def required_resources(self) -> list["NodeRequest"]: ...
@@ -752,6 +748,12 @@ class Job(BaseJob):
                 continue
             vec.append(value)
         return math.sqrt(sum(_**2 for _ in vec))
+
+    @property
+    def allocation(self) -> dict[str, Any]:
+        """What the pool checked out for the job: its ``resources`` and the pool's
+        ``metadata`` (a lease's host, for one)."""
+        return self._allocation
 
     @property
     def resources(self) -> dict[str, list[dict]]:

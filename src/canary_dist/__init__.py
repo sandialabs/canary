@@ -99,8 +99,6 @@ class Distributed(canary.CanarySubcommand):
     description = "Manage testing across a distributed pool of machines"
 
     def setup_parser(self, parser: "canary.Parser") -> None:
-        from .executor import DistributedPoolExecutor
-
         subparsers = parser.add_subparsers(metavar="", dest="dist_cmd", title="subcommands")
 
         p = subparsers.add_parser("status", help="Show the status of machines in pool")
@@ -115,15 +113,11 @@ class Distributed(canary.CanarySubcommand):
         Run().setup_parser(p)
         add_dist_arguments(p.add_argument_group("distributed pool execution"))
 
-        p = subparsers.add_parser("exec", help="Execute batch on remote machine")
-        DistributedPoolExecutor.setup_parser(p)
-
     def execute(self, args):
         from _canary.cli.options import from_namespace
 
         from . import app
         from .conductor import DistributedPoolConductor
-        from .executor import DistributedPoolExecutor
         from .status import print_resource_pool_status
 
         if args.dist_cmd == "status":
@@ -133,9 +127,6 @@ class Distributed(canary.CanarySubcommand):
             return 0
         elif args.dist_cmd == "run":
             return app.run(from_namespace(app.DistRunOptions, args))
-        elif args.dist_cmd == "exec":
-            executor = DistributedPoolExecutor(workspace=args.dist_workspace)
-            return executor.run(args)
         return 0
 
 
@@ -183,16 +174,13 @@ def canary_addcommand(parser: "canary.Parser") -> None:
 @canary.hookimpl(tryfirst=True)
 def canary_hpc_batch_runner(batch, backend) -> "HPCConnectDistRunner | None":
     from .batchexec import HPCConnectDistRunner
+    from .conductor import PREFIX
 
-    if hasattr(batch, "hostname") and backend.name == "remote_subprocess":
-        return HPCConnectDistRunner(backend)
-    return None
+    return HPCConnectDistRunner(backend) if batch.id.startswith(f"{PREFIX}-") else None
 
 
 @canary.hookimpl(tryfirst=True)
 def canary_resource_pool_fill(config: canary.Config) -> dict[str, Any] | None:
-    if config.getoption("dist_cmd") == "exec":
-        return None  # the batch's pool is in its configuration
     server = config.getoption("dist_server_url")
     if server is None:
         return None

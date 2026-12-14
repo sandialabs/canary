@@ -14,7 +14,7 @@ the batch finishes.  Use it when you have a set of machines that no scheduler ma
 and several people or sessions share.  If a scheduler such as Slurm or Flux manages
 the machines, use :doc:`/running/hpc/index` or :doc:`/running/flux/index`.
 
-:Commands: :ref:`canary dist status <canary-dist-status>`, :ref:`canary dist run <canary-dist-run>`, :ref:`canary dist exec <canary-dist-exec>`
+:Commands: :ref:`canary dist status <canary-dist-status>`, :ref:`canary dist run <canary-dist-run>`
 :Environment: ``CANARY_DIST_SERVER_URL``
 :See also: :doc:`/running/hpc/index`, :doc:`/concepts/resources`
 
@@ -96,20 +96,23 @@ as usual and then masks those the pool cannot run: a job that needs more than on
 and a job that needs more CPUs than ``--batch-width``.  Masked jobs are reported as
 such and are not run.
 
-The batch is the unit of checkout.  It asks for the largest CPU and GPU count any of its
-jobs needs, the server picks one machine, and all the batch's jobs run there.  The
-checkout is held for the batch's queue timeout plus twice its time limit, then released
-by the server if Canary has not given it back.  A batch that cannot start within the
-queue timeout fails; raise the timeout with ``--timeout queue=T``.
+The batch is the unit of checkout.  It asks for ``--batch-width`` CPUs and the largest
+count of each other resource any of its jobs needs, the server picks one machine, and all
+the batch's jobs run there.  The checkout is held for the batch's queue timeout plus twice
+its time limit, times the timeout multiplier (``--timeout multiplier=X``), then released
+by the server if Canary has not given it back.  A batch is a
+job of the session: ``canary status --meta`` lists the batches, and ``canary status``,
+``canary log`` and ``canary query job`` take a batch's id (``dist-3f2a91c``).
 
 How a batch runs
 ----------------
 
-On the machine the server chose, the batch runs ``canary dist exec --workspace DIR``,
-which runs the batch's jobs with the resources that were checked out and records their
-results in the session as usual.  You do not run it yourself.  The command runs from
-the batch's workspace under the session directory, so that directory must be visible at
-the same path on the remote machines, for example on a shared filesystem.
+On the machine the server chose, over ``ssh``, the batch runs
+``python3 -m canary_dist.exec DIR``, which runs the batch's jobs in a new session with
+the resources that were checked out.  ``DIR`` is the batch's directory under the session
+directory, so that directory must be visible at the same path on the remote machines, for
+example on a shared filesystem.  Run the same command to run a batch again by hand; it
+takes everything from ``DIR``, the environment the batch runs with included.
 
 Limitations
 -----------

@@ -202,10 +202,9 @@ batch, with its outcome (``canary_hpc.batchspec.record_unstarted``); core keeps 
 batch's jobs.  So a session's listing and counts (``get_results_for_session``, ``get_outcome_counts_for_session``)
 are the same rule in SQL as in memory.
 
-A distributed batch still runs under the plugin's own ``canary_runtests``: the session that
-submits it moves the batch's jobs into the launched session's directory first, and when the
-batch ends reads each job's lock and journals it, then ends any batch session left without
-an ended ``session.lock``.  A session with no parent is a root: only a root runs
+A distributed batch (``canary_dist``) is the same meta job, run on the host its job checks
+out of the pool server: the job's ``job.allocation`` record names the host and the
+server's transaction.  A session with no parent is a root: only a root runs
 ``canary_session_jobs``, ``canary_sessionstart`` and ``canary_sessionfinish``.
 
 A process finds the journal in ``CANARY_JOURNAL``, which each ``canary run`` sets to its own

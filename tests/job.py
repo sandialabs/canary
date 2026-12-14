@@ -267,6 +267,22 @@ def test_job_minimal_construction(spec: JobSpec, space):
     assert isinstance(job.variables, dict)
 
 
+def test_job_leases_its_resources_for_its_hard_limit(spec: JobSpec, space, monkeypatch):
+    from _canary import config
+
+    monkeypatch.setattr(config, "timeout_multiplier", lambda: 2.0)
+    job = Job(spec=spec, workspace=space)
+    assert job.resource_checkout_timeout() == 600.0
+
+
+def test_job_frees_the_whole_allocation_for_a_lease_to_be_checked_in(spec: JobSpec, space):
+    job = Job(spec=spec, workspace=space)
+    lease = {"metadata": {"transaction_id": "tx-1"}, "resources": {"cpus": [{"id": "0"}]}}
+    job.assign_resources(lease)
+    assert job.allocation["metadata"] == lease["metadata"]
+    assert job.free_resources() == lease
+
+
 def test_job_mask_override(spec: JobSpec, space):
     assert bool(spec.mask) is False
     job = Job(spec=spec, workspace=space)

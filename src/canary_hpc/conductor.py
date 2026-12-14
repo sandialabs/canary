@@ -11,16 +11,13 @@ from collections.abc import Mapping
 from graphlib import TopologicalSorter
 from pathlib import Path
 from typing import Any
-from typing import Callable
 from typing import Sequence
 from typing import TypedDict
 
 import hpc_connect
 
 import canary
-from _canary.core import jobjournal
 from _canary.core.execspace import ExecutionSpace
-from _canary.execution.context import ExecutionContext
 from _canary.history import HistoryStore
 
 from .argparsing import CanaryHPCResourceSetter
@@ -451,79 +448,69 @@ class CanaryHPCConductor:
             exact_final_estimate=bool(canary.config.getoption("hpc_batch_exact_estimate")),
         )
 
-        if not batch_specs:
-            raise ValueError(
-                "No test batches generated (this should never happen, "
-                "the default batching scheme should have been used)"
-            )
-        if missing := {c.id for c in jobs} - {c.id for b in batch_specs for c in b.jobs}:
-            raise ValueError(f"Jobs missing from batches: {', '.join(missing)}")
-        for spec in batch_specs:
-            spec.id = f"{self.backend.name}-{spec.id}"
-        key = canary.string.pluralize("batch", n=len(batch_specs))
-        fmt = "[bold]Generated[/] %d %s from %d jobs"
-        logger.info(fmt, len(batch_specs), key, len(jobs))
-        _log_batch_summary(batch_specs)
-        write_meta(
+        return batch_runners(
+            jobs,
+            batch_specs,
             session_dir,
-            session=session_dir.name,
             backend=self.backend.name,
-            batchspec=normalize_batching_spec(batchspec),
+            batchspec=batchspec,
             workers=workers,
             resources_per_node=resources_per_node,
-            batch_specs=batch_specs,
         )
-        graph = {spec.id: [d.id for d in spec.dependencies] for spec in batch_specs}
-        specmap = {spec.id: spec for spec in batch_specs}
-        batches: dict[str, BatchJob] = {}
-        for id in TopologicalSorter(graph).static_order():
-            spec = specmap[id]
-            workspace = ExecutionSpace(
-                root=session_dir, path=Path(spec.short_id), session=session_dir.name
-            )
-            dependencies = [batches[dep.id] for dep in spec.dependencies]
-            batches[id] = BatchJob(spec, workspace=workspace, dependencies=dependencies)
-        launch_in_sessions(list(batches.values()))
-        runners: dict[str, canary.Job] = {}
-        for batch in batches.values():
-            canary.config.pluginmanager.hook.canary_hpc_batch_setup(batch=batch)
-            deps = [runners[d.id] for d in batch.dependencies]
-            runners[batch.id] = batch_job(batch, backend=self.backend.name, dependencies=deps)
-        return list(runners.values())
 
 
-def batch_result_listener(context: "ExecutionContext") -> Callable[[Any], None]:
-    """An executor listener that records a batch's jobs when it ends.
-
-    The shared executor works with :class:`BatchJob` objects, so the default per-job
-    listener cannot be used directly.  When a batch finishes, each of its jobs is reloaded
-    from its ``testcase.lock`` and passed to :attr:`ExecutionContext.record
-    <_canary.execution.context.ExecutionContext.record>`, which journals it, with the
-    reason the batch knows for a job it left unfinished, and syncs the live view.  This
-    process's file of the batch's session is then closed, so a run of many batches holds
-    few files open.
-
-    In-progress state is not published from here: the session the batch launched journals
-    its jobs' transitions as they happen.
-    """
-
-    def listener(event: Any) -> None:
-        if event.name != "job_finished" or event.slot is None:
-            return
-        batch = event.slot.job
-        try:
-            for job in batch:
-                try:
-                    job.refresh()
-                except Exception:
-                    logger.debug("Failed to refresh job %s", job.short_id, exc_info=True)
-                context.record(job)
-        except Exception:
-            logger.exception("Failed to record results for batch %s", batch.short_id)
-        if batch.child_session:
-            jobjournal.close(batch.child_session)
-
-    return listener
+def batch_runners(
+    jobs: list["canary.Job"],
+    batch_specs: list[BatchSpec],
+    session_dir: Path,
+    *,
+    backend: str,
+    batchspec: BatchingSpec,
+    workers: int | None,
+    resources_per_node: dict[str, int],
+    prefix: str | None = None,
+) -> list["canary.Job"]:
+    """The job of each of *batch_specs* (the batches of *jobs*), which runs it on
+    *backend* in a session of its own.  Batch ids start with *prefix*, by default the
+    backend's name."""
+    if not batch_specs:
+        raise ValueError(
+            "No test batches generated (this should never happen, "
+            "the default batching scheme should have been used)"
+        )
+    if missing := {c.id for c in jobs} - {c.id for b in batch_specs for c in b.jobs}:
+        raise ValueError(f"Jobs missing from batches: {', '.join(missing)}")
+    for spec in batch_specs:
+        spec.id = f"{prefix or backend}-{spec.id}"
+    key = canary.string.pluralize("batch", n=len(batch_specs))
+    logger.info("[bold]Generated[/] %d %s from %d jobs", len(batch_specs), key, len(jobs))
+    _log_batch_summary(batch_specs)
+    write_meta(
+        session_dir,
+        session=session_dir.name,
+        backend=backend,
+        batchspec=normalize_batching_spec(batchspec),
+        workers=workers,
+        resources_per_node=resources_per_node,
+        batch_specs=batch_specs,
+    )
+    graph = {spec.id: [d.id for d in spec.dependencies] for spec in batch_specs}
+    specmap = {spec.id: spec for spec in batch_specs}
+    batches: dict[str, BatchJob] = {}
+    for id in TopologicalSorter(graph).static_order():
+        spec = specmap[id]
+        workspace = ExecutionSpace(
+            root=session_dir, path=Path(spec.short_id), session=session_dir.name
+        )
+        dependencies = [batches[dep.id] for dep in spec.dependencies]
+        batches[id] = BatchJob(spec, workspace=workspace, dependencies=dependencies)
+    launch_in_sessions(list(batches.values()))
+    runners: dict[str, canary.Job] = {}
+    for batch in batches.values():
+        canary.config.pluginmanager.hook.canary_hpc_batch_setup(batch=batch)
+        deps = [runners[d.id] for d in batch.dependencies]
+        runners[batch.id] = batch_job(batch, backend=backend, dependencies=deps)
+    return list(runners.values())
 
 
 class LegacyParserAdapter:

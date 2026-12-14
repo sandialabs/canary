@@ -168,11 +168,14 @@ relative, so adding jobs never reorders the ones already there.
 Batches
 ~~~~~~~
 
-The HPC backend subclasses the queue
-(:class:`canary_hpc.queue.ResourceQueue`). Its entries are batches, and a
-batch's cost is ``-(batch runtime * the largest CPU count in the batch)``.
-Batches are therefore also submitted largest first. Inside each batch, the
-session the batch launches orders its jobs with the core queue.
+A batch is a meta job in the core queue, costed like any job.  An HPC batch
+takes one CPU of the session's pool; a distributed batch checks out of the pool
+server (``canary_dist.adapter``, passed to ``default_runtests`` as the pool) one
+host with the batch's width in CPUs and as many of each other resource as its
+largest job needs.  The queue asks such a pool for a lease of the job's hard
+limit (``Job.resource_checkout_timeout``) and checks the whole allocation,
+metadata included, back in.  Inside each batch, the session the batch launches
+orders its jobs with the core queue.
 
 See also
 --------

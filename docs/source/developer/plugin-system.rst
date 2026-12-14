@@ -135,8 +135,11 @@ out.  ``canary status <id>``, ``canary log <id>`` and ``canary query job <id>`` 
 any job; ``canary status slurm`` lists every Slurm batch with its jobs.  The plugin journals
 the jobs a batch never started.
 
-The distributed and Flux plugins still replace ``canary_runtests``: each receives
-the ``Runner`` (the jobs plus an
+The distributed plugin batches the same way, with ids ``dist-…``, and runs each batch on
+the machine its job checks out of the pool server: its ``canary_runtests`` calls
+``default_runtests`` with the server as the pool, so core's queue does the checkout and the
+checkin, and the batch runs ``python3 -m canary_dist.exec``.  Flux still replaces
+``canary_runtests``: it receives the ``Runner`` (the jobs plus an
 :class:`~_canary.execution.context.ExecutionContext`) and runs them its own way.
 
 See also

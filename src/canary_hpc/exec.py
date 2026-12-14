@@ -36,8 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     return run_batch_dir(args.batch_dir)
 
 
-def run_batch_dir(path: str | os.PathLike[str]) -> int:
-    """Run the batch in the directory *path* and return its exit code."""
+def run_batch_dir(path: str | os.PathLike[str], source: str = "hpc-batch") -> int:
+    """Run the batch in the directory *path* and return its exit code.  Its configuration
+    must hold the pool its batch runner wrote, whose ``source`` is *source*."""
     from _canary.app import lifecycle
 
     from .batchspec import read_batch
@@ -55,12 +56,12 @@ def run_batch_dir(path: str | os.PathLike[str]) -> int:
     ctx = lifecycle.resume(batch_dir / "config.json")
     try:
         lifecycle.start(ctx)
-        return _run(batch_dir)
+        return _run(batch_dir, source)
     finally:
         lifecycle.shutdown(ctx)
 
 
-def _run(batch_dir: Path) -> int:
+def _run(batch_dir: Path, source: str) -> int:
     import canary
     from _canary.app.run import run_batch
     from _canary.core.job import EVENTS_FILE
@@ -70,8 +71,8 @@ def _run(batch_dir: Path) -> int:
 
     logger = canary.get_logger(__name__)
     pool = canary.config.resource_manager.get_pool()
-    if (source := pool.get_property("source")) != "hpc-batch":
-        raise ValueError(f"{batch_dir}: expected a batch resource pool, got one from {source!r}")
+    if (found := pool.get_property("source")) != source:
+        raise ValueError(f"{batch_dir}: expected a batch resource pool, got one from {found!r}")
     cfg = read_batch(batch_dir)
     assert cfg is not None
     batch: str = cfg["id"]

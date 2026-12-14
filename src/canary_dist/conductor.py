@@ -2,41 +2,38 @@
 #
 # SPDX-License-Identifier: MIT
 
-import logging
-import threading
-from graphlib import TopologicalSorter
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
 
 import hpc_connect
 
 import canary
-from _canary.core.execspace import ExecutionSpace
-from _canary.execution.queue_executor import ResourceQueueExecutor
 from _canary.execution.runtest import Runner
-from _canary.util.multiprocessing import SimpleQueue
+from _canary.execution.runtest import default_runtests
 from canary_hpc.batching import BatchingSpec
-from canary_hpc.batchspec import BatchJob as HPCBatchJob
-from canary_hpc.batchspec import BatchSpec
-from canary_hpc.batchspec import close_sessions
-from canary_hpc.batchspec import launch_in_sessions
-from canary_hpc.conductor import batch_result_listener
+from canary_hpc.conductor import batch_runners
 from canary_hpc.conductor import create_batch_specs
 
 from .adapter import DistributedResourcePoolAdapter
-from .batchspec import BatchJob
-from .queue import ResourceQueue
 
-global_lock = threading.Lock()
+if TYPE_CHECKING:
+    from _canary.resource_pool.rpool import ResourcePool
+
 logger = canary.get_logger(__name__)
+
+#: The hpc_connect backend dist batches are submitted with.
+BACKEND = "remote_subprocess"
+
+#: What a dist batch's id starts with, which tells its runner from HPC's on that backend.
+PREFIX = "dist"
 
 
 class DistributedPoolConductor:
     def __init__(self, *, server_url: str) -> None:
         logger.debug(f"Connecting to distributed pool at {server_url}")
-        hpc_connect.config.export()
-        self.backend: hpc_connect.Backend = hpc_connect.get_backend("remote_subprocess")
+        hpc_connect.get_backend(BACKEND)  # fail before any host is checked out
         self.dpool = DistributedResourcePoolAdapter(server_url=server_url)
         src = canary.config.resource_manager.get_property("source")
         if src != "canary-dist":
@@ -70,78 +67,57 @@ class DistributedPoolConductor:
     def canary_runtests_start(self, runner: Runner) -> None:
         logger.info(f"Connected to distributed pool at {self.dpool.server_url}")
 
-    @canary.hookimpl(tryfirst=True)
-    def canary_runtests(self, runner: Runner) -> bool:
-        """Run each test job in batches across the distributed pool."""
+    @canary.hookimpl
+    def canary_session_jobs(
+        self, jobs: list["canary.Job"], session_dir: Path
+    ) -> list["canary.Job"]:
+        """Batch *jobs* and return a job for each batch, which runs it on a host it checks
+        out of the pool."""
+        if not jobs:
+            return []
         width = canary.config.getoption("dist_batch_width") or 8
         if width <= 0:
             raise ValueError(f"dist batch width must be > 0, got {width}")
-
-        batching_spec = make_dist_batching_spec()
-
-        resource_capacity = self.dpool.max_capacity_by_type()
-        resource_capacity["cpus"] = int(width)
-        logger.trace(f"dist: batch width {width}, capacity {resource_capacity}")
-
+        batchspec = make_dist_batching_spec()
         batch_specs = create_batch_specs(
-            jobs=runner.jobs,
-            batchspec=batching_spec,
+            jobs=jobs,
+            batchspec=batchspec,
             cpus_per_node=width,
             workers=None,
             resources_per_node=None,
             exact_final_estimate=bool(canary.config.getoption("dist_batch_exact_estimate")),
         )
+        for spec in batch_specs:
+            spec.rparameters = batch_rparameters(spec.jobs, width)
+        return batch_runners(
+            jobs,
+            batch_specs,
+            session_dir,
+            backend=BACKEND,
+            batchspec=batchspec,
+            workers=None,
+            resources_per_node={"cpus": width},
+            prefix=PREFIX,
+        )
 
-        # set_batch_dependencies is called inside create_batch_specs
-        if not batch_specs:
-            raise ValueError("No test batches generated")
+    @canary.hookimpl(tryfirst=True)
+    def canary_runtests(self, runner: Runner) -> bool:
+        """Run the batches, checking each one's host out of the distributed pool."""
+        return default_runtests(runner, rpool=cast("ResourcePool", self.dpool))
 
-        fmt = "[bold]Generated[/] %d batches from %d jobs"
-        logger.info(fmt % (len(batch_specs), len(runner.jobs)))
 
-        root = runner.context.sessions_dir / runner.session
-        batches: dict[str, BatchJob] = {}
-        graph: dict[str, list[str]] = {}
-        specmap: dict[str, BatchSpec] = {}
-        for batch_spec in batch_specs:
-            graph[batch_spec.id] = [d.id for d in batch_spec.dependencies]
-            specmap[batch_spec.id] = batch_spec
-
-        ts = TopologicalSorter(graph)
-        for id in ts.static_order():
-            batch_spec = specmap[id]
-            path = batch_spec.short_id
-            workspace = ExecutionSpace(root=root, path=Path(path), session=runner.session)
-            dependencies = [batches[dep.id] for dep in batch_spec.dependencies]
-            batch = BatchJob(
-                batch_spec, workspace=workspace, dependencies=cast(list[HPCBatchJob], dependencies)
-            )
-            if width > batch.cpus:
-                batch.cpus = width
-            batches[batch.id] = batch
-        launch_in_sessions(list(batches.values()), runner.context.sessions_dir)
-
-        try:
-            queue = ResourceQueue(global_lock, resource_pool=self.dpool)  # type: ignore
-            queue.put(*batches.values())  # type: ignore
-        except Exception:
-            logger.exception("failed")
-            raise
-
-        executor = DistExecutor()
-        max_workers = runner.workers or -1
-        logger.trace(f"dist: dispatching {len(batches)} batch(es), max_workers={max_workers}")
-
-        try:
-            with ResourceQueueExecutor(
-                queue, executor, max_workers=max_workers, fail_fast=runner.fail_fast
-            ) as ex:
-                ex.add_listener(batch_result_listener(runner.context))
-                ex.run(backend=self.backend.name)
-        finally:
-            close_sessions(list(batches.values()))
-
-        return True
+def batch_rparameters(jobs: "list[canary.Job]", width: int) -> dict[str, int]:
+    """What a batch of *jobs* checks out: one host with *width* CPUs and as many of each
+    other resource as any one of them needs, since they run there in turn."""
+    counts: dict[str, int] = {"gpus": 0}
+    for job in jobs:
+        request = job.required_resources()
+        if len(request) != 1:
+            raise ValueError(f"Distributed execution does not support multi-node job {job}")
+        for rtype, count in request[0].totals().items():
+            counts[rtype] = max(counts.get(rtype, 0), count)
+    counts["cpus"] = width
+    return counts
 
 
 def export_splitter(arg: str) -> dict[str, Any]:
@@ -158,23 +134,6 @@ def export_splitter(arg: str) -> dict[str, Any]:
         else:
             export[item] = "==YES=="
     return export
-
-
-class DistExecutor:
-    """Class for running ``AbstractJob``."""
-
-    def __call__(self, batch: BatchJob, queue: SimpleQueue, **kwargs: Any) -> None:
-        # Ensure the config is loaded, since this may be called in a new subprocess
-        canary.config.ensure_loaded()
-        hpc = logging.getLogger("hpc_connect")
-        hpc.handlers.clear()
-        hpc.propagate = True
-        hpc.setLevel(logging.NOTSET)
-        backend_name = kwargs["backend"]
-        assert backend_name == "remote_subprocess"
-        backend = hpc_connect.get_backend(backend_name)
-        batch.setup()
-        batch.run(backend=backend, queue=queue)
 
 
 def make_dist_batching_spec() -> BatchingSpec:

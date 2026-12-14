@@ -1,7 +1,6 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-import copy
 import dataclasses
 import datetime
 import hashlib
@@ -13,7 +12,6 @@ from typing import Any
 from typing import Sequence
 from typing import cast
 
-import _canary.util.json_helper as json
 import canary
 from _canary.core import jobjournal
 from _canary.core.error import TestFailed
@@ -110,10 +108,7 @@ class BatchSpec:
         return [node_request]
 
 
-def launch_in_sessions(batches: "Sequence[BatchJob]", sessions_dir: Path | None = None) -> None:
-    """Give each batch a new session to run its jobs in and, with *sessions_dir*, move the
-    jobs there, so their lock files are where the batch's session puts them."""
-    from _canary.engine.engine import move_to_session
+def launch_in_sessions(batches: "Sequence[BatchJob]") -> None:
     from _canary.workspace.session import new_session_name
 
     taken: set[str] = set()
@@ -122,9 +117,6 @@ def launch_in_sessions(batches: "Sequence[BatchJob]", sessions_dir: Path | None 
             pass
         taken.add(name)
         batch.child_session = name
-        if sessions_dir is not None:
-            for job in batch.jobs:
-                move_to_session(job, sessions_dir / name)
 
 
 def batch_job(
@@ -267,13 +259,11 @@ def record_unstarted(batches: "Sequence[canary.Job]") -> None:
 
 
 def read_batch(batch_dir: Path) -> dict[str, Any] | None:
-    """What a batch directory says of its batch, in the form of ``batch.lock``: that file, or
-    the batch's job's lock file, or ``None`` if the directory holds neither."""
+    """What the lock file of the batch's job in *batch_dir* says of the batch, or ``None``
+    if the directory holds none."""
     import json as rawjson
 
     try:
-        if (lock := batch_dir / "batch.lock").exists():
-            return rawjson.loads(lock.read_text())
         data = rawjson.loads((batch_dir / "testcase.lock").read_text())
         spec = data["spec"]
         attrs = spec.get("attributes", {}).get("hpc", {})
@@ -400,7 +390,6 @@ class BatchJob(BaseJob):
         spec: BatchSpec,
         workspace: ExecutionSpace,
         dependencies: list["BatchJob"] | None = None,
-        backend_supports_dependencies: bool = False,
     ) -> None:
         super().__init__()
         self.spec = spec
@@ -408,16 +397,13 @@ class BatchJob(BaseJob):
         self.status: BatchStatus = BatchStatus(self.jobs)  # type: ignore[assignment]
         self.session = self.spec.session
         self.workspace = workspace
-        self.lockfile = self.workspace.joinpath("batch.lock")
         self.script = "submit.sh"
         self.stdout = "canary-out.txt"
         self.runtime: float = self.find_approximate_runtime()
         self.state = JobState()
-        self._allocation: dict[str, Any] = {"metadata": {}, "resources": {}, "state": "inactive"}
         self.jobid: str | None = None
         self.variables = {"CANARY_BATCH_ID": str(self.spec.id)}
         self.dependencies: list["BatchJob"] = dependencies or []
-        self.backend_supports_dependencies = backend_supports_dependencies
         #: When the scheduler (not canary) ended the allocation for a knowable
         #: reason -- e.g. it hit the Slurm ``--time`` wall (state ``TIMEOUT``) --
         #: this holds a short human-readable explanation.  It is used to give
@@ -433,8 +419,8 @@ class BatchJob(BaseJob):
         self.backend_name: str | None = None
         #: The session the batch runs its jobs in (:func:`launch_in_sessions`).
         self.child_session: str | None = None
-        #: The job the batch runs as (:func:`batch_of`).  It holds what ``batch.lock``
-        #: otherwise would, as its ``batch`` measurement.
+        #: The job the batch runs as (:func:`batch_of`); it keeps the batch's progress as
+        #: its ``batch`` measurement.
         self.job: "canary.Job | None" = None
         #: When the batch last wrote its output file.
         self.last_activity: float | None = None
@@ -494,14 +480,6 @@ class BatchJob(BaseJob):
     @property
     def gpus(self) -> int:
         return self.spec.rparameters["gpus"]
-
-    @property
-    def cpu_ids(self) -> list[str]:
-        return [str(_["id"]) for _ in self.resources.get("cpus", [])]
-
-    @property
-    def gpu_ids(self) -> list[str]:
-        return [str(_["id"]) for _ in self.resources.get("gpus", [])]
 
     def nodes_required(self) -> int:
         """Return number of scheduler nodes required to run jobs in this batch.
@@ -614,88 +592,24 @@ class BatchJob(BaseJob):
         """Deprecated alias of :meth:`wall_limit`."""
         return self.wall_limit(submit_args)
 
-    @property
-    def resources(self) -> dict[str, list[dict]]:
-        """resources is of the form::
-
-          resources[type] = [{"id": str, "slots": int}]
-
-        If the test required 2 cpus and 2 gpus, resources would look like::
-
-          resources = {
-              "cpus": [{"id": "1", "slots": 1}, {"id": "2", "slots": 1}],
-              "gpus": [{"id": "1", "slots": 1}, {"id": "2", "slots": 1}],
-          }
-
-        """
-        return {} if self._allocation["state"] == "inactive" else self._allocation["resources"]
-
-    @property
-    def allocation(self) -> dict[str, dict]:
-        return self._allocation
-
+    # A batch is not queued: its job (batch_job) is, and holds its resources and readiness.
     def assign_resources(self, arg: dict[str, dict]) -> None:
-        self._allocation.clear()
-        self._allocation.update(copy.deepcopy(arg))
-        self._allocation.setdefault("metadata", {})
-        self._allocation.setdefault("resources", {})
-        self._allocation["state"] = "active" if self._allocation["resources"] else "inactive"
+        raise NotImplementedError
 
     def free_resources(self) -> dict[str, dict]:
-        if self._allocation.get("state") != "active":
-            return {"metadata": {}, "resources": {}}
-        freed = copy.deepcopy(self._allocation)
-        freed.pop("state")
-        self._allocation["state"] = "inactive"
-        return freed
+        raise NotImplementedError
+
+    def refresh_readiness(self) -> None:
+        raise NotImplementedError
+
+    def is_runnable(self) -> bool:
+        raise NotImplementedError
+
+    def is_ready(self) -> bool:
+        raise NotImplementedError
 
     def required_resources(self) -> list["NodeRequest"]:
         return self.spec.required_resources()
-
-    def dependency_batches_submitted(self) -> bool:
-        return all(d.jobid is not None for d in self.dependencies)
-
-    def dependency_batches_complete(self) -> bool:
-        return all(d.state.is_done() for d in self.dependencies)
-
-    def refresh_readiness(self) -> None:
-        # If we're already done/running, nothing to do.
-        if self.state.is_done() or self.state.is_running():
-            return
-        # If backend supports deps, batch becomes "ready" once deps are submitted (or complete).
-        # Otherwise must wait for deps complete.
-        if not self.dependencies:
-            return  # ready immediately
-        if self.backend_supports_dependencies:
-            # ready to submit when dependencies have jobids OR are complete
-            if self.dependency_batches_submitted() or self.dependency_batches_complete():
-                return
-        else:
-            # no backend deps => must wait for complete
-            if self.dependency_batches_complete():
-                return
-        # not ready yet; remain pending
-        return
-
-    def is_runnable(self) -> bool:
-        if self.state.is_done():
-            return False
-        if self.status.is_skipped():
-            return False
-        # Nothing else makes a batch permanently unrunnable today
-        return True
-
-    def is_ready(self) -> bool:
-        if self.state.is_done() or self.state.is_running():
-            return False
-        if not self.is_runnable():
-            return False
-        if not self.dependencies:
-            return True
-        if self.backend_supports_dependencies:
-            return self.dependency_batches_submitted() or self.dependency_batches_complete()
-        else:
-            return self.dependency_batches_complete()
 
     def run(self, backend: "hpc_connect.Backend", queue: SimpleQueue | None = None) -> None:
         """Submit the batch and wait for it, reporting its events to *queue* if given."""
@@ -770,14 +684,6 @@ class BatchJob(BaseJob):
                 f"{queue_wait:.1f}s" if queue_wait is not None else "?",
                 f"{running:.1f}s" if running is not None else "?",
             )
-
-            # Mark allocation as released before the final save so that
-            # batch.lock reflects the correct state.  free_resources() will
-            # also be called by the ResourceQueue after run() returns, but
-            # that write happens outside this subprocess — ensuring we record
-            # "inactive" here prevents a stuck "active" state if that later
-            # write doesn't reach disk (e.g. worker process dies after return).
-            self._allocation["state"] = "inactive"
 
             try:
                 # Not the jobs: the child session's runners journaled and rendered each one
@@ -974,7 +880,7 @@ class BatchJob(BaseJob):
         return duration, running, time_in_queue
 
     def report(self) -> dict[str, Any]:
-        """How the batch is doing: the ``batch.lock`` fields recomputed on every save."""
+        """How the batch is doing, recomputed on every save."""
         tk = self.timekeeper
 
         def iso(t: float) -> str | None:
@@ -1024,84 +930,30 @@ class BatchJob(BaseJob):
             }
         return report
 
-    @staticmethod
-    def loadconfig(workspace: str) -> dict[str, Any]:
-        file = Path(workspace) / "batch.lock"
-        return json.loads(file.read_text())
-
-    def lock_data(self) -> dict[str, Any]:
-        """What ``batch.lock`` holds."""
-        data = {
-            "id": self.id,
-            "session": self.session,
-            "child_session": self.child_session,
-            "jobs": [{"id": job.id, "name": job.name} for job in self],
-            "files": {"script": str(self.script), "stdout": str(self.stdout)},
-            **self.progress(),
-        }
-        if self.last_activity is not None:
-            data["last_activity"] = self.last_activity
-        return data
-
     def progress(self) -> dict[str, Any]:
-        """What changes as the batch runs, of what ``batch.lock`` holds; the job of a batch
-        keeps it as its ``batch`` measurement, the rest being in its spec."""
+        """What changes as the batch runs: its job keeps it as its ``batch`` measurement."""
         return {
             "estimated_runtime": self.runtime,
             "schedule_metadata": self.spec.schedule_metadata,
             "status": serialize(self.status)["base"],
             "timekeeper": serialize(self.timekeeper),
             "measurements": serialize(self.measurements),
-            "allocation": serialize(self.allocation),
+            "allocation": serialize(self.job.allocation if self.job else {}),
             **self.report(),
         }
 
-    def setup(self) -> None:
-        if self.job is not None:
-            return
-        self.lockfile.parent.mkdir(parents=True, exist_ok=True)
-        self.lockfile.write_text(json.dumps(self.lock_data(), indent=2))
-
     def save(self, children: bool = True):
-        if self.job is not None:
-            # Journaled only when changed: the last activity, which changes on every poll,
-            # is a measurement of its own.
-            self.job.add_measurement("batch", self.progress(), replace=True)
-            if self.last_activity is not None:
-                self.job.add_measurement("last_activity", self.last_activity, replace=True)
-            try:
-                self.job.save()
-            except Exception:
-                logger.debug("Failed to save the job of batch %s", self.short_id, exc_info=True)
-            if children:
-                for job in self:
-                    job.save()
+        if self.job is None:
             return
-        # The batch subprocess finalizes concurrently with the parent session.
-        # If the parent removed this batch's directory (e.g. a workspace wipe),
-        # there is nothing to persist to; skip rather than crash on the write.
-        if not self.lockfile.parent.exists():
-            logger.debug("Skipping save for %s: batch directory no longer exists", self)
-            return
-        try:
-            cfg = json.loads(self.lockfile.read_text())
-        except FileNotFoundError:
-            logger.debug("Skipping save for %s: batch lockfile no longer exists", self)
-            return
-        cfg["status"] = serialize(self.status)["base"]
-        cfg["timekeeper"] = serialize(self.timekeeper)
-        cfg["measurements"] = serialize(self.measurements)
-        cfg["allocation"] = serialize(self.allocation)
-        cfg.update(self.report())
+        # Journaled only when changed: the last activity, which changes on every poll,
+        # is a measurement of its own.
+        self.job.add_measurement("batch", self.progress(), replace=True)
         if self.last_activity is not None:
-            cfg["last_activity"] = self.last_activity
+            self.job.add_measurement("last_activity", self.last_activity, replace=True)
         try:
-            json.safesave(self.lockfile, cfg)
-        except FileNotFoundError:
-            # The batch directory was removed between the checks above and the
-            # atomic replace.  Nothing left to persist to.
-            logger.debug("Skipping save for %s: batch directory vanished mid-write", self)
-            return
+            self.job.save()
+        except Exception:
+            logger.debug("Failed to save the job of batch %s", self.short_id, exc_info=True)
         if children:
             for job in self:
                 job.save()

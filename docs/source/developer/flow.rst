@@ -34,7 +34,7 @@ describes the packages named here.
      |                                   (--only), session timeout
      |     _retarget                     move unmasked jobs into the new session directory
      |     canary_session_jobs           a root session: a backend may return jobs that run
-     |                                   these (canary_hpc: a meta job per batch)
+     |                                   these (canary_hpc, canary_dist: a meta job per batch)
      |     canary_sessionstart           (a root session: one no batch launched)
      |
      '-- execute(session)
@@ -43,8 +43,9 @@ describes the packages named here.
              execution.runtest.canary_runtests(Runner)
                canary_runtests_start
                canary_runtests           first backend to answer wins:
-                 canary_dist / canary_flux, or
-                 default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool)
+                 canary_flux, or
+                 default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool);
+                                         canary_dist calls it with the pool server as the pool
                    JobExecutor per job:  canary_runteststart -> canary_runtest -> canary_runtest_finish
                    job events            -> ExecutionContext.record -> journal, live view
                canary_runtests_finish    (canary_hpc: journal the jobs a batch never started)
@@ -71,7 +72,8 @@ Points to know
   root, the session, cache and reports directories, and ``record``.
   ``default_runtests`` is registered ``trylast``, so a plugin backend runs
   first.
-* **A batch launches a session.** ``python3 -m canary_hpc.exec BATCH_DIR``,
+* **A batch launches a session.** ``python3 -m canary_hpc.exec BATCH_DIR`` (or
+  ``canary_dist.exec``),
   set up with ``lifecycle.resume`` from the batch's ``config.json`` alone, calls
   ``app.run_batch(spec_ids, workspace, parent=...)``, which runs the batch's
   specs with ``only="all"`` in a new session whose ``parent`` is the batch, its

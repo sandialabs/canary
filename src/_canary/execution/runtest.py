@@ -67,6 +67,7 @@ from ..util.returncode import compute_returncode
 from .queue import ResourceQueue
 
 if TYPE_CHECKING:
+    from ..resource_pool.rpool import ResourcePool
     from .context import ExecutionContext
     from .queue_executor import ExecutionEvent
 
@@ -263,20 +264,14 @@ def reconcile_unfinished_jobs(runner: Runner, *, interrupted: bool = False) -> i
 
 
 @hookimpl(trylast=True, specname="canary_runtests")
-def default_runtests(runner: Runner) -> bool:
-    """Run each test jobs in ``jobs``.
-
-    Args:
-      jobs: test jobs to run
-
-    Returns:
-      The session returncode (0 for success)
-
-    """
+def default_runtests(runner: Runner, rpool: "ResourcePool | None" = None) -> bool:
+    """Run *runner*'s jobs, checking their resources out of *rpool*, by default the
+    session's pool."""
     from .queue_executor import ResourceQueueExecutor
 
     try:
-        rpool = config.resource_manager.get_pool()
+        if rpool is None:
+            rpool = config.resource_manager.get_pool()
         store = HistoryStore.open(start=runner.context.root)
         queue = ResourceQueue(lock=global_lock, resource_pool=rpool, store=store)
         queue.put(*runner.jobs)  # type: ignore

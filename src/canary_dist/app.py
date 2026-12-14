@@ -76,8 +76,7 @@ class DistOptions(DistServerOptions):
         "--export=<variables>: Comma separated list of variables to propagate. "
         "Environment variable names may be specified to propagate the current value "
         "(e.g. '--export=SPAM') or specific values may be exported "
-        "(e.g. '--export=SPAM=eggs').  If the variable LOADEDMODULES is exported, the "
-        "the modules will be explicitly loaded on the remote host.",
+        "(e.g. '--export=SPAM=eggs').",
     )
 
     def __post_init__(self) -> None:

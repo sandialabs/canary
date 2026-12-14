@@ -149,29 +149,16 @@ class DistributedResourcePoolAdapter:
         except RuntimeError as exc:
             raise ResourceUnavailable(str(exc)) from exc
 
-    def max_count(self, type: str) -> int:
-        return max((counts.get(type, 0) for counts in self.resource_counts.values()), default=0)
+    def count(self, type: str) -> int:
+        """The slots of *type* over the eligible machines, as last read from the server."""
+        return sum(counts.get(type, 0) for counts in self.resource_counts.values())
 
-    def accommodates_remote(self, case: canary.TestCase) -> Outcome:
-        """Ask the server whether a case can be accommodated."""
-        try:
-            resources = _single_node_resources(case.required_resources())
-        except ResourceUnavailable as e:
-            return Outcome(False, reason=str(e))
-        try:
-            p = self.curl("/accommodates", data={"resources": resources})
-            data = self.parse_json_response(p)
-        except RuntimeError as exc:
-            return Outcome(False, reason=str(exc))
-        return Outcome(data["accommodates"], reason=data["reason"])
-
-    def accommodates(self, case: canary.TestCase) -> Outcome:
-        """Determine locally whether an eligible machine can accommodate case.
+    def accommodates(self, request: list[NodeRequest]) -> Outcome:
+        """Determine locally whether an eligible machine can accommodate *request*.
 
         This is an approximation based on the resource counts read during
         adapter initialization. Actual checkout is server-authoritative.
         """
-        request = case.required_resources()
         if len(request) != 1:
             return Outcome(
                 False, reason="Distributed resource pool does not support multi-node requests"
@@ -258,16 +245,22 @@ class DistributedResourcePoolAdapter:
         }
 
     def checkin(self, allocation: dict[str, Any]) -> None:
-        """Release a server-side distributed resource allocation."""
-        metadata = allocation.get("metadata", {})
-        transaction_id = metadata.get("transaction_id")
+        """Release a server-side distributed resource allocation.
 
+        A server that cannot be reached is logged, not raised: the queue would stop the
+        run for a lease the server expires on its own.
+        """
+        if not allocation.get("resources"):
+            return
+        transaction_id = allocation.get("metadata", {}).get("transaction_id")
         if not transaction_id:
             raise ValueError("Distributed allocation is missing metadata.transaction_id")
-
-        p = self.curl("/checkin", data={"transaction_id": transaction_id})
-        data = self.parse_json_response(p)
-
+        try:
+            p = self.curl("/checkin", data={"transaction_id": transaction_id})
+            data = self.parse_json_response(p)
+        except RuntimeError as exc:
+            logger.error(f"Failed to check in {transaction_id}; the server expires it: {exc}")
+            return
         if not data["success"]:
             logger.error(f"Failed to checkin resources for {transaction_id}")
 
@@ -313,23 +306,6 @@ class DistributedResourcePoolAdapter:
             return json.loads(p.stdout)
         except json.JSONDecodeError as exc:
             raise RuntimeError(f"Server returned non-JSON response: {p.stdout!r}") from exc
-
-    def max_capacity_by_type(self) -> dict[str, int]:
-        """Return max eligible per-machine capacity by resource type.
-
-        Distributed batches run on one remote host, so the relevant simulation
-        capacity is the largest per-host capacity available for each resource
-        type among currently eligible machines.
-        """
-        self.update_resource_counts()
-
-        capacity: dict[str, int] = {}
-
-        for counts in self.resource_counts.values():
-            for rtype, count in counts.items():
-                capacity[rtype] = max(capacity.get(rtype, 0), int(count))
-
-        return capacity
 
     def _machine_eligible(
         self,

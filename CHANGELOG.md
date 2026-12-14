@@ -59,7 +59,7 @@ Breaking changes:
   submitting canary; a hook can tell it by `case.spec.meta`.  Batches are submitted by
   canary's own executor, at most `--workers` at a time (10 by default, as before).  A plugin
   that batches implements the new `canary_session_jobs` hook rather than `canary_runtests`.  `TestBatch` is
-  `BatchJob`, and the old name still imports.  A distributed batch keeps `batch.lock`.
+  `BatchJob`, and the old name still imports.
 - **`canary hpc log`, `canary query batch` and `canary query batches` are removed.**  A
   batch is found like any job: `canary status slurm` lists every Slurm batch, each run with
   its jobs beneath it, and `canary status --meta` every batch's latest run in place of the
@@ -69,11 +69,21 @@ Breaking changes:
   same id; its directory is `sessions/<session>/<backend>-<7 hex>/`.  The event log of the
   canary a batch ran is its directory's `canary-events.log` (it was
   `.canary/logs/canary.<batch>.log`), and `canary log --events BATCH_ID` prints it.
+- **A distributed batch is a job of the session too, and `canary dist exec` is removed.**
+  `canary dist run` batches as HPC does: a batch's id is `dist-` and the sha256 of its jobs'
+  sorted ids, its directory `sessions/<session>/dist-<7 hex>/` holds its `testcase.lock` in
+  place of `batch.lock`, and `canary status --meta`, `canary log` and `canary query job`
+  find it.  On the host the server checked out, the batch runs
+  `python3 -m canary_dist.exec BATCH_DIR`, which takes everything from the directory: run it
+  again to rerun the batch by hand.  A batch checks out `--batch-width` CPUs and as many of
+  each other resource as its largest job needs (it was CPUs and GPUs only).  Variables
+  given with `--export` are written to the batch's `environment.json`, not its
+  `submit.sh`.
 - **`canary exec` is removed.**  `canary_flux.exec` runs its jobs through `app.exec_job`
   as before.  To see what a hook logs while jobs run, use `canary log --events`.
 - **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**
   `canary_finish` runs in every canary but those an HPC batch or a Flux job resumes from
-  the configuration they were given; a distributed batch's `canary dist exec` now runs it.
+  the configuration they were given.
 
 Other changes:
 

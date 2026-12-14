@@ -101,133 +101,17 @@ def make_batch(tmp_path: Path, jobs: list[FakeJob]) -> HPCBatch:
     return HPCBatch(spec=spec, workspace=workspace)
 
 
-def test_batch_initial_allocation_is_empty(tmp_path):
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    assert batch.allocation == {"metadata": {}, "resources": {}, "state": "inactive"}
-    assert batch.resources == {}
-    assert batch.cpu_ids == []
-    assert batch.gpu_ids == []
-
-
-def test_batch_assign_resources_stores_full_allocation(tmp_path):
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    allocation = {
-        "metadata": {"source": "test", "transaction_id": "abc123"},
-        "resources": {
-            "cpus": [
-                {"node": "node0", "id": "0", "slots": 1},
-                {"node": "node0", "id": "1", "slots": 1},
-            ],
-            "gpus": [{"node": "node0", "id": "0", "slots": 1}],
-        },
-    }
-
-    batch.assign_resources(allocation)
-
-    assert batch.resources == allocation["resources"]
-    assert batch.allocation["metadata"] == allocation["metadata"]
-    assert batch.allocation["state"] == "active"
-    assert batch.cpu_ids == ["0", "1"]
-    assert batch.gpu_ids == ["0"]
-
-
-def test_batch_assign_resources_deep_copies_allocation(tmp_path):
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    allocation = {
-        "metadata": {"source": "test"},
-        "resources": {"cpus": [{"node": "node0", "id": "0", "slots": 1}]},
-    }
-
-    batch.assign_resources(allocation)
-
-    allocation["metadata"]["source"] = "mutated"
-    allocation["resources"]["cpus"][0]["id"] = "99"
-
-    assert batch.allocation == {
-        "metadata": {"source": "test"},
-        "resources": {"cpus": [{"node": "node0", "id": "0", "slots": 1}]},
-        "state": "active",
-    }
-
-
-def test_batch_free_resources_returns_full_allocation_and_clears_batch(tmp_path):
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    allocation = {
-        "metadata": {"source": "distributed", "hostname": "worker01", "transaction_id": "abc123"},
-        "resources": {"cpus": [{"node": "worker01", "id": "0", "slots": 1}]},
-    }
-
-    batch.assign_resources(allocation)
-
-    returned = batch.free_resources()
-
-    assert returned == allocation
-    assert batch.allocation["metadata"] == allocation["metadata"]
-    assert batch.allocation["resources"] == allocation["resources"]
-    assert batch.allocation["state"] == "inactive"
-    assert batch.resources == {}
-
-
-def test_batch_free_resources_returns_deep_copy(tmp_path):
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    allocation = {
-        "metadata": {"source": "test"},
-        "resources": {"cpus": [{"node": "node0", "id": "0", "slots": 1}]},
-    }
-
-    batch.assign_resources(allocation)
-
-    returned = batch.free_resources()
-    returned["metadata"]["source"] = "mutated"
-    returned["resources"]["cpus"][0]["id"] = "99"
-
-    assert batch.allocation["metadata"] == allocation["metadata"]
-    assert batch.allocation["resources"] == allocation["resources"]
-    assert batch.allocation["state"] == "inactive"
-
-
-def test_batch_setup_writes_allocation_to_lockfile(tmp_path):
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    allocation = {
-        "metadata": {"source": "test", "transaction_id": "abc123"},
-        "resources": {"cpus": [{"node": "node0", "id": "0", "slots": 1}]},
-    }
-
-    batch.assign_resources(allocation)
-    batch.setup()
-
-    data = batch.loadconfig(str(batch.workspace.dir))
-
-    assert data["allocation"]["metadata"] == allocation["metadata"]
-    assert data["allocation"]["resources"] == allocation["resources"]
-    assert data["allocation"]["state"] == "active"
-    assert data["id"] == batch.id
-    assert data["session"] == batch.session
-    assert data["jobs"] == [{"id": "job-1", "name": "job-1"}]
-    assert data["state"] == "pending"
-    assert data["summary"] is None
-    assert data["files"]["script"].endswith("submit.sh")
-
-
-def test_finished_batch_lock_reports_times_and_what_did_not_pass(tmp_path):
+def test_finished_batch_reports_times_and_what_did_not_pass(tmp_path):
     jobs = [FakeJob(id="ok", outcome=Outcome.SUCCESS), FakeJob(id="bad", outcome=Outcome.FAILED)]
     batch = make_batch(tmp_path, jobs)
-    batch.setup()
     batch.jobid = "12345"
     batch.scheduler_termination = "hit the --time limit"
     batch.timekeeper._submitted = 100.0
     batch.timekeeper._started = 130.0
     batch.timekeeper._stopped = 190.0
     batch.timekeeper._finished = 190.0
-    batch.save(children=False)
 
-    data = batch.loadconfig(str(batch.workspace.dir))
+    data = batch.progress()
     assert data["state"] == "finished"
     assert data["scheduler"]["jobid"] == "12345"
     assert data["scheduler"]["termination"] == "hit the --time limit"
@@ -242,57 +126,6 @@ def test_batch_required_resources_is_submission_resource_only(tmp_path):
     )
 
     assert batch.required_resources()[0].resources == [{"type": "cpus", "slots": 1}]
-
-
-# ---------------------------------------------------------------------------
-# Fix #9b-1: allocation.state is "inactive" in the final batch.lock
-# ---------------------------------------------------------------------------
-
-
-def test_allocation_state_inactive_after_run_finally(tmp_path):
-    """After run() returns, _allocation['state'] must be 'inactive'.
-
-    The fix writes self._allocation['state'] = 'inactive' inside the run()
-    finally block before save(), so the on-disk batch.lock always reflects
-    the released state even if free_resources() (called by the ResourceQueue
-    after run() returns) never reaches disk.
-    """
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    # Simulate the ResourceQueue assigning resources (active state)
-    allocation = {
-        "metadata": {"source": "test"},
-        "resources": {"cpus": [{"node": "node0", "id": "0", "slots": 1}]},
-    }
-    batch.assign_resources(allocation)
-    assert batch._allocation["state"] == "active"
-
-    # Simulate what run() finally block does
-    batch._allocation["state"] = "inactive"
-    batch.setup()  # writes batch.lock
-    batch.save()
-
-    data = batch.loadconfig(str(batch.workspace.dir))
-    assert data["allocation"]["state"] == "inactive"
-
-
-def test_allocation_state_inactive_written_before_active_read(tmp_path):
-    """Verify the fix does not corrupt the allocation resources — only state changes."""
-    batch = make_batch(tmp_path, [FakeJob(id="job-1")])
-
-    allocation = {
-        "metadata": {"source": "test"},
-        "resources": {"cpus": [{"node": "node0", "id": "0", "slots": 1}]},
-    }
-    batch.assign_resources(allocation)
-
-    # Apply the fix
-    batch._allocation["state"] = "inactive"
-
-    # Resources dict is preserved; only state changed
-    assert batch._allocation["resources"] == allocation["resources"]
-    assert batch._allocation["metadata"] == allocation["metadata"]
-    assert batch._allocation["state"] == "inactive"
 
 
 # ---------------------------------------------------------------------------

@@ -68,7 +68,6 @@ class HPCConnectRunner:
             "backend": self.backend.name,
             "job_count": len(batch.jobs),
             "node_count": batch.nodes_required(),
-            "hostname": getattr(batch, "hostname", "") or "",
         }
 
     def batch_job_name(self, batch: "BatchJob") -> str:
@@ -601,6 +600,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
             error=str(batch.workspace.joinpath(batch.stdout)),
             workspace=batch.workspace.dir,
             submit_args=submit_args,
+            extensions=self.extensions(batch),
         )
         if all(b.jobid is not None for b in batch.dependencies):
             hpc_job = hpc_job.with_dependencies([b.jobid for b in batch.dependencies])  # type: ignore
@@ -636,6 +636,10 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                 pinned / 60.0,
                 estimated / 60.0,
             )
+
+    def extensions(self, batch: "BatchJob") -> dict[str, Any]:
+        """The backend-specific fields of the batch's ``hpc_connect.JobSpec``."""
+        return {}
 
     def canary_invocation(self, batch: "BatchJob") -> str:
         """The command that runs this batch; ``canary_hpc.exec`` takes the rest from the
