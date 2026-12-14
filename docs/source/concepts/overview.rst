@@ -69,7 +69,7 @@ Every job has a **status**: a category (``PASS``, ``FAIL``, ``ABORTED``, ``NOTRU
 Persistence
 -----------
 
-Specifications, results, and statuses are stored in ``.canary/workspace.sqlite3``, so you can rerun only the jobs that did not pass, query earlier sessions, and write reports at any time.  Read the data with ``canary status`` and ``canary query`` rather than opening the database.
+Specifications, results, and statuses are stored in ``.canary/var/lib/``, so you can rerun only the jobs that did not pass, query earlier sessions, and write reports at any time.  Read the data with ``canary status`` and ``canary query`` rather than opening the database.
 
 Reports
 -------

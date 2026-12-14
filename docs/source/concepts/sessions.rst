@@ -137,7 +137,7 @@ A session goes through these steps:
 
 1. Canary resolves the selected jobs into a dependency graph and writes ``session.lock`` and ``config.json``.
 2. Jobs run as their dependencies finish and the resources they need are free.
-3. Each job's status and measurements are saved to ``workspace.sqlite3`` as the job finishes.
+3. Each job's status and measurements are journaled as the job runs, and indexed in the workspace database.
 4. The ``TestResults`` view is refreshed.
 5. ``session.lock`` is rewritten with the final state, return code, and summary.
 

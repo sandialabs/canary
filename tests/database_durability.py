@@ -13,6 +13,14 @@ from _canary.persistence import database as dbmod
 from _canary.persistence.database import SCHEMA_VERSION
 from _canary.persistence.database import DatabaseVersionError
 from _canary.persistence.database import WorkspaceDatabase
+from _canary.util import layout
+
+
+def db_file(root: Path) -> Path:
+    """The database file of a workspace at *root*, its directory made."""
+    path = root / layout.DATABASE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def _pragma(db: WorkspaceDatabase, name: str):
@@ -59,7 +67,7 @@ def test_schema_version_recorded(tmp_path: Path):
 
 
 def test_newer_schema_is_refused(tmp_path: Path):
-    conn = sqlite3.connect(tmp_path / "workspace.sqlite3")
+    conn = sqlite3.connect(db_file(tmp_path))
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
     conn.commit()
     conn.close()
@@ -159,7 +167,7 @@ _LEGACY = {
 @pytest.mark.parametrize("layout", sorted(_LEGACY))
 def test_legacy_results_tables_are_migrated(tmp_path: Path, layout: str, with_rows: bool):
     ddl, insert, expected_total = _LEGACY[layout]
-    conn = sqlite3.connect(tmp_path / "workspace.sqlite3")
+    conn = sqlite3.connect(db_file(tmp_path))
     conn.execute(f"CREATE TABLE results ({ddl})")
     if with_rows:
         conn.execute(insert)
@@ -194,7 +202,7 @@ def test_legacy_results_tables_are_migrated(tmp_path: Path, layout: str, with_ro
 
 def test_failed_migration_leaves_database_untouched(tmp_path: Path, monkeypatch):
     ddl, insert, _ = _LEGACY["real_times_status_state"]
-    path = tmp_path / "workspace.sqlite3"
+    path = db_file(tmp_path)
     conn = sqlite3.connect(path)
     conn.execute(f"CREATE TABLE results ({ddl})")
     conn.execute(insert)
@@ -219,7 +227,7 @@ def test_failed_migration_leaves_database_untouched(tmp_path: Path, monkeypatch)
 
 def test_selections_self_fk_is_migrated(tmp_path: Path):
     # Schema written by 8093dda2..87f0d30a: a self-referential FK on a non-unique column.
-    conn = sqlite3.connect(tmp_path / "workspace.sqlite3")
+    conn = sqlite3.connect(db_file(tmp_path))
     conn.execute("CREATE TABLE specs (spec_id TEXT PRIMARY KEY, data TEXT NOT NULL)")
     conn.execute(
         "CREATE TABLE selections (tag TEXT, spec_id TEXT, PRIMARY KEY (tag, spec_id), "
@@ -262,7 +270,7 @@ def test_selections_self_fk_is_migrated(tmp_path: Path):
 def test_version_1_results_gain_records(tmp_path: Path):
     v1_ddl = dbmod.RESULTS_DDL.replace("records TEXT NOT NULL DEFAULT '[]',", "")
     assert v1_ddl != dbmod.RESULTS_DDL
-    conn = sqlite3.connect(tmp_path / "workspace.sqlite3")
+    conn = sqlite3.connect(db_file(tmp_path))
     conn.execute(v1_ddl.format(name="results"))
     values = ["a", "t", "t", "/r", "t.pyt", "s1", "t", "DONE", "PASS", "SUCCESS", "", 0]
     values += ['{"_submitted": 1.0}', "{}"]
@@ -285,7 +293,7 @@ def test_version_1_results_gain_records(tmp_path: Path):
 
 def test_opening_a_current_database_does_not_wait_for_a_writer(tmp_path: Path, monkeypatch):
     WorkspaceDatabase.create(tmp_path).close()
-    writer = sqlite3.connect(tmp_path / "workspace.sqlite3", isolation_level=None)
+    writer = sqlite3.connect(db_file(tmp_path), isolation_level=None)
     writer.execute("BEGIN IMMEDIATE")  # a running session mid-write
     real_connect = sqlite3.connect
     monkeypatch.setattr(
@@ -302,7 +310,7 @@ def test_opening_a_current_database_does_not_wait_for_a_writer(tmp_path: Path, m
 
 
 def test_a_migration_that_fails_journals_no_session_in_part(tmp_path: Path, monkeypatch):
-    conn = sqlite3.connect(tmp_path / "workspace.sqlite3")
+    conn = sqlite3.connect(db_file(tmp_path))
     conn.execute(dbmod.RESULTS_DDL.format(name="results"))
     for spec_id, session in (("a", "s1"), ("b", "s1"), ("c", "s2")):
         values = [spec_id, "t", "t", "/r", "t.pyt", session, "t", "DONE", "PASS", "SUCCESS"]

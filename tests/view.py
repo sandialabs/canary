@@ -14,7 +14,7 @@ from _canary.workspace.view import ViewSettings
 
 def _manager(tmp_path, when: str, **kwargs: Any) -> ViewManager:
     settings = ViewSettings(when=when)  # type: ignore[arg-type]
-    return ViewManager(root=tmp_path, cache_dir=tmp_path / "cache", settings=settings, **kwargs)
+    return ViewManager(root=tmp_path, run_dir=tmp_path / "run", settings=settings, **kwargs)
 
 
 def test_live_view_is_returned_by_start_for_the_caller_to_register(tmp_path):

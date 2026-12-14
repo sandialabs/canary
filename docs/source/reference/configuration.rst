@@ -163,7 +163,7 @@ discovery.  The full resolution order is:
 2. ``cache:dir`` configuration key
 3. Walk up the directory tree from the workspace for a ``WORKSPACE.TAG`` sentinel, then use
    ``<dir>/cache``
-4. Fall back to ``.canary/cache`` relative to the current directory
+4. Fall back to ``.canary/var/cache`` relative to the current directory
 
 This is primarily useful when multiple workspaces or HPC batch jobs share a single cache directory
 on a network filesystem.  See :ref:`basics-runtimes` for details on cache locking and concurrent

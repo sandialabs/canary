@@ -139,14 +139,16 @@
     "workspace": {
       "summary": "A Canary workspace is a persistent .canary directory containing generated specs, sessions, logs, cache, temporary files, and a SQLite database.",
       "layout": {
-        ".canary/workspace.sqlite3": "SQLite index/result/state store.",
+        ".canary/var/lib/workspace.sqlite3": "SQLite index/result/state store.",
+        ".canary/var/lib/journal": "The append-only journal the index is folded from.",
         ".canary/sessions/<session>/session.lock": "Session manifest and session-level state.",
         ".canary/sessions/<session>/<job-path>/testcase.lock": "The job and its run, written when it is set up and when it ends; a view of the journal, which canary does not read to learn state.",
         ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock": "An HPC batch's job (a meta job: never reported, its jobs are); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
-        ".canary/logs": "JSON log files.",
-        ".canary/cache": "Runtime caches: job timing cache, the registered view, and the view lock.",
-        ".canary/tmp": "Temporary files.",
-        ".canary/var/spool": "Result spool: job results waiting for the parent process to write them to the database."
+        ".canary/var/log": "JSON log files.",
+        ".canary/var/cache": "Caches that may be deleted: the job timing history.",
+        ".canary/etc/config.json": "Workspace configuration.",
+        ".canary/run": "Locks of live commands (in-use, view.lock).",
+        ".canary/tmp": "Temporary files."
       },
       "commands": {
         "init": "canary init",
@@ -492,7 +494,7 @@
           "fields": {
             "session.lock.root_at_creation": "Absolute workspace anchor path recorded when the session was created. Lock files name no path inside the workspace (sessions by name, jobs by exec path), so a moved workspace resolves; source paths under this root are moved with it.",
             "measurements.inputs": "Per-job staged input inventory captured during setup: source (absolute), dest (relative to the job directory), kind (link, copy or baseline), size, and sha256. --missing-inputs checks each source when asked, where it is now (paths:remap rules, else moved with the workspace when it was inside the source tree), and gives exists_now, recorded_source, the snapshot path, and the job and session.",
-            "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/config.json) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location -i/-s (--remap none shows paths as recorded)."
+            "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/etc/config.json) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location -i/-s (--remap none shows paths as recorded)."
           },
           "commands": [
             "canary location ID --json",

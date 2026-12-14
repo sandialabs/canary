@@ -48,7 +48,7 @@ def test_a_finished_jobs_lock_is_rendered_from_the_journal_alone(tmp_path):
     cp = run_in_process(tmp_path, "run", "-w", ".")
     assert cp.returncode == 0, cp.stderr
     root = tmp_path / ".canary"
-    assert not list((root / "journal" / "inflight").glob("*/*"))
+    assert not list((root / "var/lib/journal" / "inflight").glob("*/*"))
     locks = list((root / "sessions").glob("*/*/testcase.lock"))
     assert len(locks) == 3
     (down,) = [json.loads(p.read_text()) for p in locks if p.parent.name == "down"]
@@ -60,7 +60,9 @@ def test_a_finished_jobs_lock_is_rendered_from_the_journal_alone(tmp_path):
         stored = json.loads(lock.read_text())
         lock.unlink()
         session, job_id = stored["workspace"]["session"], stored["spec"]["id"]
-        job = jobjournal.job_from_journal(root / "journal", root / "sessions", session, job_id)
+        job = jobjournal.job_from_journal(
+            root / "var/lib/journal", root / "sessions", session, job_id
+        )
         assert job is not None
         rendered = json.loads(json_helper.dumps(job))
         for key in stored:
@@ -131,8 +133,10 @@ def test_every_rank_of_an_mpi_job_adding_records_is_kept(tmp_path):
     assert ranks == list(range(64))
     assert all(stored["measurements"][f"rank{i}"] == i for i in range(64))
     assert stored["measurements"]["shared"] in range(64)  # one rank's: which is undefined
-    assert not list((root / "journal" / "inflight").iterdir())  # the runner moved the ranks'
-    ix = JournalIndex(root / "workspace.sqlite3", root / "journal")
+    assert not list(
+        (root / "var/lib/journal" / "inflight").iterdir()
+    )  # the runner moved the ranks'
+    ix = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal")
     assert not ix.catch_up().invalid
     rows = [r for r in ix.rows(J.RECORDS) if r[J.RECORDS.columns.index("kind")] == "rank"]
     assert len(rows) == 64

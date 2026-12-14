@@ -384,7 +384,7 @@ class Engine:
         logger.trace(f"execute: session {s.name} parent={s.parent} view={view_t}")
         view_manager = ViewManager(
             root=ws.root.parent,
-            cache_dir=ws.cache_dir,
+            run_dir=ws.run_dir,
             settings=view_t,
             jobs=s.jobs,
             load_jobs=ws.load_jobs,

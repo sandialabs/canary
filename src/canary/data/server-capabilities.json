@@ -36,7 +36,7 @@
     "behavior": {
       "environment": "Work runs in the server's environment as of `canary server start`; only the envelope's env is added.",
       "workspace_targeting": "Every request works on the server's workspace: run with only=failed and no pathspec reruns its failures; job ids are its jobs.",
-      "protected": "canary rm and canary run -w are refused while the workspace is in use (a server, or any canary run/collect/select/rebaseline, holds a shared flock on .canary/in-use; it is released when the holder exits, even by SIGKILL). If the workspace disappears the server exits.",
+      "protected": "canary rm and canary run -w are refused while the workspace is in use (a server, or any canary run/collect/select/rebaseline, holds a shared flock on .canary/run/in-use; it is released when the holder exits, even by SIGKILL). If the workspace disappears the server exits.",
       "recovery": "On restart, work a dead server was running ends failed; queued work and inbox files dropped while it was down run in order.",
       "retention": "At start, finished requests and rejected/ entries older than server:retain_days (7) are removed.",
       "allowed_roots": "Paths in a request body (pathspec, roots, from_root, rebaseline targets) must resolve inside the workspace or under server:allowed_roots (name -> path), else 403. Results show the absolute record paths (file_root, exec_dir) relative to the workspace, as name:path under an allowed root, or as \u2026/name; file_path and exec_path are relative and shown as they are.",

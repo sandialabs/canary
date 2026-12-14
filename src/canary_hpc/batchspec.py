@@ -366,13 +366,14 @@ def pack_session(batch: "BatchJob") -> None:
     batch's job ended, so every process that wrote the session, on any host, has exited."""
     from _canary.core import jobjournal
     from _canary.persistence.journal_index import JournalIndex
+    from _canary.util import layout
 
     if not batch.child_session or not batch.jobs:
         return
     try:
         directory = jobjournal.journal_dir(batch.jobs[0])
         if directory is not None:
-            index = JournalIndex(directory.parent / "workspace.sqlite3", directory)
+            index = JournalIndex(directory.parent / Path(layout.DATABASE).name, directory)
             index.finish_session(batch.child_session, other_hosts=True)
     except Exception:
         logger.exception("Failed to pack the session of batch %s", batch.short_id)

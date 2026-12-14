@@ -13,10 +13,14 @@ workspace_tag = "WORKSPACE.TAG"
 workspace_breadcrumbs = (
     workspace_tag,
     "VERSION",
+    "etc",
+    "var",
+    "run",
+    "sessions",
+    # an earlier layout's
     "workspace.sqlite3",
     "config.json",
     "config.yaml",
-    "sessions",
     "cache",
     "logs",
 )

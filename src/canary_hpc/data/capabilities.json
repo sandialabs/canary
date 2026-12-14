@@ -30,7 +30,7 @@
         "batch_job": ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock  -- the batch's job (a meta job); its batch measurement is the batch record",
         "batch_script": ".canary/sessions/<session>/<backend>-<id prefix>/submit.sh",
         "batch_stdout": ".canary/sessions/<session>/<backend>-<id prefix>/canary-out.txt",
-        "note": "Batch directories are session-scoped artifacts under .canary/sessions/, not under .canary/cache/."
+        "note": "Batch directories are session-scoped artifacts under .canary/sessions/, not under .canary/var/cache/."
       }
     },
     "execution": {
@@ -62,7 +62,7 @@
       "multi_node": "Batches may request multiple scheduler nodes when jobs require multiple Canary nodes."
     },
     "debug_logging": {
-      "summary": "Run with --debug or -v -v to enable DEBUG-level logging captured in .canary/logs/canary.0.log.",
+      "summary": "Run with --debug or -v -v to enable DEBUG-level logging captured in .canary/var/log/canary.0.log.",
       "logged_at_debug": [
         "Batch workspace root path",
         "Per-batch workspace directory, job count, and dependency count at creation",

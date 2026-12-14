@@ -4,6 +4,15 @@
 
 Breaking changes:
 
+- **The workspace follows the Linux filesystem hierarchy, and a canary reads only a
+  workspace of its own layout.**  `config.json` is `etc/config.json`; the journal,
+  `workspace.sqlite3` and the registered view are in `var/lib/`; the timing history
+  (`cache/jobs`) is in `var/cache/`; the logs are in `var/log/`; the in-use and view
+  locks are in `run/`; `sessions/` and `tmp/` are where they were.  `VERSION` is `2.0.0`.
+  A workspace an earlier canary made is refused with a message: keep using it with that
+  canary, or start a new one with `canary run -w`.  `canary rm` removes either.  An
+  archive (`canary archive`) now holds the journal.
+
 - **`testcase.lock` is written when a job is set up and when it ends, and nothing else.**
   It no longer follows a running job (use `canary query job`), and writing to it changes
   nothing canary keeps.  `canary.get_instance().open()` and `canary annotate` inside a job
@@ -71,9 +80,9 @@ Other changes:
   `INTERRUPTED`; it was `crashed`, with the error `StopExecution`.
 - **`--fail-fast` with an HPC or distributed backend no longer crashes** with
   `'BatchStatus' object has no attribute 'is_diffed'`.
-- **Runs also record each job's state, measurements and records in `.canary/journal`,**
+- **Runs also record each job's state, measurements and records in `.canary/var/lib/journal`,**
   one append-only file per process under `inflight/<session>/` while it runs and
-  `completed/<session>/` after, merged into one file when the session ends, and index them
+  `completed/<month>/` after, merged into one file when the session ends, and index them
   in the workspace database.  `status`, `find`, `list`, `log`, the API, the TUI and the
   HTML report read job state from that index, through the views `job_results` and
   `job_latest_results`, which have the columns of `results`; the first command run in an

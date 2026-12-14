@@ -26,7 +26,7 @@ Canary reads configuration from these sources.  Each overrides the ones above it
 1. Built-in defaults.
 2. The site file, ``etc/canary/config.yaml`` under the Python environment's prefix (``CANARY_SITE_CONFIG`` names another file).
 3. The global file, ``~/.config/canary.yaml`` (``CANARY_GLOBAL_CONFIG`` names another file).  If ``XDG_CONFIG_HOME`` is set and ``$XDG_CONFIG_HOME/canary/config.yaml`` exists, that file is used instead.
-4. The workspace file, ``.canary/config.json``.
+4. The workspace file, ``.canary/etc/config.json``.
 5. A file named with ``canary -f FILE``.
 6. ``-c`` and ``-e`` on the command line.
 

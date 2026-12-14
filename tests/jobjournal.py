@@ -37,7 +37,7 @@ def test_each_process_journals_a_change_once(tmp_path):
     (tmp_path / "job.pyt").write_text(JOB)
     assert canary(tmp_path, "run", "-w", ".").returncode != 0
     root = tmp_path / ".canary"
-    records = list(journal.iter_records(root / "journal"))
+    records = list(journal.iter_records(root / "var/lib/journal"))
 
     states = [r for r in records if r["kind"] == J.JOB_STATE]
     by_writer = collections.defaultdict(list)
@@ -55,7 +55,7 @@ def test_each_process_journals_a_change_once(tmp_path):
     assert len(answer) == 1
     assert {r["payload"]["value"] for r in answer} == {42}
 
-    ix = JournalIndex(root / "workspace.sqlite3", root / "journal")
+    ix = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal")
     (row,) = ix.rows(J.LATEST)
     assert column(J.LATEST, row, "phase") == "DONE"
     assert column(J.LATEST, row, "status") == "FAILED"
@@ -73,7 +73,7 @@ def test_a_rerun_in_a_new_session_is_a_second_run(tmp_path):
     canary(tmp_path, "run", "-w", ".")
     canary(tmp_path, "run", "--only", "failed", ".")
     root = tmp_path / ".canary"
-    rows = JournalIndex(root / "workspace.sqlite3", root / "journal").rows(J.LATEST)
+    rows = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal").rows(J.LATEST)
     assert len(rows) == 2 and len({column(J.LATEST, r, "session") for r in rows}) == 2
 
 
@@ -85,25 +85,25 @@ def test_annotating_a_finished_run_journals_an_annotation(tmp_path):
     )
     assert run.returncode == 0, run.stderr
     root = tmp_path / ".canary"
-    ix = JournalIndex(root / "workspace.sqlite3", root / "journal")
+    ix = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal")
     ix.catch_up()
     sources = collections.Counter(column(J.RECORDS, r, "source") for r in ix.rows(J.RECORDS))
     assert sources["annotation"] == 2  # the note, and the record of the measurement
     names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
     assert "verdict" in names
-    (session,) = journal.sessions(root / "journal", "completed")
-    (pack,) = journal.files(root / "journal", "completed", session)
-    assert pack.name.startswith("pack-")
+    (session,) = journal.sessions(root / "var/lib/journal", "completed")
+    (pack,) = journal.files(root / "var/lib/journal", "completed", session)
+    assert pack.name.startswith(f"{session}~pack-")
 
 
 def test_an_ended_session_is_one_pack(tmp_path):
     (tmp_path / "job.pyt").write_text(JOB)
     canary(tmp_path, "run", "-w", ".")
-    directory = tmp_path / ".canary" / "journal"
+    directory = tmp_path / ".canary" / "var/lib/journal"
     assert journal.sessions(directory, "inflight") == []
     (session,) = journal.sessions(directory, "completed")
     (pack,) = journal.files(directory, "completed", session)
-    assert pack.name.startswith("pack-")
+    assert pack.name.startswith(f"{session}~pack-")
 
 
 def test_removing_a_session_removes_its_journal(tmp_path):
@@ -111,11 +111,11 @@ def test_removing_a_session_removes_its_journal(tmp_path):
     canary(tmp_path, "run", "-w", ".")
     canary(tmp_path, "run", "--only", "failed", ".")
     root = tmp_path / ".canary"
-    first, second = journal.sessions(root / "journal", "completed")
+    first, second = journal.sessions(root / "var/lib/journal", "completed")
     run = canary(tmp_path, "rm", "--session", first)
     assert run.returncode == 0, run.stderr
-    assert journal.sessions(root / "journal", "completed") == [second]
-    rows = JournalIndex(root / "workspace.sqlite3", root / "journal").rows(J.LATEST)
+    assert journal.sessions(root / "var/lib/journal", "completed") == [second]
+    rows = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal").rows(J.LATEST)
     assert [column(J.LATEST, r, "session") for r in rows] == [second]
 
 
@@ -138,11 +138,11 @@ def test_a_second_value_is_journaled_and_loses_to_the_first(tmp_path):
     root = tmp_path / ".canary"
     values = {
         (r["payload"]["value"], r["payload"]["action"])
-        for r in journal.iter_records(root / "journal")
+        for r in journal.iter_records(root / "var/lib/journal")
         if r["kind"] == J.JOB_MEASUREMENT and r["payload"]["name"] == "answer"
     }
     assert values == {(42, J.SET), (41, J.OVERRULED), (43, J.OVERRULED)}
-    ix = JournalIndex(root / "workspace.sqlite3", root / "journal")
+    ix = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal")
     (value,) = [
         column(J.MEASUREMENTS, m, "value")
         for m in ix.rows(J.MEASUREMENTS)

@@ -38,7 +38,7 @@ they use the files described in :doc:`/automation/server/requests`.
    queued for the next server.  SIGINT, SIGTERM and SIGHUP stop the server the same way.
 
 While a server runs -- or any ``canary run``, ``collect``, ``select`` or ``rebaseline`` --
-the workspace is *in use* (a shared ``flock`` on ``.canary/in-use``), and ``canary rm``
+the workspace is *in use* (a shared ``flock`` on ``.canary/run/in-use``), and ``canary rm``
 and ``canary run -w`` refuse to remove it.  The lock goes away with its holder, however
 it exits, so a crashed server never leaves the workspace locked.  If the workspace
 disappears anyway, the server kills the running request and exits without recreating

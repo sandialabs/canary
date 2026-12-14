@@ -96,7 +96,7 @@ def test_create_and_load_workspace(chdir_tmp):
     assert ws.cache_dir.exists()
     assert ws.tmp_dir.exists()
     assert ws.logs_dir.exists()
-    assert (ws.root / "workspace.sqlite3").exists()
+    assert (ws.root / "var/lib/workspace.sqlite3").exists()
 
     ws2 = Workspace.load(root)
     assert ws2.root == ws.root
@@ -529,7 +529,7 @@ def test_latest_view_survives_unknown_view_settings_key(tmp_path):
     # Write a normal view cache, then inject an unknown key into the persisted
     # ViewSettings payload to emulate a cache from an incompatible version.
     ws.register_view(ResultsView(root=proj.parent, settings=ViewSettings()))
-    cache = ws.cache_dir / "view"
+    cache = ws.root / "var/lib/view.json"
     raw = stdlib_json.loads(cache.read_text())
     raw["settings"]["reports"] = ["html", "json"]
     cache.write_text(stdlib_json.dumps(raw, indent=2))
@@ -596,7 +596,7 @@ def test_create_persists_plugin_path_relative_to_anchor(tmp_path):
     # Pass the plugin as an ABSOLUTE path, as a host shell would.
     _create_with_plugins(proj, [str(proj / "analysis" / "reverify.py")])
 
-    cfg = json.loads((proj / ".canary" / "config.json").read_text())
+    cfg = json.loads((proj / ".canary" / "etc/config.json").read_text())
     assert cfg["canary"]["plugins"] == [{"name": "reverify", "path": "analysis"}]
 
 
@@ -605,7 +605,7 @@ def test_create_keeps_module_name_plugin_verbatim(tmp_path):
     proj.mkdir()
     _create_with_plugins(proj, ["mypkg.hooks"])
 
-    cfg = json.loads((proj / ".canary" / "config.json").read_text())
+    cfg = json.loads((proj / ".canary" / "etc/config.json").read_text())
     assert cfg["canary"]["plugins"] == [{"name": "mypkg.hooks"}]
 
 
@@ -617,7 +617,7 @@ def test_create_persists_directory_plugin_as_name_plus_parent_path(tmp_path):
 
     _create_with_plugins(proj, [str(pkg)])
 
-    cfg = json.loads((proj / ".canary" / "config.json").read_text())
+    cfg = json.loads((proj / ".canary" / "etc/config.json").read_text())
     assert cfg["canary"]["plugins"] == [{"name": "myplug", "path": "plugins"}]
 
 
@@ -632,7 +632,7 @@ def test_create_does_not_persist_session_plugins(tmp_path):
         config._config.bootstrap = {"config_mods": {"debug": True}, "plugins": ["mypkg.hooks"]}
         Workspace.create(proj)
 
-    cfg = json.loads((proj / ".canary" / "config.json").read_text())
+    cfg = json.loads((proj / ".canary" / "etc/config.json").read_text())
     assert cfg["canary"] == {"debug": True}
 
 
@@ -674,7 +674,7 @@ def test_stale_persisted_plugin_warns_and_does_not_crash(tmp_path, monkeypatch):
     proj.mkdir()
     _create_with_plugins(proj, [])
     # Inject plugins that cannot possibly load (missing file + bogus module).
-    (proj / ".canary" / "config.json").write_text(
+    (proj / ".canary" / "etc/config.json").write_text(
         json.dumps(
             {
                 "canary": {
@@ -790,7 +790,7 @@ def test_run_wipe_detaches_untagged_workspace_occupant(chdir_tmp, monkeypatch):
 
     canary_dir = chdir_tmp / ".canary"
     (canary_dir / "sessions").mkdir(parents=True)
-    (canary_dir / "logs").mkdir()
+    (canary_dir / "var/log").mkdir(parents=True)
     (canary_dir / "sessions" / "keep.txt").write_text("partial delete")
     detached: list[Path] = []
 
@@ -876,16 +876,16 @@ def test_archive_workspace_dereferences_symlinks(tmp_path):
     root.mkdir()
     ws = Workspace.create(root)
 
-    target = ws.root / "logs" / "target.txt"
+    target = ws.root / "var/log" / "target.txt"
     target.write_text("payload")
-    link = ws.root / "logs" / "link.txt"
+    link = ws.root / "var/log" / "link.txt"
     link.symlink_to(target.name)
 
     archive = tmp_path / "workspace.tar.gz"
     ws.archive(archive)
 
     with tarfile.open(archive, "r:gz") as tf:
-        member = tf.getmember(f"{ws.root.name}/logs/link.txt")
+        member = tf.getmember(f"{ws.root.name}/var/log/link.txt")
         assert member.isfile()
         assert not member.issym()
         extracted = tf.extractfile(member)
@@ -998,30 +998,14 @@ def test_archive_command_passes_only_and_exclude(tmp_path, monkeypatch):
     assert called == {"dest": archive, "only": "failed", "exclude": ["*.exo*"]}
 
 
-def test_a_legacy_config_yaml_is_converted_to_config_json_once(tmp_path):
-    from _canary.config.config import ConfigError
-    from _canary.config.config import local_config_file
+def test_a_workspace_of_an_earlier_layout_is_refused_but_can_be_removed(tmp_path):
+    from _canary.util import layout
 
-    proj = tmp_path / "old"
+    proj = tmp_path / "project"
     proj.mkdir()
-    _create_with_plugins(proj, [])
-    dot = proj / ".canary"
-    (dot / "config.json").unlink()
-    (dot / "config.yaml").write_text(
-        "canary:\n  paths:\n    remap:\n    - from: /a\n      to: /b\n"
-    )
-    assert local_config_file(dot) == dot / "config.json"
-    assert not (dot / "config.yaml").exists()
-    assert json.loads((dot / "config.json").read_text()) == {
-        "canary": {"paths": {"remap": [{"from": "/a", "to": "/b"}]}}
-    }
-    # Once converted, config.json is the file: a config.yaml written later is not read.
-    (dot / "config.yaml").write_text("canary: {}\n")
-    local_config_file(dot)
-    assert json.loads((dot / "config.json").read_text())["canary"]["paths"]
-    # A legacy file that is not YAML stops with an error naming it.
-    (dot / "config.json").unlink()
-    (dot / "config.yaml").write_text("canary: [unclosed\n")
-    with pytest.raises(ConfigError, match="config.yaml"):
-        local_config_file(dot)
-    assert (dot / "config.yaml").exists()
+    Workspace.create(path=proj)
+    (proj / ".canary" / "VERSION").write_text("1.0.0")
+    with pytest.raises(layout.IncompatibleWorkspaceError, match="use an earlier canary"):
+        Workspace.load(proj)
+    assert Workspace.remove(proj) is not None
+    assert not (proj / ".canary").exists()

@@ -77,29 +77,31 @@ On completion of ``canary run``, a "view" of the latest test results is created 
 Workspace directory structure
 ------------------------------
 
-The ``.canary/`` directory has the following internal layout:
+The ``.canary/`` directory follows the Linux filesystem hierarchy: ``etc`` holds the
+configuration, ``var/lib`` the state that cannot be rebuilt, ``var/cache`` what can be
+deleted at the cost of recomputing it, ``var/log`` the logs and ``run`` the locks of live
+commands:
 
 .. code-block:: text
 
    .canary/
    ├── WORKSPACE.TAG          # Workspace anchor (do not edit)
-   ├── VERSION                # Workspace format version (do not edit)
-   ├── config.json            # Workspace-specific configuration (safe to edit)
-   ├── workspace.sqlite3      # Main database (do not edit manually)
-   ├── journal/               # What happened to each job, append-only (do not edit)
-   │   ├── inflight/          # Sessions being written now
-   │   └── completed/         # Finished sessions, one file each
+   ├── VERSION                # Workspace layout version (do not edit)
+   ├── etc/
+   │   └── config.json        # Workspace-specific configuration (safe to edit)
+   ├── var/
+   │   ├── lib/
+   │   │   ├── journal/       # What happened to each job, append-only (do not edit)
+   │   │   ├── workspace.sqlite3   # Database (do not edit manually)
+   │   │   └── view.json      # Where the latest TestResults view is
+   │   ├── cache/             # Job timing history, for scheduling (may be deleted)
+   │   └── log/               # Canary diagnostic logs
+   ├── run/                   # Locks held while commands use the workspace
    ├── sessions/              # One subdirectory per execution run
    │   └── {session_name}/
    │       ├── session.lock   # Session manifest
    │       └── {job_dirs}/    # Per-job execution directories
-   ├── cache/
-   │   ├── jobs/              # Job timing history (for adaptive scheduling)
-   │   └── view               # Reference to latest TestResults view
-   ├── in-use/                # Lock held while a command uses the workspace
-   ├── logs/                  # Canary diagnostic logs
-   ├── tmp/                   # Temporary files (managed automatically)
-   └── var/                   # Runtime state, such as event spools (managed automatically)
+   └── tmp/                   # Temporary files (managed automatically)
 
 Key files and directories:
 
@@ -107,24 +109,31 @@ Key files and directories:
   Marks this directory as a ``canary`` workspace.  Enables workspace discovery
   when traversing directory trees.  Do not edit.
 
-``workspace.sqlite3``
-  The SQLite database storing all persistent ``canary`` data: job specifications
-  (``specs`` table), execution results (the ``results`` view, an index of
-  ``journal/`` that ``canary`` rebuilds when it needs to), tagged selections
-  (``selections`` table), dependency relationships (``spec_deps`` table), and
-  source-file/view mappings (``specs_meta`` table).  Use ``canary`` commands to
-  query or modify this data — do not edit the file directly.
+``VERSION``
+  The layout's version.  A canary reads only workspaces of its own major version, and
+  refuses one of another: use the canary that made it, or start a new workspace with
+  ``canary run -w``.  ``canary rm`` removes a workspace of any version.
 
-``cache/jobs/``
-  Per-job timing history files used for adaptive scheduling and runtime estimation.
-  Organized by ID prefix for efficient lookup.
+``var/lib/journal/``
+  The record of every job's state, measurements and records, one file per process that
+  wrote them.  It is the workspace's history: the database's results are folded from it.
 
-``config.json``
+``var/lib/workspace.sqlite3``
+  The SQLite database storing persistent ``canary`` data: job specifications
+  (``specs`` table), execution results (the ``results`` view, an index of the journal
+  that ``canary`` rebuilds when it needs to), tagged selections (``selections`` table),
+  dependency relationships (``spec_deps`` table), and source-file/view mappings
+  (``specs_meta`` table).  Use ``canary`` commands to query or modify this data — do not
+  edit the file directly.
+
+``var/cache/``
+  Per-job timing history files used for adaptive scheduling and runtime estimation
+  (``jobs/``, by ID prefix), and the submit directories of Flux jobs.
+
+``etc/config.json``
   Workspace-specific configuration that overrides global settings, in JSON.  Safe to
   edit (or set values with ``canary config set --local``) and commit to version control.
-  See :ref:`configuration-file`.  Workspaces created before 26.12.3 have a
-  ``config.yaml`` instead; canary converts it to ``config.json`` the first time it opens
-  the workspace.
+  See :ref:`configuration-file`.
 
 What not to edit manually
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -132,14 +141,14 @@ What not to edit manually
 The following should only be modified through ``canary`` commands:
 
 - ``WORKSPACE.TAG``, ``VERSION`` — workspace metadata
-- ``workspace.sqlite3`` — use ``canary status``, ``canary query``, etc.
+- ``var/lib/`` — use ``canary status``, ``canary query``, etc.
 - ``session.lock``, ``testcase.lock`` — written by the execution engine
-- ``cache/`` — managed automatically for scheduling purposes
+- ``var/cache/`` — managed automatically for scheduling purposes
 - ``tmp/`` — transient files, cleaned automatically
 
 Workspace best practices
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 1. Create one workspace per project root
-2. Commit ``.canary/config.json`` to version control for team-wide settings
-3. Back up ``workspace.sqlite3`` if historical result data is important
+2. Commit ``.canary/etc/config.json`` to version control for team-wide settings
+3. Back up ``.canary/var/lib/`` if historical result data is important

@@ -10,7 +10,7 @@ The Job object
 Canary represents a job in three forms as it moves from a file to a run:
 
 * The **intermediate specification** comes from reading the job file.  It is temporary, may still contain unresolved dependencies, and is discarded once they are resolved.
-* The **job specification** is the resolved, immutable description of the job.  It has a deterministic, SHA256-based ID and is stored in the workspace database (``workspace.sqlite3``), where later sessions reuse it.
+* The **job specification** is the resolved, immutable description of the job.  It has a deterministic, SHA256-based ID and is stored in the workspace database (``.canary/var/lib/workspace.sqlite3``), where later sessions reuse it.
 * The **job** is the specification being run in a session.  It manages the command's execution, its resources, and its results.
 
 A job is a concrete instantiation of a :ref:`test file <basics-testfile>` with a unique set of parameters.  In the simplest case, a test file defines a single job whose name is the basename of the test file.  In more complex cases, a test file defines :ref:`parameters<usage-parameterize>` that expand to define multiple jobs whose names are a combination of the test name (default: ``basename testfile``) and parameter ``name=value`` pairs.  For example, the test file ``parameterize1.pyt``:

@@ -10,7 +10,7 @@ Time resources
 Runtime
 -------
 
-Test runtimes are written to ``.canary/cache/jobs``.  This cache is automatically created when a
+Test runtimes are written to ``.canary/var/cache/jobs``.  This cache is automatically created when a
 session is run and can be ignored from source control.  However, if the timing cache is kept and
 updated, the data contained therein can aid in speeding up test runs.
 

@@ -21,6 +21,7 @@ from ..plugins.specs import parse_env_plugins
 from ..plugins.specs import plugin_display_name
 from ..resource_pool.manager import ResourceManager
 from ..util import json_helper as json
+from ..util import layout
 from ..util import logging
 from ..util import yaml_helper as yaml
 from ..util.collections import merge
@@ -48,10 +49,6 @@ log_levels: tuple[int, ...] = (
 
 TOP_LEVEL_CONFIG_KEY = "canary"
 
-#: The workspace (``local`` scope) configuration file in ``.canary``.
-LOCAL_CONFIG_FILENAME = "config.json"
-#: Its name before 26.12.3; converted to :data:`LOCAL_CONFIG_FILENAME` when found.
-LEGACY_LOCAL_CONFIG_FILENAME = "config.yaml"
 CONFIG_ENV_FILENAME = "CANARYCFGFILE"
 CONFIG_ENV_CFG64 = "CANARYCFG64"
 ConfigScopes = Literal["site", "global", "local"]
@@ -677,38 +674,9 @@ def write_config_file(file: Path, data: dict[str, Any]) -> None:
 
 
 def local_config_file(workspace_dir: Path) -> Path:
-    """The workspace's ``config.json``, converted from a ``config.yaml`` on first encounter.
-
-    The workspace configuration is canary's own file and JSON reads without PyYAML, which
-    every process in a workspace (each test included) would otherwise import.  Workspaces
-    written before 26.12.3 have a ``config.yaml``; it is converted once and removed.
-    """
-    file = workspace_dir / LOCAL_CONFIG_FILENAME
-    legacy = workspace_dir / LEGACY_LOCAL_CONFIG_FILENAME
-    if not file.exists() and legacy.exists():
-        _convert_legacy_local_config(legacy, file)
-    return file
-
-
-def _convert_legacy_local_config(legacy: Path, file: Path) -> None:
-    try:
-        text = legacy.read_text()
-    except FileNotFoundError:
-        return  # another process converted it meanwhile
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError as e:
-        raise ConfigError(f"Cannot convert {legacy} to {file.name}: invalid YAML: {e}") from None
-    if data is None:
-        data = {TOP_LEVEL_CONFIG_KEY: {}}
-    if not isinstance(data, dict):
-        raise ConfigError(
-            f"Cannot convert {legacy} to {file.name}: expected a mapping at the top level, "
-            f"got {type(data).__name__}"
-        )
-    write_config_file(file, data)
-    legacy.unlink(missing_ok=True)
-    logger.info(f"Converted the workspace configuration {legacy} to {file}")
+    """The workspace's ``etc/config.json``.  A workspace of an earlier layout has none here
+    and is refused when it is loaded."""
+    return workspace_dir / layout.CONFIG
 
 
 def get_scope_filename(scope: str) -> Path:

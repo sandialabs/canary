@@ -18,6 +18,7 @@ from typing import Sequence
 from .. import config
 from ..core.jobspec import short_id
 from ..util import json_helper as json
+from ..util import layout
 from ..util import logging
 from ..util.filesystem import atomic_write
 from ..util.filesystem import file_lock
@@ -249,7 +250,7 @@ def _find_cache_dir(start: Path | None = None) -> Path | None:
     Resolution order:
     1. ``CANARY_CACHE_DIR`` environment variable
     2. ``cache:dir`` config key
-    3. Walk up from *start* for a ``WORKSPACE.TAG`` anchor → ``<anchor>/cache``
+    3. Walk up from *start* for a ``WORKSPACE.TAG`` anchor → ``<anchor>/var/cache``
 
     The resolved path (and its source) is logged at DEBUG level the first time
     this function returns a non-None result during the process lifetime, so
@@ -272,7 +273,7 @@ def _find_cache_dir(start: Path | None = None) -> Path | None:
     d = start or Path.cwd()
     while d != d.parent:
         if (d / "WORKSPACE.TAG").exists():
-            cache_dir = d / "cache"
+            cache_dir = d / layout.CACHE
             if not _cache_dir_logged:
                 logger.debug("Job cache dir (WORKSPACE.TAG at %s): %s", d, cache_dir)
                 _cache_dir_logged = True

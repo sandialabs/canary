@@ -33,7 +33,7 @@ Run the job's process again, with the same Python, inside a Flux allocation:
 .. code-block:: console
 
    flux alloc -N1 --time-limit=10
-   python3 -m canary_flux.exec .canary/cache/canary-flux/<session>/jobs/<job id>
+   python3 -m canary_flux.exec .canary/var/cache/canary-flux/<session>/jobs/<job id>
 
 The job uses the configuration, environment, and resource pool recorded in the directory,
 as written; nothing from your shell is added.  The command takes only the directory and

@@ -122,7 +122,7 @@ by relative path, so execution directories, logs, and ``canary location`` resolv
 new place.  Source paths (the job files and the inputs staged from them) are outside the
 workspace.  When the workspace was inside the source tree and the tree moved with it,
 Canary finds them.  Otherwise, say where they went in the workspace's
-``.canary/config.json``:
+``.canary/etc/config.json``:
 
 .. code-block:: json
 

@@ -212,7 +212,7 @@ def test_a_launched_session_skips_session_finish_and_ends_itself(tmp_path):
     assert recorder.calls == ["runtests_finish"]
     assert Session.load_lock_data(session.prefix)["parent"] == parent
     (pack,) = journal.files(workspace.journal_dir, journal.COMPLETED, session.name)
-    assert pack.name.startswith(journal.PACK_PREFIX)
+    assert pack.name.startswith(f"{session.name}~{journal.PACK_PREFIX}")
 
 
 def test_context_exposes_paths_and_record_journals_then_syncs(tmp_path, monkeypatch):

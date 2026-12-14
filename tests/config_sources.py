@@ -139,7 +139,7 @@ def test_config_set_reads_a_yaml_flow_list(tmp_path):
         assert CanaryCommand("init")(".").returncode == 0
         cp = CanaryCommand("config")("set", "--local", "plugins", "[myplug]", check=False)
         assert cp.returncode == 0, cp.stderr
-        data = json.loads((tmp_path / ".canary" / "config.json").read_text())
+        data = json.loads((tmp_path / ".canary" / "etc/config.json").read_text())
     assert data["canary"]["plugins"] == ["myplug"]
 
 
@@ -177,5 +177,5 @@ def test_dash_c_and_config_set_take_the_same_settings(tmp_path):
         for argv in (["timeout:fast:10"], ["timeout:long", "20"]):
             cp = set_("set", "--local", *argv, check=False)
             assert cp.returncode == 0, cp.stderr
-        data = json.loads((tmp_path / ".canary" / "config.json").read_text())
+        data = json.loads((tmp_path / ".canary" / "etc/config.json").read_text())
     assert data["canary"]["timeout"] == {"fast": 10, "long": 20}

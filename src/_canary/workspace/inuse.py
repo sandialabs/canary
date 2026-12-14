@@ -5,7 +5,7 @@
 
 Anything that writes to a workspace -- a ``canary run``, ``collect``, ``select`` or
 ``rebaseline``, or a ``canary server`` for its lifetime -- holds a *shared* lock on
-``<workspace>/in-use`` (:func:`using`).  Any number may hold it at once.  Removing the
+``<workspace>/run/in-use`` (:func:`using`).  Any number may hold it at once.  Removing the
 workspace (``canary rm``, ``canary run -w``) needs it *exclusively* (:func:`removing`)
 and refuses, without waiting, while anyone holds it.
 
@@ -20,9 +20,11 @@ import os
 from pathlib import Path
 from typing import Generator
 
-#: The lock file, in the workspace directory (no ``.lock`` suffix: the workspace globs
-#: ``*.lock`` for job lock files).
-LOCK_NAME = "in-use"
+from ..util import layout
+
+#: The lock file, relative to the workspace directory (no ``.lock`` suffix: the workspace
+#: globs ``*.lock`` for job lock files).
+LOCK_NAME = f"{layout.RUN}/in-use"
 
 
 class WorkspaceInUseError(ValueError):
@@ -56,6 +58,7 @@ def _flock(
         return
     path = Path(workspace_root) / LOCK_NAME
     try:
+        path.parent.mkdir(exist_ok=True)  # absent from an extracted archive
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
     except FileNotFoundError:
         yield  # the workspace directory is gone (or not there yet): nothing to guard

@@ -37,13 +37,13 @@ def test_each_record_is_one_line_of_the_writers_own_file(tmp_path):
         write_job(writer, "a")
         inflight = writer.path("s")
         assert inflight is not None and inflight.parent == tmp_path / "inflight" / "s"
-    segment = tmp_path / "completed" / "s" / inflight.name
+    segment = tmp_path / "completed" / "s" / f"s~{inflight.name}"
     assert segment.exists() and not inflight.parent.exists()
-    host, pid, _ = segment.stem.split("~")
+    host, pid, _ = inflight.stem.split("~")
     assert (host, int(pid)) == (journal.host_id(), os.getpid())
     lines = segment.read_text().splitlines()
     assert len(lines) == 5
-    assert all(json.loads(line)["w"] == segment.stem for line in lines)
+    assert all(json.loads(line)["w"] == inflight.stem for line in lines)
     assert [r["kind"] for r in journal.iter_records(tmp_path)][:2] == [
         J.JOB_STATE,
         J.JOB_MEASUREMENT,
@@ -90,7 +90,7 @@ def test_a_forked_child_writes_its_own_segment(tmp_path):
     writer.append(J.job_state("parent", "s", 0, phase="DONE"))
     writer.close()
     by_segment = {
-        path.stem.split("~")[1]: [r["job"] for r in journal.read_segment(path).records]
+        path.stem.split("~")[2]: [r["job"] for r in journal.read_segment(path).records]
         for path in journal.segments(tmp_path)
     }
     assert by_segment == {str(os.getpid()): ["parent", "parent"], str(pid): ["child"]}
@@ -292,7 +292,7 @@ def test_finishing_a_session_packs_it_without_changing_the_index(tmp_path):
     assert journal.files(tmp_path, "completed", "s") == [tmp_path / "completed" / "s" / pack.name]
     records = journal.read_segment(tmp_path / "completed" / "s" / pack.name).records
     assert sum(r["kind"] == J.DEFINITION for r in records) == 1
-    assert marks(ix) == {f"s/{pack.name}": (pack.size, 1)}
+    assert marks(ix) == {journal.key("completed", tmp_path / pack.name): (pack.size, 1)}
     assert ix.catch_up().records == 0
     assert all_rows(ix) == expected
     assert ix.reindex().records == len(records)
@@ -323,6 +323,7 @@ def test_a_pack_with_records_not_yet_applied_is_read_again(tmp_path):
 
 
 def test_a_completed_file_once_read_is_not_stat_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(journal_index, "RACY_NS", 0)
     ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
     writer = journal.JournalWriter(tmp_path)
     write_job(writer, "a")
@@ -445,3 +446,116 @@ def test_a_writer_closes_one_session_and_keeps_writing_the_others(tmp_path):
     write_job(writer, "b", session="s2")
     writer.close()
     assert journal.sessions(tmp_path, "inflight") == []
+
+
+def listed_months(monkeypatch) -> list[str]:
+    """The months of ``completed/`` that catch-up lists from now on."""
+    listed: list[str] = []
+    files_in = journal.files_in
+    monkeypatch.setattr(journal, "files_in", lambda d: listed.append(d.name) or files_in(d))
+    return listed
+
+
+def test_sessions_of_two_months_are_completed_in_two_directories(tmp_path):
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a", session="2026-11-30T23-59-59.000000")
+        write_job(writer, "b", session="2026-12-01T00-00-00.000000")
+    assert sorted(p.name for p in (tmp_path / "completed").iterdir()) == ["2026-11", "2026-12"]
+    assert journal.sessions(tmp_path, "completed") == [
+        "2026-11-30T23-59-59.000000",
+        "2026-12-01T00-00-00.000000",
+    ]
+
+
+def test_a_clean_index_lists_no_month_and_a_new_file_dirties_its_month(tmp_path, monkeypatch):
+    monkeypatch.setattr(journal_index, "RACY_NS", 0)
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a", session="2026-11-30T00-00-00.000000")
+        write_job(writer, "b", session="2026-12-01T00-00-00.000000")
+    assert ix.catch_up().records == 10
+    listed = listed_months(monkeypatch)
+    assert ix.catch_up().records == 0
+    assert listed == []
+    # A write into an ended session moves a file into its month, which is listed again.
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "c", session="2026-11-30T00-00-00.000000")
+    assert ix.catch_up().records == 5
+    assert set(listed) == {"2026-11"}  # by the check without the lock, then under it
+
+
+def test_a_month_changed_too_recently_is_listed_again(tmp_path, monkeypatch):
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a")
+    assert ix.catch_up().records == 5
+    listed = listed_months(monkeypatch)
+    assert ix.catch_up().records == 0
+    assert "s" in listed  # another change in the same clock tick would not show
+
+
+def test_reindex_lists_every_month_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(journal_index, "RACY_NS", 0)
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a")
+    ix.catch_up()
+    assert ix.reindex().records == 5
+
+
+def test_a_session_is_completed_in_the_directory_of_its_month():
+    import datetime
+    import re
+
+    from _canary.workspace.session import new_session_name
+
+    name = new_session_name()
+    assert re.fullmatch(r"\d{4}-\d{2}", journal.shard(name))
+    assert journal.shard(name) == datetime.date.today().strftime("%Y-%m")
+    assert journal.valid_session(name)
+
+
+def test_a_file_moved_while_it_is_read_is_read_to_its_end(tmp_path, monkeypatch):
+    monkeypatch.setattr(journal_index, "RACY_NS", 0)
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    writer = journal.JournalWriter(tmp_path)
+    write_job(writer, "a")
+    path = writer.path("s")
+    assert path is not None
+    # The scan lists the file in inflight/; before it is read, its writer appends and moves it,
+    # so the same pass lists it again in completed/.
+    scan = ix._scan
+
+    def scan_then_move(conn):
+        entries, applied, listed = scan(conn)
+        if any(not completed for _, _, completed in entries):
+            writer.append(J.job_state("b", "s", 0, phase="RUNNING"), sync=True)
+            writer.close()
+            entries += [
+                (journal.key("completed", p), p, True)
+                for p in journal.files(tmp_path, "completed", "s")
+            ]
+        return entries, applied, listed
+
+    monkeypatch.setattr(ix, "_scan", scan_then_move)
+    ix.catch_up()
+    monkeypatch.setattr(ix, "_scan", scan)
+    jobs = {row[0] for row in ix.rows(J.LATEST)}
+    assert jobs == {"a", "b"}
+    assert all(done for _, done in marks(ix).values())
+
+
+def test_a_pack_sweeps_only_its_own_sessions_temporary_files(tmp_path):
+    one, two = "2026-12-01T00-00-00.000001", "2026-12-01T00-00-00.000002"
+    for session in (one, two):
+        with journal.JournalWriter(tmp_path) as writer:
+            write_job(writer, "a", session=session)
+            write_job(writer, "b", session=session)
+    month = tmp_path / "completed" / "2026-12"
+    dead = 2**22 + 1  # no such pid
+    mine = month / f".tmp-{one}~{journal.host_id()}~{dead}~0.jsonl"
+    other = month / f".tmp-{two}~{journal.host_id()}~{dead}~0.jsonl"
+    mine.touch()
+    other.touch()
+    assert journal.pack(tmp_path, one) is not None
+    assert not mine.exists() and other.exists()

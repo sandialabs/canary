@@ -4,17 +4,20 @@
 
 """Append-only journal files: one JSON record per line, one writer per file.
 
-A journal is a directory laid out by state, then by session::
+A journal is a directory laid out by state::
 
-    <journal>/inflight/<session>/<host>~<pid>~<start_ns>.jsonl    a process is writing it
-    <journal>/completed/<session>/<host>~<pid>~<start_ns>.jsonl   finished, never written again
-    <journal>/completed/<session>/pack-<sha256>.jsonl             completed files merged
+    <journal>/inflight/<session>/<host>~<pid>~<start_ns>.jsonl           a process is writing it
+    <journal>/completed/<month>/<session>~<host>~<pid>~<start_ns>.jsonl  never written again
+    <journal>/completed/<month>/<session>~pack-<sha256>.jsonl            completed files merged
 
-so ``inflight/`` lists the sessions being written now.  Each process writes only to files it
-created with ``O_EXCL`` and never reopens one, so lines from different writers never
-interleave and a file needs no locking.  A writer moves its file to ``completed/`` when it
-closes; a file keeps its name when it moves, so a reader keys what it has read by session
-and name.  Readers keep a byte offset per file and read only complete lines: a final line
+so ``inflight/`` lists the sessions being written now.  ``completed/`` is flat within a
+month (:func:`shard`, the first seven characters of a session named by when it started),
+so that a reader lists one directory per month rather than one per session, and passes a
+month whose directory has not changed without listing it.  Each process writes only to
+files it created with ``O_EXCL`` and never reopens one, so lines from different writers
+never interleave and a file needs no locking.  A writer moves its file to ``completed/``
+when it closes; a reader keys what it has read by session and writer name
+(:func:`key`), which the move keeps.  Readers keep a byte offset per file and read only complete lines: a final line
 without its newline is either still being written or was torn by a crash, and is never
 returned.
 
@@ -49,6 +52,8 @@ SUFFIX = ".jsonl"
 INFLIGHT = "inflight"
 COMPLETED = "completed"
 PACK_PREFIX = "pack-"
+#: Separates a session from the writer in the name of a completed file.
+SEP = "~"
 
 
 def dumps(obj: Any) -> str:
@@ -76,8 +81,38 @@ def make_record(
 
 
 def valid_session(name: Any) -> TypeGuard[str]:
-    """Whether *name* can name a session's directory: it becomes a path component."""
-    return isinstance(name, str) and bool(name) and "/" not in name and name[0] != "."
+    """Whether *name* can name a session's directory and prefix a completed file's name."""
+    return (
+        isinstance(name, str)
+        and bool(name)
+        and "/" not in name
+        and SEP not in name
+        and name[0] != "."
+    )
+
+
+def shard(session: str) -> str:
+    """The directory of ``completed/`` that holds *session*'s files: the month of a session
+    named by when it started (``2026-12``)."""
+    return session[:7]
+
+
+def completed_dir(directory: str | os.PathLike, session: str) -> Path:
+    return Path(directory) / COMPLETED / shard(session)
+
+
+def completed_name(session: str, name: str) -> str:
+    """The name in ``completed/`` of *session*'s file *name*."""
+    return f"{session}{SEP}{name}"
+
+
+def key(state: str, path: Path) -> str:
+    """The name a reader keys the file at *path* by, the same in either state:
+    ``<session>/<writer name>``."""
+    if state == INFLIGHT:
+        return f"{path.parent.name}/{path.name}"
+    session, _, name = path.name.partition(SEP)
+    return f"{session}/{name}"
 
 
 @dataclasses.dataclass
@@ -200,9 +235,9 @@ class JournalWriter:
 
 
 def _move_to_completed(directory: Path, session: str, name: str) -> None:
-    completed = directory / COMPLETED / session
+    completed = completed_dir(directory, session)
     completed.mkdir(parents=True, exist_ok=True)
-    os.replace(directory / INFLIGHT / session / name, completed / name)
+    os.replace(directory / INFLIGHT / session / name, completed / completed_name(session, name))
     try:
         (directory / INFLIGHT / session).rmdir()
     except OSError:
@@ -225,21 +260,43 @@ def complete(directory: str | os.PathLike, session: str, paths: list[Path]) -> N
 
 
 def sessions(directory: str | os.PathLike, state: str) -> list[str]:
-    """The sessions with a directory in ``inflight`` or ``completed`` of the journal."""
-    try:
-        return sorted(e.name for e in os.scandir(Path(directory) / state) if valid_session(e.name))
-    except FileNotFoundError:
-        return []
+    """The sessions with files in ``inflight`` or ``completed`` of the journal."""
+    if state == INFLIGHT:
+        return sorted(name for name in listdir(Path(directory) / INFLIGHT) if valid_session(name))
+    found = {
+        path.name.partition(SEP)[0]
+        for month in listdir(Path(directory) / COMPLETED)
+        for path in files_in(Path(directory) / COMPLETED / month)
+    }
+    return sorted(s for s in found if valid_session(s))
 
 
 def files(directory: str | os.PathLike, state: str, session: str) -> list[Path]:
     """The journal files of *session* in ``inflight`` or ``completed``, by name."""
+    if state == INFLIGHT:
+        return files_in(Path(directory) / INFLIGHT / session)
+    folder = completed_dir(directory, session)
+    return _session_files(folder, listdir(folder), session)
+
+
+def _session_files(folder: Path, names: list[str], session: str) -> list[Path]:
+    prefix = completed_name(session, "")
+    return [
+        folder / n for n in sorted(n for n in names if n.startswith(prefix) and n.endswith(SUFFIX))
+    ]
+
+
+def listdir(folder: Path) -> list[str]:
+    """The names in *folder*, none if it does not exist."""
     try:
-        names = os.listdir(Path(directory) / state / session)
-    except FileNotFoundError:
+        return os.listdir(folder)
+    except (FileNotFoundError, NotADirectoryError):
         return []
-    folder = Path(directory) / state / session
-    return [folder / n for n in sorted(names) if n.endswith(SUFFIX) and n[0] != "."]
+
+
+def files_in(folder: Path) -> list[Path]:
+    """The journal files in *folder*, by name."""
+    return [folder / n for n in sorted(listdir(folder)) if n.endswith(SUFFIX) and n[0] != "."]
 
 
 class Chunk(NamedTuple):
@@ -355,18 +412,22 @@ def pack(directory: Path, session: str) -> Pack | None:
     under a temporary name, synced and renamed before any merged file is removed, so a crash
     leaves either the files or the pack and files with the same records.
     """
-    completed = directory / COMPLETED / session
-    paths = files(directory, COMPLETED, session)
-    if not paths or (len(paths) == 1 and paths[0].name.startswith(PACK_PREFIX)):
+    completed = completed_dir(directory, session)
+    names = listdir(completed)
+    paths = _session_files(completed, names, session)
+    if not paths or (
+        len(paths) == 1 and paths[0].name.startswith(completed_name(session, PACK_PREFIX))
+    ):
         return None
-    for stale in completed.glob(".tmp-*"):
-        if writer_gone(stale.name[len(".tmp-") :]):
-            stale.unlink(missing_ok=True)  # left by a pack that was killed
+    tmp_prefix = f".tmp-{completed_name(session, '')}"
+    for stale in names:
+        if stale.startswith(tmp_prefix) and writer_gone(stale[len(tmp_prefix) :]):
+            (completed / stale).unlink(missing_ok=True)  # left by a pack that was killed
     seen: set[str] = set()
     merged: dict[str, int] = {}
     sha = hashlib.sha256()
     size = 0
-    tmp = completed / f".tmp-{host_id()}~{os.getpid()}~{time.time_ns()}{SUFFIX}"
+    tmp = completed / f"{tmp_prefix}{host_id()}~{os.getpid()}~{time.time_ns()}{SUFFIX}"
     try:
         with open(tmp, "wb") as out:
             for path in paths:
@@ -389,7 +450,7 @@ def pack(directory: Path, session: str) -> Pack | None:
                         size += len(line)
             out.flush()
             os.fsync(out.fileno())
-        name = f"{PACK_PREFIX}{sha.hexdigest()}{SUFFIX}"
+        name = completed_name(session, f"{PACK_PREFIX}{sha.hexdigest()}{SUFFIX}")
         os.replace(tmp, completed / name)
     except BaseException:
         tmp.unlink(missing_ok=True)

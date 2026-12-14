@@ -120,7 +120,7 @@ def test_find_cache_dir_prefers_env_then_config_then_workspace_tag(tmp_path, mon
 
     # 1. With nothing set, walk up to the WORKSPACE.TAG and use <ws>/cache.
     monkeypatch.delenv("CANARY_CACHE_DIR", raising=False)
-    assert find(start=ws) == ws / "cache"
+    assert find(start=ws) == ws / "var/cache"
 
     # 2. A configured cache:dir takes precedence over the workspace tag.
     shared = tmp_path / "shared"

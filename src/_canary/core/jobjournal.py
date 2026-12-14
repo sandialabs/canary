@@ -33,6 +33,7 @@ from typing import Generator
 
 from ..util import journal
 from ..util import json_helper as json
+from ..util import layout
 from ..util import logging
 from ..util.journal import JournalWriter
 from ..util.journal import dumps
@@ -121,8 +122,8 @@ def journal_dir(job: "Job") -> Path | None:
     if directory := os.getenv(JOURNAL_ENV):
         return Path(directory)
     session_dir = Path(job.workspace.root)
-    if job.workspace.session and session_dir.parent.name == "sessions":
-        return session_dir.parent.parent / "journal"
+    if job.workspace.session and session_dir.parent.name == layout.SESSIONS:
+        return session_dir.parent.parent / layout.JOURNAL
     return None
 
 

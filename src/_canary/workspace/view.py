@@ -497,7 +497,7 @@ class ViewManager:
 
     Attributes:
         root: Directory the view is created in (the workspace anchor).
-        cache_dir: Workspace cache directory; holds the view lock file.
+        run_dir: The workspace's directory of locks; holds the view lock file.
         settings: View settings.
         jobs: The session's jobs; the fallback set for a deferred view.
         load_jobs: Returns the workspace's latest jobs; the last-resort fallback
@@ -505,7 +505,7 @@ class ViewManager:
     """
 
     root: Path
-    cache_dir: Path
+    run_dir: Path
     settings: ViewSettings
     jobs: list[Job] = dataclasses.field(default_factory=list)
     load_jobs: Callable[[], list[Job]] | None = None
@@ -532,7 +532,7 @@ class ViewManager:
     @property
     def lock_file(self) -> Path:
         """Path to the exclusive advisory lock file used to serialise view updates."""
-        return (self.cache_dir / "view.lock").resolve()
+        return (self.run_dir / "view.lock").resolve()
 
     @contextmanager
     def locked(self) -> Generator[None, None, None]:

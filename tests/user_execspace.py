@@ -189,7 +189,7 @@ def test_exec_prefix_runs_below_prefix_and_copies_back(tmp_path):
         assert Path(os.readlink(view / name)) == session / name
 
     # Runtime history was recorded in the workspace cache.
-    assert list((src / ".canary/cache/jobs").rglob("*.jsonl"))
+    assert list((src / ".canary/var/cache/jobs").rglob("*.jsonl"))
 
     # The parent's database reflects the results, with host-relative paths.
     with working_dir(str(src)):

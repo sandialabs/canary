@@ -44,6 +44,7 @@ from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
 from ..core.status import Status
 from ..util import json_helper as json
+from ..util import layout
 from ..util import logging
 
 if TYPE_CHECKING:
@@ -63,7 +64,7 @@ class WorkspaceDatabase:
     Manages schema creation, spec/result/selection CRUD, dependency graph
     queries, and backward-compatibility migrations.
 
-    The database file lives at ``<workspace_root>/workspace.sqlite3``.  Use
+    The database file lives at ``<workspace_root>/var/lib/workspace.sqlite3``.  Use
     :meth:`create` to initialise a new database or :meth:`load` to attach to
     an existing one.
 
@@ -74,8 +75,8 @@ class WorkspaceDatabase:
 
     def __init__(self, root: Path):
         self.root = Path(root)
-        self.path = root / "workspace.sqlite3"
-        self.journal_dir = self.root / "journal"
+        self.path = root / layout.DATABASE
+        self.journal_dir = self.root / layout.JOURNAL
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._connection: sqlite3.Connection | None = None
         self._ready: bool = False
@@ -379,7 +380,7 @@ class WorkspaceDatabase:
         if journal.sessions(staging, journal.INFLIGHT):
             raise OSError(f"failed to close the journal files in {staging}")
         for session in journal.sessions(staging, journal.COMPLETED):
-            completed = self.journal_dir / journal.COMPLETED / session
+            completed = journal.completed_dir(self.journal_dir, session)
             completed.mkdir(parents=True, exist_ok=True)
             for path in journal.files(staging, journal.COMPLETED, session):
                 os.replace(path, completed / path.name)

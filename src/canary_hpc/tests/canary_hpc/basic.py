@@ -51,7 +51,7 @@ def assert_success(cp: subprocess.CompletedProcess) -> None:
         except OSError as e:
             print(f"failed to read {file}: {e}")
 
-    log = ".canary/logs/canary.0.log"
+    log = ".canary/var/log/canary.0.log"
     if os.path.exists(log):
         print(f"\n--- {log} ---")
         try:
@@ -314,7 +314,7 @@ def test_hpc_rerun_not_pass_skips_passing_jobs(tmpdir):
         # Record the DB state: note the session for each spec after run 1
         import sqlite3
 
-        db_path = os.path.join(".canary", "workspace.sqlite3")
+        db_path = os.path.join(".canary", "var", "lib", "workspace.sqlite3")
         conn = sqlite3.connect(db_path)
         rows_after_run1 = {
             row[0]: (row[1], row[2])  # spec_id → (session, category)
@@ -775,8 +775,8 @@ def test_a_downstream_reaches_its_upstream_in_another_batch_by_relative_path(tmp
         for session in (up.parent.parent, down.parent.parent):
             parent = json.loads((session / "session.lock").read_text())["parent"]
             assert (Path(".canary/sessions") / parent["session"] / short_id(parent["job"])).is_dir()
-            (pack,) = journal.files(".canary/journal", journal.COMPLETED, session.name)
-            assert pack.name.startswith(journal.PACK_PREFIX)
+            (pack,) = journal.files(".canary/var/lib/journal", journal.COMPLETED, session.name)
+            assert pack.name.startswith(f"{session.name}~{journal.PACK_PREFIX}")
 
 
 KILLS_ITS_BATCH = """\
@@ -827,7 +827,7 @@ def test_a_job_its_dead_batch_left_unfinished_gets_the_batchs_reason(tmpdir):
         (row,) = json.loads(cp.stdout)
         assert row["status"]["outcome"] == "BROKEN"
         assert "Batch finished before job produced a final result" in row["status"]["reason"]
-        assert journal.sessions(".canary/journal", "inflight") == []
+        assert journal.sessions(".canary/var/lib/journal", "inflight") == []
         lock = json.loads((Path(".canary/sessions") / child / "session.lock").read_text())
         assert lock["state"] == "crashed" and lock["finished_on"]
 

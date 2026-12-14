@@ -13,17 +13,24 @@ index whose projection version differs from :data:`PROJECTION_VERSION` is rebuil
 than migrated.
 
 A file in ``completed/`` never changes, so once it has been read there its watermark is
-marked done and catch-up passes it by its name alone, without a ``stat``.
+marked done.  Every write to the journal creates a file in ``inflight/`` or moves one into
+a month of ``completed/``, and either changes that directory's mtime.  The index records
+the mtime of each month it has read in full, and catch-up passes a month whose mtime is
+unchanged without listing it: a clean index costs a ``stat`` per month and the listing of
+``inflight/``.  An mtime within :data:`RACY_NS` of the server's clock is not recorded, since
+another change in the same clock tick would leave it unchanged; the server's clock is read
+from a file touched in the journal, never this host's, which may be skewed from it.
 
 The index tables live beside the workspace's other tables; their names start with
 ``job_`` and ``journal_`` so they do not collide with ``results`` and its ``records`` view.
 """
 
 import dataclasses
+import json
+import os
 import shutil
 import sqlite3
 from collections.abc import Generator
-from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -101,6 +108,16 @@ _LATEST_RESULTS_VIEW_DDL = (
     f"{RESULTS_SELECT}\nWHERE meta IS NOT 1 AND {LATEST_RUN}"
 )
 _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, value TEXT)"
+#: The ``journal_meta`` key of the months of ``completed/`` read in full: a JSON object of
+#: each month's directory mtime, in nanoseconds.
+_MONTHS = "months"
+_SET_META = """INSERT INTO journal_meta (key, value) VALUES (?, ?)
+ON CONFLICT (key) DO UPDATE SET value = excluded.value"""
+#: How much older than the server's clock a month's mtime must be to be recorded: more than
+#: a tick of the clock that sets mtimes, so that no later change leaves the mtime as it was.
+RACY_NS = 1_000_000_000
+#: The file in the journal touched to read the server's clock.
+_CLOCK = ".clock"
 _WATERMARKS_DDL = """CREATE TABLE IF NOT EXISTS journal_watermarks (
   segment TEXT PRIMARY KEY, offset INTEGER NOT NULL, done INTEGER NOT NULL) WITHOUT ROWID"""
 _MARK_SQL = """INSERT INTO journal_watermarks (segment, offset, done) VALUES (?, ?, ?)
@@ -194,6 +211,8 @@ def _create_schema(conn: sqlite3.Connection, *, drop: bool) -> None:
             conn.execute(f"DROP TABLE IF EXISTS {table.name}")
         conn.execute("DROP TABLE IF EXISTS journal_watermarks")
     conn.execute(_META_DDL)
+    if drop:
+        conn.execute("DELETE FROM journal_meta WHERE key = ?", (_MONTHS,))
     for table in jobrecords.TABLES:
         conn.execute(table_ddl(table))
     for ddl in _SECONDARY_INDEXES:
@@ -270,6 +289,9 @@ class JournalIndex:
         with self._transaction() as conn:
             result.rebuilt = ensure_schema(conn)
             conn.execute(_DELETE_SESSION_MARKS, (session, session))
+            months = _months(conn)
+            months.pop(journal.shard(session), None)
+            conn.execute(_SET_META, (_MONTHS, json.dumps(months)))
             self._apply(conn, result)
         self._report(result)
         return pack
@@ -277,8 +299,9 @@ class JournalIndex:
     def remove_session(self, session: str) -> int:
         """Remove the journal of *session* and what the index holds of it; return how many
         jobs the index held of it."""
-        for state in (journal.INFLIGHT, journal.COMPLETED):
-            shutil.rmtree(self.journal_dir / state / session, ignore_errors=True)
+        shutil.rmtree(self.journal_dir / journal.INFLIGHT / session, ignore_errors=True)
+        for path in journal.files(self.journal_dir, journal.COMPLETED, session):
+            path.unlink(missing_ok=True)
         with self._transaction() as conn:
             ensure_schema(conn)
             jobs = 0
@@ -297,27 +320,32 @@ class JournalIndex:
 
     def _apply(self, conn: sqlite3.Connection, result: CatchUp) -> None:
         """Read what is new in the journal, fold it, and upsert the folded rows; upserting
-        rows folded first gives the same tables as upserting every record's rows."""
-        applied = {
-            key: (offset, done)
-            for key, offset, done in conn.execute(
-                "SELECT segment, offset, done FROM journal_watermarks"
-            )
-        }
+        rows folded first gives the same tables as upserting every record's rows.
+
+        A month is recorded as read only if its mtime was more than :data:`RACY_NS` older
+        than the server's clock before it was listed, so a later change gives it another
+        mtime, and only if every file listed in it was read to its end.
+        """
+        now = self._server_now()
+        entries, applied, listed = self._scan(conn)
         fold = jobrecords.Fold()
         marks: list[tuple[str, int, bool]] = []
-        for key, path, completed in self._files():
+        unread: set[str] = set()
+        for key, path, completed in entries:
             offset, done = applied.get(key, (0, False))
             if done:
                 continue
-            applied[key] = (offset, True)  # read once a pass, though listed twice when moved
             try:
                 size = path.stat().st_size
                 chunk = journal.read_segment(path, offset) if size > offset else None
             except FileNotFoundError:
-                continue  # moved or packed since it was listed; the next pass reads it
+                if completed:
+                    unread.add(path.parent.name)  # packed since it was listed
+                continue
             if size < offset:
                 result.shrunk.append(key)
+                if completed:
+                    unread.add(path.parent.name)
                 continue
             if chunk is not None and chunk.end > offset:
                 result.segments += 1
@@ -329,50 +357,91 @@ class JournalIndex:
                 offset = chunk.end
             elif not completed:
                 continue
+            # A file moved while this pass listed it is listed in both states: the completed
+            # entry, after the inflight one, reads on from where that one stopped.
+            applied[key] = (offset, completed)
             marks.append((key, offset, completed))
         result.unknown = fold.unknown
         for table in jobrecords.TABLES:
             if rows := list(fold.tables[table.name].values()):
                 conn.executemany(UPSERTS[table.name], rows)
         conn.executemany(_MARK_SQL, marks)
+        if now is not None and (
+            read := {m: t for m, t in listed.items() if m not in unread and t + RACY_NS <= now}
+        ):
+            conn.execute(_SET_META, (_MONTHS, json.dumps({**_months(conn), **read})))
 
     def _current(self) -> bool:
         """Whether the index holds the whole journal, found without the write lock that
-        applying takes, so that a reader of an index already current waits on no writer."""
+        applying takes, so that a reader of an index already current waits on no writer.
+        A month whose mtime changed is not current: applying records it."""
         conn = self.connect()
         try:
             row = conn.execute("SELECT value FROM journal_meta WHERE key = 'projection'").fetchone()
             if row is None or row[0] != str(PROJECTION_VERSION):
                 return False
-            applied = {
-                key: (offset, done)
-                for key, offset, done in conn.execute(
-                    "SELECT segment, offset, done FROM journal_watermarks"
-                )
-            }
+            entries, applied, listed = self._scan(conn)
         except sqlite3.OperationalError:
             return False  # no index yet
         finally:
             conn.close()
-        for key, path, completed in self._files():
+        if listed:
+            return False
+        for key, path, _ in entries:
             offset, done = applied.get(key, (0, False))
-            if done:
-                continue
             try:
-                if completed or path.stat().st_size != offset:
+                if not done and path.stat().st_size != offset:
                     return False
             except FileNotFoundError:
                 return False
         return True
 
-    def _files(self) -> Iterator[tuple[str, Path, bool]]:
-        """Each journal file's watermark key and path, and whether it is completed.  Inflight
-        is listed first: a file moves only from inflight to completed, so it may be listed
-        twice, which is harmless, but never missed."""
-        for state in (journal.INFLIGHT, journal.COMPLETED):
-            for session in journal.sessions(self.journal_dir, state):
-                for path in journal.files(self.journal_dir, state, session):
-                    yield f"{session}/{path.name}", path, state == journal.COMPLETED
+    def _scan(
+        self, conn: sqlite3.Connection
+    ) -> tuple[list[tuple[str, Path, bool]], dict[str, tuple[int, bool]], dict[str, int]]:
+        """The files to read (each one's watermark key, path, and whether it is completed),
+        their watermarks, and the mtime of each month of ``completed/`` listed.
+
+        Inflight is listed first: a file moves only from inflight to completed, so it may
+        be listed twice but is never missed.  A month whose mtime is the one recorded is not
+        listed.  Its mtime is read through an open directory, which revalidates what NFS
+        has cached as a listing does, and before the month is listed, so a change during
+        the listing shows at the next scan.
+        """
+        recorded = _months(conn)
+        inflight = journal.sessions(self.journal_dir, journal.INFLIGHT)
+        entries = [
+            (journal.key(journal.INFLIGHT, path), path, False)
+            for session in inflight
+            for path in journal.files(self.journal_dir, journal.INFLIGHT, session)
+        ]
+        listed: dict[str, int] = {}
+        completed = self.journal_dir / journal.COMPLETED
+        for month in sorted(journal.listdir(completed)):
+            try:
+                mtime = _dir_mtime(completed / month)
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            if recorded.get(month) == mtime:
+                continue
+            listed[month] = mtime
+            entries.extend(
+                (journal.key(journal.COMPLETED, path), path, True)
+                for path in journal.files_in(completed / month)
+            )
+        prefixes = [f"{session}/" for session in inflight] + list(listed)
+        return entries, _watermarks(conn, prefixes), listed
+
+    def _server_now(self) -> int | None:
+        """The clock of the server the journal is on, as the mtime it gives a file touched
+        with no time (NFS sends ``SET_TO_SERVER_TIME``), or ``None`` if the journal cannot
+        be written."""
+        path = self.journal_dir / _CLOCK
+        try:
+            path.touch()
+            return path.stat().st_mtime_ns
+        except OSError:
+            return None
 
     def rows(self, table: Table) -> list[tuple]:
         """The rows of *table*, ordered by key."""
@@ -400,3 +469,29 @@ class JournalIndex:
                 "Journal segment %s is shorter than the part already indexed; rebuild the index",
                 name,
             )
+
+
+def _watermarks(conn: sqlite3.Connection, prefixes: list[str]) -> dict[str, tuple[int, bool]]:
+    """The watermarks of the files whose keys start with one of *prefixes*: only the
+    sessions and months listed, so that a scan does not grow with what it passes."""
+    found: dict[str, tuple[int, bool]] = {}
+    for prefix in prefixes:
+        rows = conn.execute(
+            "SELECT segment, offset, done FROM journal_watermarks WHERE segment >= ? AND segment < ?",
+            (prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)),
+        )
+        found.update((key, (offset, bool(done))) for key, offset, done in rows)
+    return found
+
+
+def _months(conn: sqlite3.Connection) -> dict[str, int]:
+    row = conn.execute("SELECT value FROM journal_meta WHERE key = ?", (_MONTHS,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def _dir_mtime(path: Path) -> int:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        return os.fstat(fd).st_mtime_ns
+    finally:
+        os.close(fd)

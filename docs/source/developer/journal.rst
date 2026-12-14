@@ -16,26 +16,33 @@ lock (``Job.refresh()``).
 Files
 -----
 
-A journal is a directory, ``.canary/journal`` in a workspace, with a directory per state and
-in each a directory per session, so ``ls inflight`` shows the sessions being written now:
+A journal is a directory, ``.canary/var/lib/journal`` in a workspace, with a directory per
+state.  ``inflight/`` has a directory per session, so ``ls inflight`` shows the sessions
+being written now.  ``completed/`` has a directory per month, flat within it, each file
+named after its session:
 
 .. code-block:: text
 
-   .canary/journal/
-     inflight/2026-12-13T06-08-32.659120/node12~4711~1765599999000000000.jsonl   being written
-     completed/2026-12-13T06-08-32.659120/node12~4790~1765600002000000000.jsonl  finished
-     completed/2026-12-12T21-40-03.112408/pack-3f9a….jsonl                       an ended session
+   .canary/var/lib/journal/
+     inflight/2026-12-13T06-08-32.659120/node12~4711~1765599999000000000.jsonl  being written
+     completed/2026-12/2026-12-13T06-08-32.659120~node12~4790~1765600002….jsonl  finished
+     completed/2026-12/2026-12-12T21-40-03.112408~pack-3f9a….jsonl               an ended session
+
+The layout serves the reader, not people.  Listing a directory on NFS costs about 0.2 ms
+however few files it holds, so a directory per ended session made every catch-up list
+thousands of directories once batches each had a session of their own.  The month is the
+first seven characters of the session's name, which starts with when it began.
 
 :class:`~_canary.util.journal.JournalWriter` keeps one file per session it writes to,
 created in ``inflight/<session>/`` with ``O_EXCL`` on the session's first record.  Each
 record is one line written with one ``write()``.  No two processes write the same file, so a
 file needs no lock and lines never interleave, on NFS too.  When the writer closes, it
-moves its files to ``completed/<session>/`` and removes ``inflight/<session>/`` if that
+moves its files to ``completed/<month>/`` and removes ``inflight/<session>/`` if that
 left it empty; a restarted or forked process starts its own files.  A file that cannot be
 closed or moved is logged and left where it is.
 
-A reader keeps a byte offset per file, keyed by session and file name, which a file keeps
-when it moves.  It reads only complete lines: a last line without its newline is still
+A reader keeps a byte offset per file, keyed by session and writer name
+(``journal.key``), which a file keeps when it moves.  It reads only complete lines: a last line without its newline is still
 being written, or was torn by a crash, and is not read.
 
 When a session ends, its parent moves the files that writers on its host left in
@@ -246,16 +253,43 @@ in the workspace beside ``results``:
    * - ``journal_watermarks``
      - How many bytes of each file (``session/name``) have been applied, and whether the
        file was read in ``completed/``.
+   * - ``journal_meta``
+     - The projection version, and the mtime of each month of ``completed/`` read in full.
 
 ``catch_up()`` reads the bytes of each file past its watermark, folds them in Python, upserts
 the folded rows and moves the watermarks, all in one transaction.  Upserting rows folded
 first gives the same tables as upserting each record's rows, since the fold does not depend
 on grouping.  A file in ``completed/`` never changes, so once read there its watermark is
-marked done and later catch-ups pass it by name, without a ``stat``: an ended session costs
-one directory listing.
+marked done.
 
-``finish_session()`` packs a session, drops its watermarks and reads the pack from the
-start, which changes nothing already applied.  ``reindex()`` drops the tables and applies the
+The index is clean while the journal's directories have not changed since it read them.
+Every write creates a file in ``inflight/`` or moves one into a month of ``completed/``,
+and either changes that directory's mtime, so the mtimes are a dirty flag that no writer
+can forget to set, and that needs no SQLite on the compute nodes.  The index records in
+``journal_meta`` (``months``) the mtime of each month it has read in full, and catch-up
+lists only the months whose mtime differs.  A clean catch-up is then a ``stat`` per month,
+the listing of ``inflight/`` (empty when nothing runs) and the size of each live file,
+since an append changes a file's size but not its directory's mtime: 17 ms on NFS with
+1,000 or 5,000 ended sessions, where a listing per session cost 204 ms for 1,000.
+
+Three rules keep a month from being passed over while it holds something unread:
+
+- A month's mtime is read through an open directory, which makes NFS revalidate what it
+  has cached (close-to-open, as a listing does); a plain ``stat`` may return attributes
+  cached for up to ``acdirmax`` after another host changed the directory.  It is read
+  before the month is listed, so a change during the listing shows at the next catch-up.
+- Two changes within one tick of the server's clock leave one mtime.  A month is recorded
+  only if its mtime is more than ``RACY_NS`` (1 s) older than the server's clock, read as
+  the mtime the server gives ``.clock`` in the journal when it is touched before the scan;
+  a later change then falls in a later tick.  This host's clock is never compared, since
+  it may be skewed from the server's.  A journal that cannot be written records no month,
+  and its readers list every month.
+- A month is recorded only if every file listed in it was read to its end.  A file that
+  moved from ``inflight/`` while a catch-up listed it is listed in both states; the
+  completed entry reads on from where the inflight one stopped.
+
+``finish_session()`` packs a session, drops its watermarks and its month's recorded mtime, and reads
+the pack from the start, which changes nothing already applied.  ``reindex()`` drops the tables and applies the
 whole journal.
 
 ``journal_meta`` stores the projection version, ``PROJECTION_VERSION``.  The index is a
@@ -283,7 +317,7 @@ reader that finds it held reads the index as it stands.
 and scripts that read them.  A workspace whose ``results`` is a table, written by an earlier
 canary, is converted when it is first opened: the runs of sessions that have no journal are
 journaled once with the authority ``MIGRATED``, which every other writer outranks, and the
-table is replaced by the view.  The runs are written under ``journal/.migrating`` and moved
+table is replaced by the view.  The runs are written under ``var/lib/journal/.migrating`` and moved
 into ``completed/`` once all are written, so a migration that fails leaves no session half
 journaled.  The runs of a session that has a journal are not migrated:
 they are in its journal already.

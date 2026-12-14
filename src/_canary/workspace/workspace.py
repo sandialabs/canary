@@ -39,6 +39,7 @@ from ..config import config as config_mod
 from ..core.job import Job
 from ..persistence.database import WorkspaceDatabase
 from ..util import json_helper as json
+from ..util import layout
 from ..util import logging
 from ..util.filesystem import async_rmtree
 from ..util.filesystem import atomic_write
@@ -143,7 +144,7 @@ def _get_workspace_override() -> Path | None:
 
 
 class Workspace:
-    version_info = (1, 0, 0)
+    version_info = layout.VERSION
 
     def __init__(self, anchor: str | Path | None = None) -> None:
         """Internal constructor. Use `Workspace.create()` or `Workspace.load()`."""
@@ -158,8 +159,10 @@ class Workspace:
         # Storage for test sessions
         self.sessions_dir: Path
 
-        # Mutable data
+        # Data that may be deleted
         self.cache_dir: Path
+        # Locks of live processes
+        self.run_dir: Path
 
         # Temporary data
         self.tmp_dir: Path
@@ -198,11 +201,12 @@ class Workspace:
                 relocated workspace snapshot such as ``canary.session``).
         """
         self.root = root
-        self.sessions_dir = self.root / "sessions"
-        self.cache_dir = self.root / "cache"
-        self.tmp_dir = self.root / "tmp"
-        self.logs_dir = self.root / "logs"
-        self.journal_dir = self.root / "journal"
+        self.sessions_dir = self.root / layout.SESSIONS
+        self.cache_dir = self.root / layout.CACHE
+        self.run_dir = self.root / layout.RUN
+        self.tmp_dir = self.root / layout.TMP
+        self.logs_dir = self.root / layout.LOGS
+        self.journal_dir = self.root / layout.JOURNAL
 
     # Discovery lives in locator.py; kept on Workspace for existing callers.
     workspace_at = staticmethod(locator.workspace_at)
@@ -333,7 +337,7 @@ class Workspace:
         return workspace
 
     def latest_view(self) -> ResultsView | None:
-        file = self.cache_dir / "view"
+        file = self.root / layout.VIEW
         if file.exists():
             try:
                 view = json.loads(file.read_text())
@@ -347,7 +351,7 @@ class Workspace:
         return None
 
     def register_view(self, view: ResultsView) -> None:
-        atomic_write(self.cache_dir / "view", json.dumps(view, indent=2))
+        atomic_write(self.root / layout.VIEW, json.dumps(view, indent=2))
 
     @classmethod
     def create(cls, path: str | Path | None = None, force: bool = False) -> "Workspace":
@@ -377,21 +381,14 @@ class Workspace:
         tmp_root = path / f".{workspace_path}.tmp-{os.getpid()}-{int(time.time() * 1000)}"
         tmp_root.mkdir()
 
-        sessions_dir = tmp_root / "sessions"
-        cache_dir = tmp_root / "cache"
-        tmp_dir = tmp_root / "tmp"
-        logs_dir = tmp_root / "logs"
-
         write_directory_tag(tmp_root / workspace_tag)
-        sessions_dir.mkdir(parents=True)
-        cache_dir.mkdir(parents=True)
-        tmp_dir.mkdir(parents=True)
-        logs_dir.mkdir(parents=True)
+        for name in layout.DIRECTORIES:
+            (tmp_root / name).mkdir(parents=True)
         version = tmp_root / "VERSION"
         version.write_text(".".join(str(_) for _ in self.version_info))
 
         tmp_db = WorkspaceDatabase.create(tmp_root)
-        file = tmp_root / config_mod.LOCAL_CONFIG_FILENAME
+        file = tmp_root / layout.CONFIG
         cfg: dict[str, Any] = {}
         if mods := config.bootstrap.get("config_mods"):
             # Resource-pool overrides are for the invocation, never the workspace's.
@@ -434,11 +431,13 @@ class Workspace:
 
         Raises:
             NotAWorkspaceError: If no workspace is found.
+            IncompatibleWorkspaceError: If its layout is of another major version.
         """
         if (override := _get_workspace_override()) is not None:
             logger.debug(f"Loading Canary workspace from override: {override}")
             ws: Workspace = object.__new__(cls)
             ws.initialize_properties_from_root(root=override)
+            layout.check(ws.root)
             ws.db = WorkspaceDatabase.load(ws.root)
             return ws
         start = Path(start or Path.cwd())
@@ -450,6 +449,7 @@ class Workspace:
             )
         self: Workspace = object.__new__(cls)
         self.initialize_properties(anchor=anchor)
+        layout.check(self.root)
         self.db = WorkspaceDatabase.load(self.root)
         return self
 
@@ -493,7 +493,7 @@ class Workspace:
         if view_t is None:
             last = self.latest_view()
             view_t = last.settings if last is not None else ViewSettings.default()
-        manager = ViewManager(root=self.root.parent, cache_dir=self.cache_dir, settings=view_t)
+        manager = ViewManager(root=self.root.parent, run_dir=self.run_dir, settings=view_t)
         view = manager.rebuild(self.load_jobs(), self.latest_view())
         if view is not None:
             self.register_view(view)
@@ -689,13 +689,7 @@ class Workspace:
             self._archive_add_directory(tf, self.root, self.root.name)
             included_dirs.add("")
 
-            for rel in (
-                Path("WORKSPACE.TAG"),
-                Path("VERSION"),
-                Path("config.json"),
-                Path("config.yaml"),  # a workspace not yet converted
-                Path("workspace.sqlite3"),
-            ):
+            for rel in (Path("WORKSPACE.TAG"), Path("VERSION")):
                 path = self.root / rel
                 if path.exists():
                     ensure_parents(tf, rel)
@@ -703,7 +697,7 @@ class Workspace:
                     self._archive_add_file(tf, path, arc)
                     included_files.add(rel.as_posix())
 
-            for dirname in ("cache", "tmp", "logs"):
+            for dirname in (layout.ETC, layout.VAR, layout.TMP):
                 path = self.root / dirname
                 if not path.exists():
                     continue

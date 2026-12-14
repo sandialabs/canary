@@ -566,7 +566,7 @@ def test_find_cache_dir_walks_to_workspace_tag(tmp_path: Path) -> None:
     nested.mkdir(parents=True)
     (workspace / "WORKSPACE.TAG").write_text("")
 
-    assert store_mod._find_cache_dir(nested) == workspace / "cache"
+    assert store_mod._find_cache_dir(nested) == workspace / "var/cache"
 
 
 def test_find_cache_dir_returns_none_without_anchor(tmp_path: Path) -> None:
