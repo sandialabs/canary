@@ -998,14 +998,20 @@ def test_archive_command_passes_only_and_exclude(tmp_path, monkeypatch):
     assert called == {"dest": archive, "only": "failed", "exclude": ["*.exo*"]}
 
 
-def test_a_workspace_of_an_earlier_layout_is_refused_but_can_be_removed(tmp_path):
+@pytest.mark.parametrize(
+    "version, advice", [("1.0.0", "an earlier"), ("3.0.0", "a later"), (None, "an earlier")]
+)
+def test_a_workspace_of_another_layout_is_refused_but_can_be_removed(tmp_path, version, advice):
     from _canary.util import layout
 
     proj = tmp_path / "project"
     proj.mkdir()
     Workspace.create(path=proj)
-    (proj / ".canary" / "VERSION").write_text("1.0.0")
-    with pytest.raises(layout.IncompatibleWorkspaceError, match="use an earlier canary"):
+    if version is None:
+        (proj / ".canary" / "VERSION").unlink()
+    else:
+        (proj / ".canary" / "VERSION").write_text(version)
+    with pytest.raises(layout.IncompatibleWorkspaceError, match=f"use {advice} canary"):
         Workspace.load(proj)
     assert Workspace.remove(proj) is not None
     assert not (proj / ".canary").exists()

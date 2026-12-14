@@ -46,8 +46,9 @@ def check(root: Path) -> None:
     except (FileNotFoundError, ValueError):
         text, major = "unknown", None
     if major != VERSION[0]:
+        other = "a later" if major is not None and major > VERSION[0] else "an earlier"
         raise IncompatibleWorkspaceError(
             f"the workspace at {root.parent} has layout {text}, which this canary (layout "
-            f"{'.'.join(map(str, VERSION))}) cannot read; use an earlier canary to continue "
+            f"{'.'.join(map(str, VERSION))}) cannot read; use {other} canary to continue "
             "using it, or start a new workspace ('canary run -w')"
         )

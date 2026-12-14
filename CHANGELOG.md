@@ -9,8 +9,8 @@ Breaking changes:
   `workspace.sqlite3` and the registered view are in `var/lib/`; the timing history
   (`cache/jobs`) is in `var/cache/`; the logs are in `var/log/`; the in-use and view
   locks are in `run/`; `sessions/` and `tmp/` are where they were.  `VERSION` is `2.0.0`.
-  A workspace an earlier canary made is refused with a message: keep using it with that
-  canary, or start a new one with `canary run -w`.  `canary rm` removes either.  An
+  A workspace of another major version is refused with a message: keep using it with the
+  earlier (or later) canary that made it, or start a new one with `canary run -w`.  `canary rm` removes either.  An
   archive (`canary archive`) now holds the journal.
 
 - **`testcase.lock` is written when a job is set up and when it ends, and nothing else.**
