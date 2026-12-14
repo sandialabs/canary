@@ -48,6 +48,7 @@ from ..util import logging
 
 if TYPE_CHECKING:
     from ..core.job import Job
+    from .journal_index import CatchUp
 
 
 logger = logging.get_logger(__name__)
@@ -1002,6 +1003,12 @@ class WorkspaceDatabase:
 
         self.catch_up()
         return JournalIndex(self.path, self.journal_dir).remove_session(session)
+
+    def reindex(self) -> "CatchUp":
+        """Drop the index and fold the whole journal into it again."""
+        from .journal_index import JournalIndex
+
+        return JournalIndex(self.path, self.journal_dir).reindex()
 
     def get_updownstream_ids(self, seeds: list[str] | None = None) -> tuple[set[str], set[str]]:
         """Return both the upstream prerequisites and downstream dependants of *seeds*.

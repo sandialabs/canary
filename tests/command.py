@@ -449,6 +449,20 @@ def test_status_json_lists_the_jobs_the_table_would(pass_and_fail, args, names):
     assert sorted(job["name"] for job in json.loads(cp.stdout)) == names
 
 
+def test_reindex_and_a_deleted_database_give_the_same_status(pass_and_fail):
+    def status():
+        cp = CanaryCommand("status")("--json", "-a", capture_output=True, text=True)
+        return sorted(json.loads(cp.stdout), key=lambda job: job["id"])
+
+    with working_dir(pass_and_fail):
+        before = status()
+        cp = CanaryCommand("reindex")(capture_output=True, text=True)
+        assert "Reindexed" in cp.stdout + cp.stderr
+        assert status() == before
+        (Path(".canary") / "var/lib/workspace.sqlite3").unlink()
+        assert status() == before
+
+
 def test_status_of_a_job_name_shows_its_history_and_of_an_unknown_one_fails(pass_and_fail):
     with working_dir(pass_and_fail):
         cp = CanaryCommand("status")("good", capture_output=True, text=True)

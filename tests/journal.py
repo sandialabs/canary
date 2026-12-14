@@ -396,6 +396,47 @@ def test_index_tables_sit_beside_the_workspace_tables(tmp_path):
     assert version == SCHEMA_VERSION
 
 
+KILLED_REINDEX = textwrap.dedent(
+    """
+    import sys, time
+    from _canary.persistence import journal_index
+
+    apply = journal_index.JournalIndex._apply
+
+    def apply_and_stall(self, conn, result):
+        apply(self, conn, result)
+        print("applied", flush=True)
+        time.sleep(60)
+
+    journal_index.JournalIndex._apply = apply_and_stall
+    journal_index.JournalIndex(sys.argv[1], sys.argv[2]).reindex()
+    """
+)
+
+
+def test_a_reindex_killed_holding_the_lock_leaves_the_index_as_it_was(tmp_path):
+    db, directory = tmp_path / "index.sqlite3", tmp_path / "journal"
+    with journal.JournalWriter(directory) as writer:
+        write_job(writer, "a")
+    ix = journal_index.JournalIndex(db, directory, timeout=5.0)
+    ix.catch_up()
+    before = ix.rows(J.LATEST)
+    proc = subprocess.Popen(
+        [sys.executable, "-c", KILLED_REINDEX, str(db), str(directory)],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None and proc.stdout.readline().strip() == "applied"
+    proc.send_signal(signal.SIGKILL)
+    proc.wait()
+    with journal.JournalWriter(directory) as writer:
+        write_job(writer, "b")
+        written = journal.read_segment(writer.path("s")).records
+    assert ix.catch_up().records == len(written)
+    assert {row[0] for row in ix.rows(J.LATEST)} == {"a", "b"}
+    assert [row for row in ix.rows(J.LATEST) if row[0] == "a"] == before
+
+
 @pytest.mark.parametrize("jobs", [10_000])
 def test_reindex_folds_ten_records_a_job_quickly(tmp_path, jobs):
     with journal.JournalWriter(tmp_path, fsync_every=100_000) as writer:

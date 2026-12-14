@@ -90,6 +90,18 @@ def test_run_w_refuses_while_the_workspace_is_in_use(tmp_path, monkeypatch):
         holder.wait()
 
 
+def test_reindex_refuses_while_the_workspace_is_in_use(tmp_path):
+    workspace = Workspace.create(tmp_path)
+    holder = _holder(workspace.root)
+    try:
+        with pytest.raises(inuse.WorkspaceInUseError, match="cannot reindex"):
+            workspace.reindex()
+    finally:
+        holder.kill()
+        holder.wait()
+    assert workspace.reindex().records == 0
+
+
 def test_a_running_canary_run_holds_the_workspace(tmp_path):
     (tmp_path / "slow").mkdir()
     (tmp_path / "slow" / "slow.pyt").write_text(

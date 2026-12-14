@@ -6,8 +6,9 @@
 Anything that writes to a workspace -- a ``canary run``, ``collect``, ``select`` or
 ``rebaseline``, or a ``canary server`` for its lifetime -- holds a *shared* lock on
 ``<workspace>/run/in-use`` (:func:`using`).  Any number may hold it at once.  Removing the
-workspace (``canary rm``, ``canary run -w``) needs it *exclusively* (:func:`removing`)
-and refuses, without waiting, while anyone holds it.
+workspace (``canary rm``, ``canary run -w``) or rebuilding its index (``canary reindex``)
+needs it *exclusively* (:func:`removing`) and refuses, without waiting, while anyone holds
+it.
 
 The lock is ``fcntl.flock``: the kernel drops it when its holder exits, however it
 exits (SIGKILL and the out-of-memory killer included), so a dead holder never leaves a
@@ -40,16 +41,16 @@ def using(workspace_root: str | Path) -> Generator[None, None, None]:
 
 @contextlib.contextmanager
 def removing(
-    workspace_root: str | Path, what: str = "the workspace"
+    workspace_root: str | Path, what: str = "remove the workspace"
 ) -> Generator[None, None, None]:
-    """Hold the exclusive lock while the body removes *what*, or refuse at once."""
+    """Hold the exclusive lock while the body does *what*, or refuse at once."""
     with _flock(workspace_root, exclusive=True, what=what):
         yield
 
 
 @contextlib.contextmanager
 def _flock(
-    workspace_root: str | Path, *, exclusive: bool, what: str = "the workspace"
+    workspace_root: str | Path, *, exclusive: bool, what: str = "remove the workspace"
 ) -> Generator[None, None, None]:
     try:
         import fcntl
@@ -69,7 +70,7 @@ def _flock(
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise WorkspaceInUseError(
-                    f"cannot remove {what} at {Path(workspace_root).parent}: a canary "
+                    f"cannot {what} at {Path(workspace_root).parent}: a canary "
                     "command or server is using it; stop it first (a server: "
                     "'canary server stop')"
                 ) from None

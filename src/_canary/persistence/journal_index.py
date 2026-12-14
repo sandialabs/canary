@@ -113,6 +113,8 @@ _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, valu
 _MONTHS = "months"
 _SET_META = """INSERT INTO journal_meta (key, value) VALUES (?, ?)
 ON CONFLICT (key) DO UPDATE SET value = excluded.value"""
+#: The page cache of a connection that writes the index, in KiB.
+_CACHE_KIB = 512 * 1024
 #: How much older than the server's clock a month's mtime must be to be recorded: more than
 #: a tick of the clock that sets mtimes, so that no later change leaves the mtime as it was.
 RACY_NS = 1_000_000_000
@@ -245,6 +247,10 @@ class JournalIndex:
     @contextmanager
     def _transaction(self) -> Generator[sqlite3.Connection]:
         conn = self.connect()
+        # A transaction whose dirty pages outgrow the cache (2 MiB by default) writes them
+        # to the file and its rollback journal before it commits, which on NFS made a
+        # reindex 1.6 times slower.  The cache only grows as pages are touched.
+        conn.execute(f"PRAGMA cache_size = -{_CACHE_KIB}")
         try:
             conn.execute("BEGIN IMMEDIATE")
             yield conn
@@ -466,7 +472,7 @@ class JournalIndex:
             logger.warning("Journal: skipped %d more malformed records", len(result.invalid) - 10)
         for name in result.shrunk:
             logger.warning(
-                "Journal segment %s is shorter than the part already indexed; rebuild the index",
+                "Journal file %s is shorter than the part already indexed; run 'canary reindex'",
                 name,
             )
 

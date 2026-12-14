@@ -286,8 +286,26 @@ Three rules keep a month from being passed over while it holds something unread:
   completed entry reads on from where the inflight one stopped.
 
 ``finish_session()`` packs a session, drops its watermarks and its month's recorded mtime, and reads
-the pack from the start, which changes nothing already applied.  ``reindex()`` drops the tables and applies the
-whole journal.
+the pack from the start, which changes nothing already applied.  ``reindex()`` drops the
+tables and applies the whole journal.  ``canary reindex`` runs it, and refuses while a
+canary command uses the workspace (its in-use lock): the rebuild holds the write lock
+throughout, 42 s for 100,000 jobs on NFS, and a session ending meanwhile waits on it for
+at most 60 s.
+
+Any process may write the index.  Each catch-up, pack and reindex is one transaction that
+holds SQLite's write lock (``BEGIN IMMEDIATE``) from start to commit, and that lock is the
+only lease: there is no lease file to go stale.  A process killed while it holds the lock
+leaves a rollback journal (or WAL frames) that SQLite discards, so the index is as it was
+and the next catch-up goes on from the same watermarks.  On NFS the lock is the server's
+(NLM): a host that dies or loses the network while holding it keeps it until the server's
+lock recovery frees it, and until then other hosts' catch-ups give up after their wait and
+read the index as it stands.  Writing the index keeps a
+512 MiB page cache, filled only as pages are touched: with the default 2 MiB a large
+transaction writes its pages to the database and its rollback journal before committing,
+which on NFS made a reindex of 100,000 jobs take 68 s instead of 42 s.
+
+Deleting ``workspace.sqlite3`` rebuilds the index on the next command, but also loses the
+selections (``canary select``) and the collected specs, which are not journaled.
 
 ``journal_meta`` stores the projection version, ``PROJECTION_VERSION``.  The index is a
 cache, so when a table, a column or a rule changes, bump the version instead of writing a

@@ -74,6 +74,11 @@ Breaking changes:
 
 Other changes:
 
+- **`canary reindex` rebuilds the workspace's index of job state from its journal,** the
+  record of every job's state that canary keeps in `var/lib/journal/`.  Use it if the
+  index is damaged or a warning asks for it; what `status`, `log` and `query` show comes
+  back unchanged.  It refuses while a canary command uses the workspace.  Deleting
+  `var/lib/workspace.sqlite3` has the next command rebuild it, but loses selections.
 - **`canary log JOB --stat` lists each run of a job:** its session, the batch (the job that
   launched the session) that ran it, outcome, duration and exit code; `--json` prints them.
 - **A session stopped by `--fail-fast` is `finished`,** with the jobs it stopped

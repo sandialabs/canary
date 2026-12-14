@@ -57,6 +57,7 @@ from .view import ViewSettings
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
+    from ..persistence.journal_index import CatchUp
 
 logger = logging.get_logger(__name__)
 
@@ -462,7 +463,7 @@ class Workspace:
         session_dir = self.sessions_dir / name
         if not session_dir.is_dir():
             raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
-        with inuse.removing(self.root, what=f"session {name} from the workspace"):
+        with inuse.removing(self.root, what=f"remove session {name} from the workspace"):
             # First: readers read the index, so a failure must leave the session whole.
             removed = self.db.delete_session(name)
             force_remove(session_dir)
@@ -470,6 +471,13 @@ class Workspace:
             if self.latest_view() is not None:
                 self.rebuild_view()
         return removed
+
+    def reindex(self) -> "CatchUp":
+        """Rebuild the index from the journal.  Refused while a canary command uses the
+        workspace: the rebuild holds the index's write lock for as long as it takes, and a
+        session ending meanwhile would wait on it."""
+        with inuse.removing(self.root, what="reindex the workspace"):
+            return self.db.reindex()
 
     def _unlink_upstreams_in(self, name: str) -> None:
         """Remove the links other sessions hold to upstreams in removed session *name*.
