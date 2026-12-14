@@ -5,8 +5,6 @@ import argparse
 import dataclasses
 import datetime
 import json
-import logging
-import os
 import sys
 import threading
 from collections.abc import Mapping
@@ -23,11 +21,7 @@ import canary
 from _canary.core import jobjournal
 from _canary.core.execspace import ExecutionSpace
 from _canary.execution.context import ExecutionContext
-from _canary.execution.runtest import Runner
 from _canary.history import HistoryStore
-from _canary.resource_pool import ResourcePool
-from _canary.util import cpu_count
-from _canary.util.multiprocessing import SimpleQueue
 
 from .argparsing import CanaryHPCResourceSetter
 from .batching import BatchingSpec
@@ -37,13 +31,11 @@ from .batching import batch_jobs
 from .batching import normalize_batching_spec
 from .batching import partition_jobs
 from .batching import set_batch_dependencies
+from .batchspec import BatchJob
 from .batchspec import BatchSpec
-from .batchspec import TestBatch
 from .batchspec import automatic_wall_limit
-from .batchspec import close_sessions
+from .batchspec import batch_job
 from .batchspec import launch_in_sessions
-from .queue import ResourceQueue
-from .queue_executor import HPCResourceQueueExecutor
 
 global_lock = threading.Lock()
 logger = canary.get_logger(__name__)
@@ -344,15 +336,6 @@ class CanaryHPCConductor:
                 "without -r/--resource-pool, --resource-pool-file and a configured "
                 "resource_pool, and configure CPUs, GPUs and nodes in the hpc_connect backend"
             )
-        # This private resource pool is only used to schedule local batch
-        # submission workers. It is not the HPC test resource pool.
-        my_cpus = [{"id": str(j), "slots": 1} for j in range(cpu_count())]
-        self.rpool = ResourcePool(
-            {
-                "additional_properties": {"source": "canary_hpc_conductor"},
-                "nodes": [{"id": os.uname().nodename, "resources": {"cpus": my_cpus, "gpus": []}}],
-            }
-        )
 
     def register(self, pluginmanager: canary.CanaryPluginManager) -> None:
         pluginmanager.register(self, "canary_hpc_conductor")
@@ -435,17 +418,11 @@ class CanaryHPCConductor:
 
         return resources
 
-    @canary.hookimpl(tryfirst=True)
-    def canary_runtests(self, runner: "Runner") -> bool:
-        """Run each job in ``runner.jobs``.
-
-        Args:
-        job: job to run
-
-        Returns:
-        The session returncode (0 for success)
-
-        """
+    @canary.hookimpl
+    def canary_session_jobs(
+        self, jobs: list["canary.Job"], session_dir: Path
+    ) -> list["canary.Job"]:
+        """Batch *jobs* and return a job for each batch, which submits it and waits."""
         batchspec = canary.config.getoption("hpc_batchspec")
         if not batchspec:
             raise ValueError("Cannot partition jobs: missing batching options")
@@ -456,15 +433,17 @@ class CanaryHPCConductor:
 
         logger.info(
             "[bold]Batching[/] %d jobs for submission to the [bold]%s[/] backend",
-            len(runner.jobs),
+            len(jobs),
             self.backend.name,
         )
         resources_per_node = self.backend_resources_per_node()
         cpus_per_node = resources_per_node["cpus"]
         logger.trace(f"hpc: resources per node {resources_per_node}, batch workers={workers}")
+        if not jobs:
+            return []
 
         batch_specs = create_batch_specs(
-            jobs=runner.jobs,
+            jobs=jobs,
             batchspec=batchspec,
             cpus_per_node=cpus_per_node,
             workers=workers,
@@ -477,67 +456,44 @@ class CanaryHPCConductor:
                 "No test batches generated (this should never happen, "
                 "the default batching scheme should have been used)"
             )
-        if missing := {c.id for c in runner.jobs} - {c.id for b in batch_specs for c in b.jobs}:
+        if missing := {c.id for c in jobs} - {c.id for b in batch_specs for c in b.jobs}:
             raise ValueError(f"Jobs missing from batches: {', '.join(missing)}")
         key = canary.string.pluralize("batch", n=len(batch_specs))
         fmt = "[bold]Generated[/] %d %s from %d jobs"
-        logger.info(fmt, len(batch_specs), key, len(runner.jobs))
+        logger.info(fmt, len(batch_specs), key, len(jobs))
         _log_batch_summary(batch_specs)
-        root = runner.context.sessions_dir / runner.session
-        logger.debug("Batch workspace root: %s", root)
         write_meta(
-            root,
-            session=runner.session,
+            session_dir,
+            session=session_dir.name,
             backend=self.backend.name,
             batchspec=normalize_batching_spec(batchspec),
             workers=workers,
             resources_per_node=resources_per_node,
             batch_specs=batch_specs,
         )
-        graph: dict[str, list[str]] = {}
-        specmap: dict[str, BatchSpec] = {}
-        for batch_spec in batch_specs:
-            graph[batch_spec.id] = [d.id for d in batch_spec.dependencies]
-            specmap[batch_spec.id] = batch_spec
-        batches: dict[str, TestBatch] = {}
-        ts = TopologicalSorter(graph)
-        for id in ts.static_order():
-            batch_spec = specmap[id]
-            path = batch_spec.id[:7]
-            workspace = ExecutionSpace(root=root, path=Path(path), session=runner.session)
-            dependencies = [batches[dep.id] for dep in batch_spec.dependencies]
-            batch = TestBatch(batch_spec, workspace=workspace, dependencies=dependencies)
-            logger.debug(
-                "Created batch workspace: %s  jobs=%d  deps=%d",
-                workspace.dir,
-                len(batch_spec.jobs),
-                len(dependencies),
+        graph = {spec.id: [d.id for d in spec.dependencies] for spec in batch_specs}
+        specmap = {spec.id: spec for spec in batch_specs}
+        batches: dict[str, BatchJob] = {}
+        for id in TopologicalSorter(graph).static_order():
+            spec = specmap[id]
+            workspace = ExecutionSpace(
+                root=session_dir, path=Path(spec.id[:7]), session=session_dir.name
             )
-            batches[batch.id] = batch
-        launch_in_sessions(list(batches.values()), runner.context.sessions_dir)
+            dependencies = [batches[dep.id] for dep in spec.dependencies]
+            batches[id] = BatchJob(spec, workspace=workspace, dependencies=dependencies)
+        launch_in_sessions(list(batches.values()))
+        runners: dict[str, canary.Job] = {}
         for batch in batches.values():
             canary.config.pluginmanager.hook.canary_hpc_batch_setup(batch=batch)
-        queue = ResourceQueue(global_lock, resource_pool=self.rpool)
-        queue.put(*batches.values())  # type: ignore
-        executor = BatchExecutor()
-        max_workers = runner.workers or 10
-        logger.trace(f"hpc: submitting {len(batches)} batch(es), at most {max_workers} at a time")
-        try:
-            with HPCResourceQueueExecutor(
-                queue, executor, max_workers=max_workers, fail_fast=runner.fail_fast
-            ) as ex:
-                ex.add_listener(batch_result_listener(runner.context))
-                ex.run(backend=self.backend.name)
-        finally:
-            close_sessions(list(batches.values()))
-
-        return True
+            deps = [runners[d.id] for d in batch.dependencies]
+            runners[batch.id] = batch_job(batch, backend=self.backend.name, dependencies=deps)
+        return list(runners.values())
 
 
 def batch_result_listener(context: "ExecutionContext") -> Callable[[Any], None]:
     """An executor listener that records a batch's jobs when it ends.
 
-    The shared executor works with :class:`TestBatch` objects, so the default per-job
+    The shared executor works with :class:`BatchJob` objects, so the default per-job
     listener cannot be used directly.  When a batch finishes, each of its jobs is reloaded
     from its ``testcase.lock`` and passed to :attr:`ExecutionContext.record
     <_canary.execution.context.ExecutionContext.record>`, which journals it, with the
@@ -588,36 +544,3 @@ class LegacyParserAdapter:
 
     def parse_args(self, args: Sequence[str] | None = None) -> argparse.Namespace:
         return self.parser.parse_args(args)
-
-
-def standalone_resource_pool() -> ResourcePool:
-    """Create standalone resource pool, only used to schedule local batch
-    submission workers. It is not the HPC test resource pool.
-    """
-    my_cpus = [{"id": str(j), "slots": 1} for j in range(cpu_count())]
-    rpool = ResourcePool(
-        {
-            "additional_properties": {"source": "canary_hpc_conductor"},
-            "nodes": [{"id": os.uname().nodename, "resources": {"cpus": my_cpus, "gpus": []}}],
-        }
-    )
-    return rpool
-
-
-class BatchExecutor:
-    """Class for running ``ResourceQueue``."""
-
-    def __call__(self, batch: TestBatch, queue: SimpleQueue, **kwargs: Any) -> None:
-        # Ensure the config is loaded, since this may be called in a new subprocess
-        hpc = logging.getLogger("hpc_connect")
-        hpc.handlers.clear()
-        hpc.propagate = True
-        hpc.setLevel(logging.NOTSET)
-        batch.setup()
-        from . import backend_options
-
-        backend: hpc_connect.Backend = hpc_connect.get_backend(
-            kwargs["backend"], **backend_options()
-        )
-        batch.run(backend=backend, queue=queue)
-        logger.debug(f"Done running {batch}")

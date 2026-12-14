@@ -19,12 +19,12 @@ if TYPE_CHECKING:
 logger = canary.get_logger(__name__)
 
 
-class TestBatch(bs.TestBatch):
+class BatchJob(bs.BatchJob):
     def __init__(
         self,
         spec: bs.BatchSpec,
         workspace: ExecutionSpace,
-        dependencies: list[bs.TestBatch] | None = None,
+        dependencies: list[bs.BatchJob] | None = None,
         backend_supports_dependencies: bool = False,
     ) -> None:
         super().__init__(
@@ -184,3 +184,7 @@ def _strip_node_from_resources(
             result[rtype].append(item)
 
     return result
+
+
+#: The old name, kept for plugins that import it.
+TestBatch = BatchJob

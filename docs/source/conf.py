@@ -57,7 +57,7 @@ nitpick_ignore_regex = [
         r"Outcome|PartialSpec|RequestNode|ResultsView|Rows a Rich table spends on its own frame regardless|"
         r"Resources by type|RunOptions|RunProgress|RunProgressView|RunRequest|SchemaError|Set in a job's environment|Short job name|Status|The file this configuration was saved to|"
         r"The shared inbox is sticky|The test|ViewManager|ViewManifestEntry|ViewSettings|Workspace|WorkspaceDatabase|body length|canary\.(CanarySubcommand|Config|Job|JobSpec|TestMultiInstance)|"
-        r"canary_hpc\.batchspec\.TestBatch|enums|environ|exe|loaded from|optional|permission bits|pydantic\.main\.BaseModel|result)",
+        r"canary_hpc\.batchspec\.BatchJob|enums|environ|exe|loaded from|optional|permission bits|pydantic\.main\.BaseModel|result)",
     ),
     (
         "py:class",
@@ -80,7 +80,7 @@ nitpick_ignore_regex = [
         "py:meth",
         r"(BaseJob\.display_name|Engine\.(exec_job|job_for)|FAILED|Job\.run|JobReconstructor\.(find|find_job|find_jobspec|find_specids|load_jobs)|"
         r"ParameterSet|ResourcePool\.fill|ResourceQueue\._update_costs_locked|ResourceQueueExecutor\.notify_listeners|SUCCESS|SpecSelector\.(apply_selection_rules|select|select_from_specs|select_from_tag)|"
-        r"Status\.set|TIMEOUT|TestBatch\.wall_limit|ViewSettings\.include_job|Workspace\.(create|info|load|tag_info)|"
+        r"Status\.set|TIMEOUT|BatchJob\.wall_limit|ViewSettings\.include_job|Workspace\.(create|info|load|tag_info)|"
         r"WorkspaceDatabase\.(get_partial_specs|get_result_history|get_results|put_results)|_canary\.persistence\.database\.WorkspaceDatabase\.put_results|"
         r"_reconstruct_results|begin|connect|consume_(edit|rerun)_request|create|end|finish|handle_key|load|on_event|put_results|"
         r"resolve_spec_ids|scroll_log|set|snapshot|start|update_log|wall_limit)",

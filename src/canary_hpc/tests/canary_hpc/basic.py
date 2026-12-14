@@ -17,7 +17,9 @@ from _canary.util.filesystem import working_dir
 
 
 def batch_dirs():
-    return sorted(os.path.dirname(f) for f in glob.glob(".canary/sessions/*/*/batch.lock"))
+    import canary_hpc
+
+    return [str(d) for d in canary_hpc.find_batch_dirs(Path(".canary/sessions"), "")]
 
 
 def glob_files_in_session(pattern):
@@ -568,7 +570,9 @@ def test_a_batch_job_reads_the_options_of_the_run(tmpdir, monkeypatch):
         run.add_default_args("-p", os.path.abspath("probe_plugin_hpc.py"))
         cp = run("-w", "-b", "scheduler=shell", "--probe-count", "3", ".")
         assert_success(cp)
-        probes = glob.glob("*.probe")
+        # The batch's own job runs in this process, on the backend's pool.
+        assert open("batch.probe").read() == "3 canary hpc"
+        probes = set(glob.glob("*.probe")) - {"batch.probe"}
         assert probes
         for probe in probes:
             assert open(probe).read() == "3 hpc-batch"
@@ -586,7 +590,7 @@ def test_a_batch_runs_again_from_its_directory(tmpdir, monkeypatch):
         run = CanaryCommand("run", in_process=True)
         run.add_default_args("-p", os.path.abspath("probe_plugin_hpc.py"))
         assert_success(run("-w", "-b", "scheduler=shell", "--probe-count", "3", "."))
-        (batch_dir,) = {os.path.dirname(f) for f in glob_files_in_session("batch.lock")}
+        (batch_dir,) = batch_dirs()
         environment = json.load(open(os.path.join(batch_dir, "environment.json")))
         assert environment["CANARY_HPC_BATCH"].startswith(os.path.basename(batch_dir))
         for probe in glob.glob("*.probe"):
@@ -808,5 +812,51 @@ def test_fail_fast_with_batches_ends_every_session(tmpdir):
         locks = [json.loads(p.read_text()) for p in Path(".canary/sessions").glob("*/session.lock")]
         assert all(lock["state"] != "running" for lock in locks)
         session_dirs = [p for p in Path(".canary/sessions").iterdir() if p.is_dir()]
-        assert len(locks) == len(session_dirs) == 5  # the run's and one per batch
+        # The run's, and one for each batch that started: fail-fast cancels the rest.
+        assert 2 <= len(locks) == len(session_dirs) < 5
         assert all(lock["error"] is None for lock in locks)
+
+
+def test_a_session_lists_this_runs_of_its_batches_jobs_not_earlier_ones(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        for i in range(4):
+            Path(f"fail_{i}.pyt").write_text(FAILS)
+        run = CanaryCommand("run", in_process=True)
+        args = ("-b", "spec=count:4", "-b", "backend=shell", ".")
+        run("-w", *args)
+        first = {p.name for p in Path(".canary/sessions").iterdir()}
+        cp = run("--fail-fast", "--workers=1", "--only=all", *args)
+        assert cp.returncode != 0
+        query = CanaryCommand("query", in_process=True)
+        cp = query("jobs", "--session", "latest", stdout=subprocess.PIPE)
+        rows = json.loads(cp.stdout)
+        assert len(rows) == 4
+        # Fail-fast stopped batches before they launched their jobs: those jobs are
+        # interrupted in this run, not shown as the failures of the first.
+        assert not {row["session"] for row in rows} & first
+        outcomes = sorted(row["status"]["outcome"] for row in rows)
+        assert outcomes[0] == "FAILED" and outcomes[-1] == "INTERRUPTED"
+
+
+def test_the_batches_are_the_session_jobs_before_any_is_submitted(tmpdir):
+    import _canary.config as cfg
+    from _canary.engine.engine import Engine
+    from _canary.workspace.workspace import Workspace
+    from canary_hpc.conductor import CanaryHPCConductor
+
+    with working_dir(tmpdir.strpath, create=True):
+        write_basic_tests(4)
+        with cfg.override():
+            cfg.options.hpc_backend = "shell"
+            cfg.options.hpc_batchspec = {"count": 2, "layout": "flat", "nodes": "any"}
+            cfg.pluginmanager.register(CanaryHPCConductor(backend="shell"), "hpc-conductor")
+            workspace = Workspace.create(tmpdir.strpath, force=True)
+            engine = Engine(workspace)
+            session = engine.prepare(engine.create_selection("default", {tmpdir.strpath: []}))
+        lock = json.loads(session.lockfile.read_text())
+        assert [job["name"] for job in lock["jobs"]] == ["batch", "batch"]
+        assert sorted(i for job in session.jobs for i in job.spec.runs) == sorted(
+            spec.id for spec in workspace.db.load_specs()
+        )
+        assert all(job.spec.attributes["hpc"]["child_session"] for job in session.jobs)
+        assert not any(job.workspace.dir.exists() for job in session.jobs)

@@ -116,7 +116,7 @@ def cold_store() -> Generator[MyStore, None, None]:
 
 
 def wall_limit(store: HistoryStore, jobs: list[RecordedJob], *, width: int) -> float:
-    """Wall limit canary requests for ``jobs`` (mirrors batching + TestBatch.wall_limit)."""
+    """Wall limit canary requests for ``jobs`` (mirrors batching + BatchJob.wall_limit)."""
     tasks = [
         ScheduleTask(
             id=job.id,

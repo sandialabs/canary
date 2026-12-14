@@ -234,7 +234,7 @@ def list_jobs(
         ids: Optional list of spec IDs to filter to
         include_upstreams: Whether to include upstream dependencies
         start: Optional workspace root or start path for workspace search
-        details: Read each HPC session's batch locks for batch timings and
+        details: Read the job that launched each HPC session for batch timings and
             ``last_activity`` (``canary query``'s detail).  Off by default: the
             listing then comes from the database alone, fast enough for status views.
     """

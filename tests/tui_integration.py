@@ -508,7 +508,7 @@ def test_list_jobs_reads_only_the_database(tmp_path, monkeypatch):
     def no_file(*args, **kwargs):
         raise AssertionError("a listing read a lock file")
 
-    monkeypatch.setattr(query_helpers, "_batch_locks", no_file)
+    monkeypatch.setattr(query_helpers, "_launcher", no_file)
     monkeypatch.setattr(Session, "load_lock_data", no_file)
     with working_dir(str(tmp_path)), canary.config.override():
         records = queries.list_jobs()

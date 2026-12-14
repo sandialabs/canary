@@ -40,6 +40,7 @@ from ..plugins.user_execspace import exec_prefix_redirect
 from ..stop import StopExecution
 from ..util import logging
 from ..util.misc import paused_gc
+from ..util.returncode import compute_returncode
 from ..workspace import inuse
 from ..workspace.session import Session
 from ..workspace.session import new_session_name
@@ -49,7 +50,9 @@ from . import rerun
 from . import selector as select
 from .collection import collect_specs
 from .jobs import construct_jobs
+from .jobs import expand_runs
 from .jobs import refresh_masked_jobs
+from .jobs import unstarted_runs
 from .selection import SpecSelector
 
 if TYPE_CHECKING:
@@ -328,6 +331,12 @@ class Engine:
             refresh_masked_jobs(jobs)
         self._select(jobs, only=only)
         ready = self._retarget(jobs, session_dir, inplace=inplace)
+        for job in ready:
+            job.workspace.parent = dict(parent) if parent else None
+        if parent is None:
+            pm = config.pluginmanager.hook
+            if (runners := pm.canary_session_jobs(jobs=ready, session_dir=session_dir)) is not None:
+                ready = runners
         logger.trace(
             f"prepare: session {session_name} parent={parent}: "
             f"{len(specs)} spec(s), {len(jobs)} job(s), {len(ready)} unmasked"
@@ -389,13 +398,29 @@ class Engine:
                 shutil.rmtree(s.prefix, ignore_errors=True)
             raise
         finally:
+            try:
+                ran = expand_runs(ws, s.jobs)
+                started = {j.id for j in ran if j.workspace.parent}
+                for launcher in [j for j in ran if j.spec.runs and j.state.is_done()]:
+                    if unstarted := unstarted_runs(ws, launcher, started):
+                        i = ran.index(launcher)
+                        ran[i : i + 1] = unstarted
+                        for job in unstarted:
+                            jobjournal.record_job(job)
+            except Exception:
+                logger.exception("Failed to load the jobs session %s ran", s.name)
+                ran = s.jobs
             # The final in-memory state of every job, then a failure for each run left
             # unfinished (the run was killed, a job never reported), so none is shown
-            # running for ever.
+            # running for ever.  The runs a job launched are read from the index: only
+            # those left unfinished are written.
+            written = list(s.jobs)
             for job in s.jobs:
                 jobjournal.record_job(job)
+            for job in written + [j for j in ran if j.workspace.parent]:
                 if not job.state.is_done():
                     jobjournal.record_reconciled(job, **RECONCILED)
+                    written.append(job)
             try:
                 ws.db.reconcile_running_jobs(s.name, **RECONCILED)
             except Exception:
@@ -403,7 +428,7 @@ class Engine:
             jobjournal.close()
             # A job writes under the session it runs in: an earlier one when a session reruns
             # jobs in place, or one a batch launched.  Each is packed again.
-            for name in sorted({s.name} | {j.workspace.session or s.name for j in s.jobs}):
+            for name in sorted({s.name} | {j.workspace.session or s.name for j in written}):
                 try:
                     JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
                 except Exception:
@@ -415,6 +440,15 @@ class Engine:
             view = view_manager.finish()
             if view is not None:
                 ws.register_view(view)
+        if ran is not s.jobs:
+            started = {job.id for job in s.ran}
+            s.ran = [
+                j
+                for j in ran
+                if j.id in started or (j.workspace.parent or {}).get("job") in started
+            ]
+            s.jobs = ran
+            s.returncode = compute_returncode(ran) or (1 if s.error else 0)
         if s.parent is None:
             try:
                 config.pluginmanager.hook.canary_sessionfinish(session=s)
@@ -484,6 +518,9 @@ class Engine:
             session.save()
             os.chdir(str(session.prefix))
             canary_runtests(runner=runner)
+        except StopExecution as exc:
+            # Asked for (--fail-fast, canary.kill), not a crash: the jobs' outcomes tell.
+            logger.debug(f"session {session.name} stopped: {exc}")
         except Exception as exc:
             logger.exception("session run failed")
             session.error = f"{type(exc).__name__}: {exc}"
@@ -501,7 +538,12 @@ class Engine:
         def record(job: Job) -> None:
             jobjournal.record_job(job)
             try:
-                view_manager.sync(job)
+                if not job.spec.runs:
+                    view_manager.sync(job)
+                elif job.state.is_done():
+                    for ran in expand_runs(ws, [job]):
+                        if not ran.spec.runs:
+                            view_manager.sync(ran)
             except Exception:
                 logger.exception(f"Failed to update live view for job {job.id}")
 

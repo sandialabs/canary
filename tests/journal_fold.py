@@ -63,6 +63,10 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             payload["action"] = J.APPEND
         elif kind == J.JOB_CREATED:
             payload = {"def": rng.choice(["d1", "d2"]), "exec_path": f"{job}/{attempt}"}
+            if rng.random() < 0.3:
+                payload["runs"] = rng.sample(["a", "b", "c"], rng.randint(1, 3))
+            if rng.random() < 0.3:
+                payload["parent"] = {"session": rng.choice(["s0", "s1"]), "job": "b"}
         else:
             payload = {"resources": [{"cpus": rng.randint(1, 4)}]}
         records.append({**envelope, "payload": payload})

@@ -37,7 +37,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 10
+PROJECTION_VERSION = 12
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -48,6 +48,7 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_latest_session ON job_latest (session)",
     "CREATE INDEX IF NOT EXISTS ix_job_records_job ON job_records (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
+    "CREATE INDEX IF NOT EXISTS ix_job_runs_parent ON job_runs (parent_session, parent_job)",
 )
 
 #: The rows of ``results``, by the same column names, from the index.
@@ -79,7 +80,10 @@ _RESULTS_SELECT = """SELECT
      SELECT rid, author, date, kind, body FROM job_records
      WHERE spec_id = l.spec_id AND session = l.session AND attempt = l.attempt
      ORDER BY t, rid) AS x) AS records,
-  l.attempt AS attempt
+  l.attempt AS attempt,
+  r.runs AS runs,
+  r.parent_session AS parent_session,
+  r.parent_job AS parent_job
 FROM job_latest AS l
 LEFT JOIN job_runs AS r
   ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt"""
@@ -87,9 +91,10 @@ LEFT JOIN job_runs AS r
 _RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_results AS\n" + _RESULTS_SELECT  # nosec B608
 #: Each job's latest run over every session: its highest attempt, then its latest state.  A
 #: correlated test on the key rather than a window, so a filter on ``spec_id`` uses the index.
+#: A job that ran other jobs (``runs``, a batch) is not listed: its jobs are.
 _LATEST_RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_latest_results AS\n" + _RESULTS_SELECT  # nosec B608
 _LATEST_RESULTS_VIEW_DDL += """
-WHERE NOT EXISTS (
+WHERE runs IS NULL AND NOT EXISTS (
   SELECT 1 FROM job_latest AS o
   WHERE o.spec_id = l.spec_id AND (o.attempt > l.attempt OR o.attempt = l.attempt AND o.t > l.t))"""
 _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, value TEXT)"

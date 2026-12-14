@@ -12,7 +12,6 @@ import canary_hpc.batchspec
 from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import Job
 from _canary.core.job import JobPhase
-from _canary.core.job import JobState
 from _canary.core.status import Outcome
 from _canary.core.status import Status
 from _canary.core.timekeeper import Timekeeper
@@ -20,8 +19,8 @@ from _canary.resource_pool.rpool import NodeRequest
 from canary_hpc.batchexec import HPCConnectBatchRunner
 from canary_hpc.batchexec import HPCConnectRunner
 from canary_hpc.batchexec import _all_children_finished
+from canary_hpc.batchspec import BatchJob as HPCBatch
 from canary_hpc.batchspec import BatchSpec
-from canary_hpc.batchspec import TestBatch as HPCBatch
 
 
 class FakeWorkspace:
@@ -343,117 +342,6 @@ def test_all_children_finished_refresh_raises(tmp_path):
     jobs = [FailRefreshJob(id="j1", outcome=Outcome.SUCCESS)]
     batch = make_batch(tmp_path, jobs)
     assert _all_children_finished(batch) is False
-
-
-# ---------------------------------------------------------------------------
-# Fix #9b-2: _finish_abnormal_slot reconciles batch status from child jobs
-# ---------------------------------------------------------------------------
-
-
-class _FakeSlotJob:
-    """Minimal stand-in for a TestBatch used in _finish_abnormal_slot tests."""
-
-    def __init__(self, jobs: list[FakeJob]) -> None:
-        self.id = "aabbccdd-fake-id"
-        self.jobs = jobs
-        self.status = Status()
-        self.state = JobState()
-        self._allocation: dict = {"state": "active"}
-        self._saved = False
-        self._set_status_calls: list[dict] = []
-
-    def refresh(self) -> None:
-        pass
-
-    def finalize_status_from_child_jobs(self) -> None:
-        # Mirrors TestBatch logic: set SUCCESS if all children passed.
-        if all(j.status.is_success() for j in self.jobs):
-            self.status = Status(outcome=Outcome.SUCCESS)
-        else:
-            self.status = Status(outcome=Outcome.FAILED)
-
-    def set_status(self, *, outcome: str, reason: str, code: int = -1) -> None:
-        self._set_status_calls.append({"outcome": outcome, "reason": reason, "code": code})
-        self.status = Status(outcome=Outcome[outcome])
-
-    def save(self) -> None:
-        self._saved = True
-
-
-class _FakeSlot:
-    def __init__(self, job: _FakeSlotJob) -> None:
-        self.job = job
-        self._finished_at: float | None = None
-
-    def on_finish(self, t: float) -> None:
-        self._finished_at = t
-
-    def test_finish_abnormal_slot_all_children_pass_uses_child_status(tmp_path):
-        """When all child jobs passed, _finish_abnormal_slot should derive SUCCESS
-        from children instead of stamping TIMEOUT/ERROR on the batch."""
-        from canary_hpc.queue_executor import HPCResourceQueueExecutor
-
-        jobs = [
-            FakeJob(id="j1", outcome=Outcome.SUCCESS),
-            FakeJob(id="j2", outcome=Outcome.SUCCESS),
-        ]
-        slot = _FakeSlot(_FakeSlotJob(jobs))
-
-        # Use a minimal executor instance — only _finish_abnormal_slot is called.
-        ex = HPCResourceQueueExecutor.__new__(HPCResourceQueueExecutor)
-        ex._finish_abnormal_slot(slot, outcome="TIMEOUT", reason="watchdog")
-
-        # set_status() should NOT have been called (children provided the status)
-        assert slot.job._set_status_calls == []
-        assert slot.job.status.is_success()
-        assert slot.job._allocation["state"] == "inactive"
-        assert slot.job._saved is True
-
-    def test_finish_abnormal_slot_child_failed_uses_abnormal_outcome(tmp_path):
-        """When a child job failed, _finish_abnormal_slot should NOT override
-        with child-derived status — the abnormal event is the right outcome."""
-        from canary_hpc.queue_executor import HPCResourceQueueExecutor
-
-        jobs = [FakeJob(id="j1", outcome=Outcome.SUCCESS), FakeJob(id="j2", outcome=Outcome.FAILED)]
-        slot = _FakeSlot(_FakeSlotJob(jobs))
-
-        ex = HPCResourceQueueExecutor.__new__(HPCResourceQueueExecutor)
-        ex._finish_abnormal_slot(slot, outcome="TIMEOUT", reason="watchdog")
-
-        # finalize_status_from_child_jobs sets FAILED (one child failed).
-        # The is_unset() guard is False (FAILED != unset), so the child-derived
-        # path is taken but the status is FAILED — which is the correct outcome.
-        assert not slot.job.status.is_unset()
-        assert slot.job.status.is_failure()
-
-    def test_finish_abnormal_slot_no_finalize_method_falls_through(tmp_path):
-        """For non-batch jobs (no finalize_status_from_child_jobs), the original
-        behaviour is preserved: set_status is called with the abnormal outcome."""
-        from canary_hpc.queue_executor import HPCResourceQueueExecutor
-
-        class PlainJob:
-            id = "plain-job-id"
-
-            def refresh(self) -> None:
-                pass
-
-            def set_status(self, *, outcome: str, reason: str, code: int = -1) -> None:
-                self.outcome = outcome
-
-            def save(self) -> None:
-                pass
-
-        class PlainSlot:
-            job = PlainJob()
-
-            def on_finish(self, t: float) -> None:
-                pass
-
-        slot = PlainSlot()
-        ex = HPCResourceQueueExecutor.__new__(HPCResourceQueueExecutor)
-        ex._finish_abnormal_slot(slot, outcome="TIMEOUT", reason="watchdog")
-
-        assert slot.job.outcome == "TIMEOUT"
 
 
 class _DummyBackend:

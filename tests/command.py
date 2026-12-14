@@ -35,6 +35,7 @@ from _canary.cli.status import Status
 from _canary.cli.tree import Tree
 from _canary.core import jobjournal
 from _canary.engine.engine import Engine
+from _canary.persistence.journal_index import JournalIndex
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
 from _canary.util.query_data import list_json_object_paths
@@ -1975,9 +1976,10 @@ def batch_setup(tmp_path_factory):
             specs = Engine(workspace).create_selection("default", {str(d): []})
             Engine(workspace).run(specs)
 
-    # The batches are directories of the session that ran them, each with a batch.lock
-    locks = sorted((d / ".canary" / "sessions").glob("*/*/batch.lock"))
-    batch_dirs = [lock.parent for lock in locks]
+    # The batches are jobs of the session that ran them
+    from canary_hpc import find_batch_dirs
+
+    batch_dirs = find_batch_dirs(d / ".canary" / "sessions", "")
     assert len(batch_dirs) == 2, f"Expected 2 batch dirs, got {len(batch_dirs)}: {batch_dirs}"
     session_dirs = [batch_dirs[0].parent]
     session_name = session_dirs[0].name
@@ -2836,14 +2838,27 @@ def _launched_by_a_batch(workspace, session: str, batch: str | None):
     batch_dir = workspace.sessions_dir / "s0" / (batch or "")[:7]
     if batch is None:
         shutil.rmtree(workspace.sessions_dir / "s0", ignore_errors=True)
+        JournalIndex(workspace.db.path, workspace.journal_dir).remove_session("s0")
     else:
         batch_dir.mkdir(parents=True, exist_ok=True)
     return batch_dir
 
 
-def test_batch_timings_fallback_with_batch_lock(setup, tmp_path):
-    """_batch_timings_for_job returns batch-level timings when a matching batch.lock exists."""
-    import json as _json
+def _journal_batch(workspace, batch: str, times: dict, measurements: dict) -> None:
+    """Journal the run of the job *batch* in session ``s0``: *times* and *measurements*."""
+    from _canary.core import jobrecords as J
+    from _canary.util import journal
+
+    with journal.JournalWriter(workspace.journal_dir) as out:
+        out.append(J.job_created(batch, "s0", 1, def_sha="x", exec_path=batch[:7], name="batch"))
+        state = {"category": "PASS", "status": "SUCCESS", "exit_code": 0, **times}
+        out.append(J.job_state(batch, "s0", 1, phase="DONE", **state))
+        for name, value in measurements.items():
+            out.append(J.job_measurement(batch, "s0", 1, name, value))
+
+
+def test_batch_timings_fallback_from_the_launching_job(setup, tmp_path):
+    """batch_timings_for_job gives the timings of the job that launched the session."""
 
     from _canary.app.query_helpers import batch_timings_for_job as _batch_timings_for_job
     from _canary.workspace.workspace import Workspace
@@ -2851,28 +2866,13 @@ def test_batch_timings_fallback_with_batch_lock(setup, tmp_path):
     with working_dir(setup.results_path), canary.config.override():
         workspace = Workspace.load()
         session_name = setup.session.name
-        batch_dir = _launched_by_a_batch(workspace, session_name, "abc1234" * 9)
+        _launched_by_a_batch(workspace, session_name, "abc1234" * 9)
         fake_job_id = "fakejobid" * 8  # 64 chars
         t_submitted = 1_700_000_000.0
         t_started = 1_700_001_000.0  # 1000 s queue wait
         t_stopped = 1_700_005_200.0  # 4200 s running
-        batch_lock = batch_dir / "batch.lock"
-        batch_lock.write_text(
-            _json.dumps(
-                {
-                    "id": "abc1234" * 9,
-                    "session": "s0",
-                    "jobs": [{"id": fake_job_id, "name": "fake"}],
-                    "timekeeper": {
-                        "_submitted": t_submitted,
-                        "_staged": -1.0,
-                        "_started": t_started,
-                        "_stopped": t_stopped,
-                        "_finished": -1.0,
-                    },
-                }
-            )
-        )
+        times = {"submitted": t_submitted, "started": t_started, "stopped": t_stopped}
+        _journal_batch(workspace, "abc1234" * 9, times, {})
         try:
             timings = _batch_timings_for_job(workspace, fake_job_id, session_name)
         finally:
@@ -2937,9 +2937,8 @@ def test_query_jobs_started_at_is_epoch_float_for_completed_jobs(setup, capsys):
         assert row["stopped_at"] >= row["started_at"]
 
 
-def test_query_jobs_last_activity_from_batch_lock(setup, tmp_path, capsys):
-    """last_activity is populated from the owning batch.lock when present."""
-    import json as _json
+def test_query_jobs_last_activity_from_the_launching_job(setup, tmp_path, capsys):
+    """last_activity is the measurement of the job that launched the session."""
 
     from _canary.cli.query import _exec_jobs
     from _canary.workspace.workspace import Workspace
@@ -2957,19 +2956,9 @@ def test_query_jobs_last_activity_from_batch_lock(setup, tmp_path, capsys):
         first_row = next(iter(rows.values()))
         job_id = first_row["id"]
 
-        batch_dir = _launched_by_a_batch(workspace, session_name, "testbatch1" * 7)
+        _launched_by_a_batch(workspace, session_name, "testbatch1" * 7)
         expected_mtime = 1_700_010_000.0
-        (batch_dir / "batch.lock").write_text(
-            _json.dumps(
-                {
-                    "id": "testbatch1" * 7,
-                    "session": "s0",
-                    "jobs": [{"id": job_id, "name": "job"}],
-                    "last_activity": expected_mtime,
-                    "timekeeper": {},
-                }
-            )
-        )
+        _journal_batch(workspace, "testbatch1" * 7, {}, {"last_activity": expected_mtime})
 
         args = argparse.Namespace(
             query_subcmd="jobs",

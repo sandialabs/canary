@@ -58,7 +58,7 @@ def refuse_rebuilding_jobs(monkeypatch):
     monkeypatch.setattr(WorkspaceDatabase, "load_specs", refuse)
     monkeypatch.setattr(Workspace, "find_job", refuse)
     monkeypatch.setattr(Workspace, "find_jobspec", refuse)
-    monkeypatch.setattr(query_helpers, "_batch_locks", refuse)
+    monkeypatch.setattr(query_helpers, "_launcher", refuse)
     monkeypatch.setattr(Session, "load_lock_data", refuse)
 
 

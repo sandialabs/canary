@@ -237,8 +237,8 @@ class WorkspaceDatabase:
                 self._journal_results()
                 conn.execute("DROP VIEW IF EXISTS records")
                 conn.execute("DROP TABLE results")
-            conn.execute(RESULTS_VIEW_DDL)
-            conn.execute(RECORDS_VIEW_DDL)
+            for name, ddl in (("results", RESULTS_VIEW_DDL), ("records", RECORDS_VIEW_DDL)):
+                _create_view(conn, name, ddl)
             if _get_user_version(conn) != SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self._ready = True
@@ -547,7 +547,8 @@ class WorkspaceDatabase:
         specs = self._reconstruct_specs(rows)
         if include_upstreams:
             return specs
-        return [spec for spec in specs if spec.id in ids]
+        wanted = set(ids)
+        return [spec for spec in specs if spec.id in wanted]
 
     def specs_without_results(self, ids: list[str] | None = None) -> list[JobSpec]:
         """The specs (of *ids*, or all) that have no result yet, collected but never run.
@@ -802,6 +803,16 @@ class WorkspaceDatabase:
             if (spec_id, session) in wanted
         }
 
+    def get_result(self, spec_id: str, session: str) -> dict[str, Any] | None:
+        """The result of the job *spec_id* (a full id) in *session*, if it ran there."""
+        self.catch_up()
+        row = self.connection.execute(
+            f"SELECT {', '.join(RESULTS_COLUMNS)} FROM job_results "  # nosec B608
+            "WHERE spec_id = ? AND session = ?",
+            (spec_id, session),
+        ).fetchone()
+        return None if row is None else self._reconstruct_results(row)
+
     def get_result_history(self, id: str) -> list:
         """Return all historical result records for *id* in ascending session order.
 
@@ -826,6 +837,9 @@ class WorkspaceDatabase:
     def get_results_for_session(self, session: str) -> list[dict[str, Any]]:
         """Return all result records for *session*, ordered by spec name.
 
+        A job that ran others (``runs``) is listed as their runs, and also as itself if some
+        of them have no run.
+
         Args:
             session: The session identifier.
 
@@ -833,16 +847,44 @@ class WorkspaceDatabase:
             List of result dicts (see :meth:`_reconstruct_results` for the dict
             schema), ordered by ``spec_name``.
         """
-        self.catch_up()
+        launched = self.get_launched_results(session)  # catches up
         rows = self.connection.execute(
-            f"SELECT {', '.join(RESULTS_COLUMNS)} FROM job_results "  # nosec B608
-            "WHERE session = ? ORDER BY spec_name",
-            (session,),
+            f"SELECT {', '.join(RESULTS_COLUMNS)}, runs FROM job_results "  # nosec B608
+            "WHERE session = ? AND parent_session IS NOT ?",
+            (session, session),
         ).fetchall()
-        return [self._reconstruct_results(row) for row in rows]
+        started = collections.Counter(result["parent"]["job"] for result in launched)
+        results = [
+            self._reconstruct_results(row[:-1])
+            for row in rows
+            if row[-1] is None or started[row[0]] < len(json.loads(row[-1]))
+        ]
+        return sorted(results + launched, key=lambda r: r["spec_name"])
+
+    def get_launched_results(self, session: str, job: str | None = None) -> list[dict[str, Any]]:
+        """The latest run of each job that *job* of *session*, or any job of it, launched,
+        with the launching job as ``parent``: runs in the sessions it launched, and those it
+        never started, recorded in *session*.  A job run again by a session its launcher
+        started later (a scheduler requeued a batch) gives its later run."""
+        self.catch_up()
+        sql = (
+            f"SELECT {', '.join(RESULTS_COLUMNS)}, parent_job FROM job_results "  # nosec B608
+            "WHERE parent_session = ? AND runs IS NULL"
+        )
+        args: tuple[str, ...] = (session,)
+        if job is not None:
+            sql += " AND parent_job = ?"
+            args += (job,)
+        latest: dict[str, dict[str, Any]] = {}
+        for row in self.connection.execute(sql + " ORDER BY attempt, session", args):
+            result = self._reconstruct_results(row[:-1])
+            result["parent"] = {"session": session, "job": row[-1]}
+            latest[result["id"]] = result
+        return list(latest.values())
 
     def get_outcome_counts_for_session(self, session: str) -> dict[str, int]:
-        """Return ``{status_outcome: count}`` for all results in *session*.
+        """Return ``{status_outcome: count}`` for all results in *session*, counted as
+        :meth:`get_results_for_session` lists them.
 
         The keys are the raw ``status_outcome`` values as stored in the
         ``results`` table; callers are responsible for mapping them to
@@ -850,7 +892,28 @@ class WorkspaceDatabase:
         """
         self.catch_up()
         rows = self.connection.execute(
-            "SELECT status, COUNT(*) FROM job_latest WHERE session = ? GROUP BY status", (session,)
+            """WITH own AS (
+                 SELECT l.spec_id, l.status, r.runs FROM job_latest AS l LEFT JOIN job_runs AS r
+                   ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt
+                 WHERE l.session = ? AND r.parent_session IS NOT l.session),
+               launched AS (
+                 SELECT l.spec_id, l.session, l.attempt, l.status, r.parent_job
+                 FROM job_runs AS r JOIN job_latest AS l
+                   ON l.spec_id = r.spec_id AND l.session = r.session AND l.attempt = r.attempt
+                 WHERE r.parent_session = ? AND r.runs IS NULL),
+               latest AS (
+                 SELECT * FROM launched AS a WHERE NOT EXISTS (
+                   SELECT 1 FROM launched AS b WHERE b.spec_id = a.spec_id
+                     AND (b.attempt > a.attempt OR b.attempt = a.attempt AND b.session > a.session)))
+               SELECT status, COUNT(*) FROM (
+                 SELECT status FROM own WHERE runs IS NULL
+                 UNION ALL
+                 SELECT status FROM latest
+                 UNION ALL
+                 SELECT o.status FROM own AS o WHERE o.runs IS NOT NULL AND json_array_length(o.runs)
+                   > (SELECT COUNT(*) FROM latest WHERE parent_job = o.spec_id))
+               GROUP BY status""",
+            (session, session),
         ).fetchall()
         return {outcome: count for outcome, count in rows}
 
@@ -1360,7 +1423,7 @@ RESULTS_COLUMNS = (
 #: sessions: one row per run in each session.
 RESULTS_VIEW_DDL = (
     f"CREATE VIEW IF NOT EXISTS results AS SELECT {', '.join(RESULTS_COLUMNS)} "  # nosec B608
-    "FROM job_results"
+    "FROM job_results WHERE runs IS NULL"
 )
 
 #: The leading ``results`` columns that ``get_results(summary=True)`` reads.
@@ -1385,6 +1448,7 @@ RESULTS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
             PRIMARY KEY (spec_id, session)
             )"""
 
+
 #: One row per record of each result (``Job.add_record``), for SQL across jobs and
 #: sessions.  ``record`` is JSON: ``json_extract(record, '$.version')``.
 RECORDS_VIEW_DDL = """CREATE VIEW IF NOT EXISTS records AS
@@ -1393,6 +1457,15 @@ RECORDS_VIEW_DDL = """CREATE VIEW IF NOT EXISTS records AS
   FROM job_results AS r JOIN job_records AS x
     ON x.spec_id = r.spec_id AND x.session = r.session AND x.attempt = r.attempt
   ORDER BY r.spec_id, r.session, x.t, x.rid"""
+
+
+def _create_view(conn: sqlite3.Connection, name: str, ddl: str) -> None:
+    """Make the view *name* with *ddl*, replacing a view of that name an earlier canary made
+    differently."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?", (name,))
+    if (found := row.fetchone()) and found[0] != ddl.replace(" IF NOT EXISTS", "", 1):
+        conn.execute(f"DROP VIEW {name}")
+    conn.execute(ddl)
 
 
 class DatabaseVersionError(RuntimeError):

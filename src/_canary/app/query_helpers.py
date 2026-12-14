@@ -343,13 +343,12 @@ def batch_timings_for_job(
 ) -> dict[str, float]:
     """Look up batch-level timings for a job whose own timekeeper is empty.
 
-    Reads the ``batch.lock`` of the batch that launched *session* if its ``jobs`` list
-    contains *job_id*.  Returns a timings dict with keys
+    Reads the job that launched *session* (an HPC batch).  Returns a timings dict with keys
     ``pending``, ``setup``, ``running``, ``teardown``, ``total`` where
     available, defaulting to ``-1.0``.  Also includes ``_started_at`` and
     ``_stopped_at`` as absolute unix epoch floats (``-1.0`` when unavailable)
     so callers can use them for overlap/concurrency analysis without a second
-    batch-lock scan.  All duration values are rounded to 6 decimal places.
+    second lookup.  All duration values are rounded to 6 decimal places.
 
     This is a best-effort fallback for HPC one-job-per-batch Slurm runs where
     the child job's timekeeper only gets coarse timestamps (the batch wall-clock
@@ -367,7 +366,7 @@ def batch_timings_for_job(
         "_started_at": -1.0,
         "_stopped_at": -1.0,
     }
-    data = _batch_lock_for_job(workspace, job_id, session, cache)
+    data = _launcher_record(workspace, job_id, session, cache)
     if data is not None:
         # Found the owning batch — derive timings from its timekeeper.
         tk = data.get("timekeeper", {})
@@ -404,14 +403,13 @@ def batch_timings_for_job(
 def batch_last_activity_for_job(
     workspace: Workspace, job_id: str, session: str, cache: dict | None = None
 ) -> float | None:
-    """Return the ``last_activity`` unix timestamp from the owning batch.lock.
+    """Return the ``last_activity`` unix timestamp of the job that launched *session*.
 
-    Reads the ``batch.lock`` of the batch that launched *session* if its ``jobs`` list
-    contains *job_id*, and returns the ``last_activity`` field if
-    present.  Returns ``None`` when no match is found or the field is absent
+    Returns the ``last_activity`` measurement of the job that launched *session* (an HPC
+    batch), if present.  Returns ``None`` when no match is found or the field is absent
     (e.g. the batch has not started or was written by an older canary version).
     """
-    data = _batch_lock_for_job(workspace, job_id, session, cache)
+    data = _launcher_record(workspace, job_id, session, cache)
     if data is None:
         return None
     val = data.get("last_activity")
@@ -423,44 +421,33 @@ def batch_last_activity_for_job(
     return None
 
 
-def _batch_lock_for_job(
+def _launcher_record(
     workspace: Workspace, job_id: str, session: str, cache: dict | None = None
 ) -> dict[str, Any] | None:
-    """The ``batch.lock`` of the batch that launched *session*, if its ``jobs`` list has
-    *job_id*.
+    """What the job that launched *session* says of how it ran: its ``timekeeper`` and
+    measurements.
 
-    With *cache* (a dict the caller keeps for one listing), each session's batch lock is
-    read once and indexed by job id, instead of once per job.
+    With *cache* (a dict the caller keeps for one listing), each session's launcher is read
+    once, instead of once per job.
     """
-
-    if cache is not None:
-        key = ("batches", session)
-        if key not in cache:
-            cache[key] = index = {}
-            for data in _batch_locks(workspace, session):
-                for job in data.get("jobs", []):
-                    index.setdefault(job["id"], data)
-        return cache[key].get(job_id)
-    for data in _batch_locks(workspace, session):
-        if any(job["id"] == job_id for job in data.get("jobs", [])):
-            return data
-    return None
+    if cache is None:
+        return _launcher(workspace, session)
+    key = ("launcher", session)
+    if key not in cache:
+        cache[key] = _launcher(workspace, session)
+    return cache[key]
 
 
-def _batch_locks(workspace: Workspace, session: str) -> Any:
-    """The ``batch.lock`` of the batch job that launched *session*, if one did.
-
-    Core reads the HPC plugin's layout here until a batch is a job with its own record.
-    """
-    import json as _json
-
+def _launcher(workspace: Workspace, session: str) -> dict[str, Any] | None:
     try:
-        lock = _json.loads((workspace.sessions_dir / session / "session.lock").read_text())
-        parent = lock["parent"]
-        path = workspace.sessions_dir / parent["session"] / parent["job"][:7] / "batch.lock"
-        yield _json.loads(path.read_text())
+        parent = Session.load_lock_data(workspace.sessions_dir / session)["parent"]
+        row = workspace.db.get_result(parent["job"], parent["session"])
     except (OSError, ValueError, KeyError, TypeError):
-        return
+        return None
+    if row is None:
+        return None
+    measurements = row.get("measurements")
+    return {"timekeeper": vars(row["timekeeper"]), **(measurements.data if measurements else {})}
 
 
 def entry_duration(timings: dict[str, float]) -> float | None:
@@ -522,8 +509,8 @@ def row_to_job_entry(
     Timings are derived from the job's own ``timekeeper`` when available.  For
     HPC one-job-per-batch Slurm runs the child job's per-phase timestamps are
     often ``-1.0`` (the fine-grained lifecycle is tracked at the batch level).
-    In that case the function falls back to scanning the owning
-    ``batch.lock`` and mapping the batch-level wall-clock phases to the
+    In that case the function falls back to the job that launched its session (an HPC
+    batch) and maps its wall-clock phases to the
     standard timing keys (``pending`` = queue wait, ``running`` = compute
     wall-clock, ``total`` = submission-to-completion).
 
@@ -535,15 +522,15 @@ def row_to_job_entry(
     overlap/concurrency analysis without reading raw lock files.
 
     With *details* false the record comes from the SQL row alone, reading no file: the
-    HPC batch-lock fallback is skipped (``timings``, ``started_at`` and ``stopped_at``
+    fallback to the launching job is skipped (``timings``, ``started_at`` and ``stopped_at``
     are the job's own; ``last_activity`` is ``None``).  Listings that must stay fast
     (``canary status``-like views, the TUI) use that.  *cache* (a dict kept for one
-    listing) saves re-reading a session's batch locks for every job.
+    listing) saves reading a session's launching job again for every job.
 
     The ``last_activity`` field is a unix epoch float recording the most recent
     time the owning batch's output file was written to.  It is populated from
-    the ``last_activity`` key in the owning ``batch.lock`` (written by the
-    ``batchexec`` polling loop) and is ``null`` for local-worker jobs or when
+    the ``last_activity`` measurement of the job that launched the job's session (written
+    by the ``batchexec`` polling loop) and is ``null`` for local-worker jobs or when
     the batch has not yet started writing output.  Callers should treat it as
     an I/O liveness signal, NOT as a measure of application progress.
     """
@@ -590,7 +577,7 @@ def row_to_job_entry(
             b_stopped = batch_timings.get("_stopped_at", -1.0)
             stopped_at = float(b_stopped) if b_stopped > 0 else None
 
-    # last_activity: HPC batch I/O liveness signal from the owning batch.lock.
+    # last_activity: HPC batch I/O liveness signal from the job that launched the session.
     # None for local-worker jobs (no batch) or when the batch has not started.
     last_activity = (
         batch_last_activity_for_job(workspace, row["id"], row["session"], cache)
@@ -648,6 +635,7 @@ def session_summary(workspace: Workspace, session_dir: Path) -> dict[str, Any] |
 
     return {
         "name": session_name,
+        "parent": session_data.get("parent"),
         "started_on": session_data.get("started_on"),
         "finished_on": session_data.get("finished_on"),
         "returncode": session_data.get("returncode"),

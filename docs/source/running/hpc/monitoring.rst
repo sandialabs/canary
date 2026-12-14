@@ -62,7 +62,7 @@ The last command lists the batches that waited more than an hour in the queue.
 Examining one batch
 -------------------
 
-``canary query batch BATCH_ID`` prints the batch's record, ``batch.lock``.  ``BATCH_ID``
+``canary query batch BATCH_ID`` prints the batch's record.  ``BATCH_ID``
 is the 7-character prefix or the full ID.  Give a path to read part of the record, and
 ``--list`` to see which paths exist:
 

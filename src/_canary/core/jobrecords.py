@@ -118,7 +118,19 @@ DEFINITIONS = Table(
 )
 RUNS = Table(
     "job_runs",
-    ("spec_id", "session", "attempt", "t", "rid", "def_sha", "exec_path", "payload"),
+    (
+        "spec_id",
+        "session",
+        "attempt",
+        "t",
+        "rid",
+        "def_sha",
+        "exec_path",
+        "runs",
+        "parent_session",
+        "parent_job",
+        "payload",
+    ),
     key=("spec_id", "session", "attempt"),
     rule="max",
     version=("t", "rid"),
@@ -322,7 +334,14 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
     if kind == JOB_CREATED:
         def_sha = _optional_text(record, payload, "def")
         exec_path = _optional_text(record, payload, "exec_path")
-        rows.append((RUNS, (job, session, attempt, t, rid, def_sha, exec_path, text)))
+        runs = payload.get("runs")
+        if not (runs is None or isinstance(runs, list) and all(isinstance(r, str) for r in runs)):
+            raise _invalid(record, "runs must be a list of job ids")
+        parent = payload.get("parent") or {}
+        if not (isinstance(parent, dict) and all(isinstance(v, str) for v in parent.values())):
+            raise _invalid(record, "parent must name a session and a job")
+        row = (job, session, attempt, t, rid, def_sha, exec_path, dumps(runs) if runs else None)
+        rows.append((RUNS, (*row, parent.get("session"), parent.get("job"), text)))
     elif kind == JOB_STATE:
         phase = payload.get("phase")
         if not (phase in PHASE_RANK):

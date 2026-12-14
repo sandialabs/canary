@@ -23,8 +23,10 @@ from .argparsing import env_flag
 if TYPE_CHECKING:
     import hpc_connect
 
+    from _canary.execution.launcher import Launcher
+
     from .batchexec import HPCConnectRunner
-    from .batchspec import TestBatch
+    from .batchspec import BatchJob
 
 
 __all__ = ["CanaryHPCBatchSpec", "CanaryHPCConductor"]
@@ -197,7 +199,7 @@ def canary_addcommand(parser: canary.Parser) -> None:
 def canary_query_subcommand(subparsers: "argparse._SubParsersAction") -> None:  # type: ignore[type-arg]
     """Register ``canary query batch`` and ``canary query batches``."""
     # ---- batch ----
-    p_batch = subparsers.add_parser("batch", help="Query a batch.lock for a single HPC batch")
+    p_batch = subparsers.add_parser("batch", help="Query the record of a single HPC batch")
     p_batch.add_argument("batchid", metavar="BATCHID", help="Batch ID (7-char prefix or full UUID)")
     p_batch.add_argument(
         "path", nargs="?", default=".", help="JSON path expression (default: whole document)"
@@ -436,17 +438,23 @@ def fill_hpc_resource_pool(b: str) -> dict[str, Any]:
 _BATCH_DIR = "[0-9a-f]" * 7
 
 
-def batch_dirs(session_dir: "Path", prefix: str = "") -> "list[Path]":
+def batches(session_dir: "Path", prefix: str = "") -> "list[tuple[Path, dict]]":
     """The directories of the batches of the session at *session_dir* whose id starts with
-    *prefix*: those with a ``batch.lock``, in the session or, as earlier canaries wrote them,
-    in its ``hpc.batches`` or ``dist.batches``."""
+    *prefix*, each with what it says of its batch (:func:`~.batchspec.read_batch`): those of
+    its batch jobs, and of batches with a ``batch.lock``, in the session or, as earlier
+    canaries wrote them, in its ``hpc.batches`` or ``dist.batches``."""
+    from .batchspec import read_batch
+
     head = prefix[:7]
     name = head + _BATCH_DIR[len(head) * len("[0-9a-f]") :]
-    return sorted(
-        lock.parent
-        for folder in (session_dir, session_dir / "hpc.batches", session_dir / "dist.batches")
-        for lock in folder.glob(f"{name}/batch.lock")
-    )
+    folders = (session_dir, session_dir / "hpc.batches", session_dir / "dist.batches")
+    found = ((d, read_batch(d)) for folder in folders for d in sorted(folder.glob(name)))
+    return [(d, data) for d, data in found if data is not None]
+
+
+def batch_dirs(session_dir: "Path", prefix: str = "") -> "list[Path]":
+    """The directories of :func:`batches`."""
+    return [d for d, _ in batches(session_dir, prefix)]
 
 
 def find_batch_dirs(sessions_dir: "Path", prefix: str) -> "list[Path]":
@@ -485,14 +493,14 @@ def _exec_query_batch(args: "argparse.Namespace") -> int:
     from _canary.util.query_data import query_json
     from _canary.workspace.workspace import Workspace
 
+    from .batchspec import read_batch
+
     workspace = Workspace.load()
     batch_dir = _resolve_batch_dir(workspace, getattr(args, "session", None), args.batchid)
-    lockfile = batch_dir / "batch.lock"
-    if not lockfile.exists():
-        sys.stderr.write(f"canary query batch: batch.lock not found at {lockfile}\n")
+    if (data := read_batch(batch_dir)) is None:
+        sys.stderr.write(f"canary query batch: no batch in {batch_dir}\n")
         return 1
 
-    data = json.loads(lockfile.read_text())
     path = getattr(args, "path", ".")
 
     if getattr(args, "list_keys", False):
@@ -542,10 +550,7 @@ def _exec_query_batches(args: "argparse.Namespace") -> int:
     workspace = Workspace.load()
     session_arg = getattr(args, "session", "latest")
     session_dir = _resolve_session_dir(workspace, session_arg)
-    batch_data: list[tuple] = []  # (batch_dir, data) pairs
-    for batch_dir in batch_dirs(session_dir):
-        data = json.loads((batch_dir / "batch.lock").read_text())
-        batch_data.append((batch_dir, data))
+    batch_data = batches(session_dir)
     if not batch_data:
         if getattr(args, "progress", False):
             sys.stdout.write("0 batches\n")
@@ -712,21 +717,21 @@ class CanaryHPCHooks:
     @staticmethod
     @canary.hookspec(firstresult=True)
     def canary_hpc_batch_runner(
-        batch: "TestBatch", backend: "hpc_connect.Backend"
+        batch: "BatchJob", backend: "hpc_connect.Backend"
     ) -> "HPCConnectRunner":
         """Return a runner for this batch"""
         raise NotImplementedError
 
     @staticmethod
     @canary.hookspec
-    def canary_hpc_batch_setup(batch: "TestBatch") -> None:
+    def canary_hpc_batch_setup(batch: "BatchJob") -> None:
         """Configure a batch before it is submitted to the scheduler.
 
         Called once per batch after batching is complete and before the batch is
         submitted.  Implementations may inspect the batch (for example
         ``batch.jobs``, ``batch.spec.node_count``, or per-job
         ``job.spec.attributes``) and attach raw scheduler submit options with
-        :meth:`TestBatch.add_submit_option`.
+        :meth:`BatchJob.add_submit_option`.
 
         Per-batch options are combined with the global submit arguments
         (``-b option=`` / ``--submit-arg``).  The global (command line) options
@@ -742,8 +747,18 @@ def canary_addhooks(pluginmanager: "canary.CanaryPluginManager"):
     pluginmanager.add_hookspecs(CanaryHPCHooks)
 
 
+@canary.hookimpl(specname="canary_runtest_launcher")
+def batch_launcher(case: "canary.Job") -> "Launcher | None":
+    """The launcher of a batch's job: it submits the batch and waits for it."""
+    if not case.spec.runs or "hpc" not in case.spec.attributes:
+        return None
+    from .batchspec import BatchLauncher
+
+    return BatchLauncher()
+
+
 @canary.hookimpl(trylast=True, specname="canary_hpc_batch_runner")
-def default_runner(batch: "TestBatch", backend: "hpc_connect.Backend") -> "HPCConnectRunner | None":
+def default_runner(batch: "BatchJob", backend: "hpc_connect.Backend") -> "HPCConnectRunner | None":
     """Default implementation"""
     from .batchexec import HPCConnectBatchRunner
 

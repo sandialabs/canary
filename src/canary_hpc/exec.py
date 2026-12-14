@@ -11,7 +11,7 @@ by hand to debug it.  Everything comes from *BATCH_DIR*, which ``canary hpc run`
 - ``config.json``: the batch's configuration, a layer over the session's that sets the
   batch's resource pool.  Its configuration, plugins, options and pool are used as
   written; nothing on this machine or in this shell adds to them;
-- ``batch.lock``: the batch's session and jobs.
+- ``testcase.lock``: the batch's job, which names the jobs it runs and their session.
 
 The jobs run in a new session whose parent is the batch: the one the batch was given when
 it was set up, or one named afresh when that session exists (the batch is run again).
@@ -40,9 +40,11 @@ def run_batch_dir(path: str | os.PathLike[str]) -> int:
     """Run the batch in the directory *path* and return its exit code."""
     from _canary.app import lifecycle
 
+    from .batchspec import read_batch
+
     batch_dir = Path(path).absolute()
-    if not batch_dir.joinpath("batch.lock").is_file():
-        raise ValueError(f"{str(path)!r} is not an HPC batch directory (it has no batch.lock)")
+    if read_batch(batch_dir) is None:
+        raise ValueError(f"{str(path)!r} is not an HPC batch directory")
     environ = json.loads(batch_dir.joinpath(ENVIRONMENT_FILE).read_text())
     for name, value in environ.items():
         if value is None:
@@ -62,13 +64,14 @@ def _run(batch_dir: Path) -> int:
     import canary
     from _canary.app.run import run_batch
 
-    from .batchspec import TestBatch
+    from .batchspec import read_batch
 
     logger = canary.get_logger(__name__)
     pool = canary.config.resource_manager.get_pool()
     if (source := pool.get_property("source")) != "hpc-batch":
         raise ValueError(f"{batch_dir}: expected a batch resource pool, got one from {source!r}")
-    cfg = TestBatch.loadconfig(str(batch_dir))
+    cfg = read_batch(batch_dir)
+    assert cfg is not None
     batch: str = cfg["id"]
     if batch != os.environ.get("CANARY_BATCH_ID"):
         raise ValueError(

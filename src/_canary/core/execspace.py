@@ -29,6 +29,8 @@ class ExecutionSpace:
     root: Path
     path: Path
     session: str | None = None
+    #: The job that launched the session, ``{"session": ..., "job": ...}``, if one did.
+    parent: dict[str, str] | None = None
 
     def __str__(self) -> str:
         return str(self.dir)
@@ -42,13 +44,16 @@ class ExecutionSpace:
         stored, so a workspace can move.  A space outside any session keeps its ``root``."""
         if self.session is None:
             return {"root": self.root, "path": self.path, "session": None}
-        return {"path": self.path, "session": self.session}
+        if self.parent is None:
+            return {"path": self.path, "session": self.session}
+        return {"path": self.path, "session": self.session, "parent": self.parent}
 
     @classmethod
     def __deserialize__(cls, d: dict) -> "ExecutionSpace":
         """Without a stored ``root`` the space is unresolved until :meth:`rebase` is called;
         a ``root`` stored by older canary is kept until then."""
-        return cls(root=d.get("root") or Path(), path=d["path"], session=d.get("session"))
+        root = d.get("root") or Path()
+        return cls(root=root, path=d["path"], session=d.get("session"), parent=d.get("parent"))
 
     def rebase(self, sessions_dir: Path) -> None:
         """Put this space's session under *sessions_dir* (a workspace's ``sessions``)."""
@@ -57,7 +62,8 @@ class ExecutionSpace:
 
     @classmethod
     def from_dict(cls, state: dict[str, Any]) -> "ExecutionSpace":
-        return cls(root=Path(state["root"]), path=Path(state["path"]), session=state["session"])
+        root, path = Path(state["root"]), Path(state["path"])
+        return cls(root=root, path=path, session=state["session"], parent=state.get("parent"))
 
     @property
     def dir(self) -> Path:

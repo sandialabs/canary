@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -81,6 +82,13 @@ class Log(CanarySubcommand):
             default=False,
             action="store_true",
             help="Show raw log file contents (applicable only to the event log, with --events)",
+        )
+        parser.add_argument(
+            "--stat",
+            default=False,
+            action="store_true",
+            help="Show each run of the job: its session, the job that launched that session "
+            "(a batch), outcome, duration and exit code",
         )
         parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
         parser.add_argument(
@@ -165,6 +173,8 @@ class Log(CanarySubcommand):
 
         results = []
         testspecs = args.testspec if isinstance(args.testspec, list) else [args.testspec]
+        if getattr(args, "stat", False):
+            return print_job_history(workspace, testspecs, args)
         for testspec in testspecs:
             job = workspace.find(job=testspec)
             if getattr(args, "list_logs", False):
@@ -207,6 +217,61 @@ def print_session_history(workspace: "Workspace", args: argparse.Namespace) -> i
     return 0
 
 
+def print_job_history(
+    workspace: "Workspace", testspecs: list[str], args: argparse.Namespace
+) -> int:
+    """``canary log JOB --stat``: each run of each job, oldest first, with the job that
+    launched its session."""
+    from ..app.queries import job_history
+    from ..workspace.session import Session
+
+    parents: dict[str, Any] = {}
+
+    def parent(session: str) -> Any:
+        if session not in parents:
+            try:
+                parents[session] = Session.load_lock_data(workspace.sessions_dir / session)[
+                    "parent"
+                ]
+            except (OSError, ValueError, KeyError):
+                parents[session] = None
+        return parents[session]
+
+    histories = {}
+    for testspec in testspecs:
+        runs = job_history(testspec, start=workspace.root)
+        histories[testspec] = [run | {"parent": parent(run["session"])} for run in runs]
+    if getattr(args, "json", False):
+        print(json.dumps(histories, indent=2, default=str))
+        return 0
+    header = ("SESSION", "LAUNCHED BY", "OUTCOME", "DURATION", "RC", "REASON")
+    for testspec, runs in histories.items():
+        rows = [header]
+        for run in runs:
+            launcher = run["parent"]
+            reason = (run["status"]["reason"] or "").splitlines()
+            rows.append(
+                (
+                    run["session"],
+                    f"{launcher['job'][:7]} in {launcher['session']}" if launcher else "-",
+                    run["status"]["outcome"],
+                    "-" if run["duration"] is None else f"{run['duration']:.2f}",
+                    "-" if run["exit_code"] is None else str(run["exit_code"]),
+                    reason[0] if reason else "",
+                )
+            )
+        print(f"{runs[0]['name']} ({runs[0]['id'][:7]})" if runs else testspec)
+        print(format_table(rows))
+    return 0
+
+
+def format_table(rows: Sequence[Sequence[str]]) -> str:
+    """*rows* in columns, the last one unpadded: it may be long."""
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]) - 1)]
+    lines = ["  ".join(v.ljust(w) for v, w in zip(row, widths)) + "  " + row[-1] for row in rows]
+    return "\n".join(line.rstrip() for line in lines)
+
+
 def format_session_history(history: list[dict[str, Any]]) -> str:
     header = ("SESSION", "STARTED", "DURATION", "STATE", "RC", "JOBS", "OUTCOMES", "COMMAND")
     rows = [header]
@@ -228,9 +293,7 @@ def format_session_history(history: list[dict[str, Any]]) -> str:
                 " ".join(["canary", *argv[1:]]) if (argv := entry.get("argv")) else "-",
             )
         )
-    widths = [max(len(row[i]) for row in rows) for i in range(len(header) - 1)]
-    lines = ["  ".join(v.ljust(w) for v, w in zip(row, widths)) + "  " + row[-1] for row in rows]
-    return "\n".join(line.rstrip() for line in lines)
+    return format_table(rows)
 
 
 def grep(workspace: "Workspace", args: argparse.Namespace) -> int:

@@ -20,7 +20,7 @@ from _canary.util.envtransport import pack_environment
 from _canary.util.multiprocessing import SimpleQueue
 
 if TYPE_CHECKING:
-    from .batchspec import TestBatch
+    from .batchspec import BatchJob
 
 logger = canary.get_logger(__name__)
 
@@ -29,7 +29,7 @@ class HPCConnectDistRunner(be.HPCConnectRunner):
     def batch_name_template(self) -> str:  # type: ignore[override]
         return canary.config.getoption("dist_batch_name") or "canary.{batch_short_id}"
 
-    def execute(self, batch: "TestBatch", queue: SimpleQueue) -> int | None:  # type: ignore[override]
+    def execute(self, batch: "BatchJob", queue: SimpleQueue) -> int | None:  # type: ignore[override]
         started_at: float = -1.0
 
         def set_starttime(future):
@@ -102,7 +102,7 @@ class HPCConnectDistRunner(be.HPCConnectRunner):
                         queue.put({"event": "job_stopped", "timestamp": now})
                         return rc
 
-    def rc_environ(self, batch: "TestBatch") -> dict[str, str | None]:  # type: ignore[override]
+    def rc_environ(self, batch: "BatchJob") -> dict[str, str | None]:  # type: ignore[override]
         variables = super().rc_environ(batch)
         variables.update({"__CANARY_DIST_EXEC": "1", "PYTHONEXEC": sys.executable})
         export = canary.config.getoption("dist_export") or {}
@@ -135,7 +135,7 @@ class HPCConnectDistRunner(be.HPCConnectRunner):
                 continue
             yield (key, val)
 
-    def submit(self, batch: "TestBatch") -> hpc_connect.futures.FutureProtocol:
+    def submit(self, batch: "BatchJob") -> hpc_connect.futures.FutureProtocol:
         assert self.backend.name == "remote_subprocess"
 
         # See canary_hpc.batchexec.submit: never embed unsafe values in the script.
@@ -163,7 +163,7 @@ class HPCConnectDistRunner(be.HPCConnectRunner):
 
         return future
 
-    def canary_invocation(self, batch: "TestBatch") -> str:
+    def canary_invocation(self, batch: "BatchJob") -> str:
         """Write the canary invocation used to run this batch."""
         default_args = ["-C", str(batch.workspace.dir)]
 

@@ -4,7 +4,7 @@
 """Parsing of scheduler wall-time limits supplied in submit arguments.
 
 There is exactly one parser for user-pinned wall limits so that the value used
-to size/enforce a batch (``TestBatch.wall_limit``) and the value used for
+to size/enforce a batch (``BatchJob.wall_limit``) and the value used for
 diagnostics can never disagree.
 """
 

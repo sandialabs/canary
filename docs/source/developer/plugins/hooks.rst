@@ -141,6 +141,10 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - no
      -
      - Filter/mask specs at runtime
+   * - ``canary_session_jobs``
+     - yes
+     -
+     - Return the jobs a root session runs in place of its own (a backend's batches)
    * - ``canary_runtests_start``
      - no
      -
@@ -284,6 +288,12 @@ Collection, generation, and selection
 
 Running jobs
 ------------
+
+``canary_session_jobs(jobs, session_dir)``
+   Return the jobs a root session runs in place of *jobs*, or ``None``.  Each job returned
+   names the jobs it runs in ``spec.runs`` and runs them in a session it launches, whose
+   ``parent`` is that job; ``canary_hpc`` returns one per batch.  Status, the summary,
+   reporters and the exit code show such a job as the jobs it ran.
 
 ``canary_runtests_start(runner)``
    Called at the beginning of ``canary run``.

@@ -33,6 +33,8 @@ describes the packages named here.
      |     _select                       RuntimeSelector: resource capacity, rerun strategy
      |                                   (--only), session timeout
      |     _retarget                     move unmasked jobs into the new session directory
+     |     canary_session_jobs           a root session: a backend may return jobs that run
+     |                                   these (canary_hpc: one per batch, JobSpec.runs)
      |     canary_sessionstart           (a root session: one no batch launched)
      |
      '-- execute(session)
@@ -41,13 +43,14 @@ describes the packages named here.
              execution.runtest.canary_runtests(Runner)
                canary_runtests_start
                canary_runtests           first backend to answer wins:
-                 canary_hpc / canary_dist / canary_flux, or
+                 canary_dist / canary_flux, or
                  default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool)
                    JobExecutor per job:  canary_runteststart -> canary_runtest -> canary_runtest_finish
                    job events            -> ExecutionContext.record -> journal, live view
                canary_runtests_finish
-           end of session                journal final jobs, reconcile_running_jobs,
-                                         pack the session's journal
+           end of session                expand_runs: a job with runs becomes their runs;
+                                         journal final jobs, reconcile_running_jobs,
+                                         pack the sessions they ran in
            canary_sessionfinish
            Session.save                  session.lock with finished_on: now the latest session
      |
@@ -72,10 +75,10 @@ Points to know
   set up with ``lifecycle.resume`` from the batch's ``config.json`` alone, calls
   ``app.run_batch(spec_ids, workspace, parent=...)``, which runs the batch's
   specs with ``only="all"`` in a new session whose ``parent`` is the batch, its
-  upstreams masked and read from the index and their locks.  The session that
-  submitted the batch moved the jobs there first and reads their locks when the
-  batch ends; the batch packs the launched session once the scheduler reports its
-  job ended.
+  upstreams masked and read from the index and their locks.  The batch's job, in
+  the worker of the session that submitted it, loads the jobs from the workspace
+  into that session, gives a status to those the batch left unfinished, and packs
+  the session once the scheduler reports the batch ended.
 * **The API and TUI run the same way.** ``/canary/run`` is a ``work``
   endpoint, and its worker process calls ``app.run`` with the validated
   ``RunOptions``. The TUI calls ``app.run_in_subprocess(RunOptions)`` and

@@ -537,6 +537,6 @@ def test_batch_result_listener_refreshes_and_records_children_on_finish() -> Non
 
 
 def test_batch_has_no_child_phase_mutator() -> None:
-    from canary_hpc.batchspec import TestBatch
+    from canary_hpc.batchspec import BatchJob
 
-    assert not hasattr(TestBatch, "mark_children_running")
+    assert not hasattr(BatchJob, "mark_children_running")

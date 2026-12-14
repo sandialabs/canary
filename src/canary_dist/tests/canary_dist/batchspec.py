@@ -10,7 +10,7 @@ from _canary.core.execspace import ExecutionSpace
 from _canary.core.status import Status
 from _canary.core.timekeeper import Timekeeper
 from _canary.resource_pool.rpool import NodeRequest
-from canary_dist.batchspec import TestBatch as DistBatch
+from canary_dist.batchspec import BatchJob as DistBatch
 from canary_hpc.batchspec import BatchSpec
 
 

@@ -77,6 +77,7 @@ item: per generator, per spec or per job.
    --- Engine.prepare ----------------------------------------------------
    canary_rtselectstart, canary_rtselect_modifyitems, canary_rtselect_report
    canary_resource_pool_fill, canary_resource_pool_update   (first use of the pool)
+   canary_session_jobs                    the jobs a root session runs (a backend's batches)
    canary_sessionstart
    --- Engine.execute -> execution.runtest.canary_runtests ---------------
    canary_runtests_start
@@ -116,13 +117,23 @@ Hook conventions
 Replacing the backend
 ---------------------
 
-The HPC, distributed and Flux plugins replace ``canary_runtests``. Each one
-receives the ``Runner`` (the jobs plus an
-:class:`~_canary.execution.context.ExecutionContext`), groups the jobs into
-batches and submits each batch to a scheduler. Each batch runs ``python3 -m
-canary_hpc.exec`` (or the plugin's equivalent), which runs ``app.run_batch`` in a
-new session whose parent is the batch. That session runs the same per-job hooks
-with its own executor and a batch-local resource pool.
+The HPC plugin implements ``canary_session_jobs``. It groups the jobs of a root
+session into batches and returns a job for each, which names the jobs it runs
+(``JobSpec.runs``) and waits after the batches it depends on. Core runs those jobs
+with its own executor, and the plugin's ``canary_runtest_launcher`` gives each a
+launcher that writes the batch's directory, submits it and waits for the
+scheduler. Each batch runs ``python3 -m canary_hpc.exec``, which runs
+``app.run_batch`` in a new session whose parent is the batch's job. That session
+runs the same per-job hooks with its own executor and a batch-local resource pool.
+Per-job hooks run for the batch's job too; a hook can tell it by its ``runs``.
+
+Core knows nothing of batches: a job with ``runs`` is shown as the latest runs of
+those jobs (``engine.jobs.expand_runs``) in the summary, reporters, the exit code
+and the view, and the index's ``job_latest_results`` and ``results`` leave it out.
+
+The distributed and Flux plugins still replace ``canary_runtests``: each receives
+the ``Runner`` (the jobs plus an
+:class:`~_canary.execution.context.ExecutionContext`) and runs them its own way.
 
 See also
 --------

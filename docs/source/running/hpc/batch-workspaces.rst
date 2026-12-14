@@ -7,9 +7,10 @@
 Batch workspaces
 ================
 
-Canary writes a directory for each batch before it submits it.  The directory holds
-everything the batch needs to run and everything Canary records about it, so you can read
-it, and run the batch again, without the original command line.
+A batch is a job of the session you started: one that submits the batch to the scheduler
+and waits for it.  Its directory holds everything the batch needs to run and everything
+Canary records about it, so you can read it, and run the batch again, without the original
+command line.
 
 :Commands: :ref:`canary query <canary-query>`, :ref:`canary hpc log <canary-hpc-log>`
 :See also: :doc:`/concepts/sessions`, :doc:`/running/hpc/monitoring`
@@ -25,7 +26,7 @@ characters of the batch ID:
    .canary/sessions/<session>/
    ├── batches.json           how the run was set up: backend, batch spec, batches
    └── <batch-id-prefix>/
-       ├── batch.lock         the batch's record: jobs, state, times, outcome
+       ├── testcase.lock      the batch's job: the jobs it runs, its state and record
        ├── submit.sh          the script submitted to the scheduler
        ├── config.json        the configuration the batch runs with
        ├── environment.json   the environment variables the batch runs with
@@ -35,14 +36,20 @@ characters of the batch ID:
 The jobs themselves are not here.  Each batch runs its jobs in a session of its own, which
 the batch launches: the jobs' directories and results are in that session, laid out
 exactly as in a local run.  Its ``session.lock`` names the batch as its ``parent``, and
-``child_session`` in ``batch.lock`` names it.
+the batch's job names it in its ``hpc`` attribute, ``child_session``.
+
+The session you started lists the batches as its jobs while they run.  ``canary status``,
+the summary, reporters and the exit code show the jobs the batches ran in their place, and
+so does ``session.lock`` once the session ends.  ``canary log JOB --stat`` shows each run of
+a job and the batch that ran it.
 
 The batch record
 ----------------
 
-``batch.lock`` is JSON.  Canary writes it when it sets the batch up and rewrites it on
-every state change, so ``canary query batch BATCH_ID`` can read it while the batch waits,
-runs, and after it finishes.  This example is abbreviated:
+The record is the ``batch`` measurement of the batch's job, in its ``testcase.lock``.
+Canary rewrites it on every state change, so ``canary query batch BATCH_ID`` can read it
+while the batch waits, runs, and after it finishes.  The command prints it as below, with
+the batch's id, session and jobs from the job's spec; this example is abbreviated:
 
 .. code-block:: json
 
@@ -77,7 +84,8 @@ runs, and after it finishes.  This example is abbreviated:
 an allocation the scheduler ended, such as one that reached its time limit, when the
 scheduler reports it.  ``summary`` is ``null`` until the batch finishes.  The record also
 holds the packing details (``schedule_metadata``), the batch's timestamps (``timekeeper``),
-``measurements``, and the ``allocation``.
+``measurements``, and the ``allocation``.  A batch of an earlier canary kept the record in
+``batch.lock``, which the command still reads.
 
 The submit script
 -----------------
@@ -114,5 +122,6 @@ Running a batch again
 To debug a batch, run it where it failed.  Get an interactive allocation, or use a login
 node if the failure does not depend on the compute node, and run ``submit.sh`` in the
 batch's directory.  Canary executes the jobs the batch lists, on the pool and environment
-the batch recorded, in a new session whose parent is the batch.  To run a job outside any
+the batch recorded, in a new session whose parent is the batch.  The script reads the jobs
+to run from the batch's ``testcase.lock``.  To run a job outside any
 batch, use ``canary run`` as described in :doc:`/running/rerun`.

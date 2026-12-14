@@ -30,7 +30,7 @@ from .walltime import WallTimeError
 from .walltime import pinned_wall_seconds
 
 if TYPE_CHECKING:
-    from .batchspec import TestBatch
+    from .batchspec import BatchJob
 
 
 logger = canary.get_logger(__name__)
@@ -54,13 +54,13 @@ class HPCConnectRunner:
     def __init__(self, backend: hpc_connect.Backend) -> None:
         self.backend = backend
 
-    def execute(self, batch: "TestBatch", queue: SimpleQueue) -> int | None:
+    def execute(self, batch: "BatchJob", queue: SimpleQueue | None = None) -> int | None:
         raise NotImplementedError
 
     def batch_name_template(self) -> str:
         return canary.config.getoption("hpc_batch_name") or "canary.{batch_short_id}"
 
-    def batch_name_fields(self, batch: "TestBatch") -> dict[str, Any]:
+    def batch_name_fields(self, batch: "BatchJob") -> dict[str, Any]:
         return {
             "batch_id": batch.id,
             "batch_short_id": batch.id[:7],
@@ -71,7 +71,7 @@ class HPCConnectRunner:
             "hostname": getattr(batch, "hostname", "") or "",
         }
 
-    def batch_job_name(self, batch: "TestBatch") -> str:
+    def batch_job_name(self, batch: "BatchJob") -> str:
         template = self.batch_name_template()
         fields = self.batch_name_fields(batch)
         try:
@@ -90,7 +90,7 @@ class HPCConnectRunner:
         except ValueError as exc:
             raise ValueError(f"Invalid batch name template {template!r}: {exc}") from exc
 
-    def rc_environ(self, batch: "TestBatch") -> dict[str, str | None]:
+    def rc_environ(self, batch: "BatchJob") -> dict[str, str | None]:
         """The environment variables the batch runs with, ``None`` unsetting one.
 
         Writes the batch's configuration to its ``config.json`` too.
@@ -144,7 +144,7 @@ class HPCConnectRunner:
                 resolved.append(os.path.abspath(os.path.join(invocation_dir, entry)))
         return os.pathsep.join(resolved)
 
-    def scheduler_args(self, batch: "TestBatch") -> list[str]:
+    def scheduler_args(self, batch: "BatchJob") -> list[str]:
         # Per-batch options (attached by canary_hpc_batch_setup plugins) come
         # first; the global command-line options are appended last so they take
         # precedence on conflicting flags.
@@ -154,7 +154,7 @@ class HPCConnectRunner:
         return options
 
     @contextmanager
-    def handle_signals(self, targets: Sequence[Cancellable], batch: "TestBatch"):
+    def handle_signals(self, targets: Sequence[Cancellable], batch: "BatchJob"):
         def cancel(signum, frame):
             logger.warning(f"Cancelling batch {batch} due to captured signal {signum!r}")
             try:
@@ -185,7 +185,7 @@ class HPCConnectRunner:
         else:
             logger.warning("Cancelled future (%s). cancel() returned %s", why, ok)
 
-    def generate_resource_pool(self, batch: "TestBatch") -> None:
+    def generate_resource_pool(self, batch: "BatchJob") -> None:
         """Write the batch's pool: the first nodes of the session's pool, as many as it needs.
 
         The pool is the session's as built, ``--oversubscribe`` included.  The scheduler
@@ -214,7 +214,7 @@ class HPCConnectRunner:
         f = batch.workspace.joinpath("resource_pool.json")
         f.write_text(json.dumps({"resource_pool": pool}, indent=2))
 
-    def validate_batch(self, batch: "TestBatch") -> list[BatchResourceFailure]:
+    def validate_batch(self, batch: "BatchJob") -> list[BatchResourceFailure]:
         from _canary.resource_pool import ResourcePool
 
         resource_pool_file = batch.workspace.joinpath("resource_pool.json")
@@ -234,7 +234,7 @@ class HPCConnectRunner:
                 )
         return failures
 
-    def nodes_required(self, batch: "TestBatch") -> int:
+    def nodes_required(self, batch: "BatchJob") -> int:
         """Return number of scheduler nodes required to run jobs in batch.
 
         With the NodeRequest layout, node count is explicit:
@@ -244,7 +244,7 @@ class HPCConnectRunner:
         """
         return batch.nodes_required()
 
-    def resource_totals(self, batch: "TestBatch") -> dict[str, int]:
+    def resource_totals(self, batch: "BatchJob") -> dict[str, int]:
         """Total resource counts the batch allocation must provide.
 
         Each job's ``required_resources()`` is a per-node list of ``NodeRequest``
@@ -284,7 +284,7 @@ def _parse_wall_seconds(submit_args: Sequence[str]) -> float | None:
 
     Thin wrapper around :func:`canary_hpc.walltime.pinned_wall_seconds` that
     returns ``None`` (instead of raising) for unparsable values.  Used only for
-    diagnostics; :meth:`TestBatch.wall_limit` uses the strict parser.
+    diagnostics; :meth:`BatchJob.wall_limit` uses the strict parser.
     """
     try:
         return pinned_wall_seconds(submit_args)
@@ -331,33 +331,28 @@ def _scheduler_wall_limit_reason(
     return None
 
 
-def _update_last_activity(batch: "TestBatch") -> None:
-    """Sample the batch stdout mtime and persist it to ``batch.lock``.
+def _update_last_activity(batch: "BatchJob") -> None:
+    """Record when the batch last wrote its output file, for ``canary query batch``.
 
-    Called from the polling loop so that ``canary query batch`` can surface a
-    canary-owned I/O liveness signal without understanding application output.
-    The field records the last time the batch wrote anything to its output file,
-    which advances as long as the job (or its children) are producing output.
-
-    This is deliberately cheap: one ``os.stat`` per poll interval, no additional
-    filesystem walk.  The field is omitted when the stdout file does not exist
-    yet (job has not started writing) or when the lock file cannot be updated
-    (non-fatal; silently skipped).
+    A liveness signal canary owns, needing no knowledge of the application's output: one
+    ``stat`` per poll.  Nothing is recorded before the file exists, and a failed save is
+    passed over (it is for monitoring only).
     """
-    stdout_path = batch.workspace.joinpath(batch.stdout)
     try:
-        mtime = stdout_path.stat().st_mtime
-    except OSError:
-        return
-    try:
-        cfg = json.loads(batch.lockfile.read_text())
-        cfg["last_activity"] = mtime
-        json_helper.safesave(batch.lockfile, cfg)
+        mtime = batch.workspace.joinpath(batch.stdout).stat().st_mtime
+        if mtime == batch.last_activity:
+            return
+        batch.last_activity = mtime
+        if batch.job is None:
+            batch.save(children=False)
+        else:
+            batch.job.add_measurement("last_activity", mtime, replace=True)
+            batch.job.save()
     except Exception:  # nosec B110 — non-fatal; monitoring only
         pass
 
 
-def _all_children_finished(batch: "TestBatch") -> bool:
+def _all_children_finished(batch: "BatchJob") -> bool:
     """Return True if every child job in *batch* has reached a terminal state.
 
     Refreshes each child from its ``testcase.lock`` on disk first.  Used by
@@ -376,7 +371,8 @@ def _all_children_finished(batch: "TestBatch") -> bool:
 
 
 class HPCConnectBatchRunner(HPCConnectRunner):
-    def execute(self, batch: "TestBatch", queue: SimpleQueue) -> int | None:
+    def execute(self, batch: "BatchJob", queue: SimpleQueue | None = None) -> int | None:
+        put = queue.put if queue is not None else lambda event: None
         started_at: float = -1.0
 
         def set_starttime(future: hpc_connect.futures.FutureProtocol):
@@ -388,11 +384,11 @@ class HPCConnectBatchRunner(HPCConnectRunner):
             # correctly reflects the real queue-wait duration.
             batch.on_start(at=started_at)
             batch.save(children=False)
-            queue.put({"event": "job_started", "timestamp": started_at})
+            put({"event": "job_started", "timestamp": started_at})
 
         def set_jobid(future: hpc_connect.futures.FutureProtocol):
             jobid = batch.jobid = future.jobid
-            queue.put(
+            put(
                 {
                     "event": "job_updated",
                     "timestamp": time.time(),
@@ -491,7 +487,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                         rc = future.result()
                         logger.debug(f"Finished {batch} with exit code {rc}")
                         batch.on_stop(at=now)
-                        queue.put({"event": "job_stopped", "timestamp": now})
+                        put({"event": "job_stopped", "timestamp": now})
                         return rc
 
                     now = time.time()
@@ -515,7 +511,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                     # started on nodes).  If every child job has already
                     # written a terminal PASS record we treat the batch as
                     # done and break out cleanly; the finalize_status_from_
-                    # child_jobs() call in TestBatch.run() will set the final
+                    # child_jobs() call in BatchJob.run() will set the final
                     # batch status from the real child outcomes.
                     if now - last_child_check >= check_interval:
                         last_child_check = now
@@ -532,7 +528,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                                     batch.id[:7],
                                 )
                                 batch.on_stop(at=now)
-                                queue.put({"event": "job_stopped", "timestamp": now})
+                                put({"event": "job_stopped", "timestamp": now})
                                 return 0
                             else:
                                 now = time.time()
@@ -542,7 +538,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                                     rc,
                                 )
                                 batch.on_stop(at=now)
-                                queue.put({"event": "job_stopped", "timestamp": now})
+                                put({"event": "job_stopped", "timestamp": now})
                                 return rc
 
                     # Canary backstop (2× scheduler wall limit).  Only fires if
@@ -564,10 +560,10 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                         now = time.time()
                         logger.debug(f"Finished {batch} with exit code {rc}")
                         batch.on_stop(at=now)
-                        queue.put({"event": "job_stopped", "timestamp": now})
+                        put({"event": "job_stopped", "timestamp": now})
                         return rc
 
-    def submit(self, batch: "TestBatch") -> hpc_connect.futures.FutureProtocol:
+    def submit(self, batch: "BatchJob") -> hpc_connect.futures.FutureProtocol:
         variables = self.rc_environ(batch)
         invocation = self.canary_invocation(batch)
         node_count = self.nodes_required(batch)
@@ -617,11 +613,11 @@ class HPCConnectBatchRunner(HPCConnectRunner):
         return future
 
     def _warn_if_wall_too_short(
-        self, batch: "TestBatch", submit_args: Sequence[str], estimated: float
+        self, batch: "BatchJob", submit_args: Sequence[str], estimated: float
     ) -> None:
         """Warn when a user-pinned wall limit is below the estimated batch runtime.
 
-        canary sizes the scheduler wall automatically (``TestBatch.wall_limit``).
+        canary sizes the scheduler wall automatically (``BatchJob.wall_limit``).
         A user can override it with a submit arg (e.g. ``-b option="--time=..."``
         / ``--time-limit=...``).  If that override is shorter than the estimate,
         the scheduler will very likely kill the batch mid-run, so surface it up
@@ -641,7 +637,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                 estimated / 60.0,
             )
 
-    def canary_invocation(self, batch: "TestBatch") -> str:
+    def canary_invocation(self, batch: "BatchJob") -> str:
         """The command that runs this batch; ``canary_hpc.exec`` takes the rest from the
         batch directory."""
         return shlex.join([sys.executable, "-m", "canary_hpc.exec", str(batch.workspace.dir)])

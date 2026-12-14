@@ -27,6 +27,19 @@ Breaking changes:
   `batches.json`.  Running `submit.sh` or `python3 -m canary_hpc.exec BATCH_DIR` again makes
   another session.  A session a batch launched runs no `canary_sessionstart` or
   `canary_sessionfinish`, as before.
+- **An HPC batch is a job of the session that submits it.**  Its directory,
+  `sessions/<session>/<batch-id-prefix>/`, holds the batch's `testcase.lock`, whose spec
+  names the jobs it `runs`, in place of `batch.lock`; the batch's record is that job's
+  `batch` measurement, which `canary query batch` prints as before, and its last output time
+  its `last_activity` measurement.  The session lists its batches as its jobs while they
+  run, and the jobs they ran once it ends; `canary status`, the summary, reporters, the
+  exit code and `canary query jobs --session` show the jobs the batches ran, and the jobs of
+  a batch `--fail-fast` stopped before it started as `INTERRUPTED`.  Per-job hooks
+  (`canary_runteststart`, `canary_runtest_finish`, ...) run for a batch's job too, in the
+  submitting canary; a hook can tell it by `case.spec.runs`.  Batches are submitted by
+  canary's own executor, at most `--workers` at a time (10 by default, as before).  A plugin
+  that batches implements the new `canary_session_jobs` hook rather than `canary_runtests`.  `TestBatch` is
+  `BatchJob`, and the old name still imports.  A distributed batch keeps `batch.lock`.
 - **`canary exec` is removed.**  `canary_flux.exec` runs its jobs through `app.exec_job`
   as before.  To see what a hook logs while jobs run, use `canary log --events`.
 - **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**
@@ -35,6 +48,10 @@ Breaking changes:
 
 Other changes:
 
+- **`canary log JOB --stat` lists each run of a job:** its session, the batch (the job that
+  launched the session) that ran it, outcome, duration and exit code; `--json` prints them.
+- **A session stopped by `--fail-fast` is `finished`,** with the jobs it stopped
+  `INTERRUPTED`; it was `crashed`, with the error `StopExecution`.
 - **`--fail-fast` with an HPC or distributed backend no longer crashes** with
   `'BatchStatus' object has no attribute 'is_diffed'`.
 - **Runs also record each job's state, measurements and records in `.canary/journal`,**

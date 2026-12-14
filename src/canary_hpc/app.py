@@ -30,6 +30,9 @@ logger = canary.get_logger(__name__)
 #: The live console's columns for a session of batches.
 LIVE_COLUMNS = "Job,ID,Status,Queued,Running,Elapsed,Rank"
 
+#: How many batches are submitted and waited on at once unless ``--workers`` says.
+SUBMIT_WORKERS = 10
+
 
 @dataclass
 class HPCOptions:
@@ -96,6 +99,8 @@ def run(options: HPCRunOptions) -> int:
     )
     # The jobs run in the batches, which get the setting back in their configuration.
     canary.config.set("hpc:exec_prefix", canary.config.pop("exec_prefix", None))
+    if options.workers is None:
+        options.workers = SUBMIT_WORKERS
     conductor = CanaryHPCConductor(backend=backend)
     conductor.register(canary.config.pluginmanager)
     return run_session(options, command="hpc")

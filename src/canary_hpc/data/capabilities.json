@@ -9,7 +9,7 @@
       "primary_objects": [
         "BatchingSpec",
         "BatchSpec",
-        "TestBatch",
+        "BatchJob",
         "CanaryHPCConductor",
         "HPCConnectBatchRunner"
       ],
@@ -27,7 +27,7 @@
         "count=max": "Create the maximum number of batches allowed by the selected layout."
       },
       "workspace_layout": {
-        "batch_lock": ".canary/sessions/<session>/<id[:7]>/batch.lock",
+        "batch_job": ".canary/sessions/<session>/<id[:7]>/testcase.lock  -- the batch's job: the jobs it runs; its batch measurement is the batch record",
         "batch_script": ".canary/sessions/<session>/<id[:7]>/submit.sh",
         "batch_stdout": ".canary/sessions/<session>/<id[:7]>/canary-out.txt",
         "note": "Batch directories are session-scoped artifacts under .canary/sessions/, not under .canary/cache/."
@@ -51,8 +51,8 @@
       "legacy_run_options": "canary run --hpc-backend BACKEND PATH",
       "batch_spec": "Use --batch-spec or legacy -b spec=...",
       "batch_log": "canary hpc log <BATCH_ID>  -- print the stdout log for a batch",
-      "query_batch": "canary query batch <BATCH_ID>  -- inspect a batch.lock as JSON",
-      "query_batch_path": "canary query batch <BATCH_ID> .status  -- JSON path into batch.lock",
+      "query_batch": "canary query batch <BATCH_ID>  -- inspect a batch's record as JSON",
+      "query_batch_path": "canary query batch <BATCH_ID> .status  -- JSON path into the batch's record",
       "query_batches": "canary query batches  -- list all batches for latest session as JSON array",
       "query_batches_progress": "canary query batches --progress  -- one-line summary: '8 batches: 3 done (2 pass, 1 fail) | 2 running | 1 pending | 2 unsubmitted'",
       "query_batches_where_string": "canary query batches --where status.category==PASS",

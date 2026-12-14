@@ -7,14 +7,14 @@ from typing import cast
 import canary
 from canary_hpc import queue
 
-from .batchspec import TestBatch
+from .batchspec import BatchJob
 
 logger = canary.get_logger(__name__)
 
 
 class ResourceQueue(queue.ResourceQueue):
     def done(self, job: canary.BaseJob) -> None:
-        batch = cast(TestBatch, job)
+        batch = cast(BatchJob, job)
         with self.lock:
             if batch.id not in self._busy:
                 raise RuntimeError(f"Job {batch} is not running")

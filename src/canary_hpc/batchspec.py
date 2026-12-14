@@ -14,11 +14,14 @@ from typing import cast
 
 import _canary.util.json_helper as json
 import canary
+from _canary.core import jobjournal
+from _canary.core.error import TestFailed
 from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import BaseJob
 from _canary.core.job import JobPhase
 from _canary.core.job import JobState
 from _canary.core.status import Status
+from _canary.execution.launcher import Launcher
 from _canary.history import estimate_runtime
 from _canary.util.multiprocessing import SimpleQueue
 from _canary.util.serialize import serialize
@@ -50,7 +53,7 @@ MIN_BATCH_WALL: float = 300.0
 def automatic_wall_limit(jobs: "Sequence[canary.Job]", *, upper_bound: float | None) -> float:
     """Return the scheduler wall limit canary requests for ``jobs`` when none is pinned.
 
-    See :meth:`TestBatch.wall_limit`.  ``upper_bound`` is the packer's makespan
+    See :meth:`BatchJob.wall_limit`.  ``upper_bound`` is the packer's makespan
     upper bound; when it is unknown, the jobs are assumed to run one after another.  The
     result is never less than ``MIN_BATCH_WALL``.
     """
@@ -100,12 +103,9 @@ class BatchSpec:
         return [node_request]
 
 
-def launch_in_sessions(batches: "Sequence[TestBatch]", sessions_dir: Path) -> None:
-    """Give each batch a new session to run its jobs in, and move the jobs there.
-
-    The jobs' directories, and so their lock files, are then where the batch's session
-    puts them, for this process to read when the batch ends.
-    """
+def launch_in_sessions(batches: "Sequence[BatchJob]", sessions_dir: Path | None = None) -> None:
+    """Give each batch a new session to run its jobs in and, with *sessions_dir*, move the
+    jobs there, so their lock files are where the batch's session puts them."""
     from _canary.engine.engine import move_to_session
     from _canary.workspace.session import new_session_name
 
@@ -115,11 +115,154 @@ def launch_in_sessions(batches: "Sequence[TestBatch]", sessions_dir: Path) -> No
             pass
         taken.add(name)
         batch.child_session = name
-        for job in batch.jobs:
-            move_to_session(job, sessions_dir / name)
+        if sessions_dir is not None:
+            for job in batch.jobs:
+                move_to_session(job, sessions_dir / name)
 
 
-def close_sessions(batches: "Sequence[TestBatch]") -> None:
+def batch_job(
+    batch: "BatchJob", *, backend: str, dependencies: "Sequence[canary.Job]"
+) -> "canary.Job":
+    """The job that runs *batch*: it submits the batch to *backend* and waits for it.
+
+    It runs after each of *dependencies* has ended, whatever their outcome: a job of the
+    batch whose upstream failed is then blocked by the batch's own session.
+    """
+    from _canary.core.job import Dependency
+    from _canary.core.job import Job
+    from _canary.core.jobspec import JobSpec
+
+    path = batch.workspace.path
+    spec = JobSpec(
+        file_root=batch.workspace.root,
+        file_path=path / batch.script,
+        id=batch.id,
+        family="batch",
+        runs=[job.id for job in batch.jobs],
+        exec_path=path,
+        view_path=path,
+        stdout=batch.stdout,
+        timeout=float(batch.watchdog_timeout() or batch.total_timeout()),
+        attributes={
+            "hpc": {
+                "backend": backend,
+                "child_session": batch.child_session,
+                "submit_options": list(batch.submit_options),
+                "layout": batch.spec.layout,
+                "estimated_runtime": batch.spec.estimated_runtime,
+                "runtime_upper_bound": batch.spec.runtime_upper_bound,
+                "schedule_metadata": batch.spec.schedule_metadata,
+            }
+        },
+    )
+    workspace = ExecutionSpace(root=batch.workspace.root, path=path, session=batch.session)
+    deps = [Dependency(job=job, when="always") for job in dependencies]
+    return Job(
+        spec, workspace=workspace, dependencies=deps, rparameters=dict(batch.spec.rparameters)
+    )
+
+
+def batch_of(job: "canary.Job") -> "BatchJob":
+    """The batch the job *job* (from :func:`batch_job`) runs, its jobs loaded from the
+    workspace and put in the batch's session, ready to run."""
+    from _canary.engine.engine import move_to_session
+    from _canary.engine.jobs import construct_jobs
+    from _canary.workspace.workspace import Workspace
+
+    attrs = job.spec.attributes["hpc"]
+    workspace = Workspace.load(start=job.workspace.root)
+    session_dir = workspace.sessions_dir / attrs["child_session"]
+    specs = workspace.db.load_specs(ids=job.spec.runs, include_upstreams=True)
+    loaded = {j.id: j for j in construct_jobs(workspace, specs, session_dir)}
+    if missing := [id[:7] for id in job.spec.runs if id not in loaded]:
+        raise TestFailed(f"Jobs of the batch are no longer collected: {', '.join(missing)}")
+    members = [loaded[id] for id in job.spec.runs]
+    for member in members:
+        move_to_session(member, session_dir)
+        member.workspace.parent = {"session": cast(str, job.workspace.session), "job": job.id}
+        # The job's earlier run, if it has one, is not this one.
+        member.status.reset()
+        member.state.reset()
+        member.timekeeper.reset()
+    spec = BatchSpec(
+        layout=attrs["layout"],
+        jobs=members,
+        estimated_runtime=attrs["estimated_runtime"],
+        runtime_upper_bound=attrs["runtime_upper_bound"],
+        schedule_metadata=attrs["schedule_metadata"] or {},
+    )
+    spec.id = job.id
+    spec.session = cast(str, job.workspace.session)
+    batch = BatchJob(spec, workspace=job.workspace)
+    batch.job = job
+    batch.child_session = attrs["child_session"]
+    batch.submit_options = list(attrs["submit_options"])
+    batch.backend_name = attrs["backend"]
+    return batch
+
+
+def read_batch(batch_dir: Path) -> dict[str, Any] | None:
+    """What a batch directory says of its batch, in the form of ``batch.lock``: that file, or
+    the batch's job's lock file, or ``None`` if the directory holds neither."""
+    import json as rawjson
+
+    try:
+        if (lock := batch_dir / "batch.lock").exists():
+            return rawjson.loads(lock.read_text())
+        data = rawjson.loads((batch_dir / "testcase.lock").read_text())
+        spec = data["spec"]
+        if not spec.get("runs"):
+            return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    attrs = spec.get("attributes", {}).get("hpc", {})
+    base = {
+        "id": spec["id"],
+        "session": data["workspace"].get("session"),
+        "child_session": attrs.get("child_session"),
+        "jobs": [{"id": id} for id in spec["runs"]],
+        "files": {"script": Path(spec["file_path"]).name, "stdout": spec["stdout"]},
+        "status": data.get("status"),
+        "timekeeper": data.get("timekeeper"),
+        "state": "pending",
+    }
+    measurements = data.get("measurements") or {}
+    if "last_activity" in measurements:
+        base["last_activity"] = measurements["last_activity"]
+    return {**base, **(measurements.get("batch") or {})}
+
+
+class BatchLauncher(Launcher):
+    """Runs the job of a batch (:func:`batch_job`): submits the batch and waits for the
+    scheduler to end it."""
+
+    def run(self, job: "canary.Job") -> int:
+        import logging
+
+        import hpc_connect
+
+        from . import backend_options
+
+        hpc = logging.getLogger("hpc_connect")
+        hpc.handlers.clear()
+        hpc.propagate = True
+        hpc.setLevel(logging.NOTSET)
+        batch = batch_of(job)
+        backend = hpc_connect.get_backend(batch.backend_name, **backend_options())
+        try:
+            batch.run(backend=backend)
+        finally:
+            close_sessions([batch])
+            jobjournal.close(batch.child_session)
+        if batch.timekeeper._started > 0:
+            job.timekeeper.start(at=batch.timekeeper._started)
+        status = batch.status.base
+        if status.is_failure():
+            raise TestFailed(status.reason or "One or more jobs did not pass")
+        return 0
+
+
+def close_sessions(batches: "Sequence[BatchJob]") -> None:
     """End the ``session.lock`` of each batch session its batch did not end: one it never
     started (it was not submitted, or failed before canary ran), whose jobs this process gave
     a status, or one whose canary was killed with the batch."""
@@ -153,7 +296,7 @@ def close_sessions(batches: "Sequence[TestBatch]") -> None:
             logger.exception("Failed to end the session of batch %s", batch.id[:7])
 
 
-def pack_session(batch: "TestBatch") -> None:
+def pack_session(batch: "BatchJob") -> None:
     """Pack the journal of *batch*'s session.  Called once the scheduler has reported the
     batch's job ended, so every process that wrote the session, on any host, has exited."""
     from _canary.core import jobjournal
@@ -170,7 +313,7 @@ def pack_session(batch: "TestBatch") -> None:
         logger.exception("Failed to pack the session of batch %s", batch.id[:7])
 
 
-class TestBatch(BaseJob):
+class BatchJob(BaseJob):
     """A batch of jobs
 
     Args:
@@ -182,7 +325,7 @@ class TestBatch(BaseJob):
         self,
         spec: BatchSpec,
         workspace: ExecutionSpace,
-        dependencies: list["TestBatch"] | None = None,
+        dependencies: list["BatchJob"] | None = None,
         backend_supports_dependencies: bool = False,
     ) -> None:
         super().__init__()
@@ -199,7 +342,7 @@ class TestBatch(BaseJob):
         self._allocation: dict[str, Any] = {"metadata": {}, "resources": {}, "state": "inactive"}
         self.jobid: str | None = None
         self.variables = {"CANARY_BATCH_ID": str(self.spec.id)}
-        self.dependencies: list["TestBatch"] = dependencies or []
+        self.dependencies: list["BatchJob"] = dependencies or []
         self.backend_supports_dependencies = backend_supports_dependencies
         #: When the scheduler (not canary) ended the allocation for a knowable
         #: reason -- e.g. it hit the Slurm ``--time`` wall (state ``TIMEOUT``) --
@@ -216,6 +359,11 @@ class TestBatch(BaseJob):
         self.backend_name: str | None = None
         #: The session the batch runs its jobs in (:func:`launch_in_sessions`).
         self.child_session: str | None = None
+        #: The job the batch runs as (:func:`batch_of`).  It holds what ``batch.lock``
+        #: otherwise would, as its ``batch`` measurement.
+        self.job: "canary.Job | None" = None
+        #: When the batch last wrote its output file.
+        self.last_activity: float | None = None
 
     def add_submit_option(self, *args: str) -> None:
         """Append raw scheduler submit option(s) for this batch.
@@ -235,7 +383,7 @@ class TestBatch(BaseJob):
         p = [f"id={self.id[:7]}"]
         if self.jobid:
             p.append(f"jobid={self.jobid}")
-        return f"TestBatch({','.join(p)})"
+        return f"BatchJob({','.join(p)})"
 
     def __repr__(self) -> str:
         job_repr: str
@@ -243,7 +391,7 @@ class TestBatch(BaseJob):
             job_repr = ",".join(repr(job) for job in self.jobs)
         else:
             job_repr = f"{self.jobs[0]!r},{self.jobs[1]!r},...,{self.jobs[-1]!r}"
-        return f"TestBatch({job_repr})"
+        return f"BatchJob({job_repr})"
 
     @property
     def id(self) -> str:
@@ -436,9 +584,6 @@ class TestBatch(BaseJob):
     def dependency_batches_complete(self) -> bool:
         return all(d.state.is_done() for d in self.dependencies)
 
-    def dependency_jobs_complete(self) -> bool:
-        return all(all(c.state.is_done() for c in d.jobs) for d in self.dependencies)
-
     def refresh_readiness(self) -> None:
         # If we're already done/running, nothing to do.
         if self.state.is_done() or self.state.is_running():
@@ -478,7 +623,8 @@ class TestBatch(BaseJob):
         else:
             return self.dependency_batches_complete()
 
-    def run(self, backend: "hpc_connect.Backend", queue: SimpleQueue) -> None:
+    def run(self, backend: "hpc_connect.Backend", queue: SimpleQueue | None = None) -> None:
+        """Submit the batch and wait for it, reporting its events to *queue* if given."""
         logger.debug(
             "Running batch %s  jobs=%d  workspace=%s",
             self.id[:7],
@@ -489,6 +635,8 @@ class TestBatch(BaseJob):
             backend=backend, batch=self
         )
         rc: int | None = -1
+        # The scheduler reported the batch's job ended: every writer of its session is gone.
+        ended = False
         failure_reason: str | None = None
         self.backend_name = getattr(backend, "name", None)
 
@@ -505,10 +653,11 @@ class TestBatch(BaseJob):
 
             now = time.time()
             self.on_submit(at=now)
-            queue.put({"event": "job_submitted", "timestamp": now})
+            if queue is not None:
+                queue.put({"event": "job_submitted", "timestamp": now})
 
             rc = runner.execute(self, queue=queue)
-            pack_session(self)
+            ended = True
 
         except Exception as e:
             logger.exception(f"Failed to run batch {self}")
@@ -560,6 +709,9 @@ class TestBatch(BaseJob):
                 self.save()
             except Exception:
                 logger.exception(f"Failed to save batch {self}")
+            if ended and self.child_session:
+                jobjournal.close(self.child_session)
+                pack_session(self)
 
     def getstate(self) -> dict[str, Any]:
         data: dict[str, Any] = {}
@@ -799,14 +951,24 @@ class TestBatch(BaseJob):
         file = Path(workspace) / "batch.lock"
         return json.loads(file.read_text())
 
-    def setup(self) -> None:
-        self.lockfile.parent.mkdir(parents=True, exist_ok=True)
-        config = {
+    def lock_data(self) -> dict[str, Any]:
+        """What ``batch.lock`` holds."""
+        data = {
             "id": self.id,
             "session": self.session,
             "child_session": self.child_session,
             "jobs": [{"id": job.id, "name": job.name} for job in self],
             "files": {"script": str(self.script), "stdout": str(self.stdout)},
+            **self.progress(),
+        }
+        if self.last_activity is not None:
+            data["last_activity"] = self.last_activity
+        return data
+
+    def progress(self) -> dict[str, Any]:
+        """What changes as the batch runs, of what ``batch.lock`` holds; the job of a batch
+        keeps it as its ``batch`` measurement, the rest being in its spec."""
+        return {
             "estimated_runtime": self.runtime,
             "schedule_metadata": self.spec.schedule_metadata,
             "status": serialize(self.status)["base"],
@@ -815,10 +977,28 @@ class TestBatch(BaseJob):
             "allocation": serialize(self.allocation),
             **self.report(),
         }
-        self.lockfile.write_text(json.dumps(config, indent=2))
-        return
+
+    def setup(self) -> None:
+        if self.job is not None:
+            return
+        self.lockfile.parent.mkdir(parents=True, exist_ok=True)
+        self.lockfile.write_text(json.dumps(self.lock_data(), indent=2))
 
     def save(self, children: bool = True):
+        if self.job is not None:
+            # Journaled only when changed: the last activity, which changes on every poll,
+            # is a measurement of its own.
+            self.job.add_measurement("batch", self.progress(), replace=True)
+            if self.last_activity is not None:
+                self.job.add_measurement("last_activity", self.last_activity, replace=True)
+            try:
+                self.job.save()
+            except Exception:
+                logger.debug("Failed to save the job of batch %s", self.id[:7], exc_info=True)
+            if children:
+                for job in self:
+                    job.save()
+            return
         # The batch subprocess finalizes concurrently with the parent session.
         # If the parent removed this batch's directory (e.g. a workspace wipe),
         # there is nothing to persist to; skip rather than crash on the write.
@@ -835,6 +1015,8 @@ class TestBatch(BaseJob):
         cfg["measurements"] = serialize(self.measurements)
         cfg["allocation"] = serialize(self.allocation)
         cfg.update(self.report())
+        if self.last_activity is not None:
+            cfg["last_activity"] = self.last_activity
         try:
             json.safesave(self.lockfile, cfg)
         except FileNotFoundError:
@@ -855,3 +1037,7 @@ class TestBatch(BaseJob):
     ) -> None:
         # apply to the batch's base status
         self.status.set_base(category=category, outcome=outcome, reason=reason, code=code)
+
+
+#: The old name, kept for plugins that import it.
+TestBatch = BatchJob

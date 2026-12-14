@@ -277,6 +277,9 @@ class JobSpec:
     command: list[str] = dataclasses.field(default_factory=list)
     mask: Mask = dataclasses.field(default_factory=Mask.unmasked)
     options: list[str] | None = None
+    #: The ids of the jobs this job runs, in a session it launches (a backend's batch).  Such
+    #: a job is listed as those jobs, and has no test file to copy.
+    runs: list[str] = dataclasses.field(default_factory=list)
 
     exec_path: Path = dataclasses.field(default=NULL_PATH)
     view_path: Path = dataclasses.field(default=NULL_PATH)
@@ -377,6 +380,8 @@ class JobSpec:
             "command": self.command,
             "mask": self.mask,
             "options": self.options,
+            # Only where set, so that other specs serialize, and hash, as before.
+            **({"runs": self.runs} if self.runs else {}),
             "exec_path": self.exec_path,
             "view_path": self.view_path,
         }

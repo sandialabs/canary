@@ -17,15 +17,15 @@ from _canary.execution.queue_executor import ResourceQueueExecutor
 from _canary.execution.runtest import Runner
 from _canary.util.multiprocessing import SimpleQueue
 from canary_hpc.batching import BatchingSpec
+from canary_hpc.batchspec import BatchJob as HPCBatchJob
 from canary_hpc.batchspec import BatchSpec
-from canary_hpc.batchspec import TestBatch as HPCTestBatch
 from canary_hpc.batchspec import close_sessions
 from canary_hpc.batchspec import launch_in_sessions
 from canary_hpc.conductor import batch_result_listener
 from canary_hpc.conductor import create_batch_specs
 
 from .adapter import DistributedResourcePoolAdapter
-from .batchspec import TestBatch
+from .batchspec import BatchJob
 from .queue import ResourceQueue
 
 global_lock = threading.Lock()
@@ -100,7 +100,7 @@ class DistributedPoolConductor:
         logger.info(fmt % (len(batch_specs), len(runner.jobs)))
 
         root = runner.context.sessions_dir / runner.session
-        batches: dict[str, TestBatch] = {}
+        batches: dict[str, BatchJob] = {}
         graph: dict[str, list[str]] = {}
         specmap: dict[str, BatchSpec] = {}
         for batch_spec in batch_specs:
@@ -113,8 +113,8 @@ class DistributedPoolConductor:
             path = batch_spec.id[:7]
             workspace = ExecutionSpace(root=root, path=Path(path), session=runner.session)
             dependencies = [batches[dep.id] for dep in batch_spec.dependencies]
-            batch = TestBatch(
-                batch_spec, workspace=workspace, dependencies=cast(list[HPCTestBatch], dependencies)
+            batch = BatchJob(
+                batch_spec, workspace=workspace, dependencies=cast(list[HPCBatchJob], dependencies)
             )
             if width > batch.cpus:
                 batch.cpus = width
@@ -163,7 +163,7 @@ def export_splitter(arg: str) -> dict[str, Any]:
 class DistExecutor:
     """Class for running ``AbstractJob``."""
 
-    def __call__(self, batch: TestBatch, queue: SimpleQueue, **kwargs: Any) -> None:
+    def __call__(self, batch: BatchJob, queue: SimpleQueue, **kwargs: Any) -> None:
         # Ensure the config is loaded, since this may be called in a new subprocess
         canary.config.ensure_loaded()
         hpc = logging.getLogger("hpc_connect")

@@ -76,7 +76,8 @@ class JobReconstructor:
                 space = ExecutionSpace(root=self.sessions_dir, path=spec.exec_dir)
                 unrun[spec.id] = Job(spec=spec, workspace=space, dependencies=deps)
         if ids:
-            return [job for job in lookup.values() if job.id in ids]
+            wanted = set(ids)
+            return [job for job in lookup.values() if job.id in wanted]
         return list(lookup.values())
 
     def find(self, *, job: str | None = None, spec: str | None = None) -> Any:
@@ -189,6 +190,7 @@ def job_from_result(
         root=sessions_dir / result["session"],
         path=Path(result["workspace"]),
         session=result["session"],
+        parent=result.get("parent"),
     )
     job = Job(spec=spec, workspace=space, dependencies=deps)
     job.status = result["status"]

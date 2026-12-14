@@ -9,7 +9,7 @@ from pathlib import Path
 
 import canary
 
-from .batchspec import TestBatch
+from .batchspec import BatchJob
 
 global_lock = threading.Lock()
 logger = canary.get_logger(__name__)
@@ -22,7 +22,7 @@ class DistributedPoolExecutor:
             raise ValueError(
                 f"expected resource manager source to be 'distributed-checkout' but got {src}"
             )
-        self.config = TestBatch.loadconfig(workspace)
+        self.config = BatchJob.loadconfig(workspace)
         self.session: str = self.config["session"]
         self.batch: str = self.config["id"]
         self.workspace = Path(workspace)

@@ -196,6 +196,8 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
             fullname=job.spec.fullname,
             file_root=str(job.spec.file_root),
             file_path=str(job.spec.file_path),
+            **({"runs": list(job.spec.runs)} if job.spec.runs else {}),
+            **({"parent": dict(job.workspace.parent)} if job.workspace.parent else {}),
         )
         out.append(created)
         sent["created"] = True

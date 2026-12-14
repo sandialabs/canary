@@ -226,8 +226,9 @@ specs are in :mod:`_canary.plugins.hookspec`.
      - ``canary_collect_modifyitems``, ``canary_select_modifyitems``,
        ``canary_rtselect_modifyitems``
    * - Running jobs
-     - ``canary_runtests`` (``canary_hpc``, ``canary_dist``, ``canary_flux``),
-       ``canary_runtest_launcher``, ``canary_runteststart``,
+     - ``canary_session_jobs`` (``canary_hpc``), ``canary_runtests``
+       (``canary_dist``, ``canary_flux``), ``canary_runtest_launcher``,
+       ``canary_runteststart``,
        ``canary_runtest_finish``
    * - Resources
      - ``canary_resource_pool_fill``, ``canary_resource_pool_update``
