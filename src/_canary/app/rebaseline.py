@@ -20,10 +20,10 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from .. import config
-from ..core.execspace import ExecutionSpace
 from ..core.rules import KeywordRule
 from ..util import logging
 from ..workspace import inuse
+from ..workspace.reconstruction import job_from_result
 from ..workspace.workspace import Workspace
 from .options import field
 
@@ -211,20 +211,8 @@ def _jobs_from_result_rows(workspace: Workspace, rows: list[dict[str, Any]]) -> 
     jobs: list[Job] = []
     for row in rows:
         spec = spec_map[row["id"]]
-        space = ExecutionSpace(
-            root=workspace.sessions_dir / row["session"],
-            path=Path(row["workspace"]),
-            session=row["session"],
-        )
-        from ..core.job import Job
-
-        job = Job(spec=spec, workspace=space)
-        job.status = row["status"]
-        job.timekeeper = row["timekeeper"]
-        job.measurements = row["measurements"]
-        job.records = row["records"]
-        job.state = row["state"]
-        if space.joinpath("testcase.lock").exists():
+        job = job_from_result(workspace.sessions_dir, spec, [], row)
+        if job.workspace.joinpath("testcase.lock").exists():
             job.refresh()
         jobs.append(job)
     return jobs

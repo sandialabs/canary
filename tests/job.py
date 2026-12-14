@@ -546,3 +546,27 @@ def test_make_record_checks_its_author_and_payload():
         make_record("note", {}, author="")
     with pytest.raises(TypeError, match="must be a dict"):
         make_record("note", "text", author="me")  # ty: ignore[invalid-argument-type]
+
+
+def test_a_job_loaded_without_its_submission_takes_its_latest_run_in_the_session(
+    spec: JobSpec, space, monkeypatch
+):
+    from _canary.core import jobjournal
+
+    runner = Job(spec=spec, workspace=space)
+    monkeypatch.setenv(jobjournal.JOURNAL_ENV, str(jobjournal.journal_dir(runner)))
+    monkeypatch.setenv(JOB_ID_ENV, runner.id)
+    for submitted in (50.0, 100.0):  # an earlier run, then the one a dead node left running
+        runner.timekeeper.reset()
+        runner.timekeeper._submitted = submitted
+        runner.timekeeper._started = submitted + 1
+        runner.state.phase = JobPhase.RUNNING
+        runner.save()
+    monkeypatch.delenv(JOB_ID_ENV)
+    Path(runner.lockfile).unlink()  # lost with the node
+
+    job = Job(spec=spec, workspace=space)  # as a batch loads it: not submitted
+    job.refresh()
+    jobjournal.close()
+    assert job.state.phase == JobPhase.RUNNING
+    assert (job.timekeeper._submitted, job.timekeeper._started) == (100.0, 101.0)

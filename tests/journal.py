@@ -693,3 +693,16 @@ def test_a_pack_sweeps_only_its_own_sessions_temporary_files(tmp_path):
     other.touch()
     assert journal.pack(tmp_path, one) is not None
     assert not mine.exists() and other.exists()
+
+
+def test_an_index_added_to_the_schema_reaches_an_existing_index(tmp_path):
+    import sqlite3
+
+    from _canary.persistence import journal_index
+
+    conn = sqlite3.connect(tmp_path / "index.sqlite3", isolation_level=None)
+    journal_index.ensure_schema(conn)
+    conn.execute("DROP INDEX ix_job_runs_meta")  # as an index built before it was added
+    assert journal_index.ensure_schema(conn) is False  # not rebuilt
+    names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    assert "ix_job_runs_meta" in names

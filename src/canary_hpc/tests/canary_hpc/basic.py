@@ -809,6 +809,8 @@ def descendants(root):
 
 if __name__ == "__main__":
     # As a node failure would: nothing of the batch writes another word.
+    if os.getenv("LOSE_LOCK"):  # as if the node died before its lock reached the server
+        os.remove("testcase.lock")
     for pid in sorted(descendants(batch_process()) - {os.getpid()}):
         os.kill(pid, signal.SIGKILL)
     os.kill(os.getpid(), signal.SIGKILL)
@@ -816,15 +818,20 @@ if __name__ == "__main__":
 
 
 @pytest.mark.skipif(not os.path.isdir("/proc"), reason="finds the batch process in /proc")
-def test_a_job_its_dead_batch_left_unfinished_gets_the_batchs_reason(tmpdir):
+@pytest.mark.parametrize("lose_lock", [False, True], ids=["lock", "no-lock"])
+def test_a_job_its_dead_batch_left_unfinished_gets_the_batchs_reason(
+    tmpdir, monkeypatch, lose_lock
+):
     from _canary.util import journal
 
+    if lose_lock:
+        monkeypatch.setenv("LOSE_LOCK", "1")
     with working_dir(tmpdir.strpath, create=True):
         Path("killer.pyt").write_text(KILLS_ITS_BATCH)
         run = CanaryCommand("run", in_process=True)
         run("-w", "-b", "spec=count:1", "-b", "backend=shell", ".")
-        (lock,) = Path(".canary/sessions").glob("*/killer/testcase.lock")
-        child = lock.parent.parent.name
+        (killer,) = Path(".canary/sessions").glob("*/killer/killer.pyt")
+        child = killer.parent.parent.name
         query = CanaryCommand("query", in_process=True)
         cp = query("jobs", "--session", child, stdout=subprocess.PIPE)
         (row,) = json.loads(cp.stdout)

@@ -360,25 +360,35 @@ def record_overruled(job: "Job", name: str, value: Any) -> None:
 
 def job_fold(job: "Job") -> jobrecords.Fold | None:
     """The fold of what the processes of *job*'s run wrote that they left in ``inflight/``
-    (its runner's too, if it died), or ``None`` if the job has no journal."""
+    (its runner's too, if it died), or ``None`` if the job has no journal.
+
+    A job not submitted by this process (a batch's, which the batch's session submits)
+    takes the latest run journaled in its session: its lock may be the one rendered at
+    setup, or lost with a dead node."""
     directory, session = journal_dir(job), job.workspace.session
     if directory is None or not session:
         return None
-    return run_fold(directory, session, job.id, attempt_of(job.timekeeper._submitted))
+    attempt = attempt_of(job.timekeeper._submitted)
+    return run_fold(directory, session, job.id, attempt or None)
 
 
 def run_fold(
-    directory: str | os.PathLike, session: str, job_id: str, attempt: int
+    directory: str | os.PathLike, session: str, job_id: str, attempt: int | None
 ) -> jobrecords.Fold:
-    result = jobrecords.Fold()
+    """The fold of the records of *job_id*'s run *attempt* (``None``: its latest) in the
+    files of *session* tagged with the job."""
+    records = []
     for path in journal.job_files(directory, session, job_tag(job_id)):
         try:
-            records = journal.read_segment(path).records
+            records.extend(r for r in journal.read_segment(path).records if r.get("job") == job_id)
         except FileNotFoundError:
             continue  # moved by the job's runner since it was listed; it has it
-        for record in records:
-            if record.get("job") == job_id and record.get("attempt") == attempt:
-                result.add(record)
+    if attempt is None:
+        attempt = max((r.get("attempt") or 0 for r in records), default=0)
+    result = jobrecords.Fold()
+    for record in records:
+        if record.get("attempt") == attempt:
+            result.add(record)
     return result
 
 

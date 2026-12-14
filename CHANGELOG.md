@@ -77,6 +77,12 @@ Other changes:
 - **A session whose canary was killed no longer shows as running for ever.**  The next
   `canary run` or `canary reindex` on the same host marks it `crashed` and its unfinished
   jobs `INTERRUPTED`.
+- **A job whose batch's node died before its `testcase.lock` reached the shared
+  filesystem gets the batch's reason** (such as its time limit), not "Job did not finish
+  before the session ended": the batch reads what the node journaled.
+- **`canary status --meta` reads the batches without scanning every run:** 0.6–1.0 s →
+  0.02 s at 100,000 jobs × 4 sessions on NFS.  An existing workspace gets the new index
+  the next time canary writes to it.
 - **A batch ends sooner:** its jobs are no longer journaled and rendered again by the batch
   once its session has done so, and packing a session whose records are already indexed
   does not read them again.  `-b backend=local` on the examples: 23.6 s → 20.2 s.

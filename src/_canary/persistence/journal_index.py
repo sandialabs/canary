@@ -56,6 +56,9 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_records_job ON job_records (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_runs_parent ON job_runs (parent_session, parent_job)",
+    # Batches are few: ``status --meta`` then reads them without a scan of every run.
+    "CREATE INDEX IF NOT EXISTS ix_job_runs_meta ON job_runs (spec_id, session, attempt) "
+    "WHERE meta = 1",
 )
 
 #: The rows of ``results``, by the same column names, from the index.
@@ -201,6 +204,9 @@ def ensure_schema(conn: sqlite3.Connection) -> bool:
     conn.execute(_META_DDL)
     row = conn.execute("SELECT value FROM journal_meta WHERE key = 'projection'").fetchone()
     if row is not None and row[0] == str(PROJECTION_VERSION):
+        # An index added since the tables were built is created here, without a rebuild.
+        for ddl in _SECONDARY_INDEXES:
+            conn.execute(ddl)
         return False
     _create_schema(conn, drop=row is not None)
     return row is not None

@@ -10,8 +10,8 @@ The journal and its index
 The journal is an append-only record of what happened to each job.  Its index is a set of
 SQLite tables folded from it, which can always be rebuilt from the journal.  Canary reads job
 state from the index (see `Readers`_); ``results`` is a view of it.  Runs still write
-``testcase.lock`` beside the journal, and processes that wait on a running job read the
-lock (``Job.refresh()``).
+``testcase.lock`` beside the journal, and a process that waits on a running job folds the
+job's files in ``inflight/``, or reads the lock once they are gone (``Job.refresh()``).
 
 Files
 -----
@@ -124,8 +124,11 @@ wins.  ``job_latest_results`` and ``results`` leave a meta job (``JobSpec.meta``
 in ``job.created`` and kept as the ``meta`` column of ``job_runs``) out.
 
 The batch's job, in the worker that waits on the scheduler, loads the batch's jobs from the
-workspace into the launched session and, when the batch ends, gives the jobs it left
-unfinished the reason it knows.  It journals them in that session, writes an ended
+workspace into the launched session and, when the batch ends, refreshes them and gives the
+jobs it left unfinished the reason it knows.  It does not know when the session submitted
+them, so ``Job.refresh()`` folds the latest run each has in the session's files in
+``inflight/``: a dead node leaves its writers' files there, holding what its lock, rendered
+at setup or lost with the node, may not.  It journals them in that session, writes an ended
 ``session.lock`` if the batch never started it or was killed with it, and, only once the
 scheduler has reported the batch's job ended, closes its file of the session and packs it:
 a batch interrupted while its allocation runs leaves the files of the compute node's writers
