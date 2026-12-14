@@ -29,7 +29,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
         kind = rng.choice(
             [J.JOB_STATE, J.JOB_STATE, J.JOB_MEASUREMENT, J.JOB_MEASUREMENT, J.JOB_RECORD]
             + [J.JOB_ANNOTATION, J.JOB_CREATED, J.JOB_ALLOCATION, J.DEFINITION]
-            + [J.SESSION_CREATED, J.SESSION_STATE, J.OP_BEGIN, J.OP_END]
+            + [J.SESSION_CREATED, J.SESSION_STATE, J.SESSION_SEAL, J.OP_BEGIN, J.OP_END]
         )
         if kind == J.DEFINITION:
             spec = {
@@ -42,6 +42,10 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             continue
         if kind in (J.SESSION_CREATED, J.SESSION_STATE):
             records.append(random_session_record(rng, session, rid, t, kind))
+            continue
+        if kind == J.SESSION_SEAL:
+            seal = J.session_seal(session, seal=rng.choice("ab"))
+            records.append({**seal, "id": rid, "t": t})
             continue
         if kind in (J.OP_BEGIN, J.OP_END):
             fields = {"command": rng.choice(["run", "rm"]), "started_on": "2026-12-14T00:00:00"}
@@ -67,6 +71,8 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
                 "action": rng.choice([J.SET, J.SET, J.REPLACE, J.OVERRULED]),
                 "value": rng.choice([1, 2.5, "x", [1, 2], {"k": None}, None]),
             }
+            if rng.random() < 0.3:
+                payload["annotation"] = True
         elif kind in (J.JOB_RECORD, J.JOB_ANNOTATION):
             payload = {"kind": "note", "author": "u", "date": "2026-12-12", "record": {"n": t}}
             payload["action"] = J.APPEND
@@ -152,6 +158,7 @@ def test_python_and_sql_folds_agree_on_any_delivery():
         ("job_latest", "excluded.authority, excluded.t", "excluded.t, excluded.authority"),
         ("session_latest", "excluded.authority, excluded.t", "excluded.t, excluded.authority"),
         ("operations", "excluded.rank, excluded.t", "excluded.t, excluded.rank"),
+        ("session_seals", "(excluded.t, excluded.rid) >", "(excluded.t, excluded.rid) <"),
     ],
 )
 def test_the_equivalence_test_detects_a_changed_rule(table, old, new):
@@ -279,3 +286,18 @@ def test_an_operations_end_outranks_its_begin_whatever_the_clocks():
     for records in ([begin, end], [end, begin]):
         (row,) = J.fold(records).rows(J.OPERATIONS)
         assert row[J.OPERATIONS.columns.index("returncode")] == 0
+
+
+def test_a_seal_counts_records_but_annotations_per_job():
+    def seal(records):
+        fold = J.fold(records)
+        return J.seal(J.seal_jobs(*[fold.rows(t) for t in (J.LATEST, J.RUNS, J.EVENTS)]))
+
+    phase = next(iter(J.PHASE_RANK))
+    state = J.job_state("j", "s", 1, phase=phase, status="SUCCESS", authority=J.OBSERVER)
+    created = J.job_created("j", "s", 1, def_sha="d", exec_path="j")
+    measured = J.job_measurement("j", "s", 1, "m", 1)
+    annotated = J.job_measurement("j", "s", 1, "verdict", "ok", annotation=True)
+    sealed = seal([created, state, measured])
+    assert seal([created, state, measured, annotated]) == sealed
+    assert seal([created, state]) != sealed

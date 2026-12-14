@@ -93,6 +93,33 @@ sessions, by an ``op.end`` with no return code, which reads as interrupted.  A s
 whose operation the index does not hold (its ``op.begin`` failed to write) is listed by
 ``canary log`` on its own.
 
+Seals and verification
+----------------------
+
+A process that wrote into a session seals it when it has done: the session's canary at its
+end, after the finish hooks, for its own session and each earlier one it reran jobs in (an
+interrupted run too: the seal holds what it left); a closer that ended a dead session, or
+a batch's; and ``canary runhook`` after its hooks, which then packs the session again.
+The ``session.seal`` record holds a sha256 over a line per job with a state
+(:func:`~_canary.core.jobrecords.seal`): its id, the definition of its latest attempt, the
+id and status of its winning state, and how many records it has other than annotations.
+At the end of a run it is read from the index job by job, so its cost follows the
+session's jobs, not the workspace's.  An annotation (``job.annotation``, or a ``job.measurement`` that ``canary
+annotate`` marks ``annotation``) changes no seal, so commentary added later leaves the run
+sealed.  The seal is written before the session is packed, so it is in the pack.
+
+``canary verify`` (:meth:`~_canary.persistence.journal_index.JournalIndex.verify`) folds
+the whole journal in memory and reports as problems a completed file whose last line is
+torn, a pack whose content does not match the hash in its name, a line that is not a
+record, an index table that differs from the fold, and a sealed session whose jobs no
+longer give its seal.  It notes records of kinds it does not know, annotations made after a
+seal, finished sessions with no seal (their canary died between its end and its seal) and
+interrupted operations.  It reads each file once, and holds the fold of the whole journal
+in memory.  It exits 1 when it finds a problem, and is refused while a canary
+uses the workspace, whose writes would read as differences.  The seal catches records lost
+or added and a state replaced; it is not a signature, since anyone who can write the
+journal can seal it again.
+
 Who writes
 ----------
 
@@ -238,6 +265,8 @@ defines the kinds and a function that builds each:
      - ``phase`` (``running``, ``finished`` or ``crashed``), ``started_on`` and
        ``finished_on`` (ISO text), ``returncode``, ``error`` and ``measurements``.  It
        replaces the previous state.  The session's jobs are its jobs' own records.
+   * - ``session.seal``
+     - ``seal`` (see `Seals and verification`_).
    * - ``op.begin``, ``op.end``
      - ``command``, ``argv``, ``environment``, ``started_on``; an end adds
        ``finished_on``, ``returncode`` and ``error``.  The envelope has ``op`` in place of
@@ -265,6 +294,8 @@ key, the table's rule decides which is kept, looking only at the two rows:
    session (``finished`` or ``crashed``) outranks a running one, and between two ends the
    session's own canary (authority 2) outranks a closer that found it dead (0), so a session
    wrongly taken for dead still ends as itself.
+``max`` (``session_seals``)
+   The latest seal (by ``t``, then id) is the session's.
 ``max`` (``operations``)
    The version is ``(rank, t, id)``, where ``op.end`` has rank 1 and ``op.begin`` 0: an end
    outranks the begin whatever the clocks.  An end repeats the begin's payload, so the
@@ -311,7 +342,8 @@ in the workspace beside ``results``:
    * - ``job_records``
      - Records and annotations.
    * - ``job_events``
-     - One row per record, with its payload when it is at most 512 bytes.
+     - One row per record, whether it is an annotation, and its payload when it is at most
+       512 bytes.
    * - ``job_definitions``
      - The searchable fields of each definition (spec id, family, keywords, file).  The
        spec itself stays in the journal.
@@ -321,6 +353,8 @@ in the workspace beside ``results``:
      - Each session's ``session.created`` and latest ``session.state``: their key fields
        as columns (parent, operation, root; phase, times, return code, error) and the
        payload.
+   * - ``session_seals``
+     - Each session's latest seal.
    * - ``operations``
      - Each operation's latest record: command, times, return code, error, payload.
    * - ``journal_watermarks``

@@ -878,6 +878,23 @@ class WorkspaceDatabase:
             for name, ended, rc, payload in rows
         ]
 
+    def session_seal(self, name: str) -> str:
+        """The seal of the session *name* as the index holds it, without catching up
+        (:func:`~_canary.core.jobrecords.seal`).  Each job is read by its own key, so the
+        cost follows the session's jobs, not the workspace's."""
+        from ..core import jobrecords
+
+        rows = self.connection.execute(
+            "SELECT l.spec_id, r.def_sha, l.rid, l.status, "
+            "(SELECT COUNT(*) FROM job_events AS e "
+            "WHERE e.spec_id = l.spec_id AND e.session = l.session AND e.annotation = 0) "
+            "FROM job_latest AS l LEFT JOIN job_runs AS r "
+            "ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt "
+            "WHERE l.session = ?",
+            (name,),
+        )
+        return jobrecords.seal(rows)
+
     def latest_session(self) -> str | None:
         """The session that finished last, or ``None`` if none has finished."""
         self.catch_up()

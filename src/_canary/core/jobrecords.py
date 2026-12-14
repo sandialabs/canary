@@ -26,7 +26,9 @@ Rules:
 
 import dataclasses
 import hashlib
+from collections import Counter
 from typing import Any
+from typing import Iterable
 from typing import TypeGuard
 
 from ..util.journal import RECORD_VERSION
@@ -55,6 +57,7 @@ JOB_ANNOTATION = "job.annotation"
 JOB_ALLOCATION = "job.allocation"
 SESSION_CREATED = "session.created"
 SESSION_STATE = "session.state"
+SESSION_SEAL = "session.seal"
 OP_BEGIN = "op.begin"
 OP_END = "op.end"
 KINDS = frozenset(
@@ -68,6 +71,7 @@ KINDS = frozenset(
         JOB_ALLOCATION,
         SESSION_CREATED,
         SESSION_STATE,
+        SESSION_SEAL,
         OP_BEGIN,
         OP_END,
     )
@@ -171,7 +175,7 @@ RECORDS = Table(
 )
 EVENTS = Table(
     "job_events",
-    ("rid", "spec_id", "session", "attempt", "kind", "t", "payload"),
+    ("rid", "spec_id", "session", "attempt", "kind", "annotation", "t", "payload"),
     key=("rid",),
     rule="set",
 )
@@ -200,6 +204,13 @@ SESSION_LATEST = Table(
     key=("session",),
     rule="max",
     version=("rank", "authority", "t", "rid"),
+)
+SESSION_SEALS = Table(
+    "session_seals",
+    ("session", "t", "rid", "seal"),
+    key=("session",),
+    rule="max",
+    version=("t", "rid"),
 )
 # Keyed by ``op``, not ``session``: removing a session keeps the operations that made it.
 OPERATIONS = Table(
@@ -231,6 +242,7 @@ TABLES: tuple[Table, ...] = (
     EVENTS,
     SESSIONS,
     SESSION_LATEST,
+    SESSION_SEALS,
     OPERATIONS,
 )
 
@@ -286,9 +298,20 @@ def job_state(
 
 
 def job_measurement(
-    job: str, session: str, attempt: int, name: str, value: Any, *, action: str = SET
+    job: str,
+    session: str,
+    attempt: int,
+    name: str,
+    value: Any,
+    *,
+    action: str = SET,
+    annotation: bool = False,
 ) -> dict[str, Any]:
+    """A measurement of run *attempt*; one made by ``canary annotate`` after the run is an
+    *annotation*, which a session's seal leaves out."""
     payload = {"name": name, "value": value, "action": action}
+    if annotation:
+        payload["annotation"] = True
     return _job_record(JOB_MEASUREMENT, job, session, attempt, payload)
 
 
@@ -334,6 +357,48 @@ def session_state(
         **payload,
     }
     return make_record(SESSION_STATE, payload, session=session, authority=authority)
+
+
+def session_seal(session: str, *, seal: str) -> dict[str, Any]:
+    """The *seal* of *session*'s jobs (see :func:`seal`) when a process that wrote into it has
+    done."""
+    return make_record(SESSION_SEAL, {"seal": seal}, session=session)
+
+
+def seal(jobs: Iterable[tuple]) -> str:
+    """The seal of a session's *jobs*: for each, its id, the definition of its latest
+    attempt, the id and status of its winning state, and how many records it has other than
+    annotations (:func:`seal_jobs`).
+
+    Records are counted, not hashed: a record is never rewritten, so a lost or added one
+    changes the count, and a replaced state changes the winner.
+    """
+    lines = sorted(" ".join(str(field) for field in job) for job in jobs)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def seal_jobs(latest: list[tuple], runs: list[tuple], events: list[tuple]) -> list[tuple]:
+    """The jobs :func:`seal` hashes, from a session's rows of ``job_latest``, ``job_runs`` and
+    ``job_events``: one per job with a state."""
+    job, attempt, rid, status = (
+        LATEST.columns.index(c) for c in ("spec_id", "attempt", "rid", "status")
+    )
+    run_job, run_attempt, def_sha = (
+        RUNS.columns.index(c) for c in ("spec_id", "attempt", "def_sha")
+    )
+    event_job, annotation = EVENTS.columns.index("spec_id"), EVENTS.columns.index("annotation")
+    definitions = {(row[run_job], row[run_attempt]): row[def_sha] for row in runs}
+    counts = Counter(row[event_job] for row in events if not row[annotation])
+    return [
+        (
+            row[job],
+            definitions.get((row[job], row[attempt])),
+            row[rid],
+            row[status],
+            counts[row[job]],
+        )
+        for row in latest
+    ]
 
 
 def op_record(kind: str, op: str, **payload: Any) -> dict[str, Any]:
@@ -418,6 +483,11 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
 
     if kind in (SESSION_CREATED, SESSION_STATE):
         return _session_rows(record, rid, t, payload)
+    if kind == SESSION_SEAL:
+        session, value = record.get("session"), payload.get("seal")
+        if not (isinstance(session, str) and session and isinstance(value, str)):
+            raise _invalid(record, "a seal needs a session and a seal")
+        return [(SESSION_SEALS, (session, t, rid, value))]
     if kind in (OP_BEGIN, OP_END):
         return [(OPERATIONS, _op_row(record, rid, t, payload))]
 
@@ -429,12 +499,16 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
     if not (_is_int(attempt) and attempt >= 0):
         raise _invalid(record, "attempt must be a non-negative integer")
     text = dumps(payload)
+    annotated = payload.get("annotation", False)
+    if not isinstance(annotated, bool):
+        raise _invalid(record, "annotation must be true or false")
     event = (
         rid,
         job,
         session,
         attempt,
         kind,
+        int(kind == JOB_ANNOTATION or annotated),
         t,
         text if len(text) <= EVENT_PAYLOAD_LIMIT else None,
     )

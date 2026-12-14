@@ -409,12 +409,18 @@ class Engine:
         finally:
             if not discarded:
                 ran, written = self._reconcile(s)
+            # A job writes under the session it runs in: an earlier one when a session reruns
+            # jobs in place, or one a batch launched.  Each is sealed and packed again.
+            touched = sorted({s.name} | {j.workspace.session or s.name for j in written})
             view = view_manager.finish()
             if view is not None:
                 ws.register_view(view)
             if ended:
                 # Before the journal is packed: the session's last record goes into the pack.
                 self._finish(s, ran)
+            if not discarded:
+                # After the finish hooks, which may change measurements; into the pack too.
+                ws.seal(touched)
             # The operation's file stays open: it ends after the session.
             jobjournal.close(keep=current_operation(ws.journal_dir))
             if discarded:
@@ -424,9 +430,7 @@ class Engine:
                     logger.exception("Failed to remove the journal of session %s", s.name)
                 shutil.rmtree(s.prefix, ignore_errors=True)
             else:
-                # A job writes under the session it runs in: an earlier one when a session
-                # reruns jobs in place, or one a batch launched.  Each is packed again.
-                for name in sorted({s.name} | {j.workspace.session or s.name for j in written}):
+                for name in touched:
                     try:
                         JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
                     except Exception:

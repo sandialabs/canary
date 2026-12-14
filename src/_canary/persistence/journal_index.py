@@ -26,6 +26,7 @@ The index tables live beside the workspace's other tables; their names start wit
 """
 
 import dataclasses
+import hashlib
 import json
 import os
 import shutil
@@ -33,6 +34,7 @@ import sqlite3
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from ..core import jobrecords
 from ..core.jobrecords import Table
@@ -44,12 +46,22 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 15
+PROJECTION_VERSION = 16
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
 _INTEGER = frozenset(
-    ("attempt", "rank", "authority", "exit_code", "replace", "offset", "meta", "returncode")
+    (
+        "attempt",
+        "rank",
+        "authority",
+        "exit_code",
+        "replace",
+        "offset",
+        "meta",
+        "returncode",
+        "annotation",
+    )
 )
 _REAL = frozenset(("t", "submitted", "staged", "started", "stopped", "finished"))
 
@@ -499,6 +511,43 @@ class JournalIndex:
             sql = f"SELECT {', '.join(table.columns)} FROM {table.name} ORDER BY {', '.join(table.key)}"  # nosec B608
             return [tuple(row) for row in conn.execute(sql)]
 
+    def verify(self) -> dict[str, Any]:
+        """Check the journal against itself and the index, after catching up: every file
+        whole (a completed file ends with a newline, a pack matches the hash in its name),
+        every line a record this canary folds, each index table equal to a fold of the whole
+        journal, and each sealed session's jobs as they were when it was sealed.
+
+        Returns the ``problems`` found, ``notes`` (records of kinds this canary does not
+        know, annotations made after a seal, finished sessions with no seal, interrupted
+        operations), and how many ``files`` and ``records`` were read.
+        """
+        self.catch_up()
+        problems: list[str] = []
+        notes: list[str] = []
+        fold = jobrecords.Fold()
+        paths = journal.segments(self.journal_dir)
+        records = 0
+        for path in paths:
+            where = path.relative_to(self.journal_dir)
+            data = path.read_bytes()
+            if path.parent.parent.name == journal.COMPLETED and not data.endswith(b"\n"):
+                problems.append(f"{where}: its last line is torn")
+            sha = journal.pack_sha(path)
+            if sha is not None and hashlib.sha256(data).hexdigest() != sha:
+                problems.append(f"{where}: does not match the hash in its name")
+            chunk = journal.parse_segment(data)
+            problems.extend(f"{where}: not a record: {line[:80]}" for line in chunk.invalid)
+            for record in chunk.records:
+                fold.add(record)
+            records += len(chunk.records)
+        problems.extend(fold.invalid)
+        notes.extend(f"{n} record(s) skipped: {label}" for label, n in fold.unknown.items())
+        for table in jobrecords.TABLES:
+            if self.rows(table) != fold.rows(table):
+                problems.append(f"the index's {table.name} differs from the journal")
+        problems.extend(_seal_problems(fold, notes))
+        return {"problems": problems, "notes": notes, "files": len(paths), "records": records}
+
     def _report(self, result: CatchUp) -> None:
         for kind, n in result.unknown.items():
             logger.warning("Journal: skipped %d record(s) of unknown kind %s", n, kind)
@@ -537,3 +586,32 @@ def _dir_mtime(path: Path) -> int:
         return os.fstat(fd).st_mtime_ns
     finally:
         os.close(fd)
+
+
+def _seal_problems(fold: jobrecords.Fold, notes: list[str]) -> list[str]:
+    """The sealed sessions of *fold* whose jobs changed since; notes the annotations made
+    after a seal, the finished sessions with no seal and the interrupted operations."""
+    tables = (jobrecords.LATEST, jobrecords.RUNS, jobrecords.EVENTS)
+    of: dict[str, tuple[list[tuple], ...]] = {}
+    for i, table in enumerate(tables):
+        column = table.columns.index("session")
+        for row in fold.rows(table):
+            of.setdefault(row[column], ([], [], []))[i].append(row)
+    t, annotation = (jobrecords.EVENTS.columns.index(c) for c in ("t", "annotation"))
+    problems = []
+    seals = {row[0]: row for row in fold.rows(jobrecords.SESSION_SEALS)}
+    for session, (_, sealed_at, _, value) in seals.items():
+        latest, runs, events = of.get(session, ([], [], []))
+        if jobrecords.seal(jobrecords.seal_jobs(latest, runs, events)) != value:
+            problems.append(f"session {session}: its jobs changed after it was sealed")
+        if later := sum(1 for row in events if row[annotation] and row[t] > sealed_at):
+            notes.append(f"session {session}: {later} annotation(s) made after its seal")
+    phase = jobrecords.SESSION_LATEST.columns.index("phase")
+    for row in fold.rows(jobrecords.SESSION_LATEST):
+        if row[phase] == "finished" and row[0] not in seals:
+            notes.append(f"session {row[0]}: finished, but not sealed")
+    rank, returncode = (jobrecords.OPERATIONS.columns.index(c) for c in ("rank", "returncode"))
+    for row in fold.rows(jobrecords.OPERATIONS):
+        if row[rank] == 1 and row[returncode] is None:
+            notes.append(f"operation {row[0]}: interrupted")
+    return problems

@@ -116,6 +116,20 @@ def completed_name(session: str, name: str) -> str:
     return f"{session}{SEP}{name}"
 
 
+def pack_name(session: str, sha: str) -> str:
+    """The name in ``completed/`` of *session*'s pack whose content has the sha256 *sha*."""
+    return completed_name(session, f"{PACK_PREFIX}{sha}{SUFFIX}")
+
+
+def pack_sha(path: Path) -> str | None:
+    """The sha256 the name of the pack at *path* gives its content, or ``None`` if *path*
+    is not a pack."""
+    name = path.name.partition(SEP)[2]
+    if not name.startswith(PACK_PREFIX):
+        return None
+    return name[len(PACK_PREFIX) : -len(SUFFIX)]
+
+
 def key(state: str, path: Path) -> str:
     """The name a reader keys the file at *path* by, the same in either state:
     ``<session>/<writer name>``."""
@@ -323,7 +337,11 @@ class Chunk(NamedTuple):
 def read_segment(path: str | os.PathLike, offset: int = 0) -> Chunk:
     with open(path, "rb") as fh:
         fh.seek(offset)
-        data = fh.read()
+        return parse_segment(fh.read(), offset)
+
+
+def parse_segment(data: bytes, offset: int = 0) -> Chunk:
+    """The :class:`Chunk` of *data*, the bytes of a file from *offset*."""
     last = data.rfind(b"\n")
     if last < 0:
         return Chunk([], offset, [])
@@ -462,7 +480,7 @@ def pack(directory: Path, session: str) -> Pack | None:
                         size += len(line)
             out.flush()
             os.fsync(out.fileno())
-        name = completed_name(session, f"{PACK_PREFIX}{sha.hexdigest()}{SUFFIX}")
+        name = pack_name(session, sha.hexdigest())
         os.replace(tmp, completed / name)
     except BaseException:
         tmp.unlink(missing_ok=True)

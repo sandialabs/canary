@@ -359,6 +359,7 @@ def close_sessions(batches: "Sequence[BatchJob]") -> None:
                     session.error = "its batch did not start it"
                     session.returncode = 1
                     session.save()
+                workspace.seal([batch.child_session])
                 jobjournal.close(batch.child_session)
                 pack_session(batch)
             except Exception:

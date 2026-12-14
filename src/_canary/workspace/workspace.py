@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Generator
+from typing import Iterable
 
 from .. import config
 from .. import version
@@ -522,6 +523,23 @@ class Workspace:
             jobjournal.append(jobjournal.writer(self.journal_dir), [record])
             jobjournal.close(op)
 
+    def seal(self, sessions: Iterable[str]) -> None:
+        """Journal the seal of each of *sessions* as the index holds them now: a process that
+        wrote into a session seals it when it has done, so that ``canary verify`` can tell
+        what changed after."""
+        from ..core import jobjournal
+        from ..core import jobrecords
+
+        records = []
+        try:
+            self.db.catch_up()
+            for name in sorted(sessions):
+                records.append(jobrecords.session_seal(name, seal=self.db.session_seal(name)))
+        except Exception:
+            logger.warning(f"Failed to seal sessions {sorted(sessions)}", exc_info=True)
+        if records:
+            jobjournal.append(jobjournal.writer(self.journal_dir), records)
+
     def remove_session(self, name: str) -> int:
         """Delete session *name*: its results and its directory.
 
@@ -550,6 +568,15 @@ class Workspace:
             result = self.db.reindex()
             self.close_dead_sessions()
             return result
+
+    def verify(self) -> dict[str, Any]:
+        """Check the journal and the index (see
+        :meth:`~_canary.persistence.journal_index.JournalIndex.verify`).  Refused while a
+        canary command uses the workspace, whose writes would read as differences."""
+        from ..persistence.journal_index import JournalIndex
+
+        with inuse.removing(self.root, what="verify the workspace"):
+            return JournalIndex(self.db.path, self.journal_dir).verify()
 
     def close_dead_sessions(self) -> list[str]:
         """End each session a canary on this host left running when it exited: its
@@ -631,6 +658,8 @@ class Workspace:
             return False
         n = self.db.reconcile_running_jobs(name, outcome="INTERRUPTED", reason=reason)
         closed = crash(self.db, self.sessions_dir / name, reason)  # not if another closer did
+        if closed:
+            self.seal([name])
         jobjournal.close(name)
         JournalIndex(self.db.path, self.journal_dir).finish_session(name)
         if not closed:

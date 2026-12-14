@@ -124,7 +124,8 @@ Key files and directories:
   that ``canary`` rebuilds when it needs to), tagged selections (``selections`` table),
   dependency relationships (``spec_deps`` table), and source-file/view mappings
   (``specs_meta`` table).  Use ``canary`` commands to query or modify this data — do not
-  edit the file directly.  ``canary reindex`` rebuilds the results from the journal.
+  edit the file directly.  ``canary reindex`` rebuilds the results from the journal, and
+  ``canary verify`` checks the journal, the index and each session's seal.
 
 ``var/cache/``
   Per-job timing history files used for adaptive scheduling and runtime estimation

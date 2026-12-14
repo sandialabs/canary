@@ -40,6 +40,7 @@ from . import server
 from . import status
 from . import tree
 from . import tui
+from . import verify
 from . import view
 
 plugins = [
@@ -71,6 +72,7 @@ plugins = [
     status,
     tree,
     tui,
+    verify,
     view,
 ]
 

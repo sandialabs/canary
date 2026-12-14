@@ -300,7 +300,9 @@ def record_additions(
     job *job_id* by a process that does not run it: the test, through
     ``TestInstance.open``, or ``canary annotate``."""
     new = [
-        jobrecords.job_measurement(job_id, session, attempt, name, plain(value), action=action)
+        jobrecords.job_measurement(
+            job_id, session, attempt, name, plain(value), action=action, annotation=annotation
+        )
         for name, value, action in measurements
     ]
     new += [

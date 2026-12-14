@@ -86,6 +86,7 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
             failures += 1
             logger.exception("%s failed for %s", FINISH, job.short_id)
 
+    _seal_and_pack(workspace, {job.workspace.session for job in jobs if job.workspace.session})
     logger.info(f"[bold]Ran hook[/] {FINISH} for {len(jobs)} job(s)")
     return failures
 
@@ -98,12 +99,26 @@ def run_sessionfinish_hook(session: str = "latest", workspace: Workspace | None 
     try:
         config.pluginmanager.hook.canary_sessionfinish(session=stored)
         stored.save()
+        _seal_and_pack(workspace, {stored.name})
     except Exception:
         logger.exception("%s failed for session %s", SESSIONFINISH, stored.name)
         return 1
 
     logger.info(f"[bold]Ran hook[/] {SESSIONFINISH} for session {stored.name}")
     return 0
+
+
+def _seal_and_pack(workspace: Workspace, sessions: set[str]) -> None:
+    """Seal the *sessions* the hooks wrote into and pack each again, so it stays one file."""
+    from ..persistence.journal_index import JournalIndex
+
+    workspace.seal(sessions)
+    jobjournal.close()
+    for name in sorted(sessions):
+        try:
+            JournalIndex(workspace.db.path, workspace.journal_dir).finish_session(name)
+        except Exception:
+            logger.warning("Failed to pack the journal of session %s", name, exc_info=True)
 
 
 def _request(items: list[str]) -> RequestNode:

@@ -105,6 +105,12 @@ Other changes:
   index is damaged or a warning asks for it; what `status`, `log` and `query` show comes
   back unchanged.  It refuses while a canary command uses the workspace.  Deleting
   `var/lib/workspace.sqlite3` has the next command rebuild it, but loses selections.
+- **`canary verify` checks the workspace's journal and index,** and exits 1 on a problem:
+  a damaged journal file, an index that differs from the journal (`canary reindex` mends
+  it), or a session whose jobs changed after it ended.  Each session is sealed when it
+  ends, with a hash of its jobs' definitions, final states and record counts; annotations
+  made later leave the seal as it was, and `verify` lists them.  `--json` prints the
+  report.  It refuses while a canary command uses the workspace.
 - **`canary log JOB --stat` lists each run of a job:** its session, the batch (the job that
   launched the session) that ran it, outcome, duration and exit code; `--json` prints them.
 - **A session stopped by `--fail-fast` is `finished`,** with the jobs it stopped

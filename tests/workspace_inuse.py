@@ -183,6 +183,8 @@ def test_a_session_whose_canary_was_killed_is_closed_by_the_next_command(tmp_pat
     assert [s["name"] for s in killed["sessions"]] == [session.name]
     assert (closer["command"], closer["state"]) == (command[0], "finished")
     assert list(inflight.iterdir()) == []
+    verified = canary_("verify")  # the closer sealed what it closed
+    assert verified.returncode == 0 and "note: session" not in verified.stdout, verified.stdout
 
 
 def _session(workspace, name, *, parent=None, writer=None, phase="running"):
