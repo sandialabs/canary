@@ -30,6 +30,7 @@ from typing import Literal
 from .. import config
 from ..core import jobjournal
 from ..core import rules
+from ..core.job import JOB_ID_ENV
 from ..core.job import Job
 from ..execution.context import ExecutionContext
 from ..execution.runtest import JobExecutor
@@ -276,21 +277,22 @@ class Engine:
             RuntimeError: If the job is not ready and could still run later (an
                 upstream has not finished).
         """
-        if job.is_ready():
-            ws = self.workspace
-            with exec_prefix_redirect(
-                [job],
-                workspace_root=ws.root,
-                session=Path(job.workspace.root).name,
-                cache_dir=ws.cache_dir,
-            ):
-                JobExecutor()(job, _PhaseTrackingSink(job, observer))
-        else:
-            job.refresh_readiness()
-            if not job.state.is_done():
-                raise RuntimeError(f"{job}: job is not ready to run")
-            job.save()
-        jobjournal.record_job(job)
+        with jobjournal.running(job):
+            if job.is_ready():
+                ws = self.workspace
+                with exec_prefix_redirect(
+                    [job],
+                    workspace_root=ws.root,
+                    session=Path(job.workspace.root).name,
+                    cache_dir=ws.cache_dir,
+                ):
+                    JobExecutor()(job, _PhaseTrackingSink(job, observer))
+            else:
+                job.refresh_readiness()
+                if not job.state.is_done():
+                    raise RuntimeError(f"{job}: job is not ready to run")
+                job.save()
+            jobjournal.record_job(job)
         return job
 
     @_in_use
@@ -374,8 +376,9 @@ class Engine:
         ws.db.close()
         journal_env = os.environ.get(jobjournal.JOURNAL_ENV)
         # Set by every session: a canary started by a job of another workspace must not write
-        # into the journal of the canary that started it.
+        # into the journal of the canary that started it, nor as a process of that job.
         os.environ[jobjournal.JOURNAL_ENV] = str(ws.journal_dir)
+        job_env = os.environ.pop(JOB_ID_ENV, None)
         if view_t is None:
             last = ws.latest_view()
             view_t = last.settings if last is not None else ViewSettings.default()
@@ -437,6 +440,8 @@ class Engine:
                 os.environ.pop(jobjournal.JOURNAL_ENV, None)
             else:
                 os.environ[jobjournal.JOURNAL_ENV] = journal_env
+            if job_env is not None:
+                os.environ[JOB_ID_ENV] = job_env
             view = view_manager.finish()
             if view is not None:
                 ws.register_view(view)

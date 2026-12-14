@@ -8,7 +8,6 @@ import datetime
 import getpass
 import hashlib
 import io
-import json as rawjson
 import math
 import numbers
 import os
@@ -35,7 +34,6 @@ from ..plugins import canaryconf
 from ..util import json_helper as json
 from ..util import logging
 from ..util.executable import Executable
-from ..util.filesystem import file_lock
 from ..util.string import SimpleTemplate
 from .error import TestDiffed
 from .error import TestFailed
@@ -204,13 +202,25 @@ class Measurements:
             yield item
 
 
-#: Set in a job's environment: its lock file, id and session (``canary annotate`` reads them).
+#: Set in a job's environment: its lock file, id, session and run (``canary annotate`` and
+#: ``TestInstance.open`` read them).
 LOCKFILE_ENV = "CANARY_LOCKFILE"
 SESSIONS_DIR_ENV = "CANARY_SESSIONS_DIR"
 JOB_ID_ENV = "CANARY_JOB_ID"
 SESSION_ENV = "CANARY_SESSION"
+ATTEMPT_ENV = "CANARY_ATTEMPT"
 #: A session's configuration, in its directory.
 SESSION_CONFIG_FILE = "config.json"
+
+
+def attempt_of(submitted: float) -> int:
+    """The run a job's records belong to, from when it was submitted (``Timekeeper``'s
+    ``_submitted``): that time in microseconds.
+
+    Results are ordered by submission time today, so a rerun's records outrank the earlier
+    run's.  A job not yet submitted is attempt 0.
+    """
+    return int(round(submitted * 1e6)) if submitted >= 0 else 0
 
 
 def default_author() -> str:
@@ -249,12 +259,6 @@ def dependency_record(dep: Dependency) -> dict[str, Any]:
         "outcome": upstream.status.outcome.name,
         "when": dep.when,
     }
-
-
-def merge_records(stored: list[dict[str, Any]], mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """*stored* in its order, then those of *mine* it lacks; records are matched by id."""
-    ids = {r.get("id") for r in stored}
-    return [*stored, *(r for r in mine if r.get("id") not in ids)]
 
 
 class BaseJob(ABC):
@@ -401,14 +405,12 @@ class BaseJob(ABC):
         unless *replace* (to update one's own).  Plugins should prefix their names
         (``myplugin.name``) to stay out of the way.
         """
-        if not replace and name in self.measurements.data:
-            from . import jobjournal
+        from . import jobjournal
 
-            logger.warning(
-                f"{self.display_name()}: measurement {name!r} was already recorded this run; "
-                "keeping the first value (give yours another name, or pass replace=True to "
-                "update your own)"
-            )
+        taken = self.measurements.data
+        if jobjournal.measurement_action(self.display_name(), name, taken, replace=replace) == (
+            jobjournal.jobrecords.OVERRULED
+        ):
             jobjournal.record_overruled(cast("Job", self), name, value)
             return False
         self.measurements.add_measurement(name, value)
@@ -552,7 +554,10 @@ class Job(BaseJob):
             "workspace": self.workspace,
             "dependencies": self.dependencies,
             "variables": self.variables,
-            "allocation": self._allocation,
+            # A done job holds nothing, whenever the executor gets round to freeing it.
+            "allocation": self._allocation
+            if not self.state.is_done()
+            else {**self._allocation, "state": "inactive"},
             "rparameters": self.rparameters,
             "mask": self._mask,
             "records": self.records,
@@ -902,6 +907,14 @@ class Job(BaseJob):
                     continue
                 if not asset.src.exists():
                     raise MissingSourceError(asset.src)
+                if Path(os.path.normpath(asset.dst or asset.src.name)).parts[:1] in (
+                    ("testcase.lock",),
+                    (".canary",),
+                ):
+                    raise ValueError(
+                        f"{asset.src} would be put at {asset.dst or asset.src.name}, "
+                        "which canary keeps in the job's directory"
+                    )
                 try:
                     dest_name = asset.dst or asset.src.name
                     if asset.action == "copy" or copy_all_resources:
@@ -983,6 +996,10 @@ class Job(BaseJob):
             "timekeeper": self.timekeeper,
             "measurements": self.measurements,
             "records": self.records,
+            "variables": self.variables,
+            "rparameters": self.rparameters,
+            "mask": self._mask,
+            "script_args": self.script_args,
         }
 
     def setstate(self, data: dict[str, Any]) -> None:
@@ -1001,6 +1018,14 @@ class Job(BaseJob):
             self.measurements.update(measurements.data)
         if "records" in data:  # the child's, after its setup cleared any from an earlier run
             self.records = list(data["records"])
+        if variables := data.get("variables"):
+            self.variables = dict(variables)
+        if "rparameters" in data:
+            self.rparameters = dict(data["rparameters"])
+        if "mask" in data:
+            self._mask = data["mask"]
+        if "script_args" in data:
+            self.script_args = list(data["script_args"])
         if st := data.get("state"):
             self.state.phase = st.phase
         elif not self.status.is_unset():
@@ -1093,6 +1118,13 @@ class Job(BaseJob):
         return None
 
     def refresh(self) -> None:
+        """Bring this copy up to date with what the job's processes recorded: from the
+        journal files they left (its run is ending, or its runner died), else from its lock,
+        rendered when the run ended."""
+        from . import jobjournal
+
+        if jobjournal.merge_job(self, state=True):
+            return
         obj: Job
         try:
             obj = cast(Job, json.safeload(str(self.workspace.joinpath("testcase.lock"))))
@@ -1120,6 +1152,7 @@ class Job(BaseJob):
         env[LOCKFILE_ENV] = str(Path(self.lockfile).absolute())
         env[JOB_ID_ENV] = self.id
         env[SESSION_ENV] = str(self.workspace.session or "")
+        env[ATTEMPT_ENV] = str(attempt_of(self.timekeeper._submitted))
         # The job runs in its directory; a PWD left from canary's own cwd misleads shells.
         env["PWD"] = str(self.workspace.dir)
         for key, val in self.variables.items():
@@ -1156,27 +1189,24 @@ class Job(BaseJob):
         pass
 
     def save(self) -> None:
-        """Write the lock file, keeping what the job wrote to it from its own process.
+        """Journal what changed, and render the lock file when the job has none yet (it is
+        being set up) or is done.
 
-        A job adds measurements and records to its lock through ``TestInstance.open``.
-        Those this copy lacks are merged in under the lock; this copy owns everything else.
+        Done, the job first takes in what its processes journaled (``TestInstance.open``,
+        ``canary annotate``), so its lock shows them.
         """
         from . import jobjournal
 
-        path = Path(self.lockfile)
-        with file_lock(path):
-            self._merge_from_lock(path)
-            json.safesave(path, self)
         jobjournal.record_job(self)
-
-    def _merge_from_lock(self, path: Path) -> None:
-        try:
-            stored = rawjson.loads(path.read_text())
-        except (FileNotFoundError, ValueError):
+        path = Path(self.lockfile)
+        if self.state.is_done():
+            jobjournal.merge_job(self)
+        elif path.exists():
             return
-        for name, value in unnest_measurements(stored.get("measurements") or {}).items():
-            self.measurements.data.setdefault(name, value)
-        self.records = merge_records(stored.get("records") or [], self.records)
+        try:
+            json.safesave(path, self)
+        except FileNotFoundError:
+            logger.debug(f"{self.display_name()}: no directory for its lock file")
 
     def read_output(self) -> str:
         if self.status.is_skipped():

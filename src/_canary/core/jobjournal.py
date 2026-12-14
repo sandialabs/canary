@@ -12,23 +12,33 @@ process last wrote: a ``job.state`` when the job's narrow state changed, and the
 measurements and records it has not written yet.
 
 The job's runner, the process forked to run one job, writes with authority ``RUNNER``;
-every other process (the session's parent, a tool) with ``OBSERVER``.
+every other process (the session's parent, a tool) with ``OBSERVER``.  The runner and the
+processes its job starts (``CANARY_JOB_ID`` set) name their files with the job's tag; those
+the job starts leave theirs in ``inflight/``, where the runner folds them into the job when
+it ends (:func:`merge_job`) and then moves those whose writers have exited (:func:`running`).
 Writing the journal never fails a job: an error is logged and the job goes on.
 """
 
 import atexit
+import contextlib
+import hashlib
 import json as rawjson
 import os
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Container
+from typing import Generator
 
+from ..util import journal
 from ..util import json_helper as json
 from ..util import logging
 from ..util.journal import JournalWriter
 from ..util.journal import dumps
 from . import jobrecords
+from .job import JOB_ID_ENV
+from .job import attempt_of
 from .status import Outcome
 from .status import get_category
 
@@ -39,7 +49,10 @@ logger = logging.get_logger(__name__)
 
 JOURNAL_ENV = "CANARY_JOURNAL"
 
+
 _authority: int | None = None
+#: The job this process runs, if it is a job's runner.
+_runner_of: str | None = None
 _writer: JournalWriter | None = None
 _written: dict[tuple[Path, str, int], dict[str, Any]] = {}
 #: Guards the writer and the memo, which every thread of a process shares.
@@ -65,6 +78,25 @@ def authority() -> int:
     return jobrecords.OBSERVER if _authority is None else _authority
 
 
+@contextlib.contextmanager
+def running(job: "Job") -> Generator[None, None, None]:
+    """Run *job* in this process as its runner: its files are named with the job's tag, and
+    when the block ends they are closed and moved, with those the job's processes left."""
+    global _runner_of
+    _runner_of = job.id
+    try:
+        yield
+    finally:
+        close()
+        complete_job(job)
+        _runner_of = None
+
+
+def job_tag(job_id: str) -> str:
+    """The tag of the files a job's processes write: enough of its id to tell it apart."""
+    return "".join(c for c in job_id if c.isalnum())[:16]
+
+
 def writer(directory: str | os.PathLike | None = None) -> JournalWriter | None:
     """This process's writer for the journal at *directory*, by default the one in
     ``CANARY_JOURNAL``; ``None`` if neither is given."""
@@ -72,10 +104,16 @@ def writer(directory: str | os.PathLike | None = None) -> JournalWriter | None:
     directory = str(directory) if directory is not None else os.getenv(JOURNAL_ENV)
     if not directory:
         return None
+    if _runner_of is not None:
+        tag, leave = job_tag(_runner_of), False
+    elif job := os.getenv(JOB_ID_ENV):
+        tag, leave = job_tag(job), True
+    else:
+        tag, leave = None, False
     with _lock:
-        if _writer is None or str(_writer.directory) != directory:
+        if _writer is None or (str(_writer.directory), _writer.tag) != (directory, tag):
             close()
-            _writer = JournalWriter(directory)
+            _writer = JournalWriter(directory, tag=tag, leave=leave)
         return _writer
 
 
@@ -113,31 +151,24 @@ def close(session: str | None = None) -> None:
 atexit.register(close)
 
 
-def attempt_of(submitted: float) -> int:
-    """The run a job's records belong to, from when it was submitted (``Timekeeper``'s
-    ``_submitted``): that time in microseconds.
-
-    Results are ordered by submission time today, so a rerun's records outrank the earlier
-    run's.  A job not yet submitted is attempt 0.
-    """
-    return int(round(submitted * 1e6)) if submitted >= 0 else 0
-
-
 def plain(value: Any) -> Any:
     """*value* as the JSON canary stores it (typed objects keep their ``__type__`` tags)."""
     return rawjson.loads(json.dumps_min(value))
 
 
 def _sent(job: "Job", attempt: int, directory: Path) -> dict[str, Any]:
-    """What this process wrote of *job*'s run *attempt* to the journal at *directory*:
-    whether its definition, its last state, its measurements' JSON by name, and its record
-    ids.  Kept by job id, since a process may hold several copies of one job."""
+    """What this process wrote of *job*'s run *attempt* to the journal at *directory*: its
+    definition's sha, digests of its run fields, allocation and measurements (by name), its
+    last state and its record ids.  Kept by job id, since a process may hold several copies
+    of one job."""
     # A forked child inherits its parent's memo and so starts from what the parent wrote;
     # a spawned one starts empty and writes the job again, which the fold ignores.
     key = (directory, job.id, attempt)
     if (sent := _written.get(key)) is None:
         sent = _written[key] = {
-            "created": False,
+            "def_sha": None,
+            "run": None,
+            "allocation": None,
             "state": None,
             "measurements": {},
             "records": set(),
@@ -152,6 +183,17 @@ TIMES = ("submitted", "staged", "started", "stopped", "finished")
 def time_or_none(value: float) -> float | None:
     """A ``Timekeeper`` time, whose negative value means not yet."""
     return None if value < 0 else float(value)
+
+
+def _digest(value: Any) -> bytes:
+    """A short digest of *value*'s JSON, to tell whether it changed without keeping it."""
+    return hashlib.blake2b(dumps(value).encode("utf-8"), digest_size=16).digest()
+
+
+def allocation_of(job: "Job") -> dict[str, Any]:
+    """*job*'s allocation as journaled: not its ``state``, which the executor flips when it
+    frees the resources, and which a job's lock derives from whether it is done."""
+    return {k: v for k, v in job._allocation.items() if k != "state"}
 
 
 def state_of(job: "Job") -> dict[str, Any]:
@@ -183,36 +225,46 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         return
     attempt = attempt_of(job.timekeeper._submitted)
     sent = _sent(job, attempt, out.directory)
-    if not sent["created"]:
+    if not sent["def_sha"]:
         spec = plain(job.spec)
         out.append(jobrecords.definition(spec, session=session))
-        created = jobrecords.job_created(
-            job.id,
-            session,
-            attempt,
-            def_sha=jobrecords.definition_sha(spec),
-            exec_path=str(job.workspace.path),
-            name=job.spec.name,
-            fullname=job.spec.fullname,
-            file_root=str(job.spec.file_root),
-            file_path=str(job.spec.file_path),
-            **({"runs": list(job.spec.runs)} if job.spec.runs else {}),
-            **({"parent": dict(job.workspace.parent)} if job.workspace.parent else {}),
+        sent["def_sha"] = jobrecords.definition_sha(spec)
+    # What the lock holds beyond the spec, set as the job is set up: written again when it
+    # changes, the run's latest kept.
+    created = {
+        "exec_path": str(job.workspace.path),
+        "name": job.spec.name,
+        "fullname": job.spec.fullname,
+        "file_root": str(job.spec.file_root),
+        "file_path": str(job.spec.file_path),
+        "variables": plain(job.variables),
+        "rparameters": plain(job.rparameters),
+        "mask": plain(job._mask),
+        "script_args": plain(job.script_args),
+        **({"runs": list(job.spec.runs)} if job.spec.runs else {}),
+        **({"parent": dict(job.workspace.parent)} if job.workspace.parent else {}),
+    }
+    if (digest := _digest(created)) != sent["run"]:
+        out.append(
+            jobrecords.job_created(job.id, session, attempt, def_sha=sent["def_sha"], **created)
         )
-        out.append(created)
-        sent["created"] = True
+        sent["run"] = digest
+    allocation = plain(allocation_of(job))
+    if (digest := _digest(allocation)) != sent["allocation"]:
+        out.append(jobrecords.job_allocation(job.id, session, attempt, allocation))
+        sent["allocation"] = digest
     for name, value in job.measurements.data.items():
         value = plain(value)
-        text = dumps(value)
+        digest = _digest(value)
         previous = sent["measurements"].get(name)
-        if previous == text:
+        if previous == digest:
             continue
         action = jobrecords.SET if previous is None else jobrecords.REPLACE
         measurement = jobrecords.job_measurement(
             job.id, session, attempt, name, value, action=action
         )
         out.append(measurement)
-        sent["measurements"][name] = text
+        sent["measurements"][name] = digest
     for record in job.records:
         if record["id"] not in sent["records"]:
             out.append(jobrecords.job_record(job.id, session, attempt, record))
@@ -303,3 +355,209 @@ def record_overruled(job: "Job", name: str, value: Any) -> None:
             )
     except Exception:
         logger.warning("Failed to journal a value of %s that lost", name, exc_info=True)
+
+
+def job_fold(job: "Job") -> jobrecords.Fold | None:
+    """The fold of what the processes of *job*'s run wrote that they left in ``inflight/``
+    (its runner's too, if it died), or ``None`` if the job has no journal."""
+    directory, session = journal_dir(job), job.workspace.session
+    if directory is None or not session:
+        return None
+    return run_fold(directory, session, job.id, attempt_of(job.timekeeper._submitted))
+
+
+def run_fold(
+    directory: str | os.PathLike, session: str, job_id: str, attempt: int
+) -> jobrecords.Fold:
+    result = jobrecords.Fold()
+    for path in journal.job_files(directory, session, job_tag(job_id)):
+        try:
+            records = journal.read_segment(path).records
+        except FileNotFoundError:
+            continue  # moved by the job's runner since it was listed; it has it
+        for record in records:
+            if record.get("job") == job_id and record.get("attempt") == attempt:
+                result.add(record)
+    return result
+
+
+def measurement_action(display: str, name: str, taken: Container[str], *, replace: bool) -> str:
+    """How a measurement *name* added to a run merges: a name *taken* already this run is
+    warned of and journaled as overruled, unless *replace*."""
+    if replace:
+        return jobrecords.REPLACE
+    if name in taken:
+        logger.warning(
+            f"{display}: measurement {name!r} was already recorded this run; keeping the first "
+            "value (give yours another name, or pass replace=True to update your own)"
+        )
+        return jobrecords.OVERRULED
+    return jobrecords.SET
+
+
+def merge_job(job: "Job", *, state: bool = False) -> bool:
+    """Fold into *job* the measurements and records its processes journaled, and with
+    *state* its latest state and run fields; returns whether they journaled any of this run.
+
+    A measurement journaled twice keeps the value the fold keeps (the first, unless one
+    replaced it); a warning says when that is not the value *job* held.
+    """
+    try:
+        folded = job_fold(job)
+        if folded is None or not folded.tables[jobrecords.EVENTS.name]:
+            return False
+        with _lock:
+            _merge(job, folded, state=state)
+            _mark_sent(job, folded)
+        return True
+    except Exception:
+        logger.warning("Failed to read %s from the journal", job.display_name(), exc_info=True)
+        return False
+
+
+def _merge(job: "Job", folded: jobrecords.Fold, *, state: bool) -> None:
+    from .job import JobPhase
+    from .status import Status
+
+    for row in folded.rows(jobrecords.MEASUREMENTS):
+        m = dict(zip(jobrecords.MEASUREMENTS.columns, row))
+        value = json.loads(m["value"])
+        if m["name"] in job.measurements.data:
+            held = job.measurements.data[m["name"]]
+            if _digest(plain(held)) != _digest(rawjson.loads(m["value"])):
+                logger.warning(
+                    f"{job.display_name()}: measurement {m['name']!r} was recorded more "
+                    f"than once; keeping {value!r}, not {held!r}"
+                )
+        job.measurements.data[m["name"]] = value
+    have = {record["id"] for record in job.records}
+    for r in sorted(
+        (dict(zip(jobrecords.RECORDS.columns, row)) for row in folded.rows(jobrecords.RECORDS)),
+        key=lambda r: (r["t"], r["rid"]),
+    ):
+        if r["rid"] not in have:
+            record = {"author": r["author"], "date": r["date"], "kind": r["kind"]}
+            job.records.append({"id": r["rid"], **record, "record": json.loads(r["body"])})
+    if not state:
+        return
+    if runs := folded.rows(jobrecords.RUNS):
+        created = rawjson.loads(dict(zip(jobrecords.RUNS.columns, runs[-1]))["payload"])
+        job.variables = created.get("variables") or {}
+    if latest := folded.rows(jobrecords.LATEST):
+        fields = dict(zip(jobrecords.LATEST.columns, latest[-1]))
+        job.status = Status.from_dict(
+            {
+                "category": fields["category"],
+                "outcome": fields["status"],
+                "reason": fields["reason"],
+                "code": -1 if fields["exit_code"] is None else fields["exit_code"],
+            }
+        )
+        job.state.phase = JobPhase(fields["phase"])
+        for name in TIMES:
+            if fields[name] is not None:
+                setattr(job.timekeeper, f"_{name}", fields[name])
+
+
+def _mark_sent(job: "Job", folded: jobrecords.Fold) -> None:
+    """Take what *folded* holds of *job* as written by this process: it is journaled."""
+    if (out := writer(journal_dir(job))) is None:
+        return
+    sent = _sent(job, attempt_of(job.timekeeper._submitted), out.directory)
+    for row in folded.rows(jobrecords.MEASUREMENTS):
+        m = dict(zip(jobrecords.MEASUREMENTS.columns, row))
+        sent["measurements"][m["name"]] = _digest(rawjson.loads(m["value"]))
+    sent["records"].update(row[0] for row in folded.rows(jobrecords.RECORDS))
+
+
+def journaled(job: "Job", state: dict[str, Any]) -> None:
+    """Take the measurements and records of *state*, which *job*'s runner journaled and sent
+    (``Job.getstate``), as written by this process."""
+    try:
+        with _lock:
+            if (out := writer(journal_dir(job))) is None:
+                return
+            sent = _sent(job, attempt_of(job.timekeeper._submitted), out.directory)
+            if measurements := state.get("measurements"):
+                for name, value in measurements.data.items():
+                    sent["measurements"][name] = _digest(plain(value))
+            sent["records"].update(record["id"] for record in state.get("records") or [])
+    except Exception:
+        logger.debug("Failed to note what %s journaled", job.display_name(), exc_info=True)
+
+
+def complete_job(job: "Job") -> None:
+    """Move to ``completed/`` the files *job*'s processes left in ``inflight/`` whose writers
+    have exited: a helper the job left running on this host keeps its file where it is, still
+    read, until its session is packed.  A writer on another host cannot be seen; the job's
+    launcher having returned, it is taken to have exited with it."""
+    try:
+        directory, session = journal_dir(job), job.workspace.session
+        if directory is not None and session:
+            left = journal.job_files(directory, session, job_tag(job.id))
+            journal.complete(
+                directory,
+                session,
+                [p for p in left if journal.writer_gone(p.name, other_hosts=True)],
+            )
+    except Exception:
+        logger.warning("Failed to complete the journal of %s", job.display_name(), exc_info=True)
+
+
+def job_from_journal(
+    directory: Path,
+    sessions_dir: Path,
+    session: str,
+    job_id: str,
+    _sessions: dict[str, list[dict[str, Any]]] | None = None,
+    _made: dict[tuple[str, str], "Job"] | None = None,
+) -> "Job | None":
+    """*job_id*'s latest run in *session*, rebuilt from the journal at *directory* alone, with
+    the runs of its upstreams that it used: what its lock file shows, or ``None`` if the
+    session has no run of it.  It reads each session it needs whole: for rendering a lock
+    again, not for a hot path."""
+    from .execspace import ExecutionSpace
+    from .job import Dependency
+    from .job import Job
+
+    sessions = {} if _sessions is None else _sessions
+    made = {} if _made is None else _made
+    if (session, job_id) in made:
+        return made[(session, job_id)]
+    if session not in sessions:
+        sessions[session] = list(journal.session_records(directory, session))
+    records = sessions[session]
+    runs = [r for r in records if r.get("job") == job_id and isinstance(r.get("attempt"), int)]
+    if not runs:
+        return None
+    attempt = max(r["attempt"] for r in runs)
+    folded = jobrecords.fold(r for r in runs if r["attempt"] == attempt)
+    (run,) = folded.rows(jobrecords.RUNS)
+    created = rawjson.loads(dict(zip(jobrecords.RUNS.columns, run))["payload"])
+    spec = next(r["payload"]["spec"] for r in records if r.get("id") == created["def"])
+    space = ExecutionSpace(
+        root=sessions_dir / session,
+        path=Path(created["exec_path"]),
+        session=session,
+        parent=created.get("parent"),
+    )
+    job = Job(spec=json.loads(dumps(spec)), workspace=space, rparameters=created.get("rparameters"))
+    made[(session, job_id)] = job
+    job.script_args = list(created.get("script_args") or [])
+    if (mask := created.get("mask")) is not None:
+        job._mask = json.loads(dumps(mask))
+    if allocations := folded.rows(jobrecords.ALLOCATIONS):
+        allocation = rawjson.loads(allocations[-1][-1])
+        job._allocation = {"metadata": {}, "resources": {}, **allocation, "state": "inactive"}
+    _merge(job, folded, state=True)
+    if not job.state.is_done() and job._allocation["resources"]:
+        job._allocation["state"] = "active"
+    upstreams = {r["record"]["id"]: r["record"] for r in job.records if r["kind"] == "dependency"}
+    for dep in job.spec.dependencies:
+        used = upstreams.get(dep.spec["id"] if isinstance(dep.spec, dict) else dep.spec.id)
+        if used is None:
+            continue
+        up = job_from_journal(directory, sessions_dir, used["session"], used["id"], sessions, made)
+        if up is not None:
+            job.dependencies.append(Dependency(job=up, when=used["when"]))
+    return job

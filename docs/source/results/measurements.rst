@@ -25,12 +25,12 @@ Record from a ``.pyt`` file
 ---------------------------
 
 ``canary.get_instance()`` returns the job the script is running as.  Its ``open()``
-method gives you the job's lock file, and the values you add are written when the block
-exits:
+method gives you a writer for the job's run, and the values you add are journaled when
+the block exits; the job's ``testcase.lock`` shows them once the run ends:
 
 .. literalinclude:: /examples/measurements/measurements.pyt
    :language: python
-   :lines: 15-30
+   :lines: 14-23
 
 Canary keeps what you added whether the job passed, failed, or timed out.  If the job is
 killed inside the ``with`` block, the values from that block are lost.
@@ -47,8 +47,8 @@ Record from a shell script
 A job that is not Python, such as a shell script or a solver wrapper, uses ``canary
 annotate``.  Inside a job, it needs no arguments to find the job: Canary sets
 ``CANARY_LOCKFILE`` (the job's ``testcase.lock``), ``CANARY_JOB_ID``, and
-``CANARY_SESSION`` in every job's environment, and ``canary annotate`` writes to that
-lock from any directory the job has moved to.
+``CANARY_SESSION`` in every job's environment, and ``canary annotate`` records into
+that job's run from any directory the job has moved to.
 
 .. code-block:: console
 

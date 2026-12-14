@@ -14,19 +14,25 @@ from typing import Literal
 from typing import Type
 
 from ..util import json_helper as json
-from ..util.filesystem import file_lock
+from ..util import logging
 from ..util.paramview import MultiParameters
 from ..util.paramview import Parameters
 from . import jobjournal
 from . import jobrecords
+from .job import ATTEMPT_ENV
+from .job import JOB_ID_ENV
 from .job import LOCKFILE_ENV
+from .job import SESSION_ENV
 from .job import SESSIONS_DIR_ENV
 from .job import JobState
 from .job import default_author
 from .job import find_dependency
 from .job import make_record
+from .jobjournal import JOURNAL_ENV
 from .jobspec import BaselineAction
 from .status import Status
+
+logger = logging.get_logger(__name__)
 
 if TYPE_CHECKING:
     from .job import Job
@@ -101,11 +107,10 @@ class TestInstance:
 
     @contextmanager
     def open(self) -> Generator["LockWriter", None, None]:
-        """Add measurements and records to this job's lock file.
+        """Add measurements and records to this job's run.
 
-        What is added inside the block is written when it exits, even if it raises; a job
-        killed inside the block loses it.  Canary keeps what is written when it saves the
-        job after the run::
+        What is added inside the block is journaled when it exits, even if it raises; a job
+        killed inside the block loses it.  The job's lock file shows it once the run ends::
 
             with canary.get_instance().open() as f:
                 f.add_measurement("max_stress", 412.5)
@@ -148,26 +153,39 @@ class LockWriter:
     def flush(self) -> None:
         if not self.measurements and not self.records:
             return
-        path = Path(self.instance.lockfile)
+        try:
+            self._journal()
+        except Exception:
+            logger.warning("Failed to journal what %s added", self.instance.name, exc_info=True)
+        finally:
+            self.measurements.clear()
+            self.records.clear()
+
+    def _journal(self) -> None:
+        env = [os.getenv(k) for k in (JOURNAL_ENV, JOB_ID_ENV, SESSION_ENV, ATTEMPT_ENV)]
+        directory, job_id, session, attempt = env
+        if directory and session and attempt and job_id == self.instance.id:
+            display, taken = self.instance.name, set()
+        else:
+            # Not under canary's runner: the lock, rendered at setup, says which run this is.
+            lockfile = Path(self.instance.lockfile).absolute()
+            job: "Job" = json.loads(lockfile.read_text())
+            if not (path := Path(job.workspace.path)).is_absolute():
+                job.workspace.root = lockfile.parents[len(path.parts)]
+            directory, job_id, session = jobjournal.journal_dir(job), job.id, job.workspace.session
+            attempt = str(jobjournal.attempt_of(job.timekeeper._submitted))
+            display, taken = job.display_name(), set(job.measurements.data)
+        if not directory or not session:
+            return
+        folded = jobjournal.run_fold(directory, session, job_id, int(attempt))
+        taken.update(row[3] for row in folded.rows(jobrecords.MEASUREMENTS))
         added: list[tuple[str, Any, str]] = []
-        with file_lock(path):
-            job: "Job" = json.loads(path.read_text())
-            job.records.extend(self.records)
-            for name, value, replace in self.measurements:
-                if job.add_measurement(name, value, replace=replace):
-                    added.append((name, value, jobrecords.REPLACE if replace else jobrecords.SET))
-            json.safesave(path, job)
-        if session := job.workspace.session:
-            jobjournal.record_additions(
-                jobjournal.writer(jobjournal.journal_dir(job)),
-                job.id,
-                session,
-                jobjournal.attempt_of(job.timekeeper._submitted),
-                added,
-                self.records,
-            )
-        self.measurements.clear()
-        self.records.clear()
+        for name, value, replace in self.measurements:
+            action = jobjournal.measurement_action(display, name, taken, replace=replace)
+            taken.add(name)
+            added.append((name, value, action))
+        out = jobjournal.writer(directory)
+        jobjournal.record_additions(out, job_id, session, int(attempt), added, self.records)
 
 
 class TestMultiInstance(TestInstance):

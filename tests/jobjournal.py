@@ -47,12 +47,12 @@ def test_each_process_journals_a_change_once(tmp_path):
         assert all(a != b for a, b in zip(payloads, payloads[1:]))
     assert {r["authority"] for r in states} == {J.RUNNER, J.OBSERVER}
 
-    # The test writes its measurement, and the runner and the session each write it again
-    # when they read it back from the lock file.
+    # The test writes its measurement; the runner and the session, which read it from the
+    # test's file, do not write it again.
     answer = [
         r for r in records if r["kind"] == J.JOB_MEASUREMENT and r["payload"]["name"] == "answer"
     ]
-    assert len({r["w"] for r in answer}) == len(answer) == 3
+    assert len(answer) == 1
     assert {r["payload"]["value"] for r in answer} == {42}
 
     ix = JournalIndex(root / "workspace.sqlite3", root / "journal")

@@ -1,6 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
+import contextlib
 import dataclasses
 import os
 import signal
@@ -21,6 +22,7 @@ from .. import config
 from ..core import jobjournal
 from ..core import jobrecords
 from ..core.job import BaseJob
+from ..core.job import Job
 from ..core.job import JobPhase
 from ..events import Event
 from ..events import EventBus
@@ -100,8 +102,10 @@ class JobFunctor:
         logging.clear_handlers()
         h = logging.QueueHandler(logging_queue)
         logging.add_handler(h)
+        runner = jobjournal.running(job) if isinstance(job, Job) else contextlib.nullcontext()
         try:
-            executor(job, queue=result_queue, **kwargs)
+            with runner:
+                executor(job, queue=result_queue, **kwargs)
         except Exception as e:
             logger.exception(f"Job {job}: exception occurred during execution of job functor")
             job.set_status(outcome="ERROR", reason=repr(e))
@@ -110,7 +114,11 @@ class JobFunctor:
             logger.debug(f"Job {job}: job functor exited normally")
         finally:
             try:
-                result_queue.put({"event": "job_finished", "timestamp": time.time()})
+                # The job's final state, with what its processes journaled (Job.save).
+                state = job.getstate() if isinstance(job, Job) else None
+                result_queue.put(
+                    {"event": "job_finished", "timestamp": time.time(), "state": state}
+                )
             except Exception:
                 logger.exception("Failed to put job state into queue")
                 raise
@@ -832,9 +840,13 @@ class ResourceQueueExecutor:
                 return
 
             if event == "job_finished":
-                # job_started event sent by worker process
                 try:
-                    slot.job.refresh()
+                    state = payload.get("state")
+                    if state is not None and isinstance(slot.job, Job):
+                        slot.job.setstate(state)
+                        jobjournal.journaled(slot.job, state)
+                    else:
+                        slot.job.refresh()
                 except Exception:
                     logger.exception(f"Post-processing failed for job {slot.job}")
                     slot.job.set_status(outcome="ERROR", reason="Post-processing failure")

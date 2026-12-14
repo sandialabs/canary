@@ -60,9 +60,38 @@ Who writes
 
 :mod:`_canary.core.jobjournal` writes a job's records.  ``Job.save()`` writes what
 changed since the process last wrote the job: a ``job.state`` when its narrow state
-changed, and the measurements and records it has not written.  ``TestInstance.open()``
-writes what the test added, and ``canary annotate --job`` its annotations.  The session's
-parent writes each job at every change of state it sees and at the end of the session.  At
+changed, the measurements and records it has not written, a ``job.created`` when what the
+lock holds beyond the spec changed (``variables``, ``rparameters``, ``mask``,
+``script_args``; the run's latest is kept) and a ``job.allocation`` when its resources
+did.  ``TestInstance.open()`` writes what the test added, and ``canary annotate`` inside a
+job its annotations; neither touches the lock.
+
+A job's runner, and every process the job starts (``CANARY_JOB_ID`` set), name their files
+with the job's tag (``<host>~<pid>~<start_ns>~<tag>.jsonl``).  The job's processes leave
+theirs in ``inflight/`` when they close.  When the job ends its runner folds those files
+into the job (``jobjournal.merge_job``: a measurement keeps the fold's value, with a
+warning when it was not the runner's), renders the lock, sends the final state to the
+session's parent with ``job_finished``, and moves the files to ``completed/``
+(``complete_job``): the job's processes are gone once its launcher returned.  Reading only
+``inflight/`` keeps this cheap: ``completed/`` of a running session gains a file per job.
+A writer on another node is taken as gone too, since no pid check reaches it.  NFS caches
+directory listings (``acdirmax``, 60 s by default), so a file a rank on another node created
+late in the run may not be listed yet: its records miss the rendered lock, and the file
+stays in ``inflight/``, where catch-up still reads it into the index.
+The parent reads files only when a runner died or timed out (``Job.refresh()``), and
+otherwise takes the state it is sent, already journaled.  A session clears
+``CANARY_JOB_ID`` for itself, so a canary run inside a job writes as its own.
+
+``testcase.lock`` is rendered by ``Job.save()`` when the job has none (it is being set up)
+and when it is done; in between it is not rewritten, so ``canary query job`` is the live
+answer.  It is a view: ``jobjournal.job_from_journal`` rebuilds a run, with the runs of its
+upstreams that it used (its ``dependency`` records), from the journal alone, and
+``tests/journal_render.py`` checks that what it renders is the lock.  A done job's lock shows
+its allocation freed, whenever the executor frees it.  An asset put at ``testcase.lock`` or
+``.canary`` breaks the job at setup.
+
+The session's parent writes each job at every change of state it sees and at the end of
+the session.  At
 the end of a session the parent closes the runs the index holds unfinished
 (``reconcile_running_jobs``) with a ``RECONCILER`` state, and packs each session its jobs
 wrote to.  Every session does this, a launched one too.

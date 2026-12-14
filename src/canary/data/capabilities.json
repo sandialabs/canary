@@ -141,8 +141,8 @@
       "layout": {
         ".canary/workspace.sqlite3": "SQLite index/result/state store.",
         ".canary/sessions/<session>/session.lock": "Session manifest and session-level state.",
-        ".canary/sessions/<session>/<job-path>/testcase.lock": "Serialized job state.",
-        ".canary/sessions/<session>/<id[:7]>/batch.lock": "HPC batch execution record (written by canary hpc run); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
+        ".canary/sessions/<session>/<job-path>/testcase.lock": "The job and its run, written when it is set up and when it ends; a view of the journal, which canary does not read to learn state.",
+        ".canary/sessions/<session>/<id[:7]>/testcase.lock": "An HPC batch's job (its spec names the jobs it runs); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
         ".canary/logs": "JSON log files.",
         ".canary/cache": "Runtime caches: job timing cache, the registered view, and the view lock.",
         ".canary/tmp": "Temporary files.",
@@ -424,7 +424,7 @@
             "canary query jobs --watch=30",
             "canary query jobs --session latest --watch"
           ],
-          "last_activity_note": "last_activity is a unix epoch float from the owning batch.lock, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
+          "last_activity_note": "last_activity is a unix epoch float, the last_activity measurement of the batch job that launched the job's session, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
           "notes": [
             "Paths are canary's own: file_root is the generator's absolute root, file_path the generator's path relative to it (the session directory and the view use the same relative layout), exec_path the job's directory relative to the session directory (default: file_path's directory plus the job name), exec_dir that directory, absolute. A CMake test's process runs in the build's binary directory (its ctest_exec_dir attribute); exec_dir still holds its canary logs."
           ]

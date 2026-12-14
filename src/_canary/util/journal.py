@@ -17,6 +17,11 @@ closes; a file keeps its name when it moves, so a reader keys what it has read b
 and name.  Readers keep a byte offset per file and read only complete lines: a final line
 without its newline is either still being written or was torn by a crash, and is never
 returned.
+
+A process that one job runs, its test or a tool the test starts, names its files with the
+job's tag (``<host>~<pid>~<start_ns>~<tag>.jsonl``) and leaves them in ``inflight/`` when it
+closes: the job's runner reads them there when the job ends, which is cheap because
+``inflight/`` holds only what is being written, and then moves them (:func:`job_files`).
 """
 
 import dataclasses
@@ -90,9 +95,22 @@ class JournalWriter:
     alone, since two processes must never write one file.
     """
 
-    def __init__(self, directory: str | os.PathLike, *, fsync_every: int = 10) -> None:
+    def __init__(
+        self,
+        directory: str | os.PathLike,
+        *,
+        fsync_every: int = 10,
+        tag: str | None = None,
+        leave: bool = False,
+    ) -> None:
+        """With *tag*, files are named with it; with *leave*, they stay in ``inflight/``
+        when closed, for another process to move."""
+        if tag is not None and not (tag.isalnum() and tag.isascii()):
+            raise ValueError(f"a journal tag must be letters and digits, not {tag!r}")
         self.directory = Path(directory)
         self.fsync_every = fsync_every
+        self.tag = tag
+        self.leave = leave
         self._files: dict[str, _Open] = {}
         self._pid = os.getpid()
 
@@ -142,7 +160,8 @@ class JournalWriter:
                         os.fsync(entry.fd)
                 finally:
                     os.close(entry.fd)
-                _move_to_completed(self.directory, session, entry.path.name)
+                if not self.leave:
+                    _move_to_completed(self.directory, session, entry.path.name)
             except Exception:
                 logger.warning("Failed to close journal file %s", entry.path, exc_info=True)
 
@@ -166,7 +185,8 @@ class JournalWriter:
         inflight = self.directory / INFLIGHT / session
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND | getattr(os, "O_CLOEXEC", 0)
         while True:
-            path = inflight / f"{host_id()}~{self._pid}~{time.time_ns()}{SUFFIX}"
+            tag = f"~{self.tag}" if self.tag else ""
+            path = inflight / f"{host_id()}~{self._pid}~{time.time_ns()}{tag}{SUFFIX}"
             try:
                 fd = os.open(path, flags, 0o644)
                 break
@@ -187,6 +207,21 @@ def _move_to_completed(directory: Path, session: str, name: str) -> None:
         (directory / INFLIGHT / session).rmdir()
     except OSError:
         pass  # another file of the session is still being written
+
+
+def job_files(directory: str | os.PathLike, session: str, tag: str) -> list[Path]:
+    """The files in ``inflight/`` of *session* that the processes of the job *tag* wrote."""
+    end = f"~{tag}{SUFFIX}"
+    return [path for path in files(directory, INFLIGHT, session) if path.name.endswith(end)]
+
+
+def complete(directory: str | os.PathLike, session: str, paths: list[Path]) -> None:
+    """Move *paths*, files of *session* whose writers have exited, to ``completed/``."""
+    for path in paths:
+        try:
+            _move_to_completed(Path(directory), session, path.name)
+        except FileNotFoundError:
+            pass  # moved by another process
 
 
 def sessions(directory: str | os.PathLike, state: str) -> list[str]:
@@ -249,6 +284,13 @@ def segments(directory: str | os.PathLike) -> list[Path]:
     )
 
 
+def session_records(directory: str | os.PathLike, session: str) -> Iterator[dict[str, Any]]:
+    """Every complete record of *session*, inflight and completed."""
+    for state in (INFLIGHT, COMPLETED):
+        for path in files(directory, state, session):
+            yield from read_segment(path).records
+
+
 def iter_records(directory: str | os.PathLike) -> Iterator[dict[str, Any]]:
     """Every complete record of the journal at *directory*."""
     for path in segments(directory):
@@ -265,7 +307,7 @@ def host_id() -> str:
         return gethost()
 
 
-def _writer_gone(name: str, *, other_hosts: bool = False) -> bool:
+def writer_gone(name: str, *, other_hosts: bool = False) -> bool:
     """Whether the process that named a file *name* (``<host>~<pid>~...``) has exited, as
     far as this process can tell, or is on another host and *other_hosts* says it has."""
     try:
@@ -289,7 +331,7 @@ def complete_inflight(directory: Path, session: str, *, other_hosts: bool = Fals
     """
     moved = []
     for path in files(directory, INFLIGHT, session):
-        if not _writer_gone(path.name, other_hosts=other_hosts):
+        if not writer_gone(path.name, other_hosts=other_hosts):
             continue
         try:
             _move_to_completed(directory, session, path.name)
@@ -318,7 +360,7 @@ def pack(directory: Path, session: str) -> Pack | None:
     if not paths or (len(paths) == 1 and paths[0].name.startswith(PACK_PREFIX)):
         return None
     for stale in completed.glob(".tmp-*"):
-        if _writer_gone(stale.name[len(".tmp-") :]):
+        if writer_gone(stale.name[len(".tmp-") :]):
             stale.unlink(missing_ok=True)  # left by a pack that was killed
     seen: set[str] = set()
     merged: dict[str, int] = {}

@@ -10,7 +10,8 @@ Reading job data in the test
 A running job reads its parameters, resources, dependencies, and working directory
 from the job instance, which ``canary.get_instance()`` returns.  The instance is
 built from the job's ``testcase.lock`` file, so a script can also read it after the
-fact, from the job's directory.
+fact, from the job's directory.  Canary writes that file when the job is set up and when
+it ends; writing to it changes nothing canary keeps.
 
 :API: ``canary.get_instance``, ``canary.TestInstance``, ``canary.TestMultiInstance``
 :See also: :doc:`/writing/parameterize`, :doc:`/writing/aggregate`, :doc:`/results/measurements`
@@ -83,8 +84,8 @@ Methods
           f.add_measurement("max_stress", 412.5)
           f.add_record("software", {"name": "my_fe_solver", "version": "2026.2"})
 
-   Canary writes them to the job's lock file when the block exits, and keeps them
-   when it saves the job after the run.  See :doc:`/results/measurements`.
+   Canary journals them when the block exits; the job's lock file shows them once the
+   run ends.  See :doc:`/results/measurements`.
 
 Aggregate jobs
 --------------

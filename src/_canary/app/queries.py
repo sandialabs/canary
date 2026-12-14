@@ -87,8 +87,9 @@ def job_document(
     The run is the job's latest, or its run in *session* (a name, a unique prefix, or
     ``latest``).  To the :data:`JobRecord` it adds
     :data:`JOB_LOCK_SECTIONS` from the run's ``testcase.lock``, without ``__type__``
-    wrappers, and with *env* the run's environment (``env.json``) as ``env``.  Without a
-    lock, ``records`` come from the database.
+    wrappers, and with *env* the run's environment (``env.json``) as ``env``.  ``records``
+    come from the database until the run ends: the lock is rendered at setup and again at
+    the end only.
 
     Raises:
         ValueError: If *spec_id* matches no spec or is an ambiguous prefix.
@@ -108,7 +109,9 @@ def job_document(
     document: dict[str, Any] = dict(record)
     if (lockfile := exec_dir / "testcase.lock").exists():
         lock = clean(json.loads(lockfile.read_text()))
-        document.update({k: lock[k] for k in JOB_LOCK_SECTIONS if k in lock})
+        done = lock.get("state", {}).get("phase") == "DONE"
+        sections = [k for k in JOB_LOCK_SECTIONS if done or k != "records"]
+        document.update({k: lock[k] for k in sections if k in lock})
     document.setdefault("records", rows[-1]["records"])
     if env and (env_file := exec_dir / "env.json").exists():
         document["env"] = json.loads(env_file.read_text())

@@ -4,6 +4,12 @@
 
 Breaking changes:
 
+- **`testcase.lock` is written when a job is set up and when it ends, and nothing else.**
+  It no longer follows a running job (use `canary query job`), and writing to it changes
+  nothing canary keeps.  `canary.get_instance().open()` and `canary annotate` inside a job
+  record into the job's journal; the lock shows what they added once the run ends.  A done
+  job's lock shows its allocation freed.  An asset copied or linked to `testcase.lock` or
+  `.canary` in the job's directory breaks the job.
 - **`canary log` without a job lists the workspace's sessions** in the order they started:
   when each started, how long it ran, its state (`running`, `finished`, `crashed`), return
   code, outcomes and command.  `--tail N` shows the last `N` and `--json` prints them as

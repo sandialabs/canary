@@ -91,13 +91,15 @@ each event to the job's ``ExecutionSlot`` and passes it to the listeners:
    * - ``job_updated``
      - Copy the attributes the job process changed onto the parent's job.
    * - ``job_finished``
-     - ``job.refresh()`` reloads the job's final state from its lock file.
-       Then ``queue.done(job)`` frees its resources and the worker becomes
-       idle.
+     - The event carries the job's final state, with what its processes journaled
+       (``Job.setstate``).  Then ``queue.done(job)`` frees its resources and the
+       worker becomes idle.
    * - ``job_timeout``
-     - The worker's watchdog killed the job. It finishes as ``TIMEOUT``.
+     - The worker's watchdog killed the job. It finishes as ``TIMEOUT``, with what
+       its processes had journaled (``job.refresh()``).
    * - ``job_died``
-     - The job process exited without finishing. It finishes as ``ERROR``.
+     - The job process exited without finishing. It finishes as ``ERROR``, as for a
+       timeout.
 
 Listeners are ``record_job_event``, which calls ``ExecutionContext.record``
 to journal the job and update the live view, and the event bus

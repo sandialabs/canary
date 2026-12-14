@@ -3,7 +3,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-import json
 import sys
 
 import canary
@@ -22,12 +21,6 @@ def test():
         f.add_measurement("solver.iterations", iterations)
         f.add_record("software", {"name": "my_fe_solver", "version": "2026.2"})
         f.add_record("note", {"text": "refined mesh at the fillet"})
-
-    # Both are in the job's lock file once the block exits.
-    with open(instance.lockfile) as fh:
-        lock = json.load(fh)
-    assert lock["measurements"]["max_stress"] == max_stress
-    assert [r["kind"] for r in lock["records"]][-2:] == ["software", "note"]
 
 
 if __name__ == "__main__":

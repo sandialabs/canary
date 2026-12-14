@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from _canary.core.job import JOB_ID_ENV
 from _canary.core.job import BaseJob
 from _canary.core.job import Dependency
 from _canary.core.job import Job
@@ -487,7 +488,10 @@ def test_the_first_value_of_a_measurement_is_kept():
     assert job.measurements.data == {"duration": 3.0, "loss": 0.5}
 
 
-def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
+def test_a_done_jobs_lock_shows_what_its_processes_journaled(spec: JobSpec, space, monkeypatch):
+    import getpass
+
+    from _canary.core import jobjournal
     from _canary.core.testinst import from_job
 
     job = Job(spec=spec, workspace=space)
@@ -496,6 +500,9 @@ def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
     job.add_record("file", {"path": "x"}, author="a_plugin")
     job.save()
 
+    # The test, a process of the job, writes to the journal only.
+    monkeypatch.setenv(jobjournal.JOURNAL_ENV, str(jobjournal.journal_dir(job)))
+    monkeypatch.setenv(JOB_ID_ENV, job.id)
     with from_job(job).open() as f:
         f.add_measurement("job.value", 2)
         f.add_record("software", {"name": "solver"})
@@ -503,21 +510,25 @@ def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
     with from_job(job).open() as f:
         f.add_measurement("shared", "job")  # recorded already, so it loses
         f.add_record("note", {"text": "kept anyway"})
+    jobjournal.close()
+    monkeypatch.delenv(JOB_ID_ENV)
+    assert json.loads(Path(job.lockfile).read_text()).measurements.data.get("job.value") is None
 
     job.add_record("note", {"text": "after the run"}, author="a_plugin")
-    job.save()  # the parent's copy predates the job's writes
+    job.state.phase = JobPhase.DONE
+    job.save()
 
     stored = json.loads(Path(job.lockfile).read_text())
     assert stored.measurements.data == {"canary.mine": 1, "shared": "parent", "job.value": 2}
-    import getpass
-
-    kinds = [(r["kind"], r["author"]) for r in stored.records]
-    assert kinds == [
-        ("file", "a_plugin"),
-        ("software", getpass.getuser()),
-        ("note", getpass.getuser()),
-        ("note", "a_plugin"),
-    ]
+    kinds = sorted((r["kind"], r["author"]) for r in stored.records)
+    assert kinds == sorted(
+        [
+            ("file", "a_plugin"),
+            ("software", getpass.getuser()),
+            ("note", getpass.getuser()),
+            ("note", "a_plugin"),
+        ]
+    )
 
 
 def test_records_roundtrip(spec: JobSpec, space):
@@ -530,11 +541,8 @@ def test_records_roundtrip(spec: JobSpec, space):
 
 def test_make_record_checks_its_author_and_payload():
     from _canary.core.job import make_record
-    from _canary.core.job import merge_records
 
     with pytest.raises(ValueError, match="needs an author"):
         make_record("note", {}, author="")
     with pytest.raises(TypeError, match="must be a dict"):
         make_record("note", "text", author="me")  # ty: ignore[invalid-argument-type]
-    a, b, c = ({"id": i} for i in "abc")
-    assert merge_records([a, b], [b, c]) == [a, b, c]
