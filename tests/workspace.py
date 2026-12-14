@@ -774,6 +774,18 @@ def test_run_wipe_refuses_enclosing_workspace(chdir_tmp):
     assert parent.root.exists()
 
 
+def test_run_wipe_replaces_a_workspace_of_another_layout(chdir_tmp):
+    import canary
+    from _canary import app
+
+    (chdir_tmp / "ok.pyt").write_text("def test():\n    pass\n")
+    old = Workspace.create(chdir_tmp)
+    (old.root / "VERSION").write_text("1.0.0")
+    with canary.config.override():
+        app.run(app.RunOptions(pathspec=["."], wipe=True))
+    assert (old.root / "VERSION").read_text() == "2.0.0"
+
+
 def test_run_wipe_recreates_workspace_at_path(chdir_tmp):
     from _canary.app.run import wipe_workspace
 

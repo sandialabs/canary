@@ -36,6 +36,7 @@ from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
 from ..generation.scanpaths import scanpath_from_item
 from ..util import logging
+from ..util.layout import IncompatibleWorkspaceError
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 
@@ -207,6 +208,10 @@ def resolve_scanpaths(items: list[str], paths_file: str | None = None) -> ScanPa
 def _load_workspace_or_none() -> Workspace | None:
     try:
         return Workspace.load()
+    except IncompatibleWorkspaceError:
+        # Only paths can be classified against it.  ``run -w`` replaces it; any other use
+        # is refused when the workspace is opened to run.
+        return None
     except NotAWorkspaceError:
         return None
 
