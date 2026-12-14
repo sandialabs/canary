@@ -96,8 +96,8 @@ If a hook such as ``canary_runtest_finish`` does not seem to run in a batch job:
    has debug records such as ``canary_runteststart: begin``.
 
 ``logger.debug`` calls in hooks run in worker processes during ``canary run``.  They go
-to the JSON log, not the terminal, so they do not corrupt the live progress table.  To see
-them on the terminal, run the job in one process with ``canary exec JOB_ID``.
+to the JSON log, not the terminal, so they do not corrupt the live progress table.
+``canary log --events`` prints them.
 
 See also
 --------

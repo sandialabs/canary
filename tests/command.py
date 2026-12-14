@@ -5,6 +5,7 @@
 import argparse
 import json
 import os
+import shutil
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -1974,12 +1975,12 @@ def batch_setup(tmp_path_factory):
             specs = Engine(workspace).create_selection("default", {str(d): []})
             Engine(workspace).run(specs)
 
-    # Discover batch dirs and session name
-    session_dirs = sorted((d / ".canary" / "sessions").glob("*"))
-    assert session_dirs, "No session directories created"
-    session_name = session_dirs[0].name
-    batch_dirs = sorted(p for p in (session_dirs[0] / "hpc.batches").glob("*") if p.is_dir())
+    # The batches are directories of the session that ran them, each with a batch.lock
+    locks = sorted((d / ".canary" / "sessions").glob("*/*/batch.lock"))
+    batch_dirs = [lock.parent for lock in locks]
     assert len(batch_dirs) == 2, f"Expected 2 batch dirs, got {len(batch_dirs)}: {batch_dirs}"
+    session_dirs = [batch_dirs[0].parent]
+    session_name = session_dirs[0].name
 
     yield SimpleNamespace(
         root=d,
@@ -2825,6 +2826,21 @@ def test_batch_timings_fallback_no_batch_dir(setup):
     }
 
 
+def _launched_by_a_batch(workspace, session: str, batch: str | None):
+    """Make *session* one that *batch* of session ``s0`` launched (none if *batch* is
+    ``None``), and return the batch's directory."""
+    lockfile = workspace.sessions_dir / session / "session.lock"
+    data = json.loads(lockfile.read_text())
+    data["parent"] = None if batch is None else {"session": "s0", "job": batch}
+    lockfile.write_text(json.dumps(data))
+    batch_dir = workspace.sessions_dir / "s0" / (batch or "")[:7]
+    if batch is None:
+        shutil.rmtree(workspace.sessions_dir / "s0", ignore_errors=True)
+    else:
+        batch_dir.mkdir(parents=True, exist_ok=True)
+    return batch_dir
+
+
 def test_batch_timings_fallback_with_batch_lock(setup, tmp_path):
     """_batch_timings_for_job returns batch-level timings when a matching batch.lock exists."""
     import json as _json
@@ -2834,10 +2850,8 @@ def test_batch_timings_fallback_with_batch_lock(setup, tmp_path):
 
     with working_dir(setup.results_path), canary.config.override():
         workspace = Workspace.load()
-        # Create a fake batch.lock under sessions/<session>/batches/<id>/
         session_name = setup.session.name
-        batch_dir = workspace.sessions_dir / session_name / "hpc.batches" / "abc1234"
-        batch_dir.mkdir(parents=True, exist_ok=True)
+        batch_dir = _launched_by_a_batch(workspace, session_name, "abc1234" * 9)
         fake_job_id = "fakejobid" * 8  # 64 chars
         t_submitted = 1_700_000_000.0
         t_started = 1_700_001_000.0  # 1000 s queue wait
@@ -2847,7 +2861,7 @@ def test_batch_timings_fallback_with_batch_lock(setup, tmp_path):
             _json.dumps(
                 {
                     "id": "abc1234" * 9,
-                    "session": session_name,
+                    "session": "s0",
                     "jobs": [{"id": fake_job_id, "name": "fake"}],
                     "timekeeper": {
                         "_submitted": t_submitted,
@@ -2859,7 +2873,10 @@ def test_batch_timings_fallback_with_batch_lock(setup, tmp_path):
                 }
             )
         )
-        timings = _batch_timings_for_job(workspace, fake_job_id, session_name)
+        try:
+            timings = _batch_timings_for_job(workspace, fake_job_id, session_name)
+        finally:
+            _launched_by_a_batch(workspace, session_name, None)
 
     assert timings["pending"] == pytest.approx(1000.0, abs=0.01)
     assert timings["running"] == pytest.approx(4200.0, abs=0.01)
@@ -2940,15 +2957,13 @@ def test_query_jobs_last_activity_from_batch_lock(setup, tmp_path, capsys):
         first_row = next(iter(rows.values()))
         job_id = first_row["id"]
 
-        # Create a fake batch.lock that references this job
-        batch_dir = workspace.sessions_dir / session_name / "hpc.batches" / "testbatch1"
-        batch_dir.mkdir(parents=True, exist_ok=True)
+        batch_dir = _launched_by_a_batch(workspace, session_name, "testbatch1" * 7)
         expected_mtime = 1_700_010_000.0
         (batch_dir / "batch.lock").write_text(
             _json.dumps(
                 {
                     "id": "testbatch1" * 7,
-                    "session": session_name,
+                    "session": "s0",
                     "jobs": [{"id": job_id, "name": "job"}],
                     "last_activity": expected_mtime,
                     "timekeeper": {},
@@ -2964,7 +2979,10 @@ def test_query_jobs_last_activity_from_batch_lock(setup, tmp_path, capsys):
             digest=False,
             watch=None,
         )
-        rc = _exec_jobs(args)
+        try:
+            rc = _exec_jobs(args)
+        finally:
+            _launched_by_a_batch(workspace, session_name, None)
 
     assert rc == 0
     rows_out = json.loads(capsys.readouterr().out)

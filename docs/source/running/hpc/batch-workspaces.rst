@@ -17,13 +17,13 @@ it, and run the batch again, without the original command line.
 Layout
 ------
 
-Batch directories live under the session that made them, named by the first seven
+Batch directories live in the session that made them, named by the first seven
 characters of the batch ID:
 
 .. code-block:: text
 
-   .canary/sessions/<session>/hpc.batches/
-   ├── meta.json              how the run was set up: backend, batch spec, batches
+   .canary/sessions/<session>/
+   ├── batches.json           how the run was set up: backend, batch spec, batches
    └── <batch-id-prefix>/
        ├── batch.lock         the batch's record: jobs, state, times, outcome
        ├── submit.sh          the script submitted to the scheduler
@@ -32,8 +32,10 @@ characters of the batch ID:
        ├── resource_pool.json the batch's resource pool
        └── canary-out.txt     output of Canary running inside the batch
 
-The jobs themselves are not here.  Each job's directory and results are in the session,
-exactly as in a local run.
+The jobs themselves are not here.  Each batch runs its jobs in a session of its own, which
+the batch launches: the jobs' directories and results are in that session, laid out
+exactly as in a local run.  Its ``session.lock`` names the batch as its ``parent``, and
+``child_session`` in ``batch.lock`` names it.
 
 The batch record
 ----------------
@@ -47,6 +49,7 @@ runs, and after it finishes.  This example is abbreviated:
    {
      "id": "16613fa5-cad5-4e09-8f9b-b2b1ed55dff8",
      "session": "2026-12-01T08-03-35.645144",
+     "child_session": "2026-12-01T08-03-35.702518",
      "jobs": [{"id": "d39455...", "name": "ok"}, {"id": "87d46b...", "name": "bad"}],
      "files": {"script": "submit.sh", "stdout": "canary-out.txt"},
      "state": "finished",
@@ -111,5 +114,5 @@ Running a batch again
 To debug a batch, run it where it failed.  Get an interactive allocation, or use a login
 node if the failure does not depend on the compute node, and run ``submit.sh`` in the
 batch's directory.  Canary executes the jobs the batch lists, on the pool and environment
-the batch recorded, and writes their results to the session.  To run a job outside any
+the batch recorded, in a new session whose parent is the batch.  To run a job outside any
 batch, use ``canary run`` as described in :doc:`/running/rerun`.

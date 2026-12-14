@@ -432,13 +432,35 @@ def fill_hpc_resource_pool(b: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+#: A batch's directory is named by the first seven characters of its id, which are hex.
+_BATCH_DIR = "[0-9a-f]" * 7
+
+
+def batch_dirs(session_dir: "Path", prefix: str = "") -> "list[Path]":
+    """The directories of the batches of the session at *session_dir* whose id starts with
+    *prefix*: those with a ``batch.lock``, in the session or, as earlier canaries wrote them,
+    in its ``hpc.batches`` or ``dist.batches``."""
+    head = prefix[:7]
+    name = head + _BATCH_DIR[len(head) * len("[0-9a-f]") :]
+    return sorted(
+        lock.parent
+        for folder in (session_dir, session_dir / "hpc.batches", session_dir / "dist.batches")
+        for lock in folder.glob(f"{name}/batch.lock")
+    )
+
+
+def find_batch_dirs(sessions_dir: "Path", prefix: str) -> "list[Path]":
+    """The directories of the batches of every session whose id starts with *prefix*."""
+    return [d for session in sorted(sessions_dir.iterdir()) for d in batch_dirs(session, prefix)]
+
+
 def _resolve_batch_dir(workspace: "Any", session_arg: "str | None", batch_id: str) -> "Path":
     """Return the directory for a specific batch, resolving session if needed."""
     from _canary.app.query_helpers import resolve_session_dir as _resolve_session_dir
 
     if session_arg is None:
         # Search all sessions for this batch ID prefix.
-        candidates = sorted(workspace.sessions_dir.glob(f"*/hpc.batches/{batch_id}*"))
+        candidates = find_batch_dirs(workspace.sessions_dir, batch_id)
         if not candidates:
             raise FileNotFoundError(
                 f"No batch matching {batch_id!r} found under {workspace.sessions_dir}"
@@ -446,7 +468,7 @@ def _resolve_batch_dir(workspace: "Any", session_arg: "str | None", batch_id: st
         return candidates[0]
 
     session_dir = _resolve_session_dir(workspace, session_arg)
-    candidates = sorted((session_dir / "hpc.batches").glob(f"{batch_id}*"))
+    candidates = batch_dirs(session_dir, batch_id)
     if not candidates:
         raise FileNotFoundError(
             f"No batch matching {batch_id!r} found in session {session_dir.name!r}"
@@ -520,22 +542,16 @@ def _exec_query_batches(args: "argparse.Namespace") -> int:
     workspace = Workspace.load()
     session_arg = getattr(args, "session", "latest")
     session_dir = _resolve_session_dir(workspace, session_arg)
-    batches_dir = session_dir / "hpc.batches"
-
-    if not batches_dir.exists():
+    batch_data: list[tuple] = []  # (batch_dir, data) pairs
+    for batch_dir in batch_dirs(session_dir):
+        data = json.loads((batch_dir / "batch.lock").read_text())
+        batch_data.append((batch_dir, data))
+    if not batch_data:
         if getattr(args, "progress", False):
             sys.stdout.write("0 batches\n")
             return 0
         print_json([], terse=getattr(args, "terse", False))
         return 0
-
-    batch_data: list[tuple] = []  # (batch_dir, data) pairs
-    for batch_dir in sorted(batches_dir.iterdir()):
-        lockfile = batch_dir / "batch.lock"
-        if not lockfile.exists():
-            continue
-        data = json.loads(lockfile.read_text())
-        batch_data.append((batch_dir, data))
 
     rows = []
     for batch_dir, data in batch_data:
@@ -662,16 +678,16 @@ def display_batch_log(id: str | None) -> None:
 
     workspace = Workspace.load()
     if id is None:
-        session, batch_dirs = _latest_session_batches(workspace.sessions_dir)
-        if len(batch_dirs) > 1:
-            print(f"Session {session} ran {len(batch_dirs)} batches; name one to print its log:")
-            for batch_dir in batch_dirs:
+        session, dirs = _latest_session_batches(workspace.sessions_dir)
+        if len(dirs) > 1:
+            print(f"Session {session} ran {len(dirs)} batches; name one to print its log:")
+            for batch_dir in dirs:
                 print(f"  canary hpc log {batch_dir.name}")
             return
-        d = batch_dirs[0]
+        d = dirs[0]
     else:
         # Search all sessions for a batch matching the given ID prefix.
-        candidates = sorted(workspace.sessions_dir.glob(f"*/hpc.batches/{id}*"))
+        candidates = find_batch_dirs(workspace.sessions_dir, id)
         if not candidates:
             raise FileNotFoundError(
                 f"No batch matching {id!r} found under {workspace.sessions_dir}"
@@ -687,9 +703,8 @@ def display_batch_log(id: str | None) -> None:
 def _latest_session_batches(sessions_dir: "Path") -> "tuple[str, list[Path]]":
     """The newest session (by name, its start time) that ran batches, and its batch dirs."""
     for session_dir in sorted(sessions_dir.iterdir(), reverse=True):
-        batches = session_dir / "hpc.batches"
-        if batch_dirs := sorted(p for p in batches.glob("*") if p.is_dir()):
-            return session_dir.name, batch_dirs
+        if dirs := batch_dirs(session_dir):
+            return session_dir.name, dirs
     raise FileNotFoundError(f"No batches found under {sessions_dir}")
 
 

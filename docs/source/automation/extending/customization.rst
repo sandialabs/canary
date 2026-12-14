@@ -132,8 +132,8 @@ on the results you already have instead of rerunning the jobs:
    :before_script: [{"args": "cp -R ${doc_source_dir}/examples ."}, {"args": "canary run examples/study"}]
    :script: [{"args": "canary -p examples/summary.py runhook canary_sessionfinish"}, {"args": "canary query session latest measurements.jobs_with_max_stress"}]
 
-See :doc:`/running/runhook` for selecting which jobs to replay.  To debug a hook
-interactively, run one job in a single process with ``canary exec JOB_ID``.
+See :doc:`/running/runhook` for selecting which jobs to replay.  What a hook logs while
+jobs run goes to the JSON log, which ``canary log --events`` prints.
 
 Plugins loaded with ``-p``, from the configuration, or from an installed package also
 load in the worker processes that run the jobs, and in the batches of scheduler runs, so a

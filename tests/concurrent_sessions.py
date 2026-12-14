@@ -36,7 +36,6 @@ if __name__ == "__main__":
 
 def canary(*args: str, cwd: Path) -> subprocess.Popen:
     env = {**os.environ, "CANARY_LIVE": "0"}
-    env.pop("CANARY_LEVEL", None)
     return subprocess.Popen(
         [sys.executable, "-m", "canary", *args],
         cwd=cwd,

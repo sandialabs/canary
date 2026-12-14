@@ -19,9 +19,24 @@ Breaking changes:
   only in the journal.  `canary annotate -m NAME=VALUE` on a name already recorded keeps the
   recorded value, warns and exits 0, and the API's `/canary/annotate` accepts it rather than
   answering `409`.  Pass `replace` to change a value, as before.
+- **An HPC or distributed batch runs its jobs in a session of its own.**  The jobs'
+  directories and results are in that session, whose `session.lock` names the batch as its
+  `parent`; the batch's directory is in the session that submitted it,
+  `sessions/<session>/<batch-id-prefix>/` (it was under `hpc.batches/` or `dist.batches/`),
+  and `batch.lock` names the batch's session as `child_session`.  `meta.json` is
+  `batches.json`.  Running `submit.sh` or `python3 -m canary_hpc.exec BATCH_DIR` again makes
+  another session.  A session a batch launched runs no `canary_sessionstart` or
+  `canary_sessionfinish`, as before.
+- **`canary exec` is removed.**  `canary_flux.exec` runs its jobs through `app.exec_job`
+  as before.  To see what a hook logs while jobs run, use `canary log --events`.
+- **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**
+  `canary_finish` runs in every canary but those an HPC batch or a Flux job resumes from
+  the configuration they were given; a distributed batch's `canary dist exec` now runs it.
 
 Other changes:
 
+- **`--fail-fast` with an HPC or distributed backend no longer crashes** with
+  `'BatchStatus' object has no attribute 'is_diffed'`.
 - **Runs also record each job's state, measurements and records in `.canary/journal`,**
   one append-only file per process under `inflight/<session>/` while it runs and
   `completed/<session>/` after, merged into one file when the session ends, and index them

@@ -19,6 +19,9 @@ from _canary.util.multiprocessing import SimpleQueue
 from canary_hpc.batching import BatchingSpec
 from canary_hpc.batchspec import BatchSpec
 from canary_hpc.batchspec import TestBatch as HPCTestBatch
+from canary_hpc.batchspec import close_sessions
+from canary_hpc.batchspec import launch_in_sessions
+from canary_hpc.conductor import batch_result_listener
 from canary_hpc.conductor import create_batch_specs
 
 from .adapter import DistributedResourcePoolAdapter
@@ -96,7 +99,7 @@ class DistributedPoolConductor:
         fmt = "[bold]Generated[/] %d batches from %d jobs"
         logger.info(fmt % (len(batch_specs), len(runner.jobs)))
 
-        root = runner.context.sessions_dir / runner.session / "dist.batches"
+        root = runner.context.sessions_dir / runner.session
         batches: dict[str, TestBatch] = {}
         graph: dict[str, list[str]] = {}
         specmap: dict[str, BatchSpec] = {}
@@ -116,6 +119,7 @@ class DistributedPoolConductor:
             if width > batch.cpus:
                 batch.cpus = width
             batches[batch.id] = batch
+        launch_in_sessions(list(batches.values()), runner.context.sessions_dir)
 
         try:
             queue = ResourceQueue(global_lock, resource_pool=self.dpool)  # type: ignore
@@ -128,10 +132,14 @@ class DistributedPoolConductor:
         max_workers = runner.workers or -1
         logger.trace(f"dist: dispatching {len(batches)} batch(es), max_workers={max_workers}")
 
-        with ResourceQueueExecutor(
-            queue, executor, max_workers=max_workers, fail_fast=runner.fail_fast
-        ) as ex:
-            ex.run(backend=self.backend.name)
+        try:
+            with ResourceQueueExecutor(
+                queue, executor, max_workers=max_workers, fail_fast=runner.fail_fast
+            ) as ex:
+                ex.add_listener(batch_result_listener(runner.context))
+                ex.run(backend=self.backend.name)
+        finally:
+            close_sessions(list(batches.values()))
 
         return True
 

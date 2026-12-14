@@ -21,8 +21,8 @@ depends on have finished, and a job whose dependency did not pass is marked bloc
 without being submitted.  Among the jobs that are ready, those needing more CPUs are
 submitted first.
 
-Each job is submitted as ``python3 -m canary_flux.exec JOB_DIR``, which runs the job the
-way ``canary exec`` does.  The job is the same job as under ``canary run``, so file formats,
+Each job is submitted as ``python3 -m canary_flux.exec JOB_DIR``, which runs that one job
+in the session that submitted it.  The job is the same job as under ``canary run``, so file formats,
 parameters, and results are unchanged.  ``canary flux run`` does not batch.
 
 Options

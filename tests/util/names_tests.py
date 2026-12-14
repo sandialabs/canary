@@ -11,10 +11,9 @@ def test_random_name_with_seed_is_repeatable():
 
 def test_random_name_does_not_repeat_for_small_count():
     N = 20
-    # set the random number generator seed so this test is repeatable
-    names.random_name(seed=1)
-    random_names = {names.random_name() for _ in range(N)}
-    print(random_names)
+    # A seed applies to one call only (each call has its own generator), so each name gets
+    # its own seed to make the test repeatable.
+    random_names = {names.random_name(seed=i) for i in range(N)}
     assert len(random_names) == N
 
 

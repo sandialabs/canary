@@ -423,7 +423,7 @@ def canary_sessionstart(session: "Session") -> None:
 def canary_sessionfinish(session: "Session") -> None:
     """Called after all jobs in a session have finished.
 
-    Runs only in the parent process, for a new (not reused) session that was not
+    Runs only for a root session (one no batch launched) that was not
     interrupted.  Job results, the database and the view are final by then.
     Canary prints its console summary from this hook, and report plugins write
     their files here.  An exception from an implementation is logged; it does

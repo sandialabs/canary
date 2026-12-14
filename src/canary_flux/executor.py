@@ -477,8 +477,6 @@ class FluxDirectExecutor:
     ) -> dict[str, str | None]:
         env: dict[str, str | None] = {}
 
-        level = int(os.getenv("CANARY_LEVEL", "0"))
-        env["CANARY_LEVEL"] = str(level + 1)
         env["CANARY_LIVE"] = "0"
         env["CANARY_DISABLE_KB"] = "1"
         env["CANARY_FLUX_DIRECT_JOB"] = job.id
@@ -606,8 +604,6 @@ class FluxDirectExecutor:
         if not sys.stdin.isatty():
             live = False
         if "CANARY_LIVE" in os.environ and not boolean(os.environ["CANARY_LIVE"]):
-            live = False
-        elif int(os.getenv("CANARY_LEVEL", "0")) > 0:
             live = False
         elif os.getenv("CANARY_MAKE_DOCS"):
             live = False

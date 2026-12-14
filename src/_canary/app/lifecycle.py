@@ -63,14 +63,10 @@ class Context:
 
     options: BootstrapOptions
     #: Whether :func:`start` ran ``canary_configure``, so :func:`shutdown` runs
-    #: ``canary_finish`` (in the top-level process only).
+    #: ``canary_finish``.
     started: bool = False
-
-
-def _canary_level() -> int:
-    """This process's nesting level: 0 for the canary a user ran, more for the batches,
-    Flux jobs and job processes it started.  Read as :class:`Workspace` reads it."""
-    return int(os.getenv("CANARY_LEVEL_OVERRIDE") or os.getenv("CANARY_LEVEL") or 0)
+    #: Whether the process runs work an earlier canary wrote out (:func:`resume`).
+    resumed: bool = False
 
 
 def bootstrap(options: BootstrapOptions) -> Context:
@@ -111,7 +107,7 @@ def resume(file: str | os.PathLike[str]) -> Context:
     :func:`bootstrap` applies are not.
     """
     config.load_snapshot_file(file)
-    return Context(options=BootstrapOptions())
+    return Context(options=BootstrapOptions(), resumed=True)
 
 
 def configure(
@@ -157,13 +153,13 @@ def shutdown(ctx: Context) -> None:
     """Run the plugins' ``canary_finish`` if :func:`start` ran, and change back to the
     invocation directory.
 
-    ``canary_finish`` ends the run the user started, so it runs once, in the top-level
-    process: not in each batch, Flux job or job process (``CANARY_LEVEL`` above 0).
+    ``canary_finish`` ends the run the user started, so it does not run in a process that
+    was resumed (an HPC batch, a Flux job).
     """
     try:
         if ctx.started:
             ctx.started = False
-            if _canary_level() == 0:
+            if not ctx.resumed:
                 config.pluginmanager.hook.canary_finish(config=config)
     finally:
         # The module-level invocation directory if loading the configuration failed:

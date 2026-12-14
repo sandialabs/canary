@@ -142,7 +142,7 @@
         ".canary/workspace.sqlite3": "SQLite index/result/state store.",
         ".canary/sessions/<session>/session.lock": "Session manifest and session-level state.",
         ".canary/sessions/<session>/<job-path>/testcase.lock": "Serialized job state.",
-        ".canary/sessions/<session>/batches/<id>/batch.lock": "HPC batch execution record (written by canary hpc run).",
+        ".canary/sessions/<session>/<id[:7]>/batch.lock": "HPC batch execution record (written by canary hpc run); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
         ".canary/logs": "JSON log files.",
         ".canary/cache": "Runtime caches: job timing cache, the registered view, and the view lock.",
         ".canary/tmp": "Temporary files.",
@@ -289,7 +289,6 @@
       "local": {
         "summary": "Local execution uses a ResourceQueue and ResourceQueueExecutor to run jobs in worker processes while respecting dependencies and resource capacity.",
         "primary_command": "canary run PATH_OR_TAG",
-        "single_job_command": "canary exec JOBID",
         "workers": "The --workers option controls the maximum process pool size, but resource availability may further limit concurrency.",
         "launcher": "The default launcher runs the job command as a subprocess in the job workspace."
       },
@@ -850,12 +849,6 @@
           "canary query db stats",
           "canary query db schema",
           "canary query db \"SELECT spec_name, status_outcome FROM results LIMIT 10\""
-        ]
-      },
-      "exec": {
-        "purpose": "Execute a single job directly.",
-        "typical": [
-          "canary exec JOBID"
         ]
       },
       "reports": {

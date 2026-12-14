@@ -413,3 +413,35 @@ def test_reindex_folds_ten_records_a_job_quickly(tmp_path, jobs):
     assert len(ix.rows(J.LATEST)) == jobs
     # A few seconds; the bound only catches a fold that has become quadratic.
     assert elapsed < 30.0
+
+
+def test_files_of_other_hosts_are_packed_only_when_their_writers_are_known_gone(tmp_path):
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    inflight = tmp_path / "inflight" / "s"
+    inflight.mkdir(parents=True)
+    record = J.job_state("a", "s", 0, phase="RUNNING")
+    (inflight / f"elsewhere+1~{os.getpid()}~1.jsonl").write_text(json.dumps(record) + "\n")
+    mine = journal.JournalWriter(tmp_path)
+    write_job(mine, "b")
+    ix.finish_session("s")
+    assert len(journal.files(tmp_path, "inflight", "s")) == 2
+    ix.finish_session("s", other_hosts=True)
+    assert journal.files(tmp_path, "inflight", "s") == [mine.path("s")]
+    (pack,) = journal.files(tmp_path, "completed", "s")
+    assert [r["job"] for r in journal.read_segment(pack).records] == ["a"]
+    mine.close()
+    ix.finish_session("s")
+    assert len(journal.files(tmp_path, "completed", "s")) == 1
+    assert {row[0] for row in ix.rows(J.LATEST)} == {"a", "b"}
+
+
+def test_a_writer_closes_one_session_and_keeps_writing_the_others(tmp_path):
+    writer = journal.JournalWriter(tmp_path)
+    write_job(writer, "a", session="s1")
+    write_job(writer, "a", session="s2")
+    writer.close("s1")
+    assert journal.sessions(tmp_path, "inflight") == ["s2"]
+    assert len(journal.files(tmp_path, "completed", "s1")) == 1
+    write_job(writer, "b", session="s2")
+    writer.close()
+    assert journal.sessions(tmp_path, "inflight") == []

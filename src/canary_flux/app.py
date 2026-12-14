@@ -71,7 +71,7 @@ def run(options: FluxRunOptions) -> int:
 def exec_job(spec_id: str, session: str) -> int:
     """Run the job *spec_id* of *session* inside the active Flux allocation.
 
-    ``canary exec`` with the allocation's resources assigned to the job.  A job an
+    :func:`~_canary.app.exec_.exec_job` with the allocation's resources assigned to the job.  A job an
     upstream outcome blocks is recorded as BLOCKED without running (returns 0).
     """
     from . import assign_flux_resources

@@ -43,7 +43,7 @@ from _canary.util import envtransport
         ("OLDPWD", False),
         ("KEYTAB_DIR", False),  # "KEYTAB" is not the KEY component
         ("TOKENIZER_THREADS", False),  # "TOKENIZER" is not the TOKEN component
-        ("CANARY_LEVEL", False),
+        ("CANARY_JOURNAL", False),
     ],
 )
 def test_is_secret_name(name, secret):

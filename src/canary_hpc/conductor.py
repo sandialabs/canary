@@ -20,7 +20,9 @@ from typing import TypedDict
 import hpc_connect
 
 import canary
+from _canary.core import jobjournal
 from _canary.core.execspace import ExecutionSpace
+from _canary.execution.context import ExecutionContext
 from _canary.execution.runtest import Runner
 from _canary.history import HistoryStore
 from _canary.resource_pool import ResourcePool
@@ -38,6 +40,8 @@ from .batching import set_batch_dependencies
 from .batchspec import BatchSpec
 from .batchspec import TestBatch
 from .batchspec import automatic_wall_limit
+from .batchspec import close_sessions
+from .batchspec import launch_in_sessions
 from .queue import ResourceQueue
 from .queue_executor import HPCResourceQueueExecutor
 
@@ -57,7 +61,7 @@ class _BatchRow(TypedDict):
 
 
 def _batch_rows(batch_specs: "list[BatchSpec]") -> list[_BatchRow]:
-    """Per-batch summary data (used for the console table and ``meta.json``)."""
+    """Per-batch summary data (used for the console table and ``batches.json``)."""
     rows: list[_BatchRow] = []
     for spec in batch_specs:
         meta = spec.schedule_metadata or {}
@@ -93,7 +97,7 @@ def write_meta(
     resources_per_node: dict[str, int],
     batch_specs: "list[BatchSpec]",
 ) -> None:
-    """Write a human readable ``meta.json`` describing this session's batching to *root*."""
+    """Write a human readable ``batches.json`` describing this session's batching to *root*."""
     from _canary.util.time import hhmmss
 
     count: int | str | None = batchspec.count
@@ -126,7 +130,7 @@ def write_meta(
         ],
     }
     root.mkdir(parents=True, exist_ok=True)
-    (root / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    (root / "batches.json").write_text(json.dumps(meta, indent=2) + "\n")
 
 
 def _log_batch_summary(batch_specs: "list[BatchSpec]") -> None:
@@ -479,7 +483,7 @@ class CanaryHPCConductor:
         fmt = "[bold]Generated[/] %d %s from %d jobs"
         logger.info(fmt, len(batch_specs), key, len(runner.jobs))
         _log_batch_summary(batch_specs)
-        root = runner.context.sessions_dir / runner.session / "hpc.batches"
+        root = runner.context.sessions_dir / runner.session
         logger.debug("Batch workspace root: %s", root)
         write_meta(
             root,
@@ -510,6 +514,7 @@ class CanaryHPCConductor:
                 len(dependencies),
             )
             batches[batch.id] = batch
+        launch_in_sessions(list(batches.values()), runner.context.sessions_dir)
         for batch in batches.values():
             canary.config.pluginmanager.hook.canary_hpc_batch_setup(batch=batch)
         queue = ResourceQueue(global_lock, resource_pool=self.rpool)
@@ -517,45 +522,50 @@ class CanaryHPCConductor:
         executor = BatchExecutor()
         max_workers = runner.workers or 10
         logger.trace(f"hpc: submitting {len(batches)} batch(es), at most {max_workers} at a time")
-        with HPCResourceQueueExecutor(
-            queue, executor, max_workers=max_workers, fail_fast=runner.fail_fast
-        ) as ex:
-            ex.add_listener(self._make_batch_result_listener(runner.context.record))
-            ex.run(backend=self.backend.name)
+        try:
+            with HPCResourceQueueExecutor(
+                queue, executor, max_workers=max_workers, fail_fast=runner.fail_fast
+            ) as ex:
+                ex.add_listener(batch_result_listener(runner.context))
+                ex.run(backend=self.backend.name)
+        finally:
+            close_sessions(list(batches.values()))
 
         return True
 
-    def _make_batch_result_listener(self, record: Callable[["canary.Job"], None]):
-        """Build an executor listener that records batch child-job results.
 
-        The shared executor works with :class:`TestBatch` objects, so the
-        default per-job listener cannot be used directly.  When a batch
-        finishes, this listener reloads each child
-        :class:`~_canary.core.job.Job` from its ``testcase.lock`` and passes it
-        to ``record`` (:attr:`ExecutionContext.record
-        <_canary.execution.context.ExecutionContext.record>`), which journals it
-        and syncs the live view.
+def batch_result_listener(context: "ExecutionContext") -> Callable[[Any], None]:
+    """An executor listener that records a batch's jobs when it ends.
 
-        In-progress child state is not published from here: the ``canary hpc
-        exec`` process inside the allocation journals its jobs' transitions as
-        they happen, and the parent's copies are stale until the batch finishes.
-        """
+    The shared executor works with :class:`TestBatch` objects, so the default per-job
+    listener cannot be used directly.  When a batch finishes, each of its jobs is reloaded
+    from its ``testcase.lock`` and passed to :attr:`ExecutionContext.record
+    <_canary.execution.context.ExecutionContext.record>`, which journals it, with the
+    reason the batch knows for a job it left unfinished, and syncs the live view.  This
+    process's file of the batch's session is then closed, so a run of many batches holds
+    few files open.
 
-        def listener(event: Any) -> None:
-            if event.name != "job_finished" or event.slot is None:
-                return
-            batch = event.slot.job
-            try:
-                for job in batch:
-                    try:
-                        job.refresh()
-                    except Exception:
-                        logger.debug("Failed to refresh job %s", job.id[:7], exc_info=True)
-                    record(job)
-            except Exception:
-                logger.exception("Failed to record results for batch %s", batch.id[:7])
+    In-progress state is not published from here: the session the batch launched journals
+    its jobs' transitions as they happen.
+    """
 
-        return listener
+    def listener(event: Any) -> None:
+        if event.name != "job_finished" or event.slot is None:
+            return
+        batch = event.slot.job
+        try:
+            for job in batch:
+                try:
+                    job.refresh()
+                except Exception:
+                    logger.debug("Failed to refresh job %s", job.id[:7], exc_info=True)
+                context.record(job)
+        except Exception:
+            logger.exception("Failed to record results for batch %s", batch.id[:7])
+        if batch.child_session:
+            jobjournal.close(batch.child_session)
+
+    return listener
 
 
 class LegacyParserAdapter:

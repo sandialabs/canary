@@ -100,6 +100,76 @@ class BatchSpec:
         return [node_request]
 
 
+def launch_in_sessions(batches: "Sequence[TestBatch]", sessions_dir: Path) -> None:
+    """Give each batch a new session to run its jobs in, and move the jobs there.
+
+    The jobs' directories, and so their lock files, are then where the batch's session
+    puts them, for this process to read when the batch ends.
+    """
+    from _canary.engine.engine import move_to_session
+    from _canary.workspace.session import new_session_name
+
+    taken: set[str] = set()
+    for batch in batches:
+        while (name := new_session_name()) in taken:
+            pass
+        taken.add(name)
+        batch.child_session = name
+        for job in batch.jobs:
+            move_to_session(job, sessions_dir / name)
+
+
+def close_sessions(batches: "Sequence[TestBatch]") -> None:
+    """End the ``session.lock`` of each batch session its batch did not end: one it never
+    started (it was not submitted, or failed before canary ran), whose jobs this process gave
+    a status, or one whose canary was killed with the batch."""
+    from _canary.workspace.session import Session
+
+    now = datetime.datetime.now()
+    for batch in batches:
+        if not batch.child_session or not batch.jobs:
+            continue
+        prefix = batch.jobs[0].workspace.root
+        lockfile = prefix / "session.lock"
+        try:
+            if lockfile.exists():
+                data = json.loads(lockfile.read_text())
+                if data.get("finished_on") is None:
+                    data.update(state="crashed", error="its batch ended before it did")
+                    data["finished_on"] = now.isoformat()
+                    json.safesave(lockfile, data, indent=2)
+                continue
+            session = Session(
+                name=batch.child_session,
+                jobs=list(batch.jobs),
+                prefix=prefix,
+                parent={"session": batch.session, "job": batch.id},
+            )
+            session.started_on = session.finished_on = now
+            session.error = "its batch did not start it"
+            session.returncode = 1
+            session.save()
+        except Exception:
+            logger.exception("Failed to end the session of batch %s", batch.id[:7])
+
+
+def pack_session(batch: "TestBatch") -> None:
+    """Pack the journal of *batch*'s session.  Called once the scheduler has reported the
+    batch's job ended, so every process that wrote the session, on any host, has exited."""
+    from _canary.core import jobjournal
+    from _canary.persistence.journal_index import JournalIndex
+
+    if not batch.child_session or not batch.jobs:
+        return
+    try:
+        directory = jobjournal.journal_dir(batch.jobs[0])
+        if directory is not None:
+            index = JournalIndex(directory.parent / "workspace.sqlite3", directory)
+            index.finish_session(batch.child_session, other_hosts=True)
+    except Exception:
+        logger.exception("Failed to pack the session of batch %s", batch.id[:7])
+
+
 class TestBatch(BaseJob):
     """A batch of jobs
 
@@ -144,6 +214,8 @@ class TestBatch(BaseJob):
         self.submit_options: list[str] = []
         #: Name of the hpc_connect backend the batch was submitted with.
         self.backend_name: str | None = None
+        #: The session the batch runs its jobs in (:func:`launch_in_sessions`).
+        self.child_session: str | None = None
 
     def add_submit_option(self, *args: str) -> None:
         """Append raw scheduler submit option(s) for this batch.
@@ -436,6 +508,7 @@ class TestBatch(BaseJob):
             queue.put({"event": "job_submitted", "timestamp": now})
 
             rc = runner.execute(self, queue=queue)
+            pack_session(self)
 
         except Exception as e:
             logger.exception(f"Failed to run batch {self}")
@@ -731,6 +804,7 @@ class TestBatch(BaseJob):
         config = {
             "id": self.id,
             "session": self.session,
+            "child_session": self.child_session,
             "jobs": [{"id": job.id, "name": job.name} for job in self],
             "files": {"script": str(self.script), "stdout": str(self.stdout)},
             "estimated_runtime": self.runtime,

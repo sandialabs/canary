@@ -21,8 +21,7 @@ instead of a :class:`multiprocessing.Queue` because a file-backed queue has no
 background feeder thread and so lets the child exit cleanly regardless of how
 fast the parent drains.
 
-The child is its own ``canary_level == 0`` process and so ends its session (reconciles
-and packs its journal); the parent only reads.
+The child ends its session (reconciles and packs its journal); the parent only reads.
 """
 
 from __future__ import annotations

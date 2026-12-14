@@ -172,8 +172,6 @@ class Workspace:
 
         self.db: WorkspaceDatabase
 
-        self.canary_level: int
-
         raise RuntimeError("Use Workspace factory methods create and load")
 
     def __repr__(self) -> str:
@@ -205,11 +203,6 @@ class Workspace:
         self.tmp_dir = self.root / "tmp"
         self.logs_dir = self.root / "logs"
         self.journal_dir = self.root / "journal"
-        self.canary_level = 0
-        if var := os.getenv("CANARY_LEVEL_OVERRIDE"):
-            self.canary_level = int(var)
-        elif var := os.getenv("CANARY_LEVEL"):
-            self.canary_level = int(var)
 
     # Discovery lives in locator.py; kept on Workspace for existing callers.
     workspace_at = staticmethod(locator.workspace_at)

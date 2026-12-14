@@ -52,13 +52,11 @@ def construct_jobs(workspace: "Workspace", specs: list["JobSpec"], session: Path
 def refresh_masked_jobs(jobs: list[Job]) -> None:
     """Reload state of masked jobs from lock files.
 
-    Nested canary processes (for example, an HPC batch, ``canary_hpc.exec``, inside
-    a scheduler allocation) load upstream results from the workspace
-    database, which only the top-level process writes, and it writes them
-    asynchronously.  The lock file is written directly by whichever process
-    ran the job, so it is the most current record of a job that this
-    process will not run itself.  Jobs without a lock file are left as
-    constructed.
+    A session a batch launched reads its upstreams, which ran in other batches' sessions,
+    from the index, but many batches start at once and a reader that cannot write the index
+    in time reads it as it stands.  The lock file is written by whichever process ran the
+    job, so it is the most current record of a job this session will not run.  Jobs without
+    a lock file are left as constructed.
 
     Args:
         jobs: Jobs constructed for this run.  Only masked jobs are refreshed.

@@ -2,12 +2,11 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Application-level operation for executing a single job directly.
+"""Run one job by spec id, outside the session scheduler.
 
-``canary exec`` runs one job by spec id, bypassing the session scheduler.  The
-:class:`~_canary.engine.engine.Engine` builds the job (:meth:`Engine.job_for`) and
-runs and records it (:meth:`Engine.exec_job`); the CLI subcommand only supplies
-live-status rendering through an *observer*.
+What a Flux job runs inside its allocation (``canary_flux.exec``): the
+:class:`~_canary.engine.engine.Engine` builds the job (:meth:`Engine.job_for`) and runs and
+records it (:meth:`Engine.exec_job`) in the session that started it.
 """
 
 from __future__ import annotations
@@ -38,8 +37,8 @@ def exec_job(
 
     Args:
         spec_id: The spec id (or matching pattern) of the job to run.
-        session: Name of the session directory to run in; defaults to a
-            timestamped name so repeated ``exec`` runs do not collide.
+        session: Name of the session directory to run in; a new timestamped name by
+            default.
         observer: Optional callback invoked with each executor event (the raw
             ``{"event", "timestamp"}`` dict plus the running ``Job`` under
             ``"job"``) as the job progresses, for live status rendering.

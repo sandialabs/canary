@@ -343,8 +343,8 @@ def batch_timings_for_job(
 ) -> dict[str, float]:
     """Look up batch-level timings for a job whose own timekeeper is empty.
 
-    Scans ``sessions/<session>/hpc.batches/*/batch.lock`` files for one whose
-    ``jobs`` list contains *job_id*.  Returns a timings dict with keys
+    Reads the ``batch.lock`` of the batch that launched *session* if its ``jobs`` list
+    contains *job_id*.  Returns a timings dict with keys
     ``pending``, ``setup``, ``running``, ``teardown``, ``total`` where
     available, defaulting to ``-1.0``.  Also includes ``_started_at`` and
     ``_stopped_at`` as absolute unix epoch floats (``-1.0`` when unavailable)
@@ -406,8 +406,8 @@ def batch_last_activity_for_job(
 ) -> float | None:
     """Return the ``last_activity`` unix timestamp from the owning batch.lock.
 
-    Scans ``sessions/<session>/hpc.batches/*/batch.lock`` files for one whose
-    ``jobs`` list contains *job_id* and returns the ``last_activity`` field if
+    Reads the ``batch.lock`` of the batch that launched *session* if its ``jobs`` list
+    contains *job_id*, and returns the ``last_activity`` field if
     present.  Returns ``None`` when no match is found or the field is absent
     (e.g. the batch has not started or was written by an older canary version).
     """
@@ -426,9 +426,10 @@ def batch_last_activity_for_job(
 def _batch_lock_for_job(
     workspace: Workspace, job_id: str, session: str, cache: dict | None = None
 ) -> dict[str, Any] | None:
-    """The first ``hpc.batches/*/batch.lock`` (in glob order) whose ``jobs`` list has *job_id*.
+    """The ``batch.lock`` of the batch that launched *session*, if its ``jobs`` list has
+    *job_id*.
 
-    With *cache* (a dict the caller keeps for one listing), each session's batch locks are
+    With *cache* (a dict the caller keeps for one listing), each session's batch lock is
     read once and indexed by job id, instead of once per job.
     """
 
@@ -447,16 +448,19 @@ def _batch_lock_for_job(
 
 
 def _batch_locks(workspace: Workspace, session: str) -> Any:
+    """The ``batch.lock`` of the batch job that launched *session*, if one did.
+
+    Core reads the HPC plugin's layout here until a batch is a job with its own record.
+    """
     import json as _json
 
-    batches_dir = workspace.sessions_dir / session / "hpc.batches"
-    if not batches_dir.is_dir():
+    try:
+        lock = _json.loads((workspace.sessions_dir / session / "session.lock").read_text())
+        parent = lock["parent"]
+        path = workspace.sessions_dir / parent["session"] / parent["job"][:7] / "batch.lock"
+        yield _json.loads(path.read_text())
+    except (OSError, ValueError, KeyError, TypeError):
         return
-    for batch_lock in batches_dir.glob("*/batch.lock"):
-        try:
-            yield _json.loads(batch_lock.read_text())
-        except (OSError, ValueError):  # nosec B112 — skip unreadable/malformed lock files
-            continue
 
 
 def entry_duration(timings: dict[str, float]) -> float | None:

@@ -139,8 +139,9 @@ class TestBatch(bs.TestBatch):
         config = {
             "id": self.id,
             "session": self.session,
+            "child_session": self.child_session,
             "workspace": str(self.workspace.dir),
-            "jobs": [job.id for job in self.jobs],
+            "jobs": [{"id": job.id, "name": job.name} for job in self.jobs],
             "estimated_runtime": self.runtime,
             "schedule_metadata": getattr(self.spec, "schedule_metadata", {}),
             "status": serialize(self.status),

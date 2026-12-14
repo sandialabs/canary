@@ -11,7 +11,6 @@ import pytest
 
 import canary
 from _canary.core import jobjournal
-from _canary.core import jobrecords
 from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import Job
 from _canary.core.job import JobPhase
@@ -62,7 +61,7 @@ def test_prepare_does_not_execute_or_persist(tmp_path):
     with working_dir(tmp_path), canary.config.override():
         session = Engine(workspace).prepare(list(specs.values()), only="all")
     assert [job.name for job in session.jobs] == ["a"]
-    assert session.reused is False
+    assert session.parent is None
     assert all(job.workspace.session == session.name for job in session.jobs)
     assert session.lockfile.exists()
     assert workspace.latest_session() is None  # prepared, not finished
@@ -182,11 +181,13 @@ class _FinishRecorder:
         self.calls.append("sessionfinish")
 
 
-def _execute_with(recorder: _FinishRecorder, workspace: Workspace, specs) -> Session:
+def _execute_with(
+    recorder: _FinishRecorder, workspace: Workspace, specs, parent: dict | None = None
+) -> Session:
     canary.config.pluginmanager.register(recorder, name="test.finish.recorder")
     try:
         runner = Engine(workspace)
-        return runner.execute(runner.prepare(list(specs.values()), only="all"))
+        return runner.execute(runner.prepare(list(specs.values()), only="all", parent=parent))
     finally:
         canary.config.pluginmanager.unregister(name="test.finish.recorder")
 
@@ -202,13 +203,16 @@ def test_interrupt_skips_session_finish_but_keeps_results(tmp_path):
     assert row["status"].outcome.name == "INTERRUPTED"
 
 
-def test_child_run_skips_session_finish(tmp_path):
+def test_a_launched_session_skips_session_finish_and_ends_itself(tmp_path):
     workspace, specs = make_workspace(tmp_path, "a")
-    workspace.canary_level = 1
     recorder = _FinishRecorder()
+    parent = {"session": "s0", "job": "b" * 32}
     with working_dir(tmp_path), canary.config.override():
-        _execute_with(recorder, workspace, specs)
+        session = _execute_with(recorder, workspace, specs, parent=parent)
     assert recorder.calls == ["runtests_finish"]
+    assert Session.load_lock_data(session.prefix)["parent"] == parent
+    (pack,) = journal.files(workspace.journal_dir, journal.COMPLETED, session.name)
+    assert pack.name.startswith(journal.PACK_PREFIX)
 
 
 def test_context_exposes_paths_and_record_journals_then_syncs(tmp_path, monkeypatch):
@@ -273,22 +277,6 @@ def test_exec_job_runs_one_job_and_writes_the_database(tmp_path):
     assert job.status.outcome.name == "SUCCESS"
     assert events[:3] == ["job_submitted", "job_staged", "job_started"]
     assert workspace.db.get_results()[specs["a"].id]["session"] == job.workspace.session
-
-
-def test_exec_job_in_a_nested_process_is_journaled_and_read_by_the_top_level(tmp_path, monkeypatch):
-    workspace, specs = make_workspace(tmp_path, "a")
-    monkeypatch.setattr(workspace, "canary_level", 1)
-    monkeypatch.setenv("CANARY_LEVEL", "1")
-    with working_dir(tmp_path), canary.config.override():
-        engine = Engine(workspace)
-        job = engine.exec_job(engine.job_for("a", session="nested"))
-    jobjournal.close()
-    assert job.workspace.session == "nested"
-    assert workspace.db.get_results()[specs["a"].id]["session"] == "nested"
-    states = [
-        r for r in journal.iter_records(workspace.journal_dir) if r["kind"] == jobrecords.JOB_STATE
-    ]
-    assert states and {r["authority"] for r in states} == {jobrecords.NESTED}
 
 
 def test_exec_job_records_a_job_blocked_by_a_failed_upstream(tmp_path):

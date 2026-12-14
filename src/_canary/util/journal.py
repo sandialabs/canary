@@ -126,11 +126,15 @@ class JournalWriter:
                 os.fsync(entry.fd)
                 entry.unsynced = 0
 
-    def close(self) -> None:
-        """Close this process's files and move them to ``completed/``.  A file that cannot
-        be moved is logged and left in ``inflight/``, where readers still find it."""
+    def close(self, session: str | None = None) -> None:
+        """Close this process's files, or its file of *session*, and move them to
+        ``completed/``.  A file that cannot be moved is logged and left in ``inflight/``,
+        where readers still find it."""
         self._forget_if_forked()
-        files, self._files = self._files, {}
+        if session is None:
+            files, self._files = self._files, {}
+        else:
+            files = {session: entry} if (entry := self._files.pop(session, None)) else {}
         for session, entry in files.items():
             try:
                 try:
@@ -261,13 +265,13 @@ def host_id() -> str:
         return gethost()
 
 
-def _writer_gone(name: str) -> bool:
+def _writer_gone(name: str, *, other_hosts: bool = False) -> bool:
     """Whether the process that named a file *name* (``<host>~<pid>~...``) has exited, as
-    far as this process can tell."""
+    far as this process can tell, or is on another host and *other_hosts* says it has."""
     try:
         host, pid, _ = name.split("~", 2)
         if host != host_id():
-            return False
+            return other_hosts
         os.kill(int(pid), 0)
     except ProcessLookupError:
         return True
@@ -276,15 +280,16 @@ def _writer_gone(name: str) -> bool:
     return False
 
 
-def complete_inflight(directory: Path, session: str) -> list[str]:
+def complete_inflight(directory: Path, session: str, *, other_hosts: bool = False) -> list[str]:
     """Move the files of *session* left in ``inflight/`` by writers that have exited.
 
-    Only a writer on this host can be seen to have exited; a file of any other host is left
-    for its writer to move, and is read where it is until then.
+    Only a writer on this host can be seen to have exited.  A file of another host is left
+    for its writer to move, and is read where it is until then, unless *other_hosts* says
+    its writer has exited (the scheduler reported the allocation it ran in ended).
     """
     moved = []
     for path in files(directory, INFLIGHT, session):
-        if not _writer_gone(path.name):
+        if not _writer_gone(path.name, other_hosts=other_hosts):
             continue
         try:
             _move_to_completed(directory, session, path.name)

@@ -407,7 +407,6 @@ class Server:
         env = dict(os.environ)
         env.update(extra)
         env["PWD"] = cwd  # the server's own $PWD is where it started, not the request's cwd
-        env["CANARY_LEVEL"] = "0"
         env["CANARY_SERVER_REQUEST"] = request["id"]
         env[CONFIG_ENV] = str(self.config_file)
         cmd = [sys.executable, "-m", "_canary.service.fs.worker", str(self.workspace_root)]

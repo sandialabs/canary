@@ -42,7 +42,7 @@ the execution host.
 The prefix is the ``exec_prefix`` setting: ``--exec-prefix`` sets it for one
 run, ``CANARY_EXEC_PREFIX`` or a configuration file otherwise.  The redirect
 applies to the process in which ``canary_runtests_start`` fires with it set, and
-to a process that runs one job on its own (``canary exec``), which wraps the job
+to a process that runs one job on its own (``app.exec_job``), which wraps the job
 in :func:`exec_prefix_redirect`.  A plugin that replaces ``canary_runtests`` to
 dispatch jobs to another process or host moves the setting aside in its own
 configuration (``config.pop``) and puts it back in the configuration of the
@@ -184,7 +184,7 @@ def exec_prefix_redirect(
 ) -> Generator[None, None, None]:
     """Run *jobs* below ``exec_prefix``, if it is set, while the context is active.
 
-    For a process that runs jobs itself without a session runner (``canary exec``),
+    For a process that runs jobs itself without a session runner (``app.exec_job``),
     where ``canary_runtests_start`` does not fire.  On exit each job's directory is
     copied back and the job is saved with its session directory paths.  If the
     process is killed first, the job's outputs stay below the prefix.

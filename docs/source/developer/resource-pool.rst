@@ -172,7 +172,7 @@ The HPC backend subclasses the queue
 (:class:`canary_hpc.queue.ResourceQueue`). Its entries are batches, and a
 batch's cost is ``-(batch runtime * the largest CPU count in the batch)``.
 Batches are therefore also submitted largest first. Inside each batch, the
-nested canary orders the batch's jobs with the core queue.
+session the batch launches orders its jobs with the core queue.
 
 See also
 --------

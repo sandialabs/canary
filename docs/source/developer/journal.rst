@@ -46,9 +46,12 @@ same host and in the same pid namespace, which the host part of the file name re
 (``node12+4026531836``), since containers may share a host name: a file moved while its writer still has it open would lose what is written
 after.  So a file from another host, or from a writer that outlived the session, stays in
 ``inflight/``, where catch-up still reads it.  If the parent is killed, nothing is packed.
+The one exception is a session a batch launched (see below): once the scheduler reports the
+batch's job finished, its processes are gone wherever they ran, and the process that
+waited on the scheduler moves and packs the files of every other host too.
 
-Any process may write into a session after it ended: ``canary annotate``, ``canary exec
---session``, or a session that reruns an earlier session's jobs in place.  Its file is read
+Any process may write into a session after it ended: ``canary annotate``, a Flux job run
+by ``app.exec_job``, or a session that reruns an earlier session's jobs in place.  Its file is read
 like any other; ``annotate`` and the rerunning session pack the session again.  ``canary rm --session`` removes the
 session's journal and its rows in the index.
 
@@ -62,8 +65,17 @@ writes what the test added, and ``canary annotate --job`` its annotations.  The 
 parent writes each job at every change of state it sees and at the end of the session.  At
 the end of a session the parent closes the runs the index holds unfinished
 (``reconcile_running_jobs``) with a ``RECONCILER`` state, and packs each session its jobs
-wrote to.  A nested ``canary`` (one started inside a job) does none of that: it writes with
-the authority ``NESTED`` and leaves the session to the top level.
+wrote to.  Every session does this, a launched one too.
+
+A batch (HPC or distributed) runs its jobs in a session of its own, launched by the batch:
+its ``session.lock`` names its ``parent``, the session and id of the batch.  The session
+that submitted the batch moves the batch's jobs into that session's directory before it
+submits it, and when the batch ends reads each job's lock and journals it, with the reason
+it knows for a job the batch left unfinished; written last, at the same authority, that
+state is the one kept.  It then closes its own file of that session, and when the run ends
+writes an ended ``session.lock`` for each batch session left without one or still
+``running`` (a batch that never started, or was killed).  A session with no parent is a root: only a root runs
+``canary_sessionstart`` and ``canary_sessionfinish``.
 
 A process finds the journal in ``CANARY_JOURNAL``, which each ``canary run`` sets to its own
 workspace's journal for the processes it starts (so a canary started inside a job of another
@@ -126,12 +138,11 @@ key, the table's rule decides which is kept, looking only at the two rows:
 ``max`` (``job_latest``, ``job_runs``, ``job_allocations``)
    The row with the greater version wins.  The version of ``job_latest`` is
    ``(attempt, phase rank, authority, t, id)``: a rerun beats every state of an earlier
-   attempt, a later phase beats an earlier one, and at the same phase a nested ``canary``
-   (authority 3) beats the session's parent (2), which beats the job's runner (1), which
-   beats the reconciler that closes jobs left running when a session ends (0), which beats
-   results migrated from a workspace that kept no journal (-1).  A nested ``canary`` ran the
-   job and the top level saw only its own copy of the job, never updated.  The parent copies the runner's state when a
-   job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
+   attempt, a later phase beats an earlier one, and at the same phase the session's parent
+   (authority 2) beats the job's runner (1), which beats the reconciler that closes jobs
+   left running when a session ends (0), which beats results migrated from a workspace that
+   kept no journal (-1).  Records an unreleased canary wrote with authority 3 fold by their
+   number.  The parent copies the runner's state when a job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
    why, where the runner saw only an interrupt.
 ``measurement`` (``job_measurements``)
    The earliest ``set`` of a name in a run (by ``t``, then id) is kept, unless a value was

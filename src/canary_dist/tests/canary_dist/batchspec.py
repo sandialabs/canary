@@ -32,6 +32,7 @@ class FakeState:
 class FakeJob:
     def __init__(self, *, id: str, cpus: int = 1, gpus: int = 0, runtime: float = 10.0) -> None:
         self.id = id
+        self.name = id
         self.cpus = cpus
         self.gpus = gpus
         self.runtime = runtime

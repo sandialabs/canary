@@ -89,7 +89,7 @@ line:
 .. code-block:: console
 
    $ canary hpc log 585cc3b
-   .../hpc.batches/585cc3b/canary-out.txt:
+   .canary/sessions/2026-12-01T14-42-10.553201/585cc3b/canary-out.txt:
    [info] Selected 26 tests from batch 585cc3b1-5497-4cc5-aa3e-d62bb71fa615
    ...
    14:43:48.22  job   6c24d3e  finished   rank=26/26 worker=5 duration=00:00:02 result=TIMEOUT reason=Test exceeded timeout of 2.0 s

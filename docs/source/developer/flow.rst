@@ -29,11 +29,11 @@ describes the packages named here.
    Engine(workspace).run(specs, only=..., view_t=..., request=RunRequest(...))
      |
      |-- prepare -> Session
-     |     build_jobs                    engine.jobs.construct_jobs: specs + latest results -> Jobs
+     |     construct_jobs                specs + latest results -> Jobs
      |     _select                       RuntimeSelector: resource capacity, rerun strategy
      |                                   (--only), session timeout
      |     _retarget                     move unmasked jobs into the new session directory
-     |     canary_sessionstart           (parent process, new session)
+     |     canary_sessionstart           (a root session: one no batch launched)
      |
      '-- execute(session)
            ViewManager.start             live view of the session
@@ -56,8 +56,8 @@ describes the packages named here.
 Points to know
 --------------
 
-* **Every process journals; readers fold.** Workers, batch jobs and nested
-  ``canary`` processes append what changed in their jobs to the journal, and every
+* **Every process journals; readers fold.** Workers and the sessions batches
+  launch append what changed in their jobs to the journal, and every
   read of job state catches the index up from it first
   (:doc:`/developer/journal`). The parent journals the final in-memory state of
   every job when the run ends, and ``reconcile_running_jobs`` marks any job still
@@ -68,11 +68,14 @@ Points to know
   root, the session, cache and reports directories, and ``record``.
   ``default_runtests`` is registered ``trylast``, so a plugin backend runs
   first.
-* **Batch backends run** ``app.run_batch``. ``python3 -m canary_hpc.exec``
-  runs one batch's specs inside the existing session, set up with
-  ``lifecycle.resume`` from the batch's ``config.json`` alone. Each batch job calls
-  ``app.run_batch(spec_ids, session, workspace)``, which masks the batch's
-  upstream jobs and runs with ``only="all"``.
+* **A batch launches a session.** ``python3 -m canary_hpc.exec BATCH_DIR``,
+  set up with ``lifecycle.resume`` from the batch's ``config.json`` alone, calls
+  ``app.run_batch(spec_ids, workspace, parent=...)``, which runs the batch's
+  specs with ``only="all"`` in a new session whose ``parent`` is the batch, its
+  upstreams masked and read from the index and their locks.  The session that
+  submitted the batch moved the jobs there first and reads their locks when the
+  batch ends; the batch packs the launched session once the scheduler reports its
+  job ended.
 * **The API and TUI run the same way.** ``/canary/run`` is a ``work``
   endpoint, and its worker process calls ``app.run`` with the validated
   ``RunOptions``. The TUI calls ``app.run_in_subprocess(RunOptions)`` and

@@ -60,6 +60,13 @@ class BatchStatus:
     def is_cancelled(self) -> bool:
         return self.base.is_cancelled()
 
+    def __getattr__(self, name: str) -> Any:
+        # The rest of Status's predicates (``is_diffed``, ``is_timeout``, ...), which the
+        # executor asks of every job it runs.
+        if name == "base" or not name.startswith("is_"):
+            raise AttributeError(name)
+        return getattr(self.base, name)
+
     # ---- updating ----
     def set_base(
         self,

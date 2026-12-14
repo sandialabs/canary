@@ -12,6 +12,9 @@ by hand to debug it.  Everything comes from *BATCH_DIR*, which ``canary hpc run`
   batch's resource pool.  Its configuration, plugins, options and pool are used as
   written; nothing on this machine or in this shell adds to them;
 - ``batch.lock``: the batch's session and jobs.
+
+The jobs run in a new session whose parent is the batch: the one the batch was given when
+it was set up, or one named afresh when that session exists (the batch is run again).
 """
 
 import argparse
@@ -83,7 +86,8 @@ def _run(batch_dir: Path) -> int:
     f = workspace.logs_dir / f"canary.{batch[:7]}.log"
     canary.logging.add_handler(canary.logging.json_file_handler(f))
     workers = canary.config.getoption("hpc_batch_workers") or -1
-    return run_batch(jobs, cfg["session"], workspace, workers=workers)
+    parent = {"session": cfg["session"], "job": batch}
+    return run_batch(jobs, workspace, parent=parent, name=cfg.get("child_session"), workers=workers)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from _canary.execution.queue_executor import ExecutionEvent
+from canary_hpc.conductor import batch_result_listener
 from canary_hpc.conductor import create_batch_specs
 
 
@@ -495,6 +496,7 @@ class FakeBatch:
     def __init__(self, jobs: list[FakeChildJob]) -> None:
         self.id = "batch-0000"
         self.jobs = jobs
+        self.child_session = "s1"
 
     def __iter__(self):
         return iter(self.jobs)
@@ -506,11 +508,13 @@ class FakeSlot:
 
 
 def make_batch_listener():
-    conductor = fake_conductor(counts={"cpus": 4})
+    from _canary.execution.context import ExecutionContext
+
     recorded: list[Any] = []
     children = [FakeChildJob("a"), FakeChildJob("b")]
-    listener = conductor._make_batch_result_listener(recorded.append)
-    return listener, recorded, children
+    root = Path(tempfile.gettempdir())
+    context = ExecutionContext(root=root, sessions_dir=root, cache_dir=root, record=recorded.append)
+    return batch_result_listener(context), recorded, children
 
 
 @pytest.mark.parametrize("event", ["job_submitted", "job_started", "job_updated"])
@@ -523,7 +527,7 @@ def test_batch_result_listener_ignores_in_progress_batch_events(event: str) -> N
     assert all(child.refreshed == 0 for child in children)
 
 
-def test_batch_result_listener_refreshes_and_spools_children_on_finish() -> None:
+def test_batch_result_listener_refreshes_and_records_children_on_finish() -> None:
     listener, recorded, children = make_batch_listener()
 
     listener(ExecutionEvent(name="job_finished", slot=FakeSlot(job=FakeBatch(children))))

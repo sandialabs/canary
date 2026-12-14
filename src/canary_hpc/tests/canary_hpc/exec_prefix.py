@@ -32,10 +32,8 @@ def _write_tests(n: int) -> None:
 
 
 def _check_jobs_ran_below_prefix(n: int, prefix: Path) -> None:
-    sessions = sorted(Path(".canary/sessions").iterdir())
-    session = sessions[-1]
     for i in range(n):
-        job_dir = session / f"test_{i}"
+        (job_dir,) = Path(".canary/sessions").glob(f"*/test_{i}")
         # Executed below the prefix by the batch process ...
         ran_in = Path((job_dir / "out.txt").read_text())
         assert ran_in.is_relative_to(prefix / "canary"), ran_in
@@ -48,15 +46,15 @@ def _check_jobs_ran_below_prefix(n: int, prefix: Path) -> None:
 
 
 def _batch_scripts() -> list[str]:
-    return glob.glob(".canary/sessions/*/hpc.batches/**/*.sh", recursive=True)
+    return glob.glob(".canary/sessions/*/*/submit.sh")
 
 
 def _check_the_parent_sets_it_aside_for_the_batches(raw: str) -> None:
-    session = sorted(Path(".canary/sessions").iterdir())[-1]
+    (session,) = {lock.parent.parent for lock in Path(".canary/sessions").glob("*/*/batch.lock")}
     data = json.loads((session / "config.json").read_text())["data"]
     assert data["hpc"]["exec_prefix"] == raw
     assert "exec_prefix" not in data  # the parent does not redirect
-    batches = glob.glob(str(session / "hpc.batches" / "*" / "config.json"))
+    batches = glob.glob(str(session / "*" / "config.json"))
     assert batches
     for file in batches:
         assert json.loads(Path(file).read_text())["data"]["exec_prefix"] == raw
@@ -117,6 +115,6 @@ def test_hpc_run_without_exec_prefix(tmp_path):
         assert cp.returncode == 0, cp.stdout
         for script in _batch_scripts():
             assert "--exec-prefix" not in Path(script).read_text()
-        session = sorted(Path(".canary/sessions").iterdir())[-1]
-        ran_in = Path((session / "test_0" / "out.txt").read_text())
-        assert ran_in == (session / "test_0").absolute()
+        (job_dir,) = Path(".canary/sessions").glob("*/test_0")
+        ran_in = Path((job_dir / "out.txt").read_text())
+        assert ran_in == job_dir.absolute()

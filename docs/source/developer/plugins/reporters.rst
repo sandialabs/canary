@@ -88,7 +88,7 @@ Writer helpers
 
 If the command is not found, the plugin is not loaded or does not implement
 ``canary_addcommand``.  If ``canary run`` writes no file, check that the option was
-passed; the hook does not run for an interrupted session or in a nested process.
+passed; the hook does not run for an interrupted session or in a session a batch launched.
 
 See also
 --------

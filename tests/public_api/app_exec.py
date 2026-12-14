@@ -4,11 +4,10 @@
 
 """The ``app.exec_job`` application operation.
 
-``canary exec`` runs a single job by spec id, bypassing the session scheduler.
-The orchestration -- open the workspace, resolve the spec, build the job, check
-readiness, run it, and persist the result -- lives in
-:func:`_canary.app.exec_.exec_job`; the CLI only renders live status.  These
-tests pin that contract and the observer seam the CLI depends on.
+``app.exec_job`` runs a single job by spec id, bypassing the session scheduler, as a
+Flux job does.  The orchestration -- open the workspace, resolve the spec, build the job,
+check readiness, run it, and persist the result -- lives in
+:func:`_canary.app.exec_.exec_job`.  These tests pin that contract and its observer.
 """
 
 import pytest

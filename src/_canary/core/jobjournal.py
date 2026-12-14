@@ -11,9 +11,8 @@ it has written for each job (``_sent``), so a save writes only what changed sinc
 process last wrote: a ``job.state`` when the job's narrow state changed, and the
 measurements and records it has not written yet.
 
-The job's runner, the process forked to run one job, writes with authority ``RUNNER``; a
-canary below the top level with ``NESTED``; every other process (the session's parent, a
-tool) with ``OBSERVER``.
+The job's runner, the process forked to run one job, writes with authority ``RUNNER``;
+every other process (the session's parent, a tool) with ``OBSERVER``.
 Writing the journal never fails a job: an error is logged and the job goes on.
 """
 
@@ -62,12 +61,8 @@ def set_authority(authority: int) -> None:
 
 
 def authority() -> int:
-    """The authority of this process's ``job.state`` records: as set, or else ``NESTED``
-    below the top-level canary, which ran the job where the top level holds only its copy."""
-    if _authority is not None:
-        return _authority
-    level = int(os.getenv("CANARY_LEVEL_OVERRIDE") or os.getenv("CANARY_LEVEL") or 0)
-    return jobrecords.NESTED if level > 0 else jobrecords.OBSERVER
+    """The authority of this process's ``job.state`` records: as set, else ``OBSERVER``."""
+    return jobrecords.OBSERVER if _authority is None else _authority
 
 
 def writer(directory: str | os.PathLike | None = None) -> JournalWriter | None:
@@ -93,11 +88,19 @@ def journal_dir(job: "Job") -> Path | None:
     return None
 
 
-def close() -> None:
+def close(session: str | None = None) -> None:
     """Close this process's journal files, which moves them to ``completed/``, and forget
-    what it wrote: a later write starts new files, which the fold reads as copies."""
+    what it wrote: a later write starts new files, which the fold reads as copies.  With
+    *session*, close only this process's file of that session, and forget nothing."""
     global _writer
     with _lock:
+        if session is not None:
+            if _writer is not None:
+                try:
+                    _writer.close(session)
+                except Exception:
+                    logger.warning("Failed to close the journal of %s", session, exc_info=True)
+            return
         out, _writer = _writer, None
         _written.clear()
         if out is not None:

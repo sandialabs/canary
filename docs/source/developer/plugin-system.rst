@@ -87,12 +87,12 @@ item: per generator, per spec or per job.
      canary_runtest_finish                job.finish(), plugin post-processing
    canary_runtests_finish
    canary_sessionfinish                   console summary, report plugins' files
-   canary_finish                          main.main, always
+   canary_finish                          lifecycle.shutdown, unless resumed
 
 Per-job hooks run in the job's own process (see :doc:`/developer/executor`). Results
 reach the parent only through the job's events and its saved lock file.
-Session hooks run in the parent, and only for a new session (``canary_level ==
-0``).
+Session hooks run in the parent, and only for a root session: one no batch launched
+(``Session.parent`` is ``None``).
 
 Hook conventions
 ----------------
@@ -119,10 +119,10 @@ Replacing the backend
 The HPC, distributed and Flux plugins replace ``canary_runtests``. Each one
 receives the ``Runner`` (the jobs plus an
 :class:`~_canary.execution.context.ExecutionContext`), groups the jobs into
-batches and submits each batch to a scheduler. Each batch runs ``canary hpc
-exec`` (or the plugin's equivalent), which runs ``app.run_batch`` inside the
-same session. The nested canary runs the same per-job hooks with its own
-executor and a batch-local resource pool.
+batches and submits each batch to a scheduler. Each batch runs ``python3 -m
+canary_hpc.exec`` (or the plugin's equivalent), which runs ``app.run_batch`` in a
+new session whose parent is the batch. That session runs the same per-job hooks
+with its own executor and a batch-local resource pool.
 
 See also
 --------

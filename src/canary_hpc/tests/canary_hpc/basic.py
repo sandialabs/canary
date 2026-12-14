@@ -8,13 +8,20 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+import pytest
 
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
 
 
+def batch_dirs():
+    return sorted(os.path.dirname(f) for f in glob.glob(".canary/sessions/*/*/batch.lock"))
+
+
 def glob_files_in_session(pattern):
-    return glob.glob(f".canary/sessions/*/hpc.batches/**/{pattern}", recursive=True)
+    return [f for d in batch_dirs() for f in glob.glob(f"{d}/**/{pattern}", recursive=True)]
 
 
 def assert_success(cp: subprocess.CompletedProcess) -> None:
@@ -126,7 +133,7 @@ def test_batched_writes_meta(tmpdir):
         cp = hpc("run", "-w", "--batch-spec=count=4", "--scheduler=shell", ".", debug=True)
         assert_success(cp)
 
-        (file,) = glob.glob(".canary/sessions/*/hpc.batches/meta.json")
+        (file,) = glob.glob(".canary/sessions/*/batches.json")
         meta = json.load(open(file))
         assert meta["batching"]["count"] == 4
         assert meta["batching"]["duration"] is None
@@ -186,7 +193,9 @@ def test_a_batch_configuration_is_its_pool_over_the_session_configuration(tmpdir
             assert [node["id"] for node in pool["nodes"]] == ["0"]  # the batch's one node
             assert "modifiers" not in pool["additional_properties"]
             session_file = os.path.normpath(os.path.join(os.path.dirname(file), layer["layer_of"]))
-            assert session_file == os.path.join(file.split("/hpc.batches/")[0], "config.json")
+            assert session_file == os.path.join(
+                os.path.dirname(os.path.dirname(file)), "config.json"
+            )
             assert json.load(open(session_file))["data"]["resource_pool"]["nodes"]
             assert (
                 _batch_child_pool(file)
@@ -292,11 +301,10 @@ def test_hpc_rerun_not_pass_skips_passing_jobs(tmpdir):
         )
         # Don't assert returncode — we expect 4 failures
 
-        session1_batches = glob.glob(".canary/sessions/*/hpc.batches/*/canary-out.txt")
+        session1_batches = [os.path.join(d, "canary-out.txt") for d in batch_dirs()]
         assert len(session1_batches) == 2, (
             f"Expected 2 batch output files after first run, got {len(session1_batches)}"
         )
-        session1 = re.search(r"sessions/([^/]+)/", session1_batches[0]).group(1)
 
         # Record the DB state: note the session for each spec after run 1
         import sqlite3
@@ -349,14 +357,14 @@ def test_hpc_rerun_not_pass_skips_passing_jobs(tmpdir):
         for spec_id, (sess, cat) in rows_after_run1.items():
             new_sess, new_cat = latest[spec_id]
             if cat == "PASS":
-                # Passing job must not have been re-run: still in session1
-                assert new_sess == session1, (
+                # Passing job must not have been re-run: still in its first session
+                assert new_sess == sess, (
                     f"Passing job {spec_id[:12]} was re-run: "
-                    f"session changed from {session1} to {new_sess}"
+                    f"session changed from {sess} to {new_sess}"
                 )
             else:
                 # Failing job must have been re-run: new session, now PASS
-                assert new_sess != session1, (
+                assert new_sess != sess, (
                     f"Failing job {spec_id[:12]} was NOT re-run: still in session {new_sess}"
                 )
                 assert new_cat == "PASS", (
@@ -567,7 +575,8 @@ def test_a_batch_job_reads_the_options_of_the_run(tmpdir, monkeypatch):
 
 
 def test_a_batch_runs_again_from_its_directory(tmpdir, monkeypatch):
-    """``python3 -m canary_hpc.exec BATCH_DIR`` reruns a batch with what the batch recorded."""
+    """``python3 -m canary_hpc.exec BATCH_DIR`` reruns a batch with what the batch recorded,
+    in a new session whose parent is the batch."""
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(1)
         with open("probe_plugin_hpc.py", "w") as fh:
@@ -595,6 +604,10 @@ def test_a_batch_runs_again_from_its_directory(tmpdir, monkeypatch):
         assert probes
         for probe in probes:
             assert open(probe).read() == "3 hpc-batch"
+        locks = [json.load(open(f)) for f in glob.glob(".canary/sessions/*/session.lock")]
+        launched = [lock for lock in locks if lock["parent"]]
+        assert len(launched) == 2  # the run's and the rerun's
+        assert {lock["parent"]["job"] for lock in launched} == {environment["CANARY_HPC_BATCH"]}
 
 
 def test_canary_hpc_exec_rejects_a_directory_that_is_not_a_batch(tmpdir):
@@ -678,3 +691,122 @@ def test_hpc_log_without_an_id_uses_the_latest_batched_session(tmpdir):
         assert_success(cp)
         assert "canary-out.txt:" in cp.stdout, cp.stdout
         assert "canary hpc log" not in cp.stdout
+
+
+UPSTREAM = """\
+import sys
+def test():
+    open("out.txt", "w").write("from upstream")
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+DOWNSTREAM = """\
+import sys
+import canary
+canary.directives.depends_on("up")
+def test():
+    return 0 if open("../up/out.txt").read() == "from upstream" else 1
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+
+def test_a_downstream_reaches_its_upstream_in_another_batch_by_relative_path(tmpdir):
+    from _canary.util import journal
+
+    with working_dir(tmpdir.strpath, create=True):
+        Path("up.pyt").write_text(UPSTREAM)
+        Path("down.pyt").write_text(DOWNSTREAM)
+        run = CanaryCommand("run", in_process=True)
+        assert_success(run("-w", "-b", "spec=count:2", "-b", "backend=shell", "."))
+        assert len(batch_dirs()) == 2
+        (up,) = [
+            p
+            for p in Path(".canary/sessions").glob("*/up/testcase.lock")
+            if not p.parent.is_symlink()
+        ]
+        (down,) = Path(".canary/sessions").glob("*/down/testcase.lock")
+        assert up.parent.parent != down.parent.parent  # each batch ran its own session
+        assert (down.parent.parent / "up").is_symlink()
+        for session in (up.parent.parent, down.parent.parent):
+            parent = json.loads((session / "session.lock").read_text())["parent"]
+            assert (Path(".canary/sessions") / parent["session"] / parent["job"][:7]).is_dir()
+            (pack,) = journal.files(".canary/journal", journal.COMPLETED, session.name)
+            assert pack.name.startswith(journal.PACK_PREFIX)
+
+
+KILLS_ITS_BATCH = """\
+import os
+import signal
+
+def parent_of(pid):
+    return int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
+
+def batch_process():
+    pid = os.getppid()
+    while b"canary_hpc.exec" not in open(f"/proc/{pid}/cmdline", "rb").read():
+        pid = parent_of(pid)
+    return pid
+
+def descendants(root):
+    found = {root}
+    for _ in range(8):
+        for entry in os.listdir("/proc"):
+            if entry.isdigit():
+                try:
+                    if parent_of(entry) in found:
+                        found.add(int(entry))
+                except OSError:
+                    pass
+    return found
+
+if __name__ == "__main__":
+    # As a node failure would: nothing of the batch writes another word.
+    for pid in sorted(descendants(batch_process()) - {os.getpid()}):
+        os.kill(pid, signal.SIGKILL)
+    os.kill(os.getpid(), signal.SIGKILL)
+"""
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="finds the batch process in /proc")
+def test_a_job_its_dead_batch_left_unfinished_gets_the_batchs_reason(tmpdir):
+    from _canary.util import journal
+
+    with working_dir(tmpdir.strpath, create=True):
+        Path("killer.pyt").write_text(KILLS_ITS_BATCH)
+        run = CanaryCommand("run", in_process=True)
+        run("-w", "-b", "spec=count:1", "-b", "backend=shell", ".")
+        (lock,) = Path(".canary/sessions").glob("*/killer/testcase.lock")
+        child = lock.parent.parent.name
+        query = CanaryCommand("query", in_process=True)
+        cp = query("jobs", "--session", child, stdout=subprocess.PIPE)
+        (row,) = json.loads(cp.stdout)
+        assert row["status"]["outcome"] == "BROKEN"
+        assert "Batch finished before job produced a final result" in row["status"]["reason"]
+        assert journal.sessions(".canary/journal", "inflight") == []
+        lock = json.loads((Path(".canary/sessions") / child / "session.lock").read_text())
+        assert lock["state"] == "crashed" and lock["finished_on"]
+
+
+FAILS = """\
+import sys
+if __name__ == "__main__":
+    sys.exit(1)
+"""
+
+
+def test_fail_fast_with_batches_ends_every_session(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        for i in range(4):
+            Path(f"fail_{i}.pyt").write_text(FAILS)
+        run = CanaryCommand("run", in_process=True)
+        cp = run(
+            "-w", "--fail-fast", "--workers=1", "-b", "spec=count:4", "-b", "backend=shell", "."
+        )
+        assert cp.returncode != 0
+        locks = [json.loads(p.read_text()) for p in Path(".canary/sessions").glob("*/session.lock")]
+        assert all(lock["state"] != "running" for lock in locks)
+        session_dirs = [p for p in Path(".canary/sessions").iterdir() if p.is_dir()]
+        assert len(locks) == len(session_dirs) == 5  # the run's and one per batch
+        assert all(lock["error"] is None for lock in locks)

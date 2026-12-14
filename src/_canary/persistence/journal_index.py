@@ -249,13 +249,14 @@ class JournalIndex:
         self._report(result)
         return result
 
-    def finish_session(self, session: str) -> journal.Pack | None:
+    def finish_session(self, session: str, *, other_hosts: bool = False) -> journal.Pack | None:
         """Merge the completed files of *session* into one pack and apply it.
 
-        The session's watermarks are dropped and the pack read from the start, which changes
-        nothing already applied.
+        With *other_hosts*, files of writers on other hosts are taken to be finished too
+        (see :func:`journal.complete_inflight`).  The session's watermarks are dropped and
+        the pack read from the start, which changes nothing already applied.
         """
-        journal.complete_inflight(self.journal_dir, session)
+        journal.complete_inflight(self.journal_dir, session, other_hosts=other_hosts)
         pack = journal.pack(self.journal_dir, session)
         result = CatchUp()
         with self._transaction() as conn:

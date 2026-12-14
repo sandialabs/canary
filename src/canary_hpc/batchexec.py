@@ -96,14 +96,8 @@ class HPCConnectRunner:
         Writes the batch's configuration to its ``config.json`` too.
         """
         variables: dict[str, str | None] = dict(batch.variables)
-        level = int(os.getenv("CANARY_LEVEL", "0"))
         variables.update(
-            {
-                "CANARY_LEVEL": str(level + 1),
-                "CANARY_DISABLE_KB": "1",
-                "CANARY_LIVE": "0",
-                "CANARY_HPC_BATCH": str(batch.spec.id),
-            }
+            {"CANARY_DISABLE_KB": "1", "CANARY_LIVE": "0", "CANARY_HPC_BATCH": str(batch.spec.id)}
         )
         if canary.config.get("debug"):
             variables["CANARY_DEBUG"] = "on"

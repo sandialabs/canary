@@ -42,6 +42,7 @@ from ..util import logging
 from ..util.misc import paused_gc
 from ..workspace import inuse
 from ..workspace.session import Session
+from ..workspace.session import new_session_name
 from ..workspace.view import ViewManager
 from ..workspace.view import ViewSettings
 from . import rerun
@@ -222,28 +223,19 @@ class Engine:
     def run(
         self,
         specs: list["JobSpec"],
-        session: str | None = None,
         inplace: bool = False,
         view_t: ViewSettings | None = None,
         only: str = "not_pass",
         request: RunRequest | None = None,
+        name: str | None = None,
+        parent: dict[str, str] | None = None,
     ) -> Session:
-        """Executes a set of job specifications in a new or existing session.
-
-        Args:
-            specs: List of job specs to run.
-            session: Optional existing session name to reuse.
-            inplace: If True, run jobs in their existing result directories.
-            view_t: View settings.
-            only: Rerun strategy (e.g., 'not_pass').
-            request: What the invocation asked of the run besides the specs.
-
-        Returns:
-            The resulting Session object.
-        """
+        """Run *specs* in a new session: :meth:`prepare`, then :meth:`execute`."""
         request = request or RunRequest()
         with paused_gc():
-            s = self.prepare(specs, session=session, inplace=inplace, only=only, request=request)
+            s = self.prepare(
+                specs, inplace=inplace, only=only, request=request, name=name, parent=parent
+            )
         return self.execute(s, view_t=view_t, request=request)
 
     def job_for(self, spec_id: str, *, session: str | None = None) -> Job:
@@ -254,7 +246,7 @@ class Engine:
             session: Session directory name; a new timestamped name by default.
         """
         ws = self.workspace
-        session_dir = ws.sessions_dir / (session or _new_session_name())
+        session_dir = ws.sessions_dir / (session or new_session_name())
         spec = ws.find_jobspec(spec_id)
         specs = ws.db.load_specs(ids=[spec.id], include_upstreams=True)
         job = next(j for j in construct_jobs(ws, specs, session_dir) if j.id == spec.id)
@@ -303,39 +295,41 @@ class Engine:
         self,
         specs: list["JobSpec"],
         *,
-        session: str | None = None,
         inplace: bool = False,
         only: str = "not_pass",
         request: RunRequest | None = None,
+        name: str | None = None,
+        parent: dict[str, str] | None = None,
     ) -> Session:
-        """Build the jobs for *specs* and return a Session ready for :meth:`execute`.
+        """Build the jobs for *specs* in a new session and return it ready for :meth:`execute`.
 
-        Nothing is executed and no listener or view is started.  For a new session in
-        the parent process, ``canary_sessionstart`` fires and ``session.lock`` is written.
+        Nothing is executed and no listener or view is started.  ``session.lock`` is written,
+        and for a root session (one with no *parent*) ``canary_sessionstart`` fires first.
 
         Args:
             specs: Job specs to run.
-            session: Name of an existing session to reuse.
             inplace: If True, run jobs in their existing result directories.
             only: Rerun strategy (e.g. ``'not_pass'``).
             request: What the invocation asked of the run; ``session.lock`` records it.
+            name: The new session's name; a timestamp by default.
+            parent: The job of this workspace that launched the session.
 
         Raises:
-            ValueError: If *session* is given but does not exist.
+            ValueError: If a session named *name* exists.
             RuntimeError: If *inplace* is requested but a job's results do not exist.
         """
         ws = self.workspace
-        reuse_session: bool = session is not None
-        is_parent = ws.canary_level == 0
-        if session is not None and not (ws.sessions_dir / session).exists():
-            raise ValueError(f"Session {session} not found in {ws.sessions_dir}")
-        session_name = session or _new_session_name()
+        session_name = name or new_session_name()
         session_dir = ws.sessions_dir / session_name
-        jobs = self.build_jobs(specs, session_dir)
+        if (session_dir / "session.lock").exists():
+            raise ValueError(f"Session {session_name} exists in {ws.sessions_dir}")
+        jobs = construct_jobs(ws, specs, session_dir)
+        if parent is not None:
+            refresh_masked_jobs(jobs)
         self._select(jobs, only=only)
-        ready = self._retarget(jobs, session_dir, inplace=inplace, reused=reuse_session)
+        ready = self._retarget(jobs, session_dir, inplace=inplace)
         logger.trace(
-            f"prepare: session {session_name} reused={reuse_session} parent={is_parent}: "
+            f"prepare: session {session_name} parent={parent}: "
             f"{len(specs)} spec(s), {len(jobs)} job(s), {len(ready)} unmasked"
         )
 
@@ -344,14 +338,14 @@ class Engine:
             name=session_dir.name,
             prefix=session_dir,
             jobs=ready,
-            reused=reuse_session,
+            parent=parent,
             request={"command": request.command, **request.options},
         )
         s.excluded = dict(Counter(job.mask.reason or "masked" for job in jobs if job.mask))
         s.only = only
-        if is_parent and not reuse_session:
+        if parent is None:
             config.pluginmanager.hook.canary_sessionstart(session=s)
-            s.save()
+        s.save()
         return s
 
     @_in_use
@@ -365,24 +359,18 @@ class Engine:
         """Run a Session returned by :meth:`prepare` and finalize its results."""
         ws = self.workspace
         s = session
-        is_parent = ws.canary_level == 0
 
         # Job state goes to the journal, and the index is written by whoever reads it next;
         # closed so the forked workers do not inherit the connection.
         ws.db.close()
         journal_env = os.environ.get(jobjournal.JOURNAL_ENV)
-        # Set by a nested canary too: one started in another workspace must not write into
-        # the journal of the canary that started it.
+        # Set by every session: a canary started by a job of another workspace must not write
+        # into the journal of the canary that started it.
         os.environ[jobjournal.JOURNAL_ENV] = str(ws.journal_dir)
-        journal_sessions: list[str] = []
-        if is_parent:
-            # A job writes under the session it belongs to, an earlier one when a session
-            # reruns jobs in place; each is packed again at the end.
-            journal_sessions = sorted({s.name} | {j.workspace.session or s.name for j in s.jobs})
         if view_t is None:
             last = ws.latest_view()
             view_t = last.settings if last is not None else ViewSettings.default()
-        logger.trace(f"execute: session {s.name} parent={is_parent} view={view_t}")
+        logger.trace(f"execute: session {s.name} parent={s.parent} view={view_t}")
         view_manager = ViewManager(
             root=ws.root.parent,
             cache_dir=ws.cache_dir,
@@ -393,34 +381,33 @@ class Engine:
         try:
             if live_view := view_manager.start():
                 ws.register_view(live_view)
-            self._run_session(
-                s, self._context(view_manager), parent=is_parent, request=request or RunRequest()
-            )
+            self._run_session(s, self._context(view_manager), request=request or RunRequest())
         except StopExecution:
-            if is_parent and not s.reused and not s.ran:
+            if not s.ran:
                 # Nothing ran: left behind, the session would be listed and counted as
                 # running for ever.
                 shutil.rmtree(s.prefix, ignore_errors=True)
             raise
         finally:
-            if is_parent:
-                # The final in-memory state of every job, then a failure for each run left
-                # unfinished (the run was killed, a job never reported), so none is shown
-                # running for ever.
-                for job in s.jobs:
-                    jobjournal.record_job(job)
-                    if not job.state.is_done():
-                        jobjournal.record_reconciled(job, **RECONCILED)
+            # The final in-memory state of every job, then a failure for each run left
+            # unfinished (the run was killed, a job never reported), so none is shown
+            # running for ever.
+            for job in s.jobs:
+                jobjournal.record_job(job)
+                if not job.state.is_done():
+                    jobjournal.record_reconciled(job, **RECONCILED)
+            try:
+                ws.db.reconcile_running_jobs(s.name, **RECONCILED)
+            except Exception:
+                logger.exception("Failed to reconcile non-terminal jobs for session %s", s.name)
+            jobjournal.close()
+            # A job writes under the session it runs in: an earlier one when a session reruns
+            # jobs in place, or one a batch launched.  Each is packed again.
+            for name in sorted({s.name} | {j.workspace.session or s.name for j in s.jobs}):
                 try:
-                    ws.db.reconcile_running_jobs(s.name, **RECONCILED)
+                    JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
                 except Exception:
-                    logger.exception("Failed to reconcile non-terminal jobs for session %s", s.name)
-                jobjournal.close()
-                for name in journal_sessions:
-                    try:
-                        JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
-                    except Exception:
-                        logger.exception("Failed to index the journal of session %s", name)
+                    logger.exception("Failed to index the journal of session %s", name)
             if journal_env is None:
                 os.environ.pop(jobjournal.JOURNAL_ENV, None)
             else:
@@ -428,21 +415,14 @@ class Engine:
             view = view_manager.finish()
             if view is not None:
                 ws.register_view(view)
-        if is_parent and not s.reused:
+        if s.parent is None:
             try:
                 config.pluginmanager.hook.canary_sessionfinish(session=s)
             except Exception:
                 logger.exception("canary_sessionfinish failed for session %s", s.name)
-            s.save()
+        s.save()
         logger.trace(f"execute: session {s.name} returncode={s.returncode}")
         return s
-
-    def build_jobs(self, specs: list["JobSpec"], session_dir: Path) -> list[Job]:
-        """Construct jobs for *specs*; nested processes refresh masked jobs from lock files."""
-        jobs = construct_jobs(self.workspace, specs, session_dir)
-        if self.workspace.canary_level != 0:
-            refresh_masked_jobs(jobs)
-        return jobs
 
     def _select(self, jobs: list[Job], *, only: str) -> None:
         """Apply runtime selection rules; masks jobs in place and resets unmasked ones."""
@@ -456,9 +436,7 @@ class Engine:
         logger.trace(f"runtime selection: only={only} session timeout={timeout}")
         selector.run()
 
-    def _retarget(
-        self, jobs: list[Job], session_dir: Path, *, inplace: bool, reused: bool
-    ) -> list[Job]:
+    def _retarget(self, jobs: list[Job], session_dir: Path, *, inplace: bool) -> list[Job]:
         """Return the unmasked jobs, moved into *session_dir* unless running in place.
 
         At this point jobs have been reconstructed and, if previous results exist,
@@ -473,17 +451,12 @@ class Engine:
                 if not job.workspace.dir.exists():
                     raise RuntimeError(f"{job}: requested to run in place but results do not exist")
             else:
-                old_dir = job.workspace.dir
-                job.workspace.root = session_dir
-                job.workspace.session = session_dir.name
-                replace_session_dir_variables(job, old=old_dir, new=job.workspace.dir)
-                if reused:
-                    assert job.workspace.session == session_dir.name, f"{job}: unexpected workspace"
+                move_to_session(job, session_dir)
             ready.append(job)
         return ready
 
     def _run_session(
-        self, session: Session, context: ExecutionContext, *, parent: bool, request: RunRequest
+        self, session: Session, context: ExecutionContext, *, request: RunRequest
     ) -> None:
         """Run the runnable jobs of *session* through the ``canary_runtests`` hooks."""
         session.prefix.mkdir(parents=True, exist_ok=True)
@@ -505,12 +478,10 @@ class Engine:
             exit_code = 0 if request.empty_ok else notests_exit_status
             raise StopExecution("no jobs to run", exit_code=exit_code)
 
-        parent_session = parent
         starting_dir = os.getcwd()
         try:
             session.started_on = datetime.datetime.now()
-            if parent_session:
-                session.save()
+            session.save()
             os.chdir(str(session.prefix))
             canary_runtests(runner=runner)
         except Exception as exc:
@@ -521,8 +492,7 @@ class Engine:
             os.chdir(starting_dir)
             # A crash leaves its jobs unfinished (their bits say so); it is never a pass.
             session.returncode = runner.returncode or (1 if session.error else 0)
-            if parent_session:
-                session.save()
+            session.save()
 
     def _context(self, view_manager: ViewManager) -> ExecutionContext:
         """Return the context a backend runs a session with (see :class:`ExecutionContext`)."""
@@ -538,6 +508,14 @@ class Engine:
         return ExecutionContext(
             root=ws.root, sessions_dir=ws.sessions_dir, cache_dir=ws.cache_dir, record=record
         )
+
+
+def move_to_session(job: Job, session_dir: Path) -> None:
+    """Put *job* in the session at *session_dir*, at the same path in it."""
+    old_dir = job.workspace.dir
+    job.workspace.root = session_dir
+    job.workspace.session = session_dir.name
+    replace_session_dir_variables(job, old=old_dir, new=job.workspace.dir)
 
 
 def replace_session_dir_variables(job: Job, *, old: Path, new: Path) -> None:
@@ -558,12 +536,6 @@ def replace_session_dir_variables(job: Job, *, old: Path, new: Path) -> None:
             variables[key] = new_s
         elif value.startswith(old_s + os.pathsep):
             variables[key] = new_s + value[len(old_s) :]
-
-
-def _new_session_name() -> str:
-    """Return a filesystem-safe, timestamped session name."""
-    now = datetime.datetime.now()
-    return now.isoformat(timespec="microseconds").replace(":", "-")
 
 
 class _PhaseTrackingSink:

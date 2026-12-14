@@ -484,8 +484,6 @@ class ResourceQueueExecutor:
             live_reporting = False
         if "CANARY_LIVE" in os.environ and not boolean(os.environ["CANARY_LIVE"]):
             live_reporting = False
-        elif int(os.getenv("CANARY_LEVEL", "0")) > 0:
-            live_reporting = False
         elif os.getenv("CANARY_MAKE_DOCS"):
             live_reporting = False
         return live_reporting

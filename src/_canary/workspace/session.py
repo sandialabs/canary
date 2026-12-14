@@ -32,7 +32,9 @@ class Session:
     prefix: Path
     measurements: Measurements = dataclasses.field(default_factory=Measurements)
     job_ids: list[str] = dataclasses.field(default_factory=list)
-    reused: bool = False  # True if this session reuses an existing session directory
+    #: The job that launched this session (``{"session": ..., "job": ...}``), if a job of
+    #: the same workspace did; a session without one is a root, the run a user started.
+    parent: dict[str, str] | None = None
 
     returncode: int = dataclasses.field(init=False, default=-1)
     #: Why the session stopped before its jobs finished (an exception canary raised), if it did.
@@ -100,6 +102,7 @@ class Session:
         finished = self.state != "running"
         return {
             "name": self.name,
+            "parent": self.parent,
             "state": self.state,
             "root_at_creation": str(self.prefix.parent.parent.parent),
             "returncode": self.returncode if finished else None,
@@ -156,6 +159,12 @@ class Session:
     @property
     def cases(self) -> list["Job"]:
         return self.jobs
+
+
+def new_session_name() -> str:
+    """A filesystem-safe name for a new session: the time, to the microsecond."""
+    now = datetime.datetime.now()
+    return now.isoformat(timespec="microseconds").replace(":", "-")
 
 
 def _iso(when: datetime.datetime) -> str | None:

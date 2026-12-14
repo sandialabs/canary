@@ -76,18 +76,15 @@ def test_shutdown_runs_canary_finish_only_after_start(tmp_path, monkeypatch):
     assert not (tmp_path / "finished").exists()
 
 
-@pytest.mark.parametrize("variable", ["CANARY_LEVEL", "CANARY_LEVEL_OVERRIDE"])
-def test_shutdown_runs_canary_finish_only_at_the_top_level(tmp_path, monkeypatch, variable):
-    """A batch, Flux job or job process (CANARY_LEVEL > 0) runs canary_configure but
-    leaves canary_finish to the canary the user ran."""
+def test_a_resumed_process_leaves_canary_finish_to_the_canary_the_user_ran(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("CANARY_LEVEL_OVERRIDE", raising=False)
-    monkeypatch.setenv(variable, "1")
     (tmp_path / "canaryhooks.py").write_text(HOOKS)
     with config.override():
-        ctx = app.bootstrap(app.BootstrapOptions())
-        app.start(ctx)
-        app.shutdown(ctx)
+        app.bootstrap(app.BootstrapOptions())
+        config.save(tmp_path / "config.json")
+        resumed = lifecycle.resume(tmp_path / "config.json")
+        app.start(resumed)
+        app.shutdown(resumed)
     assert (tmp_path / "configured").exists()
     assert not (tmp_path / "finished").exists()
 

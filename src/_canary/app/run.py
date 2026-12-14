@@ -227,27 +227,36 @@ def run(options: RunOptions, *, command: str = "run") -> int:
 
 
 def run_batch(
-    spec_ids: list[str], session: str, workspace: Workspace, *, workers: int | None = None
+    spec_ids: list[str],
+    workspace: Workspace,
+    *,
+    parent: dict[str, str],
+    name: str | None = None,
+    workers: int | None = None,
 ) -> int:
-    """Run exactly the specs *spec_ids* in *workspace*'s existing *session*.
+    """Run exactly the specs *spec_ids* in a new session of *workspace* launched by *parent*.
 
-    What ``canary_hpc.exec`` runs for one batch of a session, with at most *workers* jobs
-    at a time.  The specs' upstreams load (they are in the session) but are masked: they
-    ran, or run, elsewhere.  Every spec runs (``only="all"``).  Returns the session's exit
-    code.
+    What a batch job runs (``canary_hpc.exec``), with at most *workers* jobs at a time.  The
+    specs' upstreams load but are masked: they ran, or run, in other sessions, and are
+    read from the index.  Every spec runs (``only="all"``).  The session is *name* unless a
+    session of that name exists (the batch is run again by hand).  Returns its exit code.
     """
     batch = set(spec_ids)
     specs = workspace.db.load_specs(ids=spec_ids, include_upstreams=True)
     for spec in specs:
         if spec.id not in batch:
             spec.mask = Mask(True, reason="Job not in this batch")
+    if name is not None and (workspace.sessions_dir / name / "session.lock").exists():
+        name = None
     n = len(specs) - len(batch)
-    logger.trace(f"run_batch: session {session}, {len(batch)} job(s), {n} masked upstream(s)")
+    logger.trace(f"run_batch: parent {parent}, {len(batch)} job(s), {n} masked upstream(s)")
     view_cfg = config.get("workspace:view")
     view = ViewSettings(**view_cfg) if view_cfg else ViewSettings.default()
     request = RunRequest(workers=workers)
-    engine = Engine(workspace)
-    return engine.run(specs, session=session, view_t=view, only="all", request=request).returncode
+    session = Engine(workspace).run(
+        specs, view_t=view, only="all", request=request, name=name, parent=parent
+    )
+    return session.returncode
 
 
 def apply_settings(options: RunOptions) -> None:
