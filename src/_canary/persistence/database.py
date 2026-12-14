@@ -83,6 +83,8 @@ class WorkspaceDatabase:
         #: Whether the database is a copy in memory of one this process cannot write.
         self.in_memory = False
         self._noted_behind = False
+        #: Each session's parent and root, which never change once journaled.
+        self._session_keys: dict[str, tuple[dict[str, str] | None, str | None]] = {}
 
     @property
     def connection(self) -> sqlite3.Connection:
@@ -104,6 +106,7 @@ class WorkspaceDatabase:
             self._connection = None
         self._ready = False
         self.in_memory = False
+        self._session_keys.clear()
 
     @classmethod
     def create(cls, path: Path) -> "WorkspaceDatabase":
@@ -814,6 +817,62 @@ class WorkspaceDatabase:
         if found["created"] is None and found["state"] is None:
             return None
         return {key: value or {} for key, value in found.items()}
+
+    def get_sessions(self) -> list[dict[str, Any]]:
+        """Every session the index holds, by name: its ``parent``, ``root_at_creation``,
+        ``argv``, and the ``state``, times, ``returncode`` and ``error`` of its latest state
+        (``state`` is ``running`` for one with none yet)."""
+        self.catch_up()
+        rows = self.connection.execute(
+            "SELECT s.session, s.parent_session, s.parent_job, s.root, s.payload, l.phase, "
+            "l.started_on, l.finished_on, l.returncode, l.error "
+            "FROM sessions AS s LEFT JOIN session_latest AS l ON l.session = s.session "
+            "ORDER BY s.session"
+        ).fetchall()
+        return [
+            {
+                "name": name,
+                "parent": {"session": psession, "job": pjob} if psession else None,
+                "root_at_creation": root,
+                "argv": json.loads(created).get("argv") or [],
+                "state": phase or "running",
+                "started_on": started,
+                "finished_on": finished,
+                "returncode": returncode,
+                "error": error,
+            }
+            for name, psession, pjob, root, created, phase, started, finished, returncode, error in rows
+        ]
+
+    def latest_session(self) -> str | None:
+        """The session that finished last, or ``None`` if none has finished."""
+        self.catch_up()
+        row = self.connection.execute(
+            "SELECT session FROM session_latest WHERE finished_on IS NOT NULL "
+            "ORDER BY finished_on DESC, session DESC LIMIT 1"
+        ).fetchone()
+        return None if row is None else row[0]
+
+    def session_parent(self, name: str) -> dict[str, str] | None:
+        """The job that launched the session *name*, as ``{"session", "job"}``, if one did."""
+        return self._session_key(name)[0]
+
+    def session_root(self, name: str) -> str | None:
+        """The directory that held the workspace when the session *name* was made."""
+        return self._session_key(name)[1]
+
+    def _session_key(self, name: str) -> tuple[dict[str, str] | None, str | None]:
+        # Read for every session at once: a listing asks of each of its rows' sessions.
+        if name not in self._session_keys:
+            self.catch_up()
+            rows = self.connection.execute(
+                "SELECT session, parent_session, parent_job, root FROM sessions"
+            ).fetchall()
+            for session, psession, pjob, root in rows:
+                parent = {"session": psession, "job": pjob} if psession else None
+                self._session_keys[session] = (parent, root)
+            self._session_keys.setdefault(name, (None, None))
+        return self._session_keys[name]
 
     def get_outcome_counts_for_session(self, session: str) -> dict[str, int]:
         """Return ``{status_outcome: count}`` for all results in *session*, counted as

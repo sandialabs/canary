@@ -370,6 +370,12 @@ and ``job_latest_results``, each job's latest run (highest ``attempt``, then the
 state written).  ``status``, ``find``, ``list``, ``log``, the API, the TUI, the HTML report
 and :class:`~_canary.workspace.reconstruction.JobReconstructor` all read through it.
 
+Sessions are read from ``sessions`` and ``session_latest``, never from ``session.lock``:
+the latest finished session (``latest_session``), a session's parent and root (read for
+every session at once and kept, since they never change), ``canary log``, ``canary query
+session(s)``, the API, ``canary runhook canary_sessionfinish`` and the closers.  A
+session's directory is still what names it on the command line.
+
 Each read catches up first.  When every file is already applied it learns so without the
 index's write lock and returns; otherwise it waits at most two seconds for that lock, and a
 reader that finds it held reads the index as it stands and warns, once, that it may be

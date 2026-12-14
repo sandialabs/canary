@@ -331,3 +331,19 @@ def test_a_session_that_ran_nothing_leaves_no_journal(tmp_path):
     assert journal.files(workspace.journal_dir, journal.COMPLETED, session.name) == []
     assert journal.files(workspace.journal_dir, journal.INFLIGHT, session.name) == []
     assert workspace.db.get_session(session.name) is None
+
+
+def test_sessions_are_listed_and_queried_without_their_lock(tmp_path):
+    from _canary.app.queries import session_document
+    from _canary.app.queries import session_history
+
+    workspace, specs = make_workspace(tmp_path, "a")
+    with working_dir(tmp_path), canary.config.override():
+        runner = Engine(workspace)
+        session = runner.execute(runner.prepare(list(specs.values()), only="all"))
+        session.lockfile.unlink()
+        assert workspace.latest_session() == session.name
+        (entry,) = session_history(workspace)
+        assert (entry["name"], entry["state"], entry["returncode"]) == (session.name, "finished", 0)
+        document = session_document(session.name, start=tmp_path)
+        assert document["state"] == "finished" and document["summary"]["total"] == 1

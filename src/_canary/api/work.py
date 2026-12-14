@@ -39,7 +39,6 @@ from _canary.persistence.database import NotASelection
 from _canary.stop import SessionTerminated
 from _canary.stop import StopExecution
 from _canary.util import logging
-from _canary.workspace.session import Session
 
 from .dispatch import Context
 from .dispatch import EndpointRegistry
@@ -101,8 +100,8 @@ def run_result(ctx: Context, session: Callable[[], int]) -> dict[str, Any]:
     data: dict[str, Any] = {"exit_code": exit_code(session)}
     latest = ctx.workspace.latest_session()
     if latest is not None and latest != before:
-        lock = Session.load_lock_data(ctx.workspace.sessions_dir / latest)
-        if error := lock.get("error"):
+        found = ctx.workspace.db.get_session(latest) or {"state": {}}
+        if error := found["state"].get("error"):
             data["session_error"] = error
         counts = ctx.workspace.db.get_outcome_counts_for_session(latest)
         if n := counts.get("PASS_WITH_ERRORS"):

@@ -236,21 +236,9 @@ def print_job_history(
     """``canary log JOB --stat``: each run of each job, oldest first, with the job that
     launched its session."""
     from ..app.queries import job_history
-    from ..workspace.session import Session
 
-    parents: dict[str, Any] = {}
-
-    def parent(session: str) -> Any:
-        if session not in parents:
-            try:
-                parents[session] = Session.load_lock_data(workspace.sessions_dir / session)[
-                    "parent"
-                ]
-            except (OSError, ValueError, KeyError):
-                parents[session] = None
-        return parents[session]
-
-    histories = {}
+    histories: dict[str, list[dict[str, Any]]] = {}
+    parent = workspace.db.session_parent
     for testspec in testspecs:
         runs = job_history(testspec, start=workspace.root)
         histories[testspec] = [run | {"parent": parent(run["session"])} for run in runs]

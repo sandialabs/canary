@@ -344,8 +344,8 @@ def close_sessions(batches: "Sequence[BatchJob]") -> None:
                 continue
             prefix = batch.jobs[0].workspace.root
             try:
-                if (prefix / "session.lock").exists():
-                    workspace = workspace or Workspace.load(start=prefix)
+                workspace = workspace or Workspace.load(start=batch.workspace.root)
+                if workspace.db.get_session(batch.child_session) is not None:
                     if not crash(workspace.db, prefix, "its batch ended before it did"):
                         continue
                 else:

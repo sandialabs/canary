@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Callable
@@ -45,22 +44,12 @@ def source_remapper(workspace: Workspace) -> Callable[[str | Path, str | None], 
     """
     rules = [(rule["from"], rule["to"]) for rule in config.get("paths:remap") or []]
     anchor = workspace.root.parent
-    roots: dict[str, str | None] = {}
-
-    def root_of(session: str) -> str | None:
-        if session not in roots:
-            lock = workspace.sessions_dir / session / "session.lock"
-            try:
-                roots[session] = json.loads(lock.read_text()).get("root_at_creation")
-            except (OSError, ValueError):
-                roots[session] = None
-        return roots[session]
 
     def remap(path: str | Path, session: str | None) -> str:
         for old, new in rules:
             if (moved := rebase(path, old, new)) is not None:
                 return moved
-        if session and (root := root_of(session)) and Path(root) != anchor:
+        if session and (root := workspace.db.session_root(session)) and Path(root) != anchor:
             if (moved := rebase(path, root, anchor)) is not None:
                 return moved
         return str(path)

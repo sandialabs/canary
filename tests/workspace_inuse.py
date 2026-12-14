@@ -179,24 +179,25 @@ def test_a_session_whose_canary_was_killed_is_closed_by_the_next_command(tmp_pat
     assert {job["name"]: job["status"]["outcome"] for job in status}["slow"] == "INTERRUPTED"
 
 
-def _session(workspace, name, *, parent=None, writer=None):
-    """A session left running, journaled in a file named for *writer*'s pid."""
+def _session(workspace, name, *, parent=None, writer=None, phase="running"):
+    """A session at *phase*, journaled in a file named for *writer*'s pid (this process's
+    by default, which is alive)."""
     from _canary.core import jobrecords
     from _canary.util import journal
 
-    (workspace.sessions_dir / name).mkdir(parents=True)
+    (workspace.sessions_dir / name).mkdir(parents=True, exist_ok=True)
     lock = {"name": name, "state": "running", "parent": parent}
     (workspace.sessions_dir / name / "session.lock").write_text(json.dumps(lock))
-    if writer is not None:
-        state = dict(started_on=None, finished_on=None, returncode=None, error=None)
-        records = [
-            jobrecords.session_created(name, parent=parent, root=str(workspace.root.parent)),
-            jobrecords.session_state(name, phase="running", authority=jobrecords.OBSERVER, **state),
-        ]
-        folder = workspace.journal_dir / "inflight" / name
-        folder.mkdir(parents=True)
-        text = "".join(journal.dumps(record) + "\n" for record in records)
-        (folder / f"{journal.host_id()}~{writer}~1.jsonl").write_text(text)
+    state = dict(started_on=None, finished_on=None, returncode=None, error=None)
+    records = [
+        jobrecords.session_created(name, parent=parent, root=str(workspace.root.parent)),
+        jobrecords.session_state(name, phase=phase, authority=jobrecords.OBSERVER, **state),
+    ]
+    folder = workspace.journal_dir / "inflight" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    text = "".join(journal.dumps(record) + "\n" for record in records)
+    pid = os.getpid() if writer is None else writer
+    (folder / f"{journal.host_id()}~{pid}~{phase}.jsonl").write_text(text)
 
 
 def _dead_pid():
@@ -226,6 +227,6 @@ def test_a_session_a_batch_launched_is_left_while_its_parent_runs(tmp_path):
     _session(workspace, parent)
     _session(workspace, child, parent={"session": parent, "job": "b"}, writer=_dead_pid())
     assert workspace.close_dead_sessions() == []
-    lock = workspace.sessions_dir / parent / "session.lock"
-    lock.write_text(json.dumps({"name": parent, "state": "crashed"}))
+    (workspace.sessions_dir / parent / "session.lock").unlink()
+    _session(workspace, parent, phase="crashed")
     assert workspace.close_dead_sessions() == [child]

@@ -108,9 +108,8 @@ def test_session_to_lock_data_lists_jobs_by_id_and_name(tmp_path: Path) -> None:
 
 
 def test_session_to_lock_data_includes_argv_and_config(tmp_path: Path, monkeypatch) -> None:
-    session = make_session(tmp_path)
-
     monkeypatch.setattr("sys.argv", ["canary", "run", "default"])
+    session = make_session(tmp_path)
 
     data = session.to_lock_data()
 

@@ -61,6 +61,8 @@ class Session:
     #: The command and the options the session was asked to run with.
     request: dict[str, Any] = dataclasses.field(default_factory=dict)
     environment: dict[str, Any] = dataclasses.field(default_factory=lambda: _environment())
+    #: The command that started the session (:func:`command_line`).
+    argv: list[str] = dataclasses.field(default_factory=lambda: command_line())
     #: Whether its ``session.created`` record is written: once, the first time it is saved.
     created_journaled: bool = dataclasses.field(init=False, default=False, repr=False)
 
@@ -111,7 +113,7 @@ class Session:
             "excluded": dict(self.excluded),
             "request": {**self.request, **({"only": self.only} if self.only else {})},
             "environment": self.environment,
-            "argv": command_line(),
+            "argv": self.argv,
             "config": SESSION_CONFIG_FILE,
         }
 

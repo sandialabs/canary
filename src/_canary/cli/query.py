@@ -708,6 +708,7 @@ def _exec_session(args: argparse.Namespace) -> int:
     from ..util.query_data import print_json
     from ..util.query_data import print_query_paths
     from ..util.query_data import query_json
+    from ..workspace.session import lock_from_index
     from ..workspace.workspace import Workspace
 
     workspace = Workspace.load()
@@ -720,10 +721,9 @@ def _exec_session(args: argparse.Namespace) -> int:
     ):
         return _exec_session_expand(workspace, session_dir, args)
 
-    lockfile = session_dir / "session.lock"
-    if not lockfile.exists():
-        raise FileNotFoundError(lockfile)
-    data = json.loads(lockfile.read_text())
+    data = lock_from_index(workspace.db, session_dir.name)
+    if data is None:
+        raise FileNotFoundError(session_dir / "session.lock")
 
     if args.list_keys:
         print_query_paths(list_json_object_paths(data, args.path))
@@ -731,8 +731,7 @@ def _exec_session(args: argparse.Namespace) -> int:
 
     result = query_json(data, args.path)
     if getattr(args, "missing_inputs", False):
-        session_name = data.get("name", session_dir.name)
-        rows = db_results_for_session(workspace, session_name)
+        rows = db_results_for_session(workspace, session_dir.name)
         from ..app.paths import source_remapper
         from ..app.query_helpers import missing_inputs
 
@@ -754,11 +753,7 @@ def _exec_session_expand(
     from ..app.query_helpers import row_to_job_entry
     from ..util.query_data import print_json
 
-    lockfile = session_dir / "session.lock"
-    if not lockfile.exists():
-        raise FileNotFoundError(lockfile)
-    session_data = json.loads(lockfile.read_text())
-    session_name = session_data.get("name", session_dir.name)
+    session_name = session_dir.name
     predicate = parse_where(args.where) if args.where else None
     digest = getattr(args, "digest", False)
     watch_interval = getattr(args, "watch", None)

@@ -778,6 +778,7 @@ if __name__ == '__main__':
         session = Engine(workspace).run(specs, only="all")
         session.add_measurement("persisted", 7)
         session.save()
+        ran = session.load_lock_data(session.prefix)
 
         calls: list[tuple[str, list[str], int | None]] = []
 
@@ -804,6 +805,9 @@ if __name__ == '__main__':
     assert rc == 0
     assert calls == [(session.name, ["case"], 7)]
     assert saved["measurements"] == {"persisted": 7, "replayed": 1}
+    # The replay keeps what the run was asked and where it ran.
+    for key in ("argv", "environment", "request", "parent", "jobs"):
+        assert saved[key] == ran[key], key
 
 
 def test_tree():
@@ -2529,10 +2533,13 @@ def test_batch_timings_fallback_no_batch_dir(setup):
 def _launched_by_a_batch(workspace, session: str, batch: str | None):
     """Make *session* one that *batch* of session ``s0`` launched (none if *batch* is
     ``None``), and return the batch's directory."""
-    lockfile = workspace.sessions_dir / session / "session.lock"
-    data = json.loads(lockfile.read_text())
-    data["parent"] = None if batch is None else {"session": "s0", "job": batch}
-    lockfile.write_text(json.dumps(data))
+    from _canary.core import jobjournal
+    from _canary.core import jobrecords
+
+    created = (workspace.db.get_session(session) or {}).get("created") or {}
+    created["parent"] = None if batch is None else {"session": "s0", "job": batch}
+    record = jobrecords.session_created(session, **{"root": "", **created})
+    jobjournal.append(jobjournal.writer(workspace.journal_dir), [record])
     batch_dir = workspace.sessions_dir / "s0" / (batch or "")[:7]
     if batch is None:
         shutil.rmtree(workspace.sessions_dir / "s0", ignore_errors=True)

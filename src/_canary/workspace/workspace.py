@@ -510,12 +510,15 @@ class Workspace:
                 logger.warning(f"Failed to close session {name}", exc_info=True)
         return closed
 
+    def _running(self, name: str) -> bool:
+        found = self.db.get_session(name)
+        return found is not None and (found["state"].get("phase") or "running") == "running"
+
     def _close_if_dead(self, name: str) -> bool:
         from ..core import jobjournal
         from ..persistence.journal_index import JournalIndex
         from ..util import journal
         from .session import crash
-        from .session import read_lock
 
         here = journal.host_id() + journal.SEP
         mine = [
@@ -525,14 +528,12 @@ class Workspace:
         ]
         if not mine or not all(journal.writer_gone(file) for file in mine):
             return False
-        lock = read_lock(self.sessions_dir / name) or {}
-        if lock.get("state") != "running":
-            return False
-        parent = lock.get("parent")
-        if isinstance(parent, dict) and parent.get("session"):
-            if (read_lock(self.sessions_dir / parent["session"]) or {}).get("state") == "running":
-                return False
         reason = "canary exited before the session ended"
+        if not self._running(name):
+            crash(self.db, self.sessions_dir / name, reason)  # renders a lock left running
+            return False
+        if (parent := self.db.session_parent(name)) and self._running(parent["session"]):
+            return False
         n = self.db.reconcile_running_jobs(name, outcome="INTERRUPTED", reason=reason)
         closed = crash(self.db, self.sessions_dir / name, reason)  # not if another closer did
         jobjournal.close(name)
@@ -620,17 +621,7 @@ class Workspace:
         Sessions still running (or that never finished) are skipped, so concurrent runs
         from different terminals don't hide each other's finished results.
         """
-        latest: tuple[str, str] | None = None
-        for lockfile in self.sessions_dir.glob("*/session.lock"):
-            try:
-                finished = json.loads(lockfile.read_text())["finished_on"]
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
-            if not isinstance(finished, str):
-                continue  # still running
-            if latest is None or (finished, lockfile.parent.name) > latest:
-                latest = (finished, lockfile.parent.name)
-        return None if latest is None else latest[1]
+        return self.db.latest_session()
 
     def info(self) -> dict[str, Any]:
         """Returns summary information about the workspace.

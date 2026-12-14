@@ -419,9 +419,17 @@ def test_set_workspace_dir_supports_relocated_workspace_dir(tmp_path):
 
 
 def _finished_session(ws: Workspace, name: str, finished_on: str | None) -> None:
+    from _canary.core import jobjournal
+    from _canary.core import jobrecords
+
     (ws.sessions_dir / name).mkdir(parents=True)
-    lock = {"name": name, "finished_on": finished_on}
-    (ws.sessions_dir / name / "session.lock").write_text(json.dumps(lock))
+    phase = "running" if finished_on is None else "finished"
+    state = dict(phase=phase, started_on=None, finished_on=finished_on, returncode=0, error=None)
+    records = [
+        jobrecords.session_created(name, parent=None, root=str(ws.root.parent)),
+        jobrecords.session_state(name, authority=jobrecords.OBSERVER, **state),
+    ]
+    jobjournal.append(jobjournal.writer(ws.journal_dir), records)
 
 
 def test_latest_session_is_the_one_that_finished_last(tmp_path):

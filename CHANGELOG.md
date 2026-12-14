@@ -74,6 +74,10 @@ Breaking changes:
 
 Other changes:
 
+- **canary reads sessions from the index, not `session.lock`.**  `latest` no longer reads
+  every session's lock, nor `status --json` a lock per job.  `canary runhook
+  canary_sessionfinish` replays the session's own jobs, command and environment, which it
+  replaced with every job of the workspace and its own command.
 - **Sessions are journaled like jobs, and `session.lock` is rendered from their records**
   (same name and format).  A session closed as crashed, by the next `canary run` or by its
   batch, now shows the summary of its jobs.  A session that ran nothing leaves no journal.

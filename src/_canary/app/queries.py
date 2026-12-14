@@ -20,6 +20,7 @@ from typing import Any
 from typing import TypedDict
 
 from ..core.jobspec import short_id
+from ..workspace.session import lock_from_index
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
 from .query_helpers import clean
@@ -136,18 +137,16 @@ def session_document(session: str, start: Path | str | None = None) -> dict[str,
         "result_count": len(jobs),
         "outcome_counts": ws.db.get_outcome_counts_for_session(session),
     }
-    if (lockfile := ws.sessions_dir / session / "session.lock").exists():
-        lock = clean(json.loads(lockfile.read_text()))
-        document.update({k: v for k, v in lock.items() if k not in document})
+    if (lock := lock_from_index(ws.db, session)) is not None:
+        document.update({k: v for k, v in clean(lock).items() if k not in document})
     document["jobs"] = jobs
     return document
 
 
 def session_summaries(start: Path | str | None = None) -> list[dict[str, Any]]:
-    """Every session's summary (``canary query sessions``), oldest first."""
+    """Every session's summary (``canary query sessions``), by name."""
     ws = Workspace.load(start) if start else Workspace.load()
-    summaries = (session_summary(ws, d) for d in sorted(ws.sessions_dir.iterdir()))
-    return [s for s in summaries if s is not None]
+    return [session_summary(ws, session) for session in _sessions(ws)]
 
 
 def session_history(ws: Workspace) -> list[dict[str, Any]]:
@@ -155,21 +154,15 @@ def session_history(ws: Workspace) -> list[dict[str, Any]]:
     with its ``state`` and ``duration`` in seconds.
 
     ``state`` is ``running`` until the session finishes, then ``finished``, or ``crashed`` if
-    canary raised an exception that stopped it.  A session that never started sorts first.
+    canary raised an exception that stopped it, or was found dead.  A session that never
+    started sorts first.
     """
     from datetime import datetime
 
     history: list[dict[str, Any]] = []
-    if not ws.sessions_dir.is_dir():
-        return history
-    for path in ws.sessions_dir.iterdir():
-        if (entry := session_summary(ws, path)) is None:
-            continue
+    for session in _sessions(ws):
+        entry = session_summary(ws, session) | {"state": session["state"]}
         started, finished = entry.get("started_on"), entry.get("finished_on")
-        if entry.get("error"):
-            entry["state"] = "crashed"
-        else:
-            entry["state"] = "finished" if finished else "running"
         entry["duration"] = (
             (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
             if started and finished
@@ -177,6 +170,12 @@ def session_history(ws: Workspace) -> list[dict[str, Any]]:
         )
         history.append(entry)
     return sorted(history, key=lambda entry: (entry.get("started_on") or "", entry["name"]))
+
+
+def _sessions(ws: Workspace) -> list[dict[str, Any]]:
+    """The sessions of the index whose directory is still there."""
+    present = {p.name for p in ws.sessions_dir.iterdir()} if ws.sessions_dir.is_dir() else set()
+    return [s for s in ws.db.get_sessions() if s["name"] in present]
 
 
 def lookup(data: Any, path: str) -> Any:

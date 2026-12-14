@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 """Workspace result helpers shared by ``canary query``, the app's query functions and plugins."""
 
-import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,7 +11,6 @@ from typing import Callable
 
 from ..core.status import Outcome
 from ..util.query_data import parse_query
-from ..workspace.session import Session
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
 from .failure_analysis import failure_signature_for_row
@@ -56,10 +54,7 @@ def row_exec_dir(workspace: Workspace, row: dict[str, Any]) -> Path:
     anchor = workspace.root.parent
     if Path(row["workspace"]).is_absolute():
         # Recorded absolute: remap it from the root the session was created under.
-        try:
-            root_at_creation = Session.load_lock_data(session_dir).get("root_at_creation")
-        except FileNotFoundError:
-            root_at_creation = None
+        root_at_creation = workspace.db.session_root(row["session"])
         return Path(
             remap_path(row["workspace"], root_at_creation=root_at_creation, current_root=anchor)
         )
@@ -442,12 +437,9 @@ def _launcher_record(
 
 
 def _launcher(workspace: Workspace, session: str) -> dict[str, Any] | None:
-    try:
-        parent = Session.load_lock_data(workspace.sessions_dir / session)["parent"]
-        row = workspace.db.get_result(parent["job"], parent["session"])
-    except (OSError, ValueError, KeyError, TypeError):
+    if (parent := workspace.db.session_parent(session)) is None:
         return None
-    if row is None:
+    if (row := workspace.db.get_result(parent["job"], parent["session"])) is None:
         return None
     measurements = row.get("measurements")
     return {"timekeeper": vars(row["timekeeper"]), **(measurements.data if measurements else {})}
@@ -620,32 +612,24 @@ def _measurements(measurements: Any) -> dict[str, Any]:
     return dict(data) if isinstance(data, dict) else {}
 
 
-def session_summary(workspace: Workspace, session_dir: Path) -> dict[str, Any] | None:
-    """One line of ``canary query sessions``: *session_dir*'s run and outcome counts.
-
-    ``None`` if *session_dir* is not a session (no ``session.lock``).
-    """
-    if not session_dir.is_dir():
-        return None
-    lockfile = session_dir / "session.lock"
-    if not lockfile.exists():
-        return None
-    session_data = json.loads(lockfile.read_text())
-    session_name = session_data.get("name", session_dir.name)
-
-    counts = db_outcome_counts_for_session(workspace, session_name)
-    total = sum(counts.values())
-
+def session_summary(workspace: Workspace, session: dict[str, Any]) -> dict[str, Any]:
+    """One line of ``canary query sessions``: the run of *session* (a row of
+    :meth:`~_canary.persistence.database.WorkspaceDatabase.get_sessions`) and its outcome
+    counts."""
+    counts = db_outcome_counts_for_session(workspace, session["name"])
+    keys = (
+        "name",
+        "parent",
+        "root_at_creation",
+        "started_on",
+        "finished_on",
+        "returncode",
+        "error",
+        "argv",
+    )
     return {
-        "name": session_name,
-        "parent": session_data.get("parent"),
-        "started_on": session_data.get("started_on"),
-        "finished_on": session_data.get("finished_on"),
-        "returncode": session_data.get("returncode"),
-        "error": session_data.get("error"),
-        "argv": session_data.get("argv", []),
-        "root_at_creation": session_data.get("root_at_creation"),
-        "job_count": total,
+        **{key: session[key] for key in keys},
+        "job_count": sum(counts.values()),
         "outcomes": counts,
     }
 

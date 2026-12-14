@@ -162,16 +162,27 @@ def _result_rows_for_request(
 
 def _load_stored_session(workspace: Workspace, session: str) -> Session:
     session_dir = resolve_session_dir(workspace, session)
-    lock_data = Session.load_lock_data(session_dir)
-    job_ids = lock_data.get("job_ids", [])
-    loaded = workspace.load_jobs(job_ids)
-    stored = Session(name=lock_data.get("name", session_dir.name), jobs=loaded, prefix=session_dir)
-    stored.job_ids = job_ids or [job.id for job in loaded]
-    stored.measurements = Measurements(lock_data.get("measurements", {}))
-    stored.returncode = lock_data.get("returncode", stored.returncode)
-    stored.error = lock_data.get("error")
-    stored.started_on = _parse_datetime(lock_data.get("started_on"))
-    stored.finished_on = _parse_datetime(lock_data.get("finished_on"))
+    found = workspace.db.get_session(session_dir.name)
+    if found is None:
+        raise FileNotFoundError(f"{session_dir.name}: no such session in the workspace's journal")
+    created, state = found["created"], found["state"]
+    ids = [row["id"] for row in workspace.db.get_results_for_session(session_dir.name)]
+    stored = Session(
+        name=session_dir.name,
+        jobs=workspace.load_jobs(ids) if ids else [],
+        prefix=session_dir,
+        parent=created.get("parent"),
+        excluded=created.get("excluded") or {},
+        request=created.get("request") or {},
+        environment=created.get("environment") or {},
+        argv=created.get("argv") or [],
+    )
+    stored.measurements = Measurements(state.get("measurements") or {})
+    if state.get("returncode") is not None:
+        stored.returncode = state["returncode"]
+    stored.error = state.get("error")
+    stored.started_on = _parse_datetime(state.get("started_on"))
+    stored.finished_on = _parse_datetime(state.get("finished_on"))
     stored.created_journaled = True  # what it was asked is the run's, not this replay's
     return stored
 
