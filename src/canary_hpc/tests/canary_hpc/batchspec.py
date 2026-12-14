@@ -470,7 +470,7 @@ def test_submit_batch_uses_default_scheduler_name(tmp_path):
         config.options.hpc_batch_name = "canary.{batch_short_id}"
         jobspec = _capture_submitted_jobspec(tmp_path, batch.jobs, batch=batch)
 
-    assert jobspec.name == f"canary.{batch.id[:7]}"
+    assert jobspec.name == f"canary.{batch.short_id}"
 
 
 def test_submit_batch_renders_custom_scheduler_name(tmp_path):
@@ -483,7 +483,7 @@ def test_submit_batch_renders_custom_scheduler_name(tmp_path):
         config.options.hpc_batch_name = "mr-{batch_short_id}-{job_count}-{backend}"
         jobspec = _capture_submitted_jobspec(tmp_path, batch.jobs, batch=batch)
 
-    assert jobspec.name == f"mr-{batch.id[:7]}-2-dummy"
+    assert jobspec.name == f"mr-{batch.short_id}-2-dummy"
 
 
 def test_submit_batch_name_rejects_unknown_field(tmp_path):

@@ -118,18 +118,22 @@ Replacing the backend
 ---------------------
 
 The HPC plugin implements ``canary_session_jobs``. It groups the jobs of a root
-session into batches and returns a job for each, which names the jobs it runs
-(``JobSpec.runs``) and waits after the batches it depends on. Core runs those jobs
+session into batches and returns a meta job for each (``JobSpec.meta``), whose id is the
+backend's name and the sha256 of its jobs' sorted ids (``slurm-3f2a91c…``), which keeps
+its jobs in its ``hpc`` attributes and waits after the batches it depends on. Core runs those jobs
 with its own executor, and the plugin's ``canary_runtest_launcher`` gives each a
 launcher that writes the batch's directory, submits it and waits for the
 scheduler. Each batch runs ``python3 -m canary_hpc.exec``, which runs
 ``app.run_batch`` in a new session whose parent is the batch's job. That session
 runs the same per-job hooks with its own executor and a batch-local resource pool.
-Per-job hooks run for the batch's job too; a hook can tell it by its ``runs``.
+Per-job hooks run for the batch's job too; a hook can tell it by ``spec.meta``.
 
-Core knows nothing of batches: a job with ``runs`` is shown as the latest runs of
-those jobs (``engine.jobs.expand_runs``) in the summary, reporters, the exit code
-and the view, and the index's ``job_latest_results`` and ``results`` leave it out.
+Core knows nothing of batches: a meta job runs like any job but is reported as the latest
+runs of the jobs of the sessions it launched (``engine.jobs.expand_meta``) in the summary,
+reporters and the view, and the index's ``job_latest_results`` and ``results`` leave it
+out.  ``canary status <id>``, ``canary log <id>`` and ``canary query job <id>`` find it like
+any job; ``canary status slurm`` lists every Slurm batch with its jobs.  The plugin journals
+the jobs a batch never started.
 
 The distributed and Flux plugins still replace ``canary_runtests``: each receives
 the ``Runner`` (the jobs plus an

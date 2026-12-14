@@ -28,24 +28,34 @@ Breaking changes:
 - **An HPC or distributed batch runs its jobs in a session of its own.**  The jobs'
   directories and results are in that session, whose `session.lock` names the batch as its
   `parent`; the batch's directory is in the session that submitted it,
-  `sessions/<session>/<batch-id-prefix>/` (it was under `hpc.batches/` or `dist.batches/`),
+  `sessions/<session>/<batch-short-id>/` (it was under `hpc.batches/` or `dist.batches/`),
   and `batch.lock` names the batch's session as `child_session`.  `meta.json` is
   `batches.json`.  Running `submit.sh` or `python3 -m canary_hpc.exec BATCH_DIR` again makes
   another session.  A session a batch launched runs no `canary_sessionstart` or
   `canary_sessionfinish`, as before.
-- **An HPC batch is a job of the session that submits it.**  Its directory,
-  `sessions/<session>/<batch-id-prefix>/`, holds the batch's `testcase.lock`, whose spec
-  names the jobs it `runs`, in place of `batch.lock`; the batch's record is that job's
-  `batch` measurement, which `canary query batch` prints as before, and its last output time
-  its `last_activity` measurement.  The session lists its batches as its jobs while they
+- **An HPC batch is a job of the session that submits it.**  Its id is the backend's name
+  and the sha256 of its jobs' sorted ids (`slurm-3f2a91c...`; it was a random UUID), so the
+  same jobs batched again are another run of the same batch.  Its directory,
+  `sessions/<session>/slurm-3f2a91c/`, holds the batch's `testcase.lock`, a meta job's
+  (`spec.meta`) whose `hpc` attributes name its jobs, in place of `batch.lock`; the batch's
+  record is that job's `batch` measurement and its last output time its `last_activity`
+  measurement.  The session lists its batches as its jobs while they
   run, and the jobs they ran once it ends; `canary status`, the summary, reporters, the
   exit code and `canary query jobs --session` show the jobs the batches ran, and the jobs of
   a batch `--fail-fast` stopped before it started as `INTERRUPTED`.  Per-job hooks
   (`canary_runteststart`, `canary_runtest_finish`, ...) run for a batch's job too, in the
-  submitting canary; a hook can tell it by `case.spec.runs`.  Batches are submitted by
+  submitting canary; a hook can tell it by `case.spec.meta`.  Batches are submitted by
   canary's own executor, at most `--workers` at a time (10 by default, as before).  A plugin
   that batches implements the new `canary_session_jobs` hook rather than `canary_runtests`.  `TestBatch` is
   `BatchJob`, and the old name still imports.  A distributed batch keeps `batch.lock`.
+- **`canary hpc log`, `canary query batch` and `canary query batches` are removed.**  A
+  batch is found like any job: `canary status slurm` lists every Slurm batch, each run with
+  its jobs beneath it; `canary log BATCH_ID` prints its output and `--stat` its runs; and
+  `canary query job BATCH_ID measurements.batch` prints its record.  A batch is named by its
+  backend and the sha256 of its sorted job ids (`slurm-1f3a9c2…`), so the same jobs give the
+  same id; its directory is `sessions/<session>/<backend>-<7 hex>/`.  The event log of the
+  canary a batch ran is its directory's `canary-events.log` (it was
+  `.canary/logs/canary.<batch>.log`), and `canary log --events BATCH_ID` prints it.
 - **`canary exec` is removed.**  `canary_flux.exec` runs its jobs through `app.exec_job`
   as before.  To see what a hook logs while jobs run, use `canary log --events`.
 - **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**
@@ -87,9 +97,6 @@ Other changes:
   with it is skipped.  It was vvtest's 63, which Canary counted as a failure, and a job
   depending on it with `result="skip"` was blocked.  A script that exits with a literal `63`
   still fails.
-- **`canary hpc log` with no batch ID** prints the log of the latest batched session's
-  batch, or lists that session's batches if it ran several.  It failed with `No batch
-  matching None`.
 - **`canary config set` and `-c PATH:VALUE` read a YAML flow-style list or mapping,** as a
   configuration file writes it: `canary config set plugins "[myplug]"`.  Values were read as
   JSON only, so `[myplug]` stayed a string and failed validation.  Bare words, such as

@@ -12,6 +12,7 @@ import pytest
 
 from _canary.persistence.database import NotASelection
 from _canary.persistence.database import WorkspaceDatabase
+from _canary.persistence.database import prefix_upper_bound
 from _canary.testing import generate_random_jobs
 from _canary.testing import generate_random_jobspecs
 
@@ -658,3 +659,11 @@ def test_summary_results_leave_out_measurements_and_records(db: WorkspaceDatabas
             }
             assert row["status"].outcome == full[id]["status"].outcome
             assert row["timekeeper"].duration() == full[id]["timekeeper"].duration()
+
+
+@pytest.mark.parametrize("prefix", ["3f", "ff", "slurm", "slurm-3f2a", "flux.sh-"])
+def test_prefix_upper_bound_ends_the_range_of_the_ids_that_start_with_a_prefix(prefix):
+    bound = prefix_upper_bound(prefix)
+    ids = [prefix, prefix + "0", prefix + "f" * 64, prefix + "~"]
+    assert all(prefix <= id < bound for id in ids)
+    assert not prefix[:-1] + chr(ord(prefix[-1]) + 1) < bound

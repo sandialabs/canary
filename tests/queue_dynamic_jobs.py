@@ -32,6 +32,7 @@ class FakePool:
 class DummyJob:
     def __init__(self, id: str, *, cpus: int = 1):
         self.id = id
+        self.short_id = id[:7]
         self.cpus_count = cpus
         self.timeout = 60.0  # Default timeout
         self.state = type("state", (), {"is_done": lambda: False})()

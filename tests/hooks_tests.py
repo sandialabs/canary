@@ -124,6 +124,7 @@ class _SummaryFakeStatus:
 class _SummaryJob:
     def __init__(self, jid="abc1234", name="my.test"):
         self.id = jid
+        self.short_id = jid[:7]
         self._name = name
         self.status = _SummaryFakeStatus()
 

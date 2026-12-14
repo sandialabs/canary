@@ -6,6 +6,7 @@ import dataclasses
 import hashlib
 import itertools
 import re
+import string
 import sys
 import threading
 from functools import cached_property
@@ -277,9 +278,9 @@ class JobSpec:
     command: list[str] = dataclasses.field(default_factory=list)
     mask: Mask = dataclasses.field(default_factory=Mask.unmasked)
     options: list[str] | None = None
-    #: The ids of the jobs this job runs, in a session it launches (a backend's batch).  Such
-    #: a job is listed as those jobs, and has no test file to copy.
-    runs: list[str] = dataclasses.field(default_factory=list)
+    #: A job canary makes to run others (a backend's batch), in sessions whose ``parent`` it
+    #: is: it runs like any job, but is reported as the jobs of those sessions.
+    meta: bool = False
 
     exec_path: Path = dataclasses.field(default=NULL_PATH)
     view_path: Path = dataclasses.field(default=NULL_PATH)
@@ -322,6 +323,10 @@ class JobSpec:
             exec_path=NULL_PATH if self.exec_path == default else self.exec_path,
             view_path=NULL_PATH if self.view_path == default else self.view_path,
         )
+
+    @property
+    def short_id(self) -> str:
+        return short_id(self.id)
 
     @property
     def exec_dir(self) -> Path:
@@ -381,7 +386,7 @@ class JobSpec:
             "mask": self.mask,
             "options": self.options,
             # Only where set, so that other specs serialize, and hash, as before.
-            **({"runs": self.runs} if self.runs else {}),
+            **({"meta": True} if self.meta else {}),
             "exec_path": self.exec_path,
             "view_path": self.view_path,
         }
@@ -704,6 +709,15 @@ def build_spec_id(*args: Any, **kwargs: Any) -> str:
     for key in sorted(kwargs):
         hasher.update(f"{key}={stringify(kwargs[key], float_fmt=float_fmt)}".encode())
     return hasher.hexdigest()
+
+
+def short_id(id: str) -> str:
+    """*id* as shown: its first 7 characters or, for an id ``<name>-<sha256>`` (a batch's),
+    the name and the first 7 characters of the hash (``slurm-3f2a91c``)."""
+    head, sep, tail = id.rpartition("-")
+    if sep and len(tail) == 64 and all(c in string.hexdigits for c in tail):
+        return f"{head}-{tail[:7]}"
+    return id[:7]
 
 
 def normalize_options(options: Iterable[str] | None) -> list[str] | None:

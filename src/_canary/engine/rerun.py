@@ -39,6 +39,7 @@ from typing import Iterable
 from typing import Literal
 
 from ..core.jobspec import Mask
+from ..core.jobspec import short_id
 from ..core.rules import RuleOutcome
 from ..core.rules import RuntimeRule
 from ..persistence.database import PartialSpec
@@ -340,9 +341,9 @@ class RerunRule(RuntimeRule):
             if job.spec.id in self._ids:
                 return RuleOutcome(ok=True)
             if len(self._ids) > 4:
-                ids = [self._ids[0][:7], self._ids[1][:7], "…", self._ids[-1][:7]]
+                ids = [short_id(self._ids[0]), short_id(self._ids[1]), "…", short_id(self._ids[-1])]
             else:
-                ids = [id[:7] for id in self._ids]
+                ids = [short_id(id) for id in self._ids]
             return RuleOutcome(False, reason="test ID not in [bold]%s[/]" % ", ".join(ids))
         assert self._impl is not None
         decision = self._impl.should_run(job)

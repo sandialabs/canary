@@ -111,10 +111,12 @@ class JobReconstructor:
         """
         id = self.db.resolve_spec_id(root)
         if id is not None:
-            try:
-                return self.load_jobs([id])[0]
-            except IndexError as exc:
-                raise ValueError(f"{id}: no matching test job found in {self.root}") from exc
+            if self.db.has_spec(id):
+                if jobs := self.load_jobs([id]):
+                    return jobs[0]
+            elif job := self._job_from_journal(id):
+                return job
+            raise ValueError(f"{id}: no matching test job found in {self.root}")
         named: list[Job] = []
         candidates: list[Job] = []
         jobs = self.load_jobs()
@@ -128,6 +130,15 @@ class JobReconstructor:
         if named or candidates:
             return (named or candidates)[0]
         raise ValueError(f"{root}: no matching test job found in {self.root}")
+
+    def _job_from_journal(self, id: str) -> Job | None:
+        """The latest run of *id*, a job canary made (a batch) that was never collected."""
+        from ..core import jobjournal
+
+        if not (history := self.db.get_result_history(id)):
+            return None
+        session = history[-1]["session"]
+        return jobjournal.job_from_journal(self.db.journal_dir, self.sessions_dir, session, id)
 
     def find_jobspec(self, root: str) -> "JobSpec":
         """Locate JobSpec by ID or matching pattern.

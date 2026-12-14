@@ -115,6 +115,6 @@ def print_durations(jobs: list["Job"], N: int) -> None:
         if duration < 0:
             continue
         name = jobs[i].display_name(style="rich")
-        id = jobs[i].id[:7]
+        id = jobs[i].short_id
         fp.write("  %6.2f   %s %s\n" % (duration, id, name))
     rich.print(fp.getvalue().strip(), file=sys.stderr)

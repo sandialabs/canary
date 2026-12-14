@@ -28,6 +28,7 @@ from ..util import logging
 from ..util.schema import validate
 from ..util.string import stringify
 from . import when
+from .jobspec import short_id
 
 if TYPE_CHECKING:
     from ..resource_pool.rpool import NodeRequest
@@ -223,9 +224,9 @@ class IDsRule(Rule):
     @cached_property
     def default_reason(self) -> str:
         if len(self.ids) > 4:
-            ids = [self.ids[0][:7], self.ids[1][:7], "…", self.ids[-1][:7]]
+            ids = [short_id(self.ids[0]), short_id(self.ids[1]), "…", short_id(self.ids[-1])]
         else:
-            ids = [id[:7] for id in self.ids]
+            ids = [short_id(id) for id in self.ids]
         return "test ID not in [bold]%s[/]" % ", ".join(ids)
 
     def __call__(self, spec: "JobSpec") -> RuleOutcome:

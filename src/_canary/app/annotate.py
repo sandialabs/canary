@@ -19,6 +19,7 @@ from ..core.job import Measurements
 from ..core.job import default_author
 from ..core.job import make_record
 from ..core.job import unnest_measurements
+from ..core.jobspec import short_id
 from ..core.testinst import load_instance
 from ..persistence.journal_index import JournalIndex
 from ..util import json_helper as json
@@ -132,9 +133,9 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
         row = job_row_in_session(workspace, job_id, session)
     if row is None:
         where = f" in session {options.session}" if options.session is not None else ""
-        raise LookupError(f"job {job_id[:7]} has no result{where}")
+        raise LookupError(f"job {short_id(job_id)} has no result{where}")
     if row["state"].phase is not JobPhase.DONE:
-        raise RunNotDone(f"job {job_id[:7]} in session {row['session']} is not done")
+        raise RunNotDone(f"job {short_id(job_id)} in session {row['session']} is not done")
 
     lockfile = row_exec_dir(workspace, row) / "testcase.lock"
     if lockfile.exists():

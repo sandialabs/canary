@@ -3,10 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import argparse
-import json
 import os
-import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -196,72 +193,6 @@ def canary_addcommand(parser: canary.Parser) -> None:
 
 
 @canary.hookimpl
-def canary_query_subcommand(subparsers: "argparse._SubParsersAction") -> None:  # type: ignore[type-arg]
-    """Register ``canary query batch`` and ``canary query batches``."""
-    # ---- batch ----
-    p_batch = subparsers.add_parser("batch", help="Query the record of a single HPC batch")
-    p_batch.add_argument("batchid", metavar="BATCHID", help="Batch ID (7-char prefix or full UUID)")
-    p_batch.add_argument(
-        "path", nargs="?", default=".", help="JSON path expression (default: whole document)"
-    )
-    p_batch.add_argument("--clean", action="store_true", help="Strip __type__ wrappers")
-    p_batch.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-    p_batch.add_argument(
-        "--list",
-        dest="list_keys",
-        action="store_true",
-        help="List queryable child keys at the selected path",
-    )
-    p_batch.add_argument(
-        "--session",
-        metavar="SESSION",
-        default=None,
-        help='Session name, prefix, or "latest" [default: latest]',
-    )
-
-    # ---- batches ----
-    p_batches = subparsers.add_parser(
-        "batches", help="List all batches for a session with job counts and timing"
-    )
-    p_batches.add_argument(
-        "--session",
-        metavar="SESSION",
-        default="latest",
-        help='Session name, prefix, or "latest" [default: latest]',
-    )
-    p_batches.add_argument(
-        "--where",
-        metavar="EXPR",
-        default=None,
-        help=(
-            'Filter predicate, e.g. "status.category==PASS" or '
-            '"timings.queue_wait>3600" (numeric comparisons supported on timings fields)'
-        ),
-    )
-    p_batches.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-    p_batches.add_argument(
-        "--progress",
-        action="store_true",
-        default=False,
-        help=(
-            "Print a single human-readable progress line instead of the full JSON array, "
-            "e.g. '8 batches: 3 done (2 pass, 1 fail) | 2 running | 1 pending | 2 unsubmitted'"
-        ),
-    )
-
-
-@canary.hookimpl
-def canary_query_execute(args: "argparse.Namespace") -> "int | None":
-    """Handle ``canary query batch`` and ``canary query batches``."""
-    subcmd = getattr(args, "query_subcmd", None)
-    if subcmd == "batch":
-        return _exec_query_batch(args)
-    if subcmd == "batches":
-        return _exec_query_batches(args)
-    return None
-
-
-@canary.hookimpl
 def canary_capabilities() -> dict[str, Any] | None:
     from _canary.util.query_data import load_query_data
 
@@ -305,14 +236,6 @@ Slurm timeout types:\n\n
         )
         p.add_argument("info_backend", nargs="?", metavar="backend", help="The same as --backend")
 
-        p = subparsers.add_parser("log", help="Print the batch log")
-        p.add_argument(
-            "batch_id",
-            nargs="?",
-            help="Batch ID or prefix [default: the latest batched session's batch, "
-            "or a list of its batches if it ran several]",
-        )
-
         p = subparsers.add_parser("help", help="Additional canary_hpc help topics")
         p.add_argument(
             "--spec",
@@ -334,8 +257,6 @@ Slurm timeout types:\n\n
                 raise ValueError("canary hpc info: name a backend with --backend")
             print(describe_backend(name))
             return 0
-        elif args.hpc_cmd == "log":
-            display_batch_log(args.batch_id)
         elif args.hpc_cmd == "help":
             self.extra_help(args)
         else:
@@ -429,290 +350,6 @@ def fill_hpc_resource_pool(b: str) -> dict[str, Any]:
     return {"allow_multinode": True, "additional_properties": props, "nodes": nodes}
 
 
-# ---------------------------------------------------------------------------
-# canary query batch / batches implementation helpers
-# ---------------------------------------------------------------------------
-
-
-#: A batch's directory is named by the first seven characters of its id, which are hex.
-_BATCH_DIR = "[0-9a-f]" * 7
-
-
-def batches(session_dir: "Path", prefix: str = "") -> "list[tuple[Path, dict]]":
-    """The directories of the batches of the session at *session_dir* whose id starts with
-    *prefix*, each with what it says of its batch (:func:`~.batchspec.read_batch`): those of
-    its batch jobs, and of batches with a ``batch.lock``, in the session or, as earlier
-    canaries wrote them, in its ``hpc.batches`` or ``dist.batches``."""
-    from .batchspec import read_batch
-
-    head = prefix[:7]
-    name = head + _BATCH_DIR[len(head) * len("[0-9a-f]") :]
-    folders = (session_dir, session_dir / "hpc.batches", session_dir / "dist.batches")
-    found = ((d, read_batch(d)) for folder in folders for d in sorted(folder.glob(name)))
-    return [(d, data) for d, data in found if data is not None]
-
-
-def batch_dirs(session_dir: "Path", prefix: str = "") -> "list[Path]":
-    """The directories of :func:`batches`."""
-    return [d for d, _ in batches(session_dir, prefix)]
-
-
-def find_batch_dirs(sessions_dir: "Path", prefix: str) -> "list[Path]":
-    """The directories of the batches of every session whose id starts with *prefix*."""
-    return [d for session in sorted(sessions_dir.iterdir()) for d in batch_dirs(session, prefix)]
-
-
-def _resolve_batch_dir(workspace: "Any", session_arg: "str | None", batch_id: str) -> "Path":
-    """Return the directory for a specific batch, resolving session if needed."""
-    from _canary.app.query_helpers import resolve_session_dir as _resolve_session_dir
-
-    if session_arg is None:
-        # Search all sessions for this batch ID prefix.
-        candidates = find_batch_dirs(workspace.sessions_dir, batch_id)
-        if not candidates:
-            raise FileNotFoundError(
-                f"No batch matching {batch_id!r} found under {workspace.sessions_dir}"
-            )
-        return candidates[0]
-
-    session_dir = _resolve_session_dir(workspace, session_arg)
-    candidates = batch_dirs(session_dir, batch_id)
-    if not candidates:
-        raise FileNotFoundError(
-            f"No batch matching {batch_id!r} found in session {session_dir.name!r}"
-        )
-    return candidates[0]
-
-
-def _exec_query_batch(args: "argparse.Namespace") -> int:
-    """Implement ``canary query batch <BATCHID> [path]``."""
-    from _canary.app.query_helpers import clean as _clean
-    from _canary.util.query_data import list_json_object_paths
-    from _canary.util.query_data import print_json
-    from _canary.util.query_data import print_query_paths
-    from _canary.util.query_data import query_json
-    from _canary.workspace.workspace import Workspace
-
-    from .batchspec import read_batch
-
-    workspace = Workspace.load()
-    batch_dir = _resolve_batch_dir(workspace, getattr(args, "session", None), args.batchid)
-    if (data := read_batch(batch_dir)) is None:
-        sys.stderr.write(f"canary query batch: no batch in {batch_dir}\n")
-        return 1
-
-    path = getattr(args, "path", ".")
-
-    if getattr(args, "list_keys", False):
-        print_query_paths(list_json_object_paths(data, path))
-        return 0
-
-    result = query_json(data, path)
-    if getattr(args, "clean", False):
-        result = _clean(result)
-    print_json(result, terse=getattr(args, "terse", False))
-    return 0
-
-
-def _batch_scheduler_state(submitted: float, started: float, stopped: float) -> str:
-    """Derive a human-readable scheduler state from batch timekeeper timestamps.
-
-    Returns one of four strings that distinguish states that ``status.category``
-    conflates as ``"NONE"``:
-
-    - ``"unsubmitted"`` — canary has not yet dispatched this batch to the
-      scheduler (``_submitted`` is unset).
-    - ``"pending"`` — submitted to the scheduler, waiting for a node
-      (``_submitted`` set, ``_started`` unset).
-    - ``"running"`` — executing on the allocated node(s)
-      (``_started`` set, ``_stopped`` unset).
-    - ``"done"`` — finished (``_stopped`` set); check ``status.category`` for
-      the actual pass/fail outcome.
-    """
-    if stopped > 0:
-        return "done"
-    if started > 0:
-        return "running"
-    if submitted > 0:
-        return "pending"
-    return "unsubmitted"
-
-
-def _exec_query_batches(args: "argparse.Namespace") -> int:
-    """Implement ``canary query batches [--session S] [--where EXPR] [--progress]``."""
-    import datetime
-
-    from _canary.app.query_helpers import parse_where as _parse_where
-    from _canary.app.query_helpers import resolve_session_dir as _resolve_session_dir
-    from _canary.util.query_data import print_json
-    from _canary.workspace.workspace import Workspace
-
-    workspace = Workspace.load()
-    session_arg = getattr(args, "session", "latest")
-    session_dir = _resolve_session_dir(workspace, session_arg)
-    batch_data = batches(session_dir)
-    if not batch_data:
-        if getattr(args, "progress", False):
-            sys.stdout.write("0 batches\n")
-            return 0
-        print_json([], terse=getattr(args, "terse", False))
-        return 0
-
-    rows = []
-    for batch_dir, data in batch_data:
-        # Build a summary row
-        tk = data.get("timekeeper", {})
-        if isinstance(tk, str):
-            try:
-                tk = json.loads(tk)
-            except Exception:
-                tk = {}
-        submitted = tk.get("_submitted", -1)
-        started = tk.get("_started", -1)
-        stopped = tk.get("_stopped", -1)
-        total = (stopped - submitted) if submitted > 0 and stopped > 0 else None
-        queue_wait = (started - submitted) if submitted > 0 and started > 0 else None
-        running = (stopped - started) if started > 0 and stopped > 0 else None
-
-        raw_status = data.get("status", {})
-        if isinstance(raw_status, str):
-            try:
-                raw_status = json.loads(raw_status)
-            except Exception:
-                raw_status = {}
-
-        sm = data.get("schedule_metadata", {})
-
-        jobs: list[dict[str, str]] = data.get("jobs", [])
-
-        row = {
-            "id": data.get("id", batch_dir.name),
-            "id_prefix": batch_dir.name,
-            "session": data.get("session", session_dir.name),
-            "job_count": len(jobs),
-            "jobs": jobs,
-            "estimated_runtime": data.get("estimated_runtime"),
-            "algorithm": sm.get("algorithm"),
-            "node_count": sm.get("node_count"),
-            "width": sm.get("width"),
-            "scheduler_state": _batch_scheduler_state(submitted, started, stopped),
-            "status": {
-                "category": raw_status.get("category"),
-                "outcome": raw_status.get("outcome"),
-                "reason": raw_status.get("reason"),
-            },
-            "timings": {
-                "total": round(total, 3) if total is not None else None,
-                "queue_wait": round(queue_wait, 3) if queue_wait is not None else None,
-                "running": round(running, 3) if running is not None else None,
-            },
-            "submitted_on": (
-                datetime.datetime.fromtimestamp(submitted).isoformat() if submitted > 0 else None
-            ),
-        }
-        rows.append(row)
-
-    # Sort by job count descending so heaviest batches come first.
-    rows.sort(key=lambda r: -(r["job_count"] if isinstance(r["job_count"], int) else 0))
-
-    where = getattr(args, "where", None)
-    if where:
-        predicate = _parse_where(where)
-        rows = [r for r in rows if predicate(r)]
-
-    if getattr(args, "progress", False):
-        sys.stdout.write(_format_batch_progress(rows) + "\n")
-        return 0
-
-    print_json(rows, terse=getattr(args, "terse", False))
-    return 0
-
-
-def _format_batch_progress(rows: list[dict]) -> str:
-    """Format a compact one-line progress summary from a list of batch rows.
-
-    Example outputs::
-
-        8 batches: 3 done (2 pass, 1 fail) | 2 running | 1 pending | 2 unsubmitted
-        4 batches: 4 done (4 pass)
-        6 batches: 0 done | 2 running | 1 pending | 3 unsubmitted
-    """
-    total = len(rows)
-    counts: dict[str, int] = {"unsubmitted": 0, "pending": 0, "running": 0, "done": 0}
-    pass_count = 0
-    fail_count = 0
-
-    for r in rows:
-        state = r.get("scheduler_state", "unsubmitted")
-        counts[state] = counts.get(state, 0) + 1
-        if state == "done":
-            cat = (r.get("status") or {}).get("category", "")
-            if isinstance(cat, str) and cat.upper() == "PASS":
-                pass_count += 1
-            else:
-                fail_count += 1
-
-    batch_word = "batch" if total == 1 else "batches"
-    parts: list[str] = []
-
-    done = counts["done"]
-    if done:
-        done_detail = (
-            f"{pass_count} pass" if not fail_count else f"{pass_count} pass, {fail_count} fail"
-        )
-        parts.append(f"{done} done ({done_detail})")
-    else:
-        parts.append("0 done")
-
-    for state in ("running", "pending", "unsubmitted"):
-        n = counts[state]
-        if n:
-            parts.append(f"{n} {state}")
-
-    return f"{total} {batch_word}: {' | '.join(parts)}"
-
-
-def display_batch_log(id: str | None) -> None:
-    """Print the log of batch *id* (a prefix), searching every session.
-
-    With no *id*, print the log of the latest batched session's batch if it has only one,
-    or else list that session's batch IDs.
-    """
-    from _canary.util.pager import page
-    from _canary.workspace.workspace import Workspace
-
-    workspace = Workspace.load()
-    if id is None:
-        session, dirs = _latest_session_batches(workspace.sessions_dir)
-        if len(dirs) > 1:
-            print(f"Session {session} ran {len(dirs)} batches; name one to print its log:")
-            for batch_dir in dirs:
-                print(f"  canary hpc log {batch_dir.name}")
-            return
-        d = dirs[0]
-    else:
-        # Search all sessions for a batch matching the given ID prefix.
-        candidates = find_batch_dirs(workspace.sessions_dir, id)
-        if not candidates:
-            raise FileNotFoundError(
-                f"No batch matching {id!r} found under {workspace.sessions_dir}"
-            )
-        d = candidates[0]
-    file = d / "canary-out.txt"
-    print(f"{file}:")
-    if not file.exists():
-        raise FileNotFoundError(file)
-    page(file.read_text(), no_pager=canary.config.get("no_pager"))
-
-
-def _latest_session_batches(sessions_dir: "Path") -> "tuple[str, list[Path]]":
-    """The newest session (by name, its start time) that ran batches, and its batch dirs."""
-    for session_dir in sorted(sessions_dir.iterdir(), reverse=True):
-        if dirs := batch_dirs(session_dir):
-            return session_dir.name, dirs
-    raise FileNotFoundError(f"No batches found under {sessions_dir}")
-
-
 class CanaryHPCHooks:
     @staticmethod
     @canary.hookspec(firstresult=True)
@@ -747,10 +384,24 @@ def canary_addhooks(pluginmanager: "canary.CanaryPluginManager"):
     pluginmanager.add_hookspecs(CanaryHPCHooks)
 
 
+@canary.hookimpl
+def canary_runtests_finish(runner: "canary.Runner") -> None:
+    """Journal the jobs each ended batch never started (:func:`.batchspec.record_unstarted`)."""
+    batches = [
+        job
+        for job in runner.jobs
+        if job.spec.meta and "hpc" in job.spec.attributes and job.state.is_done()
+    ]
+    if batches:
+        from .batchspec import record_unstarted
+
+        record_unstarted(batches)
+
+
 @canary.hookimpl(specname="canary_runtest_launcher")
 def batch_launcher(case: "canary.Job") -> "Launcher | None":
     """The launcher of a batch's job: it submits the batch and waits for it."""
-    if not case.spec.runs or "hpc" not in case.spec.attributes:
+    if not case.spec.meta or "hpc" not in case.spec.attributes:
         return None
     from .batchspec import BatchLauncher
 

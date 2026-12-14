@@ -391,7 +391,7 @@ class FluxDirectExecutor:
             try:
                 future = submitter.submit(self._hpc_jobspec(job), exclusive=False)
             except Exception as e:
-                logger.exception("Flux submission failed for %s", job.id[:7])
+                logger.exception("Flux submission failed for %s", job.short_id)
                 self._mark_submission_failed(slot, e)
                 submitted_any = True
                 continue
@@ -439,7 +439,7 @@ class FluxDirectExecutor:
 
         wall_time = canary.config.timeout_multiplier() * job.timeout
         return hpc_connect.JobSpec(
-            name=f"canary.{job.id[:7]}",
+            name=f"canary.{job.short_id}",
             commands=[command],
             cpus=job.cpus,
             gpus=job.gpus,
@@ -507,7 +507,7 @@ class FluxDirectExecutor:
             job.add_measurement("flux_jobspec_submitted_at", jobspec_submitted_at, replace=True)
             job.save()
         except Exception:
-            logger.debug("Failed to save submitted job %s", job.id[:7], exc_info=True)
+            logger.debug("Failed to save submitted job %s", job.short_id, exc_info=True)
         self.notify_listeners(ExecutionEvent(name="job_submitted", slot=slot))
 
     def _mark_flux_started_by_id(self, job_id: str) -> None:
@@ -548,13 +548,13 @@ class FluxDirectExecutor:
         try:
             job.save()
         except Exception:
-            logger.debug("Failed to save submission-failed job %s", job.id[:7], exc_info=True)
+            logger.debug("Failed to save submission-failed job %s", job.short_id, exc_info=True)
 
         # Parent must persist this because no canary_flux.exec child ran.
         try:
             self.runner.context.record(job)
         except Exception:
-            logger.debug("Failed to queue submission-failed job %s", job.id[:7], exc_info=True)
+            logger.debug("Failed to queue submission-failed job %s", job.short_id, exc_info=True)
 
         self.notify_listeners(ExecutionEvent(name="job_finished", slot=slot))
 
@@ -640,13 +640,13 @@ class FluxDirectExecutor:
             try:
                 job.save()
             except Exception:
-                logger.debug("Failed to save blocked job %s", job.id[:7], exc_info=True)
+                logger.debug("Failed to save blocked job %s", job.short_id, exc_info=True)
 
             # Parent must persist blocked jobs because no child will run them.
             try:
                 self.runner.context.record(job)
             except Exception:
-                logger.debug("Failed to queue blocked job %s", job.id[:7], exc_info=True)
+                logger.debug("Failed to queue blocked job %s", job.short_id, exc_info=True)
 
             self.notify_listeners(ExecutionEvent(name="job_finished", slot=slot))
             finalized_any = True
@@ -679,12 +679,12 @@ class FluxDirectExecutor:
             try:
                 job.save()
             except Exception:
-                logger.debug("Failed to save stuck job %s", job.id[:7], exc_info=True)
+                logger.debug("Failed to save stuck job %s", job.short_id, exc_info=True)
 
             try:
                 self.runner.context.record(job)
             except Exception:
-                logger.debug("Failed to queue stuck job %s", job.id[:7], exc_info=True)
+                logger.debug("Failed to queue stuck job %s", job.short_id, exc_info=True)
 
             self.notify_listeners(ExecutionEvent(name="job_finished", slot=slot))
 
@@ -705,7 +705,7 @@ class FluxDirectExecutor:
         try:
             job.refresh()
         except Exception:
-            logger.debug("Failed to refresh finished job %s", job.id[:7], exc_info=True)
+            logger.debug("Failed to refresh finished job %s", job.short_id, exc_info=True)
 
         # If the inner Canary lifecycle finished before the Flux future was reaped,
         # record that boundary before closing the FluxJob.
@@ -744,7 +744,7 @@ class FluxDirectExecutor:
         try:
             job.save()
         except Exception:
-            logger.debug("Failed to save finished job %s", job.id[:7], exc_info=True)
+            logger.debug("Failed to save finished job %s", job.short_id, exc_info=True)
 
         # The canary_flux.exec child already journaled this job; recording the
         # refreshed copy again writes only what differs and syncs the live view.
@@ -861,7 +861,7 @@ class FluxDirectExecutor:
             try:
                 job.refresh()
             except Exception:
-                logger.debug("Failed to refresh running job %s", job.id[:7], exc_info=True)
+                logger.debug("Failed to refresh running job %s", job.short_id, exc_info=True)
                 continue
 
             if job.timekeeper._finished > 0 and flux_job.timekeeper._stopped < 0:
@@ -908,7 +908,7 @@ class FluxDirectExecutor:
         try:
             self.runner.context.record(job)
         except Exception:
-            logger.exception("Failed to record Flux job %s", job.id[:7])
+            logger.exception("Failed to record Flux job %s", job.short_id)
 
 
 def duration(start: float, stop: float) -> float:

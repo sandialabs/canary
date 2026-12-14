@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from ..core.job import JobState
+from ..core.jobspec import short_id
 from ..core.status import Status as _Status
 from ..plugins.hookspec import hookimpl
 from ..util import glyphs
@@ -223,7 +224,7 @@ class Status(CanarySubcommand):
             record["options"] = row.get("options")
         if not getattr(args, "full_ids", False):
             for record in out:
-                record["id"] = record["id"][:7]
+                record["id"] = short_id(record["id"])
         json.dump(out, sys.stdout, indent=2)
         sys.stdout.write("\n")
 
@@ -273,27 +274,42 @@ class Status(CanarySubcommand):
 
         from ..workspace.workspace import Workspace
 
+        columns = {
+            "Name": "name",
+            "ID": "id",
+            "Session": "session",
+            "Exit Code": "returncode",
+            "Duration": "duration",
+            "Status": "status_name",
+            "Details": "status_reason",
+        }
         table = Table(expand=False, box=box.SQUARE)
-        for col in ["Name", "ID", "Session", "Exit Code", "Duration", "Status", "Details"]:
+        for col in columns:
             table.add_column(col)
         from ..app.query_helpers import resolve_job_id
 
         workspace = Workspace.load()
         db = workspace.db
         for arg in ids:
-            results = db.get_result_history(resolve_job_id(workspace, arg))
-            options = db.spec_options([entry["id"] for entry in results])
+            # Every job an id prefix matches (``canary status slurm``: every Slurm batch),
+            # else the job a name names.
+            results = db.get_result_history(arg) or db.get_result_history(
+                resolve_job_id(workspace, arg)
+            )
+            results.sort(key=lambda entry: (entry["spec_name"], entry["session"]))
+            rows: list[tuple[dict[str, Any], str]] = []
             for entry in results:
-                row: list[str] = []
-                row.append(display_name({**entry, "options": options.get(entry["id"])}))
-                sid = entry["id"] if args.full_ids else entry["id"][:7]
-                row.append(sid)
-                row.append(entry["session"])
-                row.append(str(entry["status"].code))
-                row.append(str(entry["timekeeper"].duration()))
-                row.append(str(entry["status"].display_name(style="rich")))
-                row.append(str(entry["status"].reason))
-                table.add_row(*row)
+                rows.append((entry, ""))
+                if entry["meta"]:
+                    launched = db.get_launched_results(entry["session"], entry["id"])
+                    rows.extend((r, "  ") for r in sorted(launched, key=lambda r: r["spec_name"]))
+            options = db.spec_options([entry["id"] for entry, _ in rows])
+            for entry, indent in rows:
+                entry = {**entry, "options": options.get(entry["id"])}
+                cells = [
+                    get_attribute(entry, key, full_ids=args.full_ids) for key in columns.values()
+                ]
+                table.add_row(indent + cells[0], *cells[1:])
         console = Console()
         console.print(table)
 
@@ -421,7 +437,7 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
         AttributeError: If *attr* is not a recognised column key.
     """
     if attr == "id":
-        return row["id"] if full_ids else row["id"][:7]
+        return row["id"] if full_ids else short_id(row["id"])
     elif attr == "name":
         return display_name(row)
     elif attr == "fullname":
@@ -573,7 +589,7 @@ def format_durations(results: dict[str, Any], N: int) -> str:
         if duration < 0:
             continue
         name = display_name(rows[i])
-        id = rows[i]["id"][:7]
+        id = short_id(rows[i]["id"])
         fp.write("  %6.2f   %s %s\n" % (duration, id, name))
     return fp.getvalue().strip()
 

@@ -9,9 +9,9 @@ import json
 import os
 from pathlib import Path
 
-import canary_hpc
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
+from canary_hpc.batchspec import read_batch
 
 BODY = """\
 import os
@@ -51,7 +51,8 @@ def _batch_scripts() -> list[str]:
 
 
 def _check_the_parent_sets_it_aside_for_the_batches(raw: str) -> None:
-    (session,) = {d.parent for d in canary_hpc.find_batch_dirs(Path(".canary/sessions"), "")}
+    locks = Path(".canary/sessions").glob("*/*/testcase.lock")
+    (session,) = {lock.parent.parent for lock in locks if read_batch(lock.parent)}
     data = json.loads((session / "config.json").read_text())["data"]
     assert data["hpc"]["exec_prefix"] == raw
     assert "exec_prefix" not in data  # the parent does not redirect

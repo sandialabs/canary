@@ -16,6 +16,7 @@ from typing import Protocol
 from typing import Sequence
 
 from .. import config
+from ..core.jobspec import short_id
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import atomic_write
@@ -158,7 +159,7 @@ class HistoryStore:
         try:
             self._record(job)
         except Exception:
-            logger.debug("Failed to record history for %s", job.spec.id[:7], exc_info=True)
+            logger.debug("Failed to record history for %s", short_id(job.spec.id), exc_info=True)
 
     def _record(self, job: "StorableJob") -> None:
 
@@ -232,7 +233,9 @@ class HistoryStore:
         try:
             history = self.load(job)
         except Exception:
-            logger.debug("Failed to load historic timing data for %s", job.id[:7], exc_info=True)
+            logger.debug(
+                "Failed to load historic timing data for %s", short_id(job.id), exc_info=True
+            )
             return None
         if not history:
             return None

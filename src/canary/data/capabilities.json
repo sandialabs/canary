@@ -142,7 +142,7 @@
         ".canary/workspace.sqlite3": "SQLite index/result/state store.",
         ".canary/sessions/<session>/session.lock": "Session manifest and session-level state.",
         ".canary/sessions/<session>/<job-path>/testcase.lock": "The job and its run, written when it is set up and when it ends; a view of the journal, which canary does not read to learn state.",
-        ".canary/sessions/<session>/<id[:7]>/testcase.lock": "An HPC batch's job (its spec names the jobs it runs); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
+        ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock": "An HPC batch's job (a meta job: never reported, its jobs are); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
         ".canary/logs": "JSON log files.",
         ".canary/cache": "Runtime caches: job timing cache, the registered view, and the view lock.",
         ".canary/tmp": "Temporary files.",
@@ -408,7 +408,7 @@
             "last_activity (unix epoch float, null for local-worker jobs; HPC batch I/O liveness signal)",
             "logs (workspace log files with path, size, mtime)"
           ],
-          "timings_note": "For local worker jobs, timings reflect the fine-grained per-phase lifecycle. For HPC one-job-per-batch Slurm jobs (where the child job's own timekeeper has no phase data), timings fall back to the owning batch.lock: pending=queue_wait, running=batch_compute_wall, total=batch_total_wall. setup and teardown are -1.0 in this case.",
+          "timings_note": "For local worker jobs, timings reflect the fine-grained per-phase lifecycle. For HPC one-job-per-batch Slurm jobs (where the child job's own timekeeper has no phase data), timings fall back to the batch job's batch measurement: pending=queue_wait, running=batch_compute_wall, total=batch_total_wall. setup and teardown are -1.0 in this case.",
           "started_stopped_note": "started_at and stopped_at are absolute unix epoch floats. For local workers they come from timekeeper._started/_stopped. For HPC batch jobs they fall back to the batch Slurm start/stop times. Use these for overlap and concurrency analysis \u2014 e.g. to find jobs that were running simultaneously, filter where started_at <= T <= stopped_at for a given epoch T.",
           "refinement_a_note": "Default cross-session behaviour returns the LATEST run of each distinct job (keyed by spec_id). Each record carries a session provenance field. Use --session S to scope to one session (equivalent to session --expand-jobs).",
           "refinement_b_note": "Use canary query job JOBID --all-runs for the per-job full run history across sessions.",
@@ -531,7 +531,7 @@
         "object[\"key with spaces\"]": "Access quoted key."
       },
       "where_predicate": {
-        "summary": "--where filters are supported on session --expand-jobs, session --digest, sessions, jobs, query batches (canary_hpc). String and numeric types are both handled.",
+        "summary": "--where filters are supported on session --expand-jobs, session --digest, sessions, jobs. String and numeric types are both handled.",
         "string_examples": [
           "status.outcome==FAILED",
           "status.category==PASS",

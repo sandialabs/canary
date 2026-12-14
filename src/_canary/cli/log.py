@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+from ..core.job import EVENTS_FILE
+from ..core.jobspec import short_id
 from ..plugins.hookspec import hookimpl
 from .base import CanarySubcommand
 
@@ -74,8 +76,9 @@ class Log(CanarySubcommand):
             dest="events",
             default=False,
             action="store_true",
-            help="Show the events canary logged (the workspace's JSONL event log) instead of "
-            "the session history",
+            help="Show the events canary logged (the workspace's JSONL event log, or with a "
+            "job that ran a canary of its own, such as a batch, that canary's) instead of the "
+            "session history",
         )
         parser.add_argument(
             "--raw",
@@ -153,9 +156,18 @@ class Log(CanarySubcommand):
             return grep(workspace, args)
 
         if getattr(args, "events", False):
-            if args.testspec:
-                raise ValueError("canary log: --events takes no job")
-            file = workspace.logs_dir / "canary.0.log"
+            named = args.testspec if isinstance(args.testspec, list) else [args.testspec]
+            named = [name for name in named if name]
+            if len(named) > 1:
+                raise ValueError("canary log: --events takes at most one job")
+            if named:
+                # A job that ran a canary of its own (a batch) keeps its events beside it.
+                job = workspace.find(job=named[0])
+                file = job.workspace.joinpath(EVENTS_FILE)
+                if not file.exists():
+                    raise ValueError(f"{named[0]}: the job ran no canary of its own ({file})")
+            else:
+                file = workspace.logs_dir / "canary.0.log"
             if file.exists():
                 text: str
                 if args.raw:
@@ -253,14 +265,14 @@ def print_job_history(
             rows.append(
                 (
                     run["session"],
-                    f"{launcher['job'][:7]} in {launcher['session']}" if launcher else "-",
+                    f"{short_id(launcher['job'])} in {launcher['session']}" if launcher else "-",
                     run["status"]["outcome"],
                     "-" if run["duration"] is None else f"{run['duration']:.2f}",
                     "-" if run["exit_code"] is None else str(run["exit_code"]),
                     reason[0] if reason else "",
                 )
             )
-        print(f"{runs[0]['name']} ({runs[0]['id'][:7]})" if runs else testspec)
+        print(f"{runs[0]['name']} ({short_id(runs[0]['id'])})" if runs else testspec)
         print(format_table(rows))
     return 0
 

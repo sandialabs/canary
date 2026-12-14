@@ -99,11 +99,13 @@ wrote to.  Every session does this, a launched one too.
 A batch runs its jobs in a session of its own, which it launches: its ``session.lock``
 names its ``parent``, the session and id of the batch, and so does each job of that session
 (``ExecutionSpace.parent``), whose ``job.created`` record carries it.  An HPC batch is a job
-of the session that submitted it, whose spec names the jobs it ``runs``; its ``job.created``
-record carries ``runs``.  ``job_runs`` keeps both as columns (``runs``, ``parent_session``,
-``parent_job``), so the jobs a batch launched are found by its id, not by time or session
+of the session that submitted it, a meta job (``JobSpec.meta``) whose ``hpc`` attributes
+name its jobs; its ``job.created`` record carries ``meta``.  ``job_runs`` keeps both as
+columns (``meta``, ``parent_session``, ``parent_job``), so the jobs a batch launched are
+found by its id, not by time or session
 name: a scheduler that requeues a batch starts a second session, and a job's later run there
-wins.  ``job_latest_results`` and ``results`` leave a job with ``runs`` out.
+wins.  ``job_latest_results`` and ``results`` leave a meta job (``JobSpec.meta``, journaled
+in ``job.created`` and kept as the ``meta`` column of ``job_runs``) out.
 
 The batch's job, in the worker that waits on the scheduler, loads the batch's jobs from the
 workspace into the launched session and, when the batch ends, gives the jobs it left
@@ -112,10 +114,11 @@ unfinished the reason it knows.  It journals them in that session, writes an end
 scheduler has reported the batch's job ended, closes its file of the session and packs it:
 a batch interrupted while its allocation runs leaves the files of the compute node's writers
 where they are.  The session that submitted the batch reads the jobs the batch launched from
-the index (``engine.jobs.expand_runs``) and closes any still running.  The jobs of a batch
-that never launched them (``--fail-fast`` stopped it first) are journaled in the submitting
-session, launched by the batch, with its outcome (``engine.jobs.unstarted_runs``), so a
-session's listing and counts (``get_results_for_session``, ``get_outcome_counts_for_session``)
+the index (``engine.jobs.expand_meta``, by the ``parent`` link) and closes any still
+running.  The jobs a batch never launched (``--fail-fast`` stopped it first) are journaled
+by the HPC plugin in ``canary_runtests_finish``, in the submitting session, launched by the
+batch, with its outcome (``canary_hpc.batchspec.record_unstarted``); core keeps no list of a
+batch's jobs.  So a session's listing and counts (``get_results_for_session``, ``get_outcome_counts_for_session``)
 are the same rule in SQL as in memory.
 
 A distributed batch still runs under the plugin's own ``canary_runtests``: the session that
@@ -227,8 +230,8 @@ in the workspace beside ``results``:
    * - ``job_latest``
      - The state of each job in each session.
    * - ``job_runs``
-     - The definition and execution path of each attempt, the jobs it ``runs`` and the job
-       that launched its session.
+     - The definition and execution path of each attempt, whether it is a meta job, and the
+       job that launched its session.
    * - ``job_measurements``
      - Each measurement of each attempt.
    * - ``job_records``

@@ -20,7 +20,7 @@ def test_issue_97(tmpdir):
     specs = generator.lock()
     for spec in specs:
         for dep in spec.dependencies:
-            print((spec.id[:7], dep.spec.id[:7]))
+            print((spec.short_id, dep.spec.short_id))
     db = WorkspaceDatabase(Path(tmpdir.strpath))
     db.put_specs(specs)
     force_remove(os.path.join(os.path.dirname(__file__), "Testing"))

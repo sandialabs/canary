@@ -14,6 +14,7 @@ from _canary.core.jobspec import BaselineScriptAction
 from _canary.core.jobspec import JobSpec
 from _canary.core.jobspec import Mask
 from _canary.core.jobspec import SpecDependency
+from _canary.core.jobspec import short_id
 from _canary.util import json_helper as json
 
 
@@ -268,3 +269,13 @@ def test_jobspec_options_roundtrip_and_legacy_blob(repo: Path):
     old = JobSpec.__deserialize__(dict(legacy))
     assert old.options is None
     assert old.id == spec.id  # stored IDs are never recomputed
+
+
+def test_a_short_id_keeps_a_batch_ids_backend():
+    digest = "3f2a91c" + "0" * 57
+    assert short_id(digest) == "3f2a91c"
+    assert short_id(f"slurm-{digest}") == "slurm-3f2a91c"
+    assert short_id(f"flux.sh-{digest}") == "flux.sh-3f2a91c"
+    # Not <name>-<sha256>: an old batch's uuid, or a spec's own id.
+    assert short_id("585cc3b1-5497-4cc5-aa3e-d62bb71fa615") == "585cc3b"
+    assert short_id("my-test") == "my-test"

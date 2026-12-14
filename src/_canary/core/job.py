@@ -42,6 +42,7 @@ from .error import TestTimedOut
 from .expression import Expression
 from .jobspec import BaselineCopyAction
 from .jobspec import BaselineScriptAction
+from .jobspec import short_id
 from .logscan import error_reason
 from .logscan import raised_reason
 from .logscan import read_log_tail
@@ -208,6 +209,8 @@ LOCKFILE_ENV = "CANARY_LOCKFILE"
 SESSIONS_DIR_ENV = "CANARY_SESSIONS_DIR"
 JOB_ID_ENV = "CANARY_JOB_ID"
 SESSION_ENV = "CANARY_SESSION"
+#: The event log of a canary a job runs (a batch's), in the job's directory.
+EVENTS_FILE = "canary-events.log"
 ATTEMPT_ENV = "CANARY_ATTEMPT"
 #: A session's configuration, in its directory.
 SESSION_CONFIG_FILE = "config.json"
@@ -291,6 +294,11 @@ class BaseJob(ABC):
     @property
     @abstractmethod
     def id(self) -> str: ...
+
+    @property
+    def short_id(self) -> str:
+        """The id as shown (:func:`~_canary.core.jobspec.short_id`)."""
+        return short_id(self.id)
 
     # ---- scheduler sizing/resources ----
     @property
@@ -604,6 +612,10 @@ class Job(BaseJob):
         return self.spec.id
 
     @property
+    def short_id(self) -> str:
+        return self.spec.short_id
+
+    @property
     def exclusive(self) -> bool:
         return self.spec.exclusive
 
@@ -897,8 +909,9 @@ class Job(BaseJob):
             file.write(f"[{prefix}] Linking and copying working files...\n")
             # The test file is always copied, so the job keeps the version it ran.  Its
             # directory goes on PYTHONPATH (get_environ_from_spec) so a test can still import
-            # modules beside it, as it could through a link.
-            if not self.spec.runs:
+            # modules beside it, as it could through a link.  A meta job's file is one its
+            # backend writes into the job's directory.
+            if not self.spec.meta:
                 file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
                 self.workspace.copy(self.spec.file)
                 input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))

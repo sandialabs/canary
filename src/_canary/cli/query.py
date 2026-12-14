@@ -588,7 +588,7 @@ def _warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
         return
     earlier = ", ".join(sessions[:-1])
     sys.stderr.write(
-        f"note: job {job.id[:7]} has results from {len(sessions)} sessions; "
+        f"note: job {job.short_id} has results from {len(sessions)} sessions; "
         f"showing the latest ({sessions[-1]}). Earlier: {earlier}. "
         "Use --session S to select one, or --all-runs for the history.\n"
     )

@@ -63,7 +63,7 @@ class HPCConnectRunner:
     def batch_name_fields(self, batch: "BatchJob") -> dict[str, Any]:
         return {
             "batch_id": batch.id,
-            "batch_short_id": batch.id[:7],
+            "batch_short_id": batch.short_id,
             "session": batch.session,
             "backend": self.backend.name,
             "job_count": len(batch.jobs),
@@ -332,7 +332,7 @@ def _scheduler_wall_limit_reason(
 
 
 def _update_last_activity(batch: "BatchJob") -> None:
-    """Record when the batch last wrote its output file, for ``canary query batch``.
+    """Record when the batch last wrote its output file, for ``canary query job``'s ``last_activity``.
 
     A liveness signal canary owns, needing no knowledge of the application's output: one
     ``stat`` per poll.  Nothing is recorded before the file exists, and a failed save is
@@ -401,7 +401,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
             try:
                 info = future.proc_info()
             except Exception:
-                logger.debug("Failed to read proc_info for batch %s", batch.id[:7], exc_info=True)
+                logger.debug("Failed to read proc_info for batch %s", batch.short_id, exc_info=True)
                 info = {}
             batch.measurements.update({"scheduler": info})
 
@@ -416,11 +416,11 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                 )
                 if reason:
                     batch.scheduler_termination = reason
-                    logger.error("Batch %s: %s", batch.id[:7], reason)
+                    logger.error("Batch %s: %s", batch.short_id, reason)
             except Exception:
                 logger.debug(
                     "Failed to classify scheduler termination for batch %s",
-                    batch.id[:7],
+                    batch.short_id,
                     exc_info=True,
                 )
 
@@ -428,7 +428,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                 batch.save(children=False)
             except Exception:
                 logger.debug(
-                    "Failed to save scheduler proc_info for batch %s", batch.id[:7], exc_info=True
+                    "Failed to save scheduler proc_info for batch %s", batch.short_id, exc_info=True
                 )
 
         logger.debug(f"Starting {batch} on pid {os.getpid()}")
@@ -500,7 +500,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                         if now >= queue_deadline:
                             future.cancel()
                             raise TimeoutError(
-                                f"Batch {batch.id[:7]} exceeded queue timeout "
+                                f"Batch {batch.short_id} exceeded queue timeout "
                                 f"{batch.queue_timeout:.1f}s; "
                                 f"raise with --timeout queue=T"
                             )
@@ -525,7 +525,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                                     "but the scheduler has not yet reported completion — "
                                     "possible scheduler communication loss; "
                                     "treating batch as done.",
-                                    batch.id[:7],
+                                    batch.short_id,
                                 )
                                 batch.on_stop(at=now)
                                 put({"event": "job_stopped", "timestamp": now})
@@ -546,7 +546,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                     if now >= started_at + backstop_timeout:
                         future.cancel()
                         raise TimeoutError(
-                            f"Batch {batch.id[:7]} exceeded canary backstop "
+                            f"Batch {batch.short_id} exceeded canary backstop "
                             f"{backstop_timeout:.1f}s (2× scheduler wall limit "
                             f"{run_timeout:.1f}s); scheduler communication may "
                             f"have been lost"
@@ -632,7 +632,7 @@ class HPCConnectBatchRunner(HPCConnectRunner):
                 "runtime %.0f min. The scheduler may kill the batch before its "
                 "jobs finish. Remove the pinned wall to let canary size it, or "
                 "raise it above the estimate.",
-                batch.id[:7],
+                batch.short_id,
                 pinned / 60.0,
                 estimated / 60.0,
             )

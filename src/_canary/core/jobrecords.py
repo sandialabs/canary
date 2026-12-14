@@ -126,7 +126,7 @@ RUNS = Table(
         "rid",
         "def_sha",
         "exec_path",
-        "runs",
+        "meta",
         "parent_session",
         "parent_job",
         "payload",
@@ -334,13 +334,13 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
     if kind == JOB_CREATED:
         def_sha = _optional_text(record, payload, "def")
         exec_path = _optional_text(record, payload, "exec_path")
-        runs = payload.get("runs")
-        if not (runs is None or isinstance(runs, list) and all(isinstance(r, str) for r in runs)):
-            raise _invalid(record, "runs must be a list of job ids")
+        meta = payload.get("meta", False)
+        if not isinstance(meta, bool):
+            raise _invalid(record, "meta must be true or false")
         parent = payload.get("parent") or {}
         if not (isinstance(parent, dict) and all(isinstance(v, str) for v in parent.values())):
             raise _invalid(record, "parent must name a session and a job")
-        row = (job, session, attempt, t, rid, def_sha, exec_path, dumps(runs) if runs else None)
+        row = (job, session, attempt, t, rid, def_sha, exec_path, int(meta))
         rows.append((RUNS, (*row, parent.get("session"), parent.get("job"), text)))
     elif kind == JOB_STATE:
         phase = payload.get("phase")

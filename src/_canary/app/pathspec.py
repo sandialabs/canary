@@ -30,6 +30,7 @@ from typing import Any
 from typing import Literal
 from typing import Optional
 
+from ..core.jobspec import short_id
 from ..generation.collect import vc_prefixes
 from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
@@ -293,7 +294,7 @@ def _classify_session_path(path: Path, workspace: Workspace, builder: RequestBui
         return
     builder.require_kind("specids", f"session directory {path}")
     builder.specids.extend(row["id"] for row in rows)
-    ids = " ".join(row["id"][:7] for row in rows[:5]) + (" ..." if len(rows) > 5 else "")
+    ids = " ".join(short_id(row["id"]) for row in rows[:5]) + (" ..." if len(rows) > 5 else "")
     if len(rows) == 1:
         what = f"{rows[0]['spec_name']} from its directory in session {session}"
     else:

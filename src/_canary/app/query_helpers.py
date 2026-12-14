@@ -84,7 +84,10 @@ def job_row(workspace: Workspace, jobid: str, session: str | None = None) -> dic
     if session is None:
         row = workspace.db.get_results([job_id]).get(job_id)
         if row is None:
-            raise ValueError(f"{jobid}: no matching test job found in {workspace.root}")
+            # A meta job (a batch) is not among the latest results; its history has it.
+            if not (history := workspace.db.get_result_history(job_id)):
+                raise ValueError(f"{jobid}: no matching test job found in {workspace.root}")
+            row = history[-1]
         return row
     session_dir = resolve_session_dir(workspace, session)
     row = job_row_in_session(workspace, job_id, session_dir.name)

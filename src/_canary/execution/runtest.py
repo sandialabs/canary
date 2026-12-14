@@ -255,7 +255,7 @@ def reconcile_unfinished_jobs(runner: Runner, *, interrupted: bool = False) -> i
         try:
             job.save()
         except Exception:
-            logger.debug("Failed to save reconciled job %s", job.id[:7], exc_info=True)
+            logger.debug("Failed to save reconciled job %s", job.short_id, exc_info=True)
         n += 1
     if n:
         logger.debug("Reconciled %d unfinished job(s) at session end", n)
@@ -347,9 +347,9 @@ class JobExecutor:
             set_up = False
             _pre_start_cwd = Path.cwd()
             try:
-                logger.debug("canary_runteststart: begin [%s]", job.id[:7])
+                logger.debug("canary_runteststart: begin [%s]", job.short_id)
                 pm.canary_runteststart(case=job)
-                logger.debug("canary_runteststart: end   [%s]", job.id[:7])
+                logger.debug("canary_runteststart: end   [%s]", job.short_id)
                 set_up = True
             except Exception as e:
                 mark_broken("Test setup", e)
@@ -364,9 +364,9 @@ class JobExecutor:
                 queue.put({"event": "job_started", "timestamp": started_at})
 
                 try:
-                    logger.debug("canary_runtest: begin [%s]", job.id[:7])
+                    logger.debug("canary_runtest: begin [%s]", job.short_id)
                     pm.canary_runtest(case=job)
-                    logger.debug("canary_runtest: end   [%s]", job.id[:7])
+                    logger.debug("canary_runtest: end   [%s]", job.short_id)
                 except Exception as e:
                     # Job.run() normally catches user-test exceptions and sets status.
                     # If an exception escapes the hook layer, treat it as an execution
@@ -385,10 +385,10 @@ class JobExecutor:
             # Finish hooks run for every job whose setup was attempted, a broken or
             # errored one too: they may clean up after setup or take mitigation steps.
             try:
-                logger.debug("canary_runtest_finish: begin [%s]", job.id[:7])
+                logger.debug("canary_runtest_finish: begin [%s]", job.short_id)
                 with job.workspace.enter() if job.workspace.exists() else nullcontext():
                     pm.canary_runtest_finish(case=job)
-                logger.debug("canary_runtest_finish: end   [%s]", job.id[:7])
+                logger.debug("canary_runtest_finish: end   [%s]", job.short_id)
             except Exception as e:
                 # A finish/teardown hook failure is not the test's: a job that passed
                 # still passes (PASS_WITH_ERRORS), and any other keeps its outcome.
@@ -413,7 +413,7 @@ class JobExecutor:
             try:
                 job.save()
             except Exception:
-                logger.exception("Failed to save job %s", job.id[:7])
+                logger.exception("Failed to save job %s", job.short_id)
 
 
 def _record_log_scan(job: "Job") -> None:
@@ -436,7 +436,7 @@ def _record_log_scan(job: "Job") -> None:
             if failure := scan_job_log_files(job):
                 job.add_measurement(FAILURE_MEASUREMENT, failure)
     except Exception:
-        logger.exception("Failed to scan the logs of job %s", job.id[:7])
+        logger.exception("Failed to scan the logs of job %s", job.short_id)
 
 
 def _record_finish_failure(job: "Job", exc: Exception) -> None:
@@ -447,7 +447,9 @@ def _record_finish_failure(job: "Job", exc: Exception) -> None:
     added to its reason.  The traceback is appended to the job's output file.
     """
     detail = f"{exc.__class__.__name__}: {exc}"
-    logger.error("canary_runtest_finish hook failed for %s: %s", job.id[:7], detail, exc_info=True)
+    logger.error(
+        "canary_runtest_finish hook failed for %s: %s", job.short_id, detail, exc_info=True
+    )
     _add_post_run_failure(job, f"canary_runtest_finish hook failed: {detail}")
     tb = traceback.format_exc()
     try:
@@ -458,7 +460,7 @@ def _record_finish_failure(job: "Job", exc: Exception) -> None:
             if not tb.endswith("\n"):
                 fh.write("\n")
     except Exception:
-        logger.exception("Failed to record finish-hook failure for job %s", job.id[:7])
+        logger.exception("Failed to record finish-hook failure for job %s", job.short_id)
 
 
 def _add_post_run_failure(job: "Job", what: str) -> None:

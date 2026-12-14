@@ -91,7 +91,7 @@ class Info(CanarySubcommand):
         fh.write(f"Test specs ({len(specs)}):")
         table = rich.table.Table("No.", "ID", "Name")
         for i, spec in enumerate(specs):
-            table.add_row(str(i), spec.id[:7], spec.display_name(resolve=True, style="rich"))
+            table.add_row(str(i), spec.short_id, spec.display_name(resolve=True, style="rich"))
         console = rich.console.Console()
         groups = rich.console.Group(fh.getvalue(), table)
         from .. import config

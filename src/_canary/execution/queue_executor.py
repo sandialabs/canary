@@ -24,6 +24,7 @@ from ..core import jobrecords
 from ..core.job import BaseJob
 from ..core.job import Job
 from ..core.job import JobPhase
+from ..core.jobspec import short_id
 from ..events import Event
 from ..events import EventBus
 from ..events import project_job_event
@@ -339,7 +340,7 @@ class _MainWorker:
             if (declared := job.watchdog_timeout()) is not None:
                 budget = max(wall_limit, float(declared))
         except Exception as e:
-            logger.debug("watchdog_timeout() failed for %s: %s", job_id[:7], e)
+            logger.debug("watchdog_timeout() failed for %s: %s", short_id(job_id), e)
         watchdog_grace = float(
             os.getenv("CANARY_WORKER_WATCHDOG_GRACE", str(max(300.0, min(1800.0, 0.10 * budget))))
         )
@@ -348,7 +349,7 @@ class _MainWorker:
         def terminate_and_report(event: str, **extra: Any) -> None:
             logger.warning(
                 "Terminating worker for job %s: event=%s timeout=%s grace=%s extra=%r",
-                job_id[:7],
+                short_id(job_id),
                 event,
                 budget,
                 watchdog_grace,
@@ -689,7 +690,7 @@ class ResourceQueueExecutor:
                                 job.state.phase = JobPhase.DONE
                                 job.save()
                             except Exception:
-                                logger.exception("Failed to mark blocked job %s", job.id[:7])
+                                logger.exception("Failed to mark blocked job %s", job.short_id)
                         break
                     time.sleep(self.busy_wait_time)
 
@@ -910,7 +911,7 @@ class ResourceQueueExecutor:
                 self._stop_if_failing_fast(slot)
                 return
 
-            logger.warning(f"Unexpected worker payload for {job_id[:7]}: {payload}")
+            logger.warning(f"Unexpected worker payload for {short_id(job_id)}: {payload}")
 
     def _stop_if_failing_fast(self, slot: ExecutionSlot) -> None:
         """Raise :class:`FailFast` if ``--fail-fast`` is on and *slot*'s job did not pass."""
@@ -1083,7 +1084,7 @@ class ResourceQueueExecutor:
                     slot, outcome=outcome, reason=reason, code=code, when=stopped
                 )
             except Exception:
-                logger.exception(f"Unexpected error terminating job {slot.job.id[:7]}")
+                logger.exception(f"Unexpected error terminating job {slot.job.short_id}")
 
             finally:
                 self.finished[slot.job.id] = slot

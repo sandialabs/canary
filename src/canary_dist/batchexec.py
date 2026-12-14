@@ -77,7 +77,7 @@ class HPCConnectDistRunner(be.HPCConnectRunner):
                         if now >= queue_deadline:
                             future.cancel()
                             raise TimeoutError(
-                                f"Batch {batch.id[:7]} exceeded queue timeout "
+                                f"Batch {batch.short_id} exceeded queue timeout "
                                 f"{batch.queue_timeout:.1f}s; "
                                 f"raise with --timeout queue=T"
                             )
@@ -88,7 +88,7 @@ class HPCConnectDistRunner(be.HPCConnectRunner):
                     if remaining <= 0:
                         future.cancel()
                         raise TimeoutError(
-                            f"Batch {batch.id[:7]} exceeded run timeout {run_timeout:.1f}s"
+                            f"Batch {batch.short_id} exceeded run timeout {run_timeout:.1f}s"
                         )
 
                     try:

@@ -39,7 +39,7 @@ class BatchJob(bs.BatchJob):
         self._gpus = max(job.gpus for job in self.jobs)
 
     def __str__(self) -> str:
-        params = f"id={self.id[:7]}"
+        params = f"id={self.short_id}"
         if self.hostname is not None:
             params += f",host={self.hostname}"
         return f"batch[{params}]"
@@ -74,7 +74,7 @@ class BatchJob(bs.BatchJob):
                 # This should normally be prevented during selection, but keep
                 # the failure mode explicit.
                 raise ValueError(
-                    f"Distributed execution does not support multi-node job {job.id[:7]}"
+                    f"Distributed execution does not support multi-node job {job.short_id}"
                 )
 
             local_counts: Counter[str] = Counter()

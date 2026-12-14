@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -12,14 +13,16 @@ from pathlib import Path
 
 import pytest
 
+from _canary.core.jobspec import short_id
 from _canary.testing import CanaryCommand
 from _canary.util.filesystem import working_dir
 
 
 def batch_dirs():
-    import canary_hpc
+    from canary_hpc.batchspec import read_batch
 
-    return [str(d) for d in canary_hpc.find_batch_dirs(Path(".canary/sessions"), "")]
+    locks = sorted(Path(".canary/sessions").glob("*/*/testcase.lock"))
+    return [str(lock.parent) for lock in locks if read_batch(lock.parent)]
 
 
 def glob_files_in_session(pattern):
@@ -677,24 +680,45 @@ def test_rerun_batches_a_failed_aggregate_without_its_passed_upstreams(tmpdir):
         assert rerun["leaf_a"]["session"] == first["leaf_a"]["session"]  # not rerun
 
 
-def test_hpc_log_without_an_id_uses_the_latest_batched_session(tmpdir):
+def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "200")
     with working_dir(tmpdir.strpath, create=True):
         write_basic_tests(4)
         hpc = CanaryCommand("hpc")
         assert_success(hpc("run", "-w", "--batch-spec=count=2", "--scheduler=shell", "."))
-        cp = hpc("log", capture_output=True, text=True)
-        assert_success(cp)
-        assert len(re.findall(r"canary hpc log \w+", cp.stdout)) == 2, cp.stdout
+        locks = [json.loads(Path(d, "testcase.lock").read_text()) for d in batch_dirs()]
+        assert len(locks) == 2
+        for lock, d in zip(locks, batch_dirs()):
+            spec = lock["spec"]
+            digest = hashlib.sha256(
+                "\n".join(sorted(spec["attributes"]["hpc"]["jobs"])).encode()
+            ).hexdigest()
+            assert spec["id"] == f"local-{digest}"
+            assert Path(d).name == f"local-{digest[:7]}"
 
-        # A later session with one batch: its log is printed.
-        os.mkdir("more")
-        with open("more/more.pyt", "w") as fh:
-            fh.write("def test():\n    pass\nif __name__ == '__main__':\n    test()\n")
-        assert_success(hpc("run", "--batch-spec=count=1", "--scheduler=shell", "more"))
-        cp = hpc("log", capture_output=True, text=True)
+        status = CanaryCommand("status")
+        cp = status("local", capture_output=True, text=True)
         assert_success(cp)
-        assert "canary-out.txt:" in cp.stdout, cp.stdout
-        assert "canary hpc log" not in cp.stdout
+        names = {f"test_{i}" for i in range(4)}
+        for lock in locks:
+            assert lock["spec"]["id"][:13] in cp.stdout, cp.stdout
+        assert all(name in cp.stdout for name in names), cp.stdout
+
+        log = CanaryCommand("log")
+        (one, _) = sorted(lock["spec"]["id"] for lock in locks)
+        cp = log(one[:13], capture_output=True, text=True)
+        assert_success(cp)
+        cp = log(one[:13], "--stat", capture_output=True, text=True)
+        assert_success(cp)
+        assert one[:13] in cp.stdout, cp.stdout
+        cp = log("--events", one[:13], "--raw", capture_output=True, text=True)
+        assert_success(cp)
+        assert all(json.loads(line) for line in cp.stdout.splitlines()), cp.stdout
+
+        query = CanaryCommand("query")
+        cp = query("job", one[:13], "measurements.batch.status", capture_output=True, text=True)
+        assert_success(cp)
+        assert "SUCCESS" in cp.stdout, cp.stdout
 
 
 UPSTREAM = """\
@@ -735,7 +759,7 @@ def test_a_downstream_reaches_its_upstream_in_another_batch_by_relative_path(tmp
         assert (down.parent.parent / "up").is_symlink()
         for session in (up.parent.parent, down.parent.parent):
             parent = json.loads((session / "session.lock").read_text())["parent"]
-            assert (Path(".canary/sessions") / parent["session"] / parent["job"][:7]).is_dir()
+            assert (Path(".canary/sessions") / parent["session"] / short_id(parent["job"])).is_dir()
             (pack,) = journal.files(".canary/journal", journal.COMPLETED, session.name)
             assert pack.name.startswith(journal.PACK_PREFIX)
 
@@ -838,6 +862,29 @@ def test_a_session_lists_this_runs_of_its_batches_jobs_not_earlier_ones(tmpdir):
         assert outcomes[0] == "FAILED" and outcomes[-1] == "INTERRUPTED"
 
 
+def test_a_batch_whose_jobs_were_never_journaled_is_reported_as_itself(tmpdir, monkeypatch):
+    import canary_hpc.batchspec
+
+    def fails(batches):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(canary_hpc.batchspec, "record_unstarted", fails)
+    with working_dir(tmpdir.strpath, create=True):
+        for i in range(4):
+            Path(f"fail_{i}.pyt").write_text(FAILS)
+        run = CanaryCommand("run", in_process=True)
+        cp = run(
+            "-w", "--fail-fast", "--workers=1", "-b", "spec=count:4", "-b", "backend=shell", "."
+        )
+        assert cp.returncode != 0
+        query = CanaryCommand("query", in_process=True)
+        cp = query("jobs", "--session", "latest", stdout=subprocess.PIPE)
+        rows = json.loads(cp.stdout)
+        # The batches fail-fast stopped are shown, not lost with their jobs.
+        assert {row["name"] for row in rows} & {"batch"}
+        assert all(row["status"]["outcome"] != "SUCCESS" for row in rows)
+
+
 def test_the_batches_are_the_session_jobs_before_any_is_submitted(tmpdir):
     import _canary.config as cfg
     from _canary.engine.engine import Engine
@@ -855,8 +902,7 @@ def test_the_batches_are_the_session_jobs_before_any_is_submitted(tmpdir):
             session = engine.prepare(engine.create_selection("default", {tmpdir.strpath: []}))
         lock = json.loads(session.lockfile.read_text())
         assert [job["name"] for job in lock["jobs"]] == ["batch", "batch"]
-        assert sorted(i for job in session.jobs for i in job.spec.runs) == sorted(
-            spec.id for spec in workspace.db.load_specs()
-        )
+        jobs = [i for job in session.jobs for i in job.spec.attributes["hpc"]["jobs"]]
+        assert sorted(jobs) == sorted(spec.id for spec in workspace.db.load_specs())
         assert all(job.spec.attributes["hpc"]["child_session"] for job in session.jobs)
         assert not any(job.workspace.dir.exists() for job in session.jobs)

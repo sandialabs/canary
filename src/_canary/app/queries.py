@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 from typing import TypedDict
 
+from ..core.jobspec import short_id
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
 from .query_helpers import clean
@@ -103,7 +104,7 @@ def job_document(
         rows = [r for r in rows if r["session"] == session]
     if not rows:
         where = f" in session {session}" if session is not None else ""
-        raise LookupError(f"job {spec_id[:7]} has no result{where}")
+        raise LookupError(f"job {short_id(spec_id)} has no result{where}")
     record = row_to_job_entry(ws, rows[-1], {})
     exec_dir = Path(record["exec_dir"])
     document: dict[str, Any] = dict(record)

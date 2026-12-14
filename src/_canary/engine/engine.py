@@ -51,9 +51,8 @@ from . import rerun
 from . import selector as select
 from .collection import collect_specs
 from .jobs import construct_jobs
-from .jobs import expand_runs
+from .jobs import expand_meta
 from .jobs import refresh_masked_jobs
-from .jobs import unstarted_runs
 from .selection import SpecSelector
 
 if TYPE_CHECKING:
@@ -402,14 +401,7 @@ class Engine:
             raise
         finally:
             try:
-                ran = expand_runs(ws, s.jobs)
-                started = {j.id for j in ran if j.workspace.parent}
-                for launcher in [j for j in ran if j.spec.runs and j.state.is_done()]:
-                    if unstarted := unstarted_runs(ws, launcher, started):
-                        i = ran.index(launcher)
-                        ran[i : i + 1] = unstarted
-                        for job in unstarted:
-                            jobjournal.record_job(job)
+                ran = expand_meta(ws, s.jobs)
             except Exception:
                 logger.exception("Failed to load the jobs session %s ran", s.name)
                 ran = s.jobs
@@ -543,12 +535,11 @@ class Engine:
         def record(job: Job) -> None:
             jobjournal.record_job(job)
             try:
-                if not job.spec.runs:
+                if not job.spec.meta:
                     view_manager.sync(job)
                 elif job.state.is_done():
-                    for ran in expand_runs(ws, [job]):
-                        if not ran.spec.runs:
-                            view_manager.sync(ran)
+                    for ran in expand_meta(ws, [job]):
+                        view_manager.sync(ran)
             except Exception:
                 logger.exception(f"Failed to update live view for job {job.id}")
 

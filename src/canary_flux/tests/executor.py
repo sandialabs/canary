@@ -29,6 +29,7 @@ class FakeWorkspace:
 class FakeJob:
     def __init__(self, id, *, ready=True, deps=None, workspace_root=None):
         self.id = id
+        self.short_id = id[:7]
         self.name = id
         self._ready = ready
         self._runnable = True

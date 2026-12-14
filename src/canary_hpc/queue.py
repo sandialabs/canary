@@ -76,7 +76,7 @@ class ResourceQueue(queue.ResourceQueue):
                     job.state.phase = JobPhase.DONE
                 batch.save()
             except Exception:
-                logger.exception("Failed to cancel pending batch %s", batch.id[:7])
+                logger.exception("Failed to cancel pending batch %s", batch.short_id)
 
     def jobs(self) -> list[BaseJob]:
         jobs: list[BaseJob] = [job for slot in self._heap for job in slot.job]  # type: ignore

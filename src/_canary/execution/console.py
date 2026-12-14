@@ -119,7 +119,7 @@ class Reporter:
     ) -> dict[str, str]:
         values: dict[str, str] = {
             "job": slot.job.display_name(style="rich", resolve=self.namefmt == "long"),
-            "id": slot.job.id[:7],
+            "id": slot.job.short_id,
             "status": status,
             "rank": f"{slot.qrank}/{slot.qsize}",
             "details": details,
@@ -135,7 +135,7 @@ class Reporter:
     ) -> dict[str, str]:
         values: dict[str, str] = {
             "job": job.display_name(style="rich", resolve=self.namefmt == "long"),
-            "id": job.id[:7],
+            "id": job.short_id,
             "status": job.status.display_name(style="rich"),
             "rank": "",
             "details": details if details is not None else (job.status.reason or ""),
@@ -149,7 +149,7 @@ class Reporter:
     def row_values_for_pending_job(self, job: BaseJob, columns: tuple[str, ...]) -> dict[str, str]:
         values: dict[str, str] = {
             "job": job.display_name(style="rich", resolve=self.namefmt == "long"),
-            "id": job.id[:7],
+            "id": job.short_id,
             "status": "[magenta]PENDING[/]",
             "rank": "",
             "details": "",
@@ -316,7 +316,7 @@ def build_final_table(
     def _row_values(job: BaseJob) -> dict[str, str]:
         values: dict[str, str] = {
             "job": job.display_name(style="rich", resolve=namefmt == "long"),
-            "id": job.id[:7],
+            "id": job.short_id,
             "status": job.status.display_name(style="rich"),
             "rank": "",
             "details": job.status.reason or "",
@@ -613,7 +613,7 @@ class EventReporter(Reporter):
         line = (
             f"{fmt_clock()}  "
             f"{slot.job.identity_label():<5} "
-            f"{slot.job.id[:7]:<7}  "
+            f"{slot.job.short_id:<7}  "
             f"{event:<10} "
             f"{' '.join(fields)}"
         )

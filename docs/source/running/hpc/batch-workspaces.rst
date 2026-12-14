@@ -12,21 +12,22 @@ and waits for it.  Its directory holds everything the batch needs to run and eve
 Canary records about it, so you can read it, and run the batch again, without the original
 command line.
 
-:Commands: :ref:`canary query <canary-query>`, :ref:`canary hpc log <canary-hpc-log>`
+:Commands: :ref:`canary query <canary-query>`, :ref:`canary log <canary-log>`
 :See also: :doc:`/concepts/sessions`, :doc:`/running/hpc/monitoring`
 
 Layout
 ------
 
-Batch directories live in the session that made them, named by the first seven
-characters of the batch ID:
+Batch directories live in the session that made them, named by the batch's short ID: the
+backend's name and the first seven characters of the hash of its jobs' ids
+(``slurm-3f2a91c``):
 
 .. code-block:: text
 
    .canary/sessions/<session>/
    ├── batches.json           how the run was set up: backend, batch spec, batches
-   └── <batch-id-prefix>/
-       ├── testcase.lock      the batch's job: the jobs it runs, its state and record
+   └── <backend>-<hash prefix>/
+       ├── testcase.lock      the batch's job: its jobs, its state and record
        ├── submit.sh          the script submitted to the scheduler
        ├── config.json        the configuration the batch runs with
        ├── environment.json   the environment variables the batch runs with
@@ -46,19 +47,13 @@ a job and the batch that ran it.
 The batch record
 ----------------
 
-The record is the ``batch`` measurement of the batch's job, in its ``testcase.lock``.
-Canary rewrites it on every state change, so ``canary query batch BATCH_ID`` can read it
-while the batch waits, runs, and after it finishes.  The command prints it as below, with
-the batch's id, session and jobs from the job's spec; this example is abbreviated:
+The record is the ``batch`` measurement of the batch's job.  Canary journals it on every
+state change, so ``canary query job BATCH_ID measurements.batch`` reads it while the batch
+waits, runs, and after it finishes.  This example is abbreviated:
 
 .. code-block:: json
 
    {
-     "id": "16613fa5-cad5-4e09-8f9b-b2b1ed55dff8",
-     "session": "2026-12-01T08-03-35.645144",
-     "child_session": "2026-12-01T08-03-35.702518",
-     "jobs": [{"id": "d39455...", "name": "ok"}, {"id": "87d46b...", "name": "bad"}],
-     "files": {"script": "submit.sh", "stdout": "canary-out.txt"},
      "state": "finished",
      "scheduler": {"backend": "slurm", "jobid": "260496", "termination": null},
      "times": {
@@ -84,8 +79,8 @@ the batch's id, session and jobs from the job's spec; this example is abbreviate
 an allocation the scheduler ended, such as one that reached its time limit, when the
 scheduler reports it.  ``summary`` is ``null`` until the batch finishes.  The record also
 holds the packing details (``schedule_metadata``), the batch's timestamps (``timekeeper``),
-``measurements``, and the ``allocation``.  A batch of an earlier canary kept the record in
-``batch.lock``, which the command still reads.
+``measurements``, and the ``allocation``.  The batch's jobs are listed by
+``canary status BATCH_ID``.
 
 The submit script
 -----------------

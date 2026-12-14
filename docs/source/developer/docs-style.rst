@@ -120,7 +120,7 @@ and ``reference/``) opens the same way:
    than the machine you are on, or when your site requires work to go through a
    queue.
 
-   :Commands: :ref:`canary hpc run <canary-hpc>`, :ref:`canary hpc log <canary-hpc>`
+   :Commands: :ref:`canary hpc run <canary-hpc>`, :ref:`canary log <canary-log>`
    :Configuration: :ref:`timeout <config-timeout>`
    :See also: :doc:`/running/flux/index`, :doc:`/concepts/resources`
 

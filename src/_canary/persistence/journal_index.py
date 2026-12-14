@@ -37,11 +37,11 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 12
+PROJECTION_VERSION = 13
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
-_INTEGER = frozenset(("attempt", "rank", "authority", "exit_code", "replace", "offset"))
+_INTEGER = frozenset(("attempt", "rank", "authority", "exit_code", "replace", "offset", "meta"))
 _REAL = frozenset(("t", "submitted", "staged", "started", "stopped", "finished"))
 
 _SECONDARY_INDEXES = (
@@ -81,7 +81,7 @@ _RESULTS_SELECT = """SELECT
      WHERE spec_id = l.spec_id AND session = l.session AND attempt = l.attempt
      ORDER BY t, rid) AS x) AS records,
   l.attempt AS attempt,
-  r.runs AS runs,
+  r.meta AS meta,
   r.parent_session AS parent_session,
   r.parent_job AS parent_job
 FROM job_latest AS l
@@ -91,10 +91,10 @@ LEFT JOIN job_runs AS r
 _RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_results AS\n" + _RESULTS_SELECT  # nosec B608
 #: Each job's latest run over every session: its highest attempt, then its latest state.  A
 #: correlated test on the key rather than a window, so a filter on ``spec_id`` uses the index.
-#: A job that ran other jobs (``runs``, a batch) is not listed: its jobs are.
+#: A meta job (a batch) is not listed: the jobs it ran are.
 _LATEST_RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_latest_results AS\n" + _RESULTS_SELECT  # nosec B608
 _LATEST_RESULTS_VIEW_DDL += """
-WHERE runs IS NULL AND NOT EXISTS (
+WHERE meta IS NOT 1 AND NOT EXISTS (
   SELECT 1 FROM job_latest AS o
   WHERE o.spec_id = l.spec_id AND (o.attempt > l.attempt OR o.attempt = l.attempt AND o.t > l.t))"""
 _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, value TEXT)"

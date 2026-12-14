@@ -110,7 +110,7 @@ class DistributedPoolConductor:
         ts = TopologicalSorter(graph)
         for id in ts.static_order():
             batch_spec = specmap[id]
-            path = batch_spec.id[:7]
+            path = batch_spec.short_id
             workspace = ExecutionSpace(root=root, path=Path(path), session=runner.session)
             dependencies = [batches[dep.id] for dep in batch_spec.dependencies]
             batch = BatchJob(

@@ -15,6 +15,7 @@ from typing import Iterable
 
 from .. import history
 from ..core.job import BaseJob
+from ..core.jobspec import short_id
 from ..resource_pool.rpool import ResourceUnavailable
 from ..util import logging
 from ..util.time import hhmmss
@@ -150,11 +151,11 @@ class ResourceQueue:
                     job.refresh_readiness()
 
                     if not job.is_runnable():
-                        logger.debug(f"Job {job.id[:7]} not runnable and removed from queue")
+                        logger.debug(f"Job {job.short_id} not runnable and removed from queue")
                         try:
                             job.save()
                         except Exception:
-                            logger.exception("Failed to save non-runnable job %s", job.id[:7])
+                            logger.exception("Failed to save non-runnable job %s", job.short_id)
                         self._finished[job.id] = job
                         retired = True
                         continue
@@ -177,7 +178,9 @@ class ResourceQueue:
                     job.assign_resources(acquired)
                     self._busy[job.id] = job
                     if job.exclusive:
-                        logger.debug(f"Exclusive job {job.id[:7]} started, exclusive lock obtained")
+                        logger.debug(
+                            f"Exclusive job {job.short_id} started, exclusive lock obtained"
+                        )
                         self.exclusive_job_id = job.id
 
                     for slot in deferred_slots:
@@ -233,7 +236,7 @@ class ResourceQueue:
                 job.state.phase = JobPhase.DONE
                 job.save()
             except Exception:
-                logger.exception("Failed to cancel pending job %s", job.id[:7])
+                logger.exception("Failed to cancel pending job %s", job.short_id)
 
     def done(self, job: BaseJob) -> None:
         requested_job = job
@@ -241,7 +244,7 @@ class ResourceQueue:
             with self.lock:
                 busy_job = self._busy.get(requested_job.id)
                 if busy_job is None:
-                    logger.error("queue.done() called for non-busy job %s", requested_job.id[:7])
+                    logger.error("queue.done() called for non-busy job %s", requested_job.short_id)
                     return
 
                 resources = busy_job.free_resources()
@@ -252,11 +255,11 @@ class ResourceQueue:
                 if busy_job.exclusive:
                     self.exclusive_job_id = None
                     logger.debug(
-                        "Exclusive job %s finished, exclusive lock released", busy_job.id[:7]
+                        "Exclusive job %s finished, exclusive lock released", busy_job.short_id
                     )
-                logger.debug("Job %s marked done", busy_job.id[:7])
+                logger.debug("Job %s marked done", busy_job.short_id)
         except Exception:
-            logger.exception("Failed to mark %s as done", requested_job.id[:7])
+            logger.exception("Failed to mark %s as done", requested_job.short_id)
 
     def jobs(self) -> list[BaseJob]:
         """Return all jobs in queue, busy, and finished."""
@@ -301,7 +304,7 @@ class ResourceQueue:
 
 
 def truncate(items: Iterable[str]) -> str:
-    ids = [item[:7] for item in items]
+    ids = [short_id(item) for item in items]
     if len(ids) > 5:
         ids = [ids[0], ids[1], ids[2], "…", ids[-2], ids[-1]]
     return ",".join(ids)

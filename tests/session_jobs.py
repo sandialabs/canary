@@ -29,7 +29,7 @@ class RunsThem(Launcher):
 
         workspace = canary.Workspace.load(start=job.workspace.root)
         parent = {"session": job.workspace.session, "job": job.id}
-        run_batch(job.spec.runs, workspace, parent=parent)
+        run_batch(job.spec.attributes["all"], workspace, parent=parent)
         return 0
 
 
@@ -41,7 +41,8 @@ def canary_session_jobs(jobs, session_dir):
         file_path=path / "run",
         id="all",
         family="all",
-        runs=[job.id for job in jobs],
+        meta=True,
+        attributes={"all": [job.id for job in jobs]},
         exec_path=path,
         view_path=path,
     )
@@ -51,7 +52,7 @@ def canary_session_jobs(jobs, session_dir):
 
 @canary.hookimpl
 def canary_runtest_launcher(case):
-    if case.spec.runs:
+    if case.spec.meta:
         return RunsThem()
 """
 

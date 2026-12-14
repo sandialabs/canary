@@ -145,7 +145,7 @@ def test_log_events_shows_the_events_canary_logged(sessions):
     raw = canary(sessions, "--no-pager", "log", "--events", "--raw").stdout.splitlines()
     assert raw and all(json.loads(line)["message"] is not None for line in raw)
     run = canary(sessions, "log", "--events", "fail")
-    assert run.returncode != 0 and "--events takes no job" in run.stderr
+    assert run.returncode != 0 and "ran no canary of its own" in run.stderr
 
 
 def test_log_without_sessions(tmp_path):

@@ -4,6 +4,7 @@
 import copy
 import dataclasses
 import datetime
+import hashlib
 import time
 from collections import Counter
 from pathlib import Path
@@ -20,6 +21,7 @@ from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import BaseJob
 from _canary.core.job import JobPhase
 from _canary.core.job import JobState
+from _canary.core.jobspec import short_id
 from _canary.core.status import Status
 from _canary.execution.launcher import Launcher
 from _canary.history import estimate_runtime
@@ -85,15 +87,20 @@ class BatchSpec:
     exclusive: bool = dataclasses.field(init=False, default=False)
 
     def __post_init__(self) -> None:
-        import uuid
-
-        self.id = str(uuid.uuid4())
+        # Sorted, so the same jobs give the same id however they were packed: a batch run
+        # again is another run of the same job.
+        ids = "\n".join(sorted(job.id for job in self.jobs))
+        self.id = hashlib.sha256(ids.encode()).hexdigest()
         self.session = cast(str, self.jobs[0].workspace.session)
         # 1 CPU and not GPUs needed to submit this batch and wait for scheduler
         self.rparameters = {"cpus": 1, "gpus": 0}
 
     def __len__(self) -> int:
         return len(self.jobs)
+
+    @property
+    def short_id(self) -> str:
+        return short_id(self.id)
 
     def required_resources(self) -> list["NodeRequest"]:
         from _canary.resource_pool.rpool import NodeRequest
@@ -138,13 +145,14 @@ def batch_job(
         file_path=path / batch.script,
         id=batch.id,
         family="batch",
-        runs=[job.id for job in batch.jobs],
+        meta=True,
         exec_path=path,
         view_path=path,
         stdout=batch.stdout,
         timeout=float(batch.watchdog_timeout() or batch.total_timeout()),
         attributes={
             "hpc": {
+                "jobs": [job.id for job in batch.jobs],
                 "backend": backend,
                 "child_session": batch.child_session,
                 "submit_options": list(batch.submit_options),
@@ -172,11 +180,12 @@ def batch_of(job: "canary.Job") -> "BatchJob":
     attrs = job.spec.attributes["hpc"]
     workspace = Workspace.load(start=job.workspace.root)
     session_dir = workspace.sessions_dir / attrs["child_session"]
-    specs = workspace.db.load_specs(ids=job.spec.runs, include_upstreams=True)
+    ids: list[str] = attrs["jobs"]
+    specs = workspace.db.load_specs(ids=ids, include_upstreams=True)
     loaded = {j.id: j for j in construct_jobs(workspace, specs, session_dir)}
-    if missing := [id[:7] for id in job.spec.runs if id not in loaded]:
+    if missing := [short_id(id) for id in ids if id not in loaded]:
         raise TestFailed(f"Jobs of the batch are no longer collected: {', '.join(missing)}")
-    members = [loaded[id] for id in job.spec.runs]
+    members = [loaded[id] for id in ids]
     for member in members:
         move_to_session(member, session_dir)
         member.workspace.parent = {"session": cast(str, job.workspace.session), "job": job.id}
@@ -201,6 +210,62 @@ def batch_of(job: "canary.Job") -> "BatchJob":
     return batch
 
 
+def record_unstarted(batches: "Sequence[canary.Job]") -> None:
+    """Journal each job of *batches* (ended batch jobs) that its batch never started (it
+    was killed, never submitted, or cancelled) as a run in the batch's session that the
+    batch launched, with the batch's outcome: it is then that job's latest run, as a job
+    left unrun by its session is."""
+    from _canary.core.job import Job
+    from _canary.workspace.workspace import Workspace
+
+    workspace = Workspace.load(start=batches[0].workspace.root)
+    try:
+        started: dict[str, set[str]] = {}
+        for session in {cast(str, batch.workspace.session) for batch in batches}:
+            for result in workspace.db.get_launched_results(session):
+                started.setdefault(result["parent"]["job"], set()).add(result["id"])
+        missing = {
+            batch.id: [
+                i
+                for i in batch.spec.attributes["hpc"]["jobs"]
+                if i not in started.get(batch.id, ())
+            ]
+            for batch in batches
+        }
+        if not (ids := sorted({i for ids in missing.values() for i in ids})):
+            return
+        specs = {spec.id: spec for spec in workspace.db.load_specs(ids=ids)}
+        for batch in batches:
+            try:
+                session = cast(str, batch.workspace.session)
+                parent = {"session": session, "job": batch.id}
+                reason = batch.status.reason or "Its batch did not start it"
+                for spec in [specs[i] for i in missing[batch.id] if i in specs]:
+                    space = ExecutionSpace(
+                        root=batch.workspace.root,
+                        path=spec.exec_dir,
+                        session=session,
+                        parent=parent,
+                    )
+                    job = Job(spec=spec, workspace=space)
+                    status = batch.status
+                    job.status.set(
+                        category=status.category,
+                        outcome=status.outcome,
+                        reason=reason,
+                        code=status.code,
+                    )
+                    job.state.phase = JobPhase.DONE
+                    job.timekeeper._submitted = batch.timekeeper._submitted
+                    jobjournal.record_job(job)
+            except Exception:
+                logger.exception(
+                    "Failed to journal the jobs batch %s never started", batch.short_id
+                )
+    finally:
+        workspace.db.close()
+
+
 def read_batch(batch_dir: Path) -> dict[str, Any] | None:
     """What a batch directory says of its batch, in the form of ``batch.lock``: that file, or
     the batch's job's lock file, or ``None`` if the directory holds neither."""
@@ -211,16 +276,16 @@ def read_batch(batch_dir: Path) -> dict[str, Any] | None:
             return rawjson.loads(lock.read_text())
         data = rawjson.loads((batch_dir / "testcase.lock").read_text())
         spec = data["spec"]
-        if not spec.get("runs"):
+        attrs = spec.get("attributes", {}).get("hpc", {})
+        if not (spec.get("meta") and "jobs" in attrs):
             return None
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-    attrs = spec.get("attributes", {}).get("hpc", {})
     base = {
         "id": spec["id"],
         "session": data["workspace"].get("session"),
         "child_session": attrs.get("child_session"),
-        "jobs": [{"id": id} for id in spec["runs"]],
+        "jobs": [{"id": id} for id in attrs["jobs"]],
         "files": {"script": Path(spec["file_path"]).name, "stdout": spec["stdout"]},
         "status": data.get("status"),
         "timekeeper": data.get("timekeeper"),
@@ -293,7 +358,7 @@ def close_sessions(batches: "Sequence[BatchJob]") -> None:
             session.returncode = 1
             session.save()
         except Exception:
-            logger.exception("Failed to end the session of batch %s", batch.id[:7])
+            logger.exception("Failed to end the session of batch %s", batch.short_id)
 
 
 def pack_session(batch: "BatchJob") -> None:
@@ -310,7 +375,7 @@ def pack_session(batch: "BatchJob") -> None:
             index = JournalIndex(directory.parent / "workspace.sqlite3", directory)
             index.finish_session(batch.child_session, other_hosts=True)
     except Exception:
-        logger.exception("Failed to pack the session of batch %s", batch.id[:7])
+        logger.exception("Failed to pack the session of batch %s", batch.short_id)
 
 
 class BatchJob(BaseJob):
@@ -380,7 +445,7 @@ class BatchJob(BaseJob):
         return len(self.jobs)
 
     def __str__(self) -> str:
-        p = [f"id={self.id[:7]}"]
+        p = [f"id={self.short_id}"]
         if self.jobid:
             p.append(f"jobid={self.jobid}")
         return f"BatchJob({','.join(p)})"
@@ -627,7 +692,7 @@ class BatchJob(BaseJob):
         """Submit the batch and wait for it, reporting its events to *queue* if given."""
         logger.debug(
             "Running batch %s  jobs=%d  workspace=%s",
-            self.id[:7],
+            self.short_id,
             len(self.jobs),
             self.workspace.dir,
         )
@@ -646,7 +711,7 @@ class BatchJob(BaseJob):
             hpc_connect.config.export()
             logger.debug(
                 "Submitting batch %s  est_runtime=%.1fs  deps=%d",
-                self.id[:7],
+                self.short_id,
                 self.runtime,
                 len(self.dependencies),
             )
@@ -687,7 +752,7 @@ class BatchJob(BaseJob):
             logger.debug(
                 "Batch %s done: rc=%s  jobs=%d (pass=%d fail=%d)"
                 "  total=%.1fs  queue_wait=%s  running=%s",
-                self.id[:7],
+                self.short_id,
                 rc,
                 len(self.jobs),
                 n_success,
@@ -769,11 +834,11 @@ class BatchJob(BaseJob):
             try:
                 job.save()
             except Exception:
-                logger.exception(f"Failed to save preflight-failed job {job.id[:7]}")
+                logger.exception(f"Failed to save preflight-failed job {job.short_id}")
         try:
             self.save()
         except Exception:
-            logger.exception(f"Failed to save preflight-failed batch {self.id[:7]}")
+            logger.exception(f"Failed to save preflight-failed batch {self.short_id}")
 
     def finish(self) -> None:
         pass
@@ -802,8 +867,8 @@ class BatchJob(BaseJob):
                 except Exception:
                     logger.debug(
                         "Failed to refresh dependency %s for job %s",
-                        dep.job.id[:7],
-                        job.id[:7],
+                        dep.job.short_id,
+                        job.short_id,
                         exc_info=True,
                     )
 
@@ -811,7 +876,7 @@ class BatchJob(BaseJob):
             try:
                 job.refresh_readiness()
             except Exception:
-                logger.debug("Failed to refresh readiness for %s", job.id[:7], exc_info=True)
+                logger.debug("Failed to refresh readiness for %s", job.short_id, exc_info=True)
 
         unfinished = [job for job in self.jobs if not job.state.is_done() or job.status.is_unset()]
 
@@ -839,7 +904,9 @@ class BatchJob(BaseJob):
                 try:
                     job.save()
                 except Exception:
-                    logger.debug("Failed to save finalized child job %s", job.id[:7], exc_info=True)
+                    logger.debug(
+                        "Failed to save finalized child job %s", job.short_id, exc_info=True
+                    )
 
         base = self.status.base
         if base.is_failure() and base.reason:
@@ -994,7 +1061,7 @@ class BatchJob(BaseJob):
             try:
                 self.job.save()
             except Exception:
-                logger.debug("Failed to save the job of batch %s", self.id[:7], exc_info=True)
+                logger.debug("Failed to save the job of batch %s", self.short_id, exc_info=True)
             if children:
                 for job in self:
                     job.save()

@@ -528,7 +528,7 @@ def job_start_summary(job: "Job") -> str:
     fmt = io.StringIO()
     if os.getenv("GITLAB_CI"):
         fmt.write(datetime.now().strftime("[%Y.%m.%d %H:%M:%S]") + " ")
-    fmt.write("[bold]Repeating[/] %s: %s" % (job.id[:7], job.display_name(resolve=True)))
+    fmt.write("[bold]Repeating[/] %s: %s" % (job.short_id, job.display_name(resolve=True)))
     return fmt.getvalue().strip()
 
 
@@ -540,7 +540,7 @@ def job_finish_summary(job: "Job", *, attempt: int) -> str:
         fmt.write(datetime.now().strftime("[%Y.%m.%d %H:%M:%S]") + " ")
     fmt.write(
         f"[bold]Finished[/] %s (attempt {attempt + 1}): %s %s"
-        % (job.id[:7], job.display_name(resolve=True), job.status.display_name())
+        % (job.short_id, job.display_name(resolve=True), job.status.display_name())
     )
     return fmt.getvalue().strip()
 

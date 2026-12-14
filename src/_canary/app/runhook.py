@@ -84,7 +84,7 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
             job.save()
         except Exception:
             failures += 1
-            logger.exception("%s failed for %s", FINISH, job.id[:7])
+            logger.exception("%s failed for %s", FINISH, job.short_id)
 
     logger.info(f"[bold]Ran hook[/] {FINISH} for {len(jobs)} job(s)")
     return failures

@@ -15,7 +15,7 @@ queue, or when the jobs need more nodes than the machine you are on.  Canary sti
 finds the jobs, orders their dependencies, and records their results in the same
 workspace and session as a local run.
 
-:Commands: :ref:`canary hpc run <canary-hpc-run>`, :ref:`canary hpc info <canary-hpc-info>`, :ref:`canary hpc log <canary-hpc-log>`, :ref:`canary query <canary-query>`
+:Commands: :ref:`canary hpc run <canary-hpc-run>`, :ref:`canary hpc info <canary-hpc-info>`, :ref:`canary query <canary-query>`
 :Environment: ``CANARY_HPC_BACKEND``, ``CANARY_HPC_SUBMIT_ARGS``
 :See also: :doc:`/start/tutorial/hpc`, :doc:`/concepts/resources`, :doc:`/running/flux/index`, :doc:`/running/distributed`
 

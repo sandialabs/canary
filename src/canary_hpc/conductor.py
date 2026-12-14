@@ -66,7 +66,7 @@ def _batch_rows(batch_specs: "list[BatchSpec]") -> list[_BatchRow]:
         cheap_s: float | None = float(cheap_raw) if cheap_raw is not None else None
         rows.append(
             _BatchRow(
-                id=spec.id[:7],
+                id=spec.short_id,
                 n_jobs=n_jobs,
                 est_s=est_s,
                 wall_s=automatic_wall_limit(spec.jobs, upper_bound=spec.runtime_upper_bound),
@@ -458,6 +458,8 @@ class CanaryHPCConductor:
             )
         if missing := {c.id for c in jobs} - {c.id for b in batch_specs for c in b.jobs}:
             raise ValueError(f"Jobs missing from batches: {', '.join(missing)}")
+        for spec in batch_specs:
+            spec.id = f"{self.backend.name}-{spec.id}"
         key = canary.string.pluralize("batch", n=len(batch_specs))
         fmt = "[bold]Generated[/] %d %s from %d jobs"
         logger.info(fmt, len(batch_specs), key, len(jobs))
@@ -477,7 +479,7 @@ class CanaryHPCConductor:
         for id in TopologicalSorter(graph).static_order():
             spec = specmap[id]
             workspace = ExecutionSpace(
-                root=session_dir, path=Path(spec.id[:7]), session=session_dir.name
+                root=session_dir, path=Path(spec.short_id), session=session_dir.name
             )
             dependencies = [batches[dep.id] for dep in spec.dependencies]
             batches[id] = BatchJob(spec, workspace=workspace, dependencies=dependencies)
@@ -514,10 +516,10 @@ def batch_result_listener(context: "ExecutionContext") -> Callable[[Any], None]:
                 try:
                     job.refresh()
                 except Exception:
-                    logger.debug("Failed to refresh job %s", job.id[:7], exc_info=True)
+                    logger.debug("Failed to refresh job %s", job.short_id, exc_info=True)
                 context.record(job)
         except Exception:
-            logger.exception("Failed to record results for batch %s", batch.id[:7])
+            logger.exception("Failed to record results for batch %s", batch.short_id)
         if batch.child_session:
             jobjournal.close(batch.child_session)
 

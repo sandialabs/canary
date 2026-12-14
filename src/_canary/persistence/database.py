@@ -458,34 +458,40 @@ class WorkspaceDatabase:
                 )
 
     def resolve_spec_id(self, id: str) -> str | None:
-        """Expand a short spec ID prefix to its full 64-character ID.
+        """Expand an id prefix to the id of the one collected spec, or failing that the one
+        job of the index (a job canary made, such as a batch), it starts.
 
-        Args:
-            id: A hex prefix (any length up to 64 chars).  A leading ``@``
-                sigil is stripped before lookup.
-
-        Returns:
-            The full spec ID if exactly one spec matches, or ``None`` if no
-            match is found.
+        A leading ``/`` sigil is stripped.  Returns ``None`` if nothing matches.
 
         Raises:
-            ValueError: If the prefix is ambiguous (matches more than one spec).
+            ValueError: If the prefix is ambiguous.
         """
         if id.startswith(jobspec.select_sygil):
             id = id[1:]
-        try:
-            hi = increment_hex_prefix(id)
-        except ValueError:
+        if not id:
             return None
-        if hi is None:
-            return None
-        sql = "SELECT spec_id FROM specs WHERE spec_id >= ? AND spec_id < ? LIMIT 2"
-        rows = self.connection.execute(sql, (id, hi)).fetchall()
-        if len(rows) == 0:
-            return None
-        elif len(rows) > 1:
+        args = (id, prefix_upper_bound(id))
+        rows = self.connection.execute(
+            "SELECT spec_id FROM specs WHERE spec_id >= ? AND spec_id < ? LIMIT 2", args
+        ).fetchall()
+        sql = "SELECT DISTINCT spec_id FROM job_runs WHERE spec_id >= ? AND spec_id < ? LIMIT 2"
+        if not rows:
+            # A name is no id: look in what the index holds before folding the journal into it.
+            try:
+                rows = self.connection.execute(sql, args).fetchall()
+            except sqlite3.OperationalError:  # no index yet
+                pass
+        if not rows:
+            self.catch_up()
+            rows = self.connection.execute(sql, args).fetchall()
+        if len(rows) > 1:
             raise ValueError(f"Ambiguous spec ID {id!r}")
-        return rows[0][0]
+        return rows[0][0] if rows else None
+
+    def has_spec(self, id: str) -> bool:
+        """Whether the spec *id* is collected."""
+        sql = "SELECT 1 FROM specs WHERE spec_id = ?"
+        return self.connection.execute(sql, (id,)).fetchone() is not None
 
     def resolve_spec_ids(self, ids: list[str]):
         """Expand short spec ID prefixes in *ids* to their full 64-char IDs in-place.
@@ -502,8 +508,9 @@ class WorkspaceDatabase:
                 id = id[1:]
             if len(id) >= 64:
                 continue
-            hi = increment_hex_prefix(id)
-            assert hi is not None
+            if not id:
+                raise ValueError("Empty spec ID")
+            hi = prefix_upper_bound(id)
             cur = self.connection.execute(
                 """
                 SELECT spec_id
@@ -814,31 +821,26 @@ class WorkspaceDatabase:
         return None if row is None else self._reconstruct_results(row)
 
     def get_result_history(self, id: str) -> list:
-        """Return all historical result records for *id* in ascending session order.
+        """Return every run of each job whose id starts with *id*, in ascending session order.
 
-        Args:
-            id: Full or prefix spec ID.
-
-        Returns:
-            List of result dicts (see :meth:`_reconstruct_results`), oldest first.
+        Each is a result dict (see :meth:`_reconstruct_results`) with ``meta``: whether the
+        job is a meta job (:attr:`JobSpec.meta`).
         """
+        if not id:
+            return []
         self.catch_up()
         rows = self.connection.execute(
-            f"SELECT {', '.join(RESULTS_COLUMNS)} FROM job_results "  # nosec B608
-            "WHERE spec_id LIKE ? ESCAPE '\\' ORDER BY session ASC",
-            (_escape_like(id) + "%",),
+            f"SELECT {', '.join(RESULTS_COLUMNS)}, meta FROM job_results "  # nosec B608
+            "WHERE spec_id >= ? AND spec_id < ? ORDER BY session ASC",
+            (id, prefix_upper_bound(id)),
         ).fetchall()
-        data: list[dict] = []
-        for row in rows:
-            d = self._reconstruct_results(row)
-            data.append(d)
-        return data
+        return [self._reconstruct_results(row[:-1]) | {"meta": row[-1] == 1} for row in rows]
 
     def get_results_for_session(self, session: str) -> list[dict[str, Any]]:
         """Return all result records for *session*, ordered by spec name.
 
-        A job that ran others (``runs``) is listed as their runs, and also as itself if some
-        of them have no run.
+        A meta job (a batch) is listed as the jobs of the sessions it launched, or as itself
+        if those hold none (as ``engine.jobs.expand_meta`` reports it).
 
         Args:
             session: The session identifier.
@@ -849,15 +851,15 @@ class WorkspaceDatabase:
         """
         launched = self.get_launched_results(session)  # catches up
         rows = self.connection.execute(
-            f"SELECT {', '.join(RESULTS_COLUMNS)}, runs FROM job_results "  # nosec B608
+            f"SELECT {', '.join(RESULTS_COLUMNS)}, meta FROM job_results "  # nosec B608
             "WHERE session = ? AND parent_session IS NOT ?",
             (session, session),
         ).fetchall()
-        started = collections.Counter(result["parent"]["job"] for result in launched)
+        parents = {result["parent"]["job"] for result in launched}
         results = [
             self._reconstruct_results(row[:-1])
             for row in rows
-            if row[-1] is None or started[row[0]] < len(json.loads(row[-1]))
+            if row[-1] != 1 or row[0] not in parents
         ]
         return sorted(results + launched, key=lambda r: r["spec_name"])
 
@@ -869,7 +871,7 @@ class WorkspaceDatabase:
         self.catch_up()
         sql = (
             f"SELECT {', '.join(RESULTS_COLUMNS)}, parent_job FROM job_results "  # nosec B608
-            "WHERE parent_session = ? AND runs IS NULL"
+            "WHERE parent_session = ? AND meta IS NOT 1"
         )
         args: tuple[str, ...] = (session,)
         if job is not None:
@@ -892,26 +894,20 @@ class WorkspaceDatabase:
         """
         self.catch_up()
         rows = self.connection.execute(
-            """WITH own AS (
-                 SELECT l.spec_id, l.status, r.runs FROM job_latest AS l LEFT JOIN job_runs AS r
-                   ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt
-                 WHERE l.session = ? AND r.parent_session IS NOT l.session),
-               launched AS (
+            """WITH launched AS (
                  SELECT l.spec_id, l.session, l.attempt, l.status, r.parent_job
                  FROM job_runs AS r JOIN job_latest AS l
                    ON l.spec_id = r.spec_id AND l.session = r.session AND l.attempt = r.attempt
-                 WHERE r.parent_session = ? AND r.runs IS NULL),
-               latest AS (
-                 SELECT * FROM launched AS a WHERE NOT EXISTS (
+                 WHERE r.parent_session = ? AND r.meta IS NOT 1)
+               SELECT status, COUNT(*) FROM (
+                 SELECT l.status FROM job_latest AS l LEFT JOIN job_runs AS r
+                   ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt
+                 WHERE l.session = ? AND r.parent_session IS NOT l.session
+                   AND (r.meta IS NOT 1 OR l.spec_id NOT IN (SELECT parent_job FROM launched))
+                 UNION ALL
+                 SELECT status FROM launched AS a WHERE NOT EXISTS (
                    SELECT 1 FROM launched AS b WHERE b.spec_id = a.spec_id
                      AND (b.attempt > a.attempt OR b.attempt = a.attempt AND b.session > a.session)))
-               SELECT status, COUNT(*) FROM (
-                 SELECT status FROM own WHERE runs IS NULL
-                 UNION ALL
-                 SELECT status FROM latest
-                 UNION ALL
-                 SELECT o.status FROM own AS o WHERE o.runs IS NOT NULL AND json_array_length(o.runs)
-                   > (SELECT COUNT(*) FROM latest WHERE parent_job = o.spec_id))
                GROUP BY status""",
             (session, session),
         ).fetchall()
@@ -1342,32 +1338,10 @@ def _asset_sources(assets_json: str | None) -> list[Path]:
     return sources
 
 
-def increment_hex_prefix(prefix: str) -> str | None:
-    """Return the next hex string after *prefix* for range queries.
-
-    Used to build ``WHERE spec_id >= prefix AND spec_id < upper`` range
-    queries that efficiently expand short prefixes to full IDs.
-
-    Args:
-        prefix: A non-empty hex string.
-
-    Returns:
-        A hex string of the same length that is numerically one greater than
-        *prefix*, or ``None`` if *prefix* is already the maximum value for
-        its length (all ``f``\\s).
-
-    Raises:
-        ValueError: If *prefix* contains non-hex characters.
-    """
-    try:
-        value = int(prefix, 16)
-    except ValueError:
-        raise ValueError(f"Invalid hex prefix: {prefix!r}") from None
-    max_value = (1 << (4 * len(prefix))) - 1
-    if value == max_value:
-        logger.warning("No valid upper bound - prefix overflow")
-        return None
-    return f"{value + 1:0{len(prefix)}x}"
+def prefix_upper_bound(prefix: str) -> str:
+    """The least string above every string that starts with *prefix* (not empty), for
+    ``WHERE id >= prefix AND id < bound``."""
+    return prefix[:-1] + chr(ord(prefix[-1]) + 1)
 
 
 def is_operation_error(e: BaseException) -> bool:
@@ -1423,7 +1397,7 @@ RESULTS_COLUMNS = (
 #: sessions: one row per run in each session.
 RESULTS_VIEW_DDL = (
     f"CREATE VIEW IF NOT EXISTS results AS SELECT {', '.join(RESULTS_COLUMNS)} "  # nosec B608
-    "FROM job_results WHERE runs IS NULL"
+    "FROM job_results WHERE meta IS NOT 1"
 )
 
 #: The leading ``results`` columns that ``get_results(summary=True)`` reads.

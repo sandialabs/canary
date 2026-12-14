@@ -63,6 +63,8 @@ def run_batch_dir(path: str | os.PathLike[str]) -> int:
 def _run(batch_dir: Path) -> int:
     import canary
     from _canary.app.run import run_batch
+    from _canary.core.job import EVENTS_FILE
+    from _canary.core.jobspec import short_id
 
     from .batchspec import read_batch
 
@@ -83,10 +85,10 @@ def _run(batch_dir: Path) -> int:
     logger.info(f"Selected {n} {canary.string.pluralize('test', n)} from batch {batch}")
     workspace = canary.Workspace.load(start=batch_dir)
     logger.trace(
-        f"hpc exec: batch {batch[:7]} session {cfg['session']} "
+        f"hpc exec: batch {short_id(batch)} session {cfg['session']} "
         f"backend {pool.get_property('backend')}"
     )
-    f = workspace.logs_dir / f"canary.{batch[:7]}.log"
+    f = batch_dir / EVENTS_FILE
     canary.logging.add_handler(canary.logging.json_file_handler(f))
     workers = canary.config.getoption("hpc_batch_workers") or -1
     parent = {"session": cfg["session"], "job": batch}

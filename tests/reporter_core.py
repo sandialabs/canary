@@ -216,7 +216,7 @@ def test_event_reporter_renders_event_line() -> None:
     rendered = text.plain
 
     assert "submitted" in rendered
-    assert slot.job.id[:7] in rendered
+    assert slot.job.short_id in rendered
     assert f"rank={slot.qrank}/{slot.qsize}" in rendered
     assert f"worker={slot.worker_id}" in rendered
 

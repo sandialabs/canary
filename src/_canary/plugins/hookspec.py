@@ -408,10 +408,11 @@ def canary_session_jobs(jobs: list["Job"], session_dir: "Path") -> list["Job"] |
     """The jobs a new root session at *session_dir* runs in place of *jobs*, or ``None`` to
     run *jobs*.  A session a job launched runs the jobs it was given.
 
-    A backend that runs jobs elsewhere returns jobs that run them: each names the ids of
-    the jobs it runs in :attr:`JobSpec.runs <_canary.core.jobspec.JobSpec.runs>` and, when it
-    runs, starts a session of this workspace whose ``parent`` is that job.  Status, the
-    summary, reporters and the exit code show such a job as the jobs it ran.
+    A backend that runs jobs elsewhere returns jobs that run them: each is a meta job
+    (:attr:`JobSpec.meta <_canary.core.jobspec.JobSpec.meta>`) that, when it runs, starts a
+    session of this workspace whose ``parent`` is that job.  Status, the summary and
+    reporters show a meta job as the jobs of the sessions it launched; the backend
+    journals any job it was given but never started.
     """
 
 

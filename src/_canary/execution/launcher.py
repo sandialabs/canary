@@ -79,7 +79,7 @@ class SubprocessLauncher(Launcher):
                 lambda: subprocess.Popen(
                     args, stdout=stdout, stderr=stderr, start_new_session=True
                 ),
-                name=f"{job.id[:7]}",
+                name=f"{job.short_id}",
                 sample_children=False,
             )
             wall_limit = config.timeout_multiplier() * job.timeout
@@ -365,4 +365,4 @@ def _write_env_json(job: "Job") -> None:
         with os.fdopen(fd, "w") as fh:
             _json.dump(redact(dict(os.environ)), fh, sort_keys=True, indent=2)
     except Exception:
-        logger.debug("Failed to write env.json for %s", job.id[:7], exc_info=True)
+        logger.debug("Failed to write env.json for %s", job.short_id, exc_info=True)

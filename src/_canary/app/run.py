@@ -15,6 +15,7 @@ from typing import Any
 
 from .. import config
 from ..core.jobspec import Mask
+from ..core.jobspec import short_id
 from ..engine import rerun
 from ..engine.engine import Engine
 from ..engine.engine import RunRequest
@@ -169,7 +170,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode, options: RunOptio
 
     if kind == "specids":
         workspace.db.resolve_spec_ids(value)
-        sids = [id[:7] for id in value]
+        sids = [short_id(id) for id in value]
         if len(sids) > 3:
             sids = [*sids[:2], "…", sids[-1]]
         logger.info(f"[bold]Running[/] {pluralize('spec', len(sids))} {', '.join(sids)}")
