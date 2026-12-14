@@ -194,3 +194,43 @@ def test_session_load_lock_data_from_directory(tmp_path: Path) -> None:
 
     assert data["name"] == "session-1"
     assert data["returncode"] == 4
+
+
+def _journaled_session(tmp_path: Path, name: str, *states: dict[str, Any]):
+    import json
+
+    from _canary.core import jobjournal
+    from _canary.core import jobrecords
+    from _canary.workspace.workspace import Workspace
+
+    workspace = Workspace.create(tmp_path)
+    prefix = workspace.sessions_dir / name
+    prefix.mkdir(parents=True)
+    (prefix / "session.lock").write_text(json.dumps({"name": name, "state": "running"}))
+    records = [jobrecords.session_created(name, parent=None, root=str(tmp_path))]
+    for state in states:
+        records.append(jobrecords.session_state(name, authority=jobrecords.OBSERVER, **state))
+    jobjournal.append(jobjournal.writer(workspace.journal_dir), records)
+    return workspace, prefix
+
+
+def test_crash_closes_a_session_whose_canary_died_before_its_first_state(tmp_path: Path):
+    from _canary.workspace.session import crash
+    from _canary.workspace.session import read_lock
+
+    workspace, prefix = _journaled_session(tmp_path, "2026-01-01T00-00-00.000001")
+    assert crash(workspace.db, prefix, "gone")
+    lock = read_lock(prefix) or {}
+    assert (lock["state"], lock["error"]) == ("crashed", "gone") and lock["finished_on"]
+
+
+def test_crash_renders_again_a_lock_left_running_by_a_session_that_ended(tmp_path: Path):
+    from _canary.workspace.session import crash
+    from _canary.workspace.session import read_lock
+
+    times = {"started_on": "2026-01-01T00:00:00", "finished_on": "2026-01-01T00:00:05"}
+    ended = {"phase": "finished", "returncode": 0, "error": None, **times}
+    workspace, prefix = _journaled_session(tmp_path, "2026-01-01T00-00-00.000002", ended)
+    assert not crash(workspace.db, prefix, "gone")
+    lock = read_lock(prefix) or {}
+    assert (lock["state"], lock["returncode"], lock["duration"]) == ("finished", 0, 5.0)

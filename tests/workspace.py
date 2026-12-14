@@ -12,6 +12,7 @@ import pytest
 import _canary.workspace.workspace as _workspace_module
 from _canary.cli.archive import Archive
 from _canary.cli.rm import RemoveWorkspace
+from _canary.util import layout
 from _canary.util.filesystem import working_dir
 from _canary.workspace.view import ResultsView
 from _canary.workspace.view import ViewSettings
@@ -783,7 +784,7 @@ def test_run_wipe_replaces_a_workspace_of_another_layout(chdir_tmp):
     (old.root / "VERSION").write_text("1.0.0")
     with canary.config.override():
         app.run(app.RunOptions(pathspec=["."], wipe=True))
-    assert (old.root / "VERSION").read_text() == "2.0.0"
+    assert (old.root / "VERSION").read_text() == ".".join(map(str, layout.VERSION))
 
 
 def test_run_wipe_recreates_workspace_at_path(chdir_tmp):
@@ -1011,7 +1012,8 @@ def test_archive_command_passes_only_and_exclude(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "version, advice", [("1.0.0", "an earlier"), ("3.0.0", "a later"), (None, "an earlier")]
+    "version, advice",
+    [("1.0.0", "an earlier"), (f"{layout.VERSION[0] + 1}.0.0", "a later"), (None, "an earlier")],
 )
 def test_a_workspace_of_another_layout_is_refused_but_can_be_removed(tmp_path, version, advice):
     from _canary.util import layout

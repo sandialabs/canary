@@ -29,6 +29,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
         kind = rng.choice(
             [J.JOB_STATE, J.JOB_STATE, J.JOB_MEASUREMENT, J.JOB_MEASUREMENT, J.JOB_RECORD]
             + [J.JOB_ANNOTATION, J.JOB_CREATED, J.JOB_ALLOCATION, J.DEFINITION]
+            + [J.SESSION_CREATED, J.SESSION_STATE]
         )
         if kind == J.DEFINITION:
             spec = {
@@ -38,6 +39,9 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
                 "x": rng.randint(0, 3),
             }
             records.append(J.definition(spec, t=t))
+            continue
+        if kind in (J.SESSION_CREATED, J.SESSION_STATE):
+            records.append(random_session_record(rng, session, rid, t, kind))
             continue
         envelope = {"v": 1, "id": rid, "kind": kind, "t": t, "job": job}
         envelope |= {"session": session, "attempt": attempt}
@@ -71,6 +75,24 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             payload = {"resources": [{"cpus": rng.randint(1, 4)}]}
         records.append({**envelope, "payload": payload})
     return records
+
+
+def random_session_record(rng: random.Random, session: str, rid: str, t: float, kind: str):
+    envelope = {"v": 1, "id": rid, "kind": kind, "t": t, "session": session}
+    if kind == J.SESSION_CREATED:
+        parent = rng.choice([None, {"session": "s0", "job": "b"}])
+        payload = {"parent": parent, "root": rng.choice(["/a", "/b"]), "argv": ["canary"]}
+        return {**envelope, "payload": payload}
+    payload = {
+        "phase": rng.choice(list(J.SESSION_PHASE_RANK)),
+        "started_on": rng.choice([None, "2026-12-14T00:00:00"]),
+        "finished_on": rng.choice([None, "2026-12-14T00:01:00"]),
+        "returncode": rng.choice([None, 0, 1]),
+        "error": rng.choice([None, "e"]),
+        "measurements": {"n": rng.randint(0, 2)},
+    }
+    authority = rng.choice([J.OBSERVER, J.RECONCILER])
+    return {**envelope, "authority": authority, "payload": payload}
 
 
 def sql_fold(records: list[dict], upserts: dict[str, str]) -> dict[str, list[tuple]]:
@@ -122,6 +144,7 @@ def test_python_and_sql_folds_agree_on_any_delivery():
     [
         ("job_measurements", "(excluded.t, excluded.rid) < (", "(excluded.t, excluded.rid) > ("),
         ("job_latest", "excluded.authority, excluded.t", "excluded.t, excluded.authority"),
+        ("session_latest", "excluded.authority, excluded.t", "excluded.t, excluded.authority"),
     ],
 )
 def test_the_equivalence_test_detects_a_changed_rule(table, old, new):
@@ -217,3 +240,26 @@ def test_invalid_and_unknown_records_are_counted_not_folded():
 def test_job_state_rejects_fields_it_does_not_fold():
     with pytest.raises(TypeError, match="returncode"):
         J.job_state("j", "s", 0, phase="DONE", returncode=0)
+
+
+def test_a_session_that_ended_outranks_a_later_running_state_and_its_canary_its_closer():
+    def state(phase, authority, t, **fields):
+        record = J.session_state(
+            "s",
+            phase=phase,
+            authority=authority,
+            started_on=None,
+            finished_on=None,
+            returncode=None,
+            error=None,
+            **fields,
+        )
+        return {**record, "t": t}
+
+    closed = state("crashed", J.RECONCILER, 3.0)
+    late = state("running", J.OBSERVER, 4.0)
+    (row,) = J.fold([late, closed]).rows(J.SESSION_LATEST)
+    assert row[J.SESSION_LATEST.columns.index("phase")] == "crashed"
+    finished = state("finished", J.OBSERVER, 2.0)
+    (row,) = J.fold([closed, finished, late]).rows(J.SESSION_LATEST)
+    assert row[J.SESSION_LATEST.columns.index("phase")] == "finished"

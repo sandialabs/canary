@@ -8,7 +8,7 @@ Breaking changes:
   workspace of its own layout.**  `config.json` is `etc/config.json`; the journal,
   `workspace.sqlite3` and the registered view are in `var/lib/`; the timing history
   (`cache/jobs`) is in `var/cache/`; the logs are in `var/log/`; the in-use and view
-  locks are in `run/`; `sessions/` and `tmp/` are where they were.  `VERSION` is `2.0.0`.
+  locks are in `run/`; `sessions/` and `tmp/` are where they were.  `VERSION` is `3.0.0`.
   A workspace of another major version is refused with a message: keep using it with the
   earlier (or later) canary that made it, or start a new one with `canary run -w`.  `canary rm` removes either.  An
   archive (`canary archive`) now holds the journal.
@@ -74,6 +74,10 @@ Breaking changes:
 
 Other changes:
 
+- **Sessions are journaled like jobs, and `session.lock` is rendered from their records**
+  (same name and format).  A session closed as crashed, by the next `canary run` or by its
+  batch, now shows the summary of its jobs.  A session that ran nothing leaves no journal.
+  The workspace layout is `3.0.0`: a workspace made before is refused, as above.
 - **A session whose canary was killed no longer shows as running for ever.**  The next
   `canary run` or `canary reindex` on the same host marks it `crashed` and its unfinished
   jobs `INTERRUPTED`.

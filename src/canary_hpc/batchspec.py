@@ -328,37 +328,44 @@ class BatchLauncher(Launcher):
 
 
 def close_sessions(batches: "Sequence[BatchJob]") -> None:
-    """End the ``session.lock`` of each batch session its batch did not end: one it never
-    started (it was not submitted, or failed before canary ran), whose jobs this process gave
-    a status, or one whose canary was killed with the batch."""
+    """End the session of each batch that the batch did not end: one it never started (it
+    was not submitted, or failed before canary ran), whose jobs this process gave a status,
+    or one whose canary was killed with the batch.  The session is packed again, since its
+    batch packed it before."""
     from _canary.workspace.session import Session
+    from _canary.workspace.session import crash
+    from _canary.workspace.workspace import Workspace
 
+    workspace = None
     now = datetime.datetime.now()
-    for batch in batches:
-        if not batch.child_session or not batch.jobs:
-            continue
-        prefix = batch.jobs[0].workspace.root
-        lockfile = prefix / "session.lock"
-        try:
-            if lockfile.exists():
-                data = json.loads(lockfile.read_text())
-                if data.get("finished_on") is None:
-                    data.update(state="crashed", error="its batch ended before it did")
-                    data["finished_on"] = now.isoformat()
-                    json.safesave(lockfile, data, indent=2)
+    try:
+        for batch in batches:
+            if not batch.child_session or not batch.jobs:
                 continue
-            session = Session(
-                name=batch.child_session,
-                jobs=list(batch.jobs),
-                prefix=prefix,
-                parent={"session": batch.session, "job": batch.id},
-            )
-            session.started_on = session.finished_on = now
-            session.error = "its batch did not start it"
-            session.returncode = 1
-            session.save()
-        except Exception:
-            logger.exception("Failed to end the session of batch %s", batch.short_id)
+            prefix = batch.jobs[0].workspace.root
+            try:
+                if (prefix / "session.lock").exists():
+                    workspace = workspace or Workspace.load(start=prefix)
+                    if not crash(workspace.db, prefix, "its batch ended before it did"):
+                        continue
+                else:
+                    session = Session(
+                        name=batch.child_session,
+                        jobs=list(batch.jobs),
+                        prefix=prefix,
+                        parent={"session": batch.session, "job": batch.id},
+                    )
+                    session.started_on = session.finished_on = now
+                    session.error = "its batch did not start it"
+                    session.returncode = 1
+                    session.save()
+                jobjournal.close(batch.child_session)
+                pack_session(batch)
+            except Exception:
+                logger.exception("Failed to end the session of batch %s", batch.short_id)
+    finally:
+        if workspace is not None:
+            workspace.db.close()
 
 
 def pack_session(batch: "BatchJob") -> None:

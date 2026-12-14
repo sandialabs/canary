@@ -801,6 +801,20 @@ class WorkspaceDatabase:
             latest[result["id"]] = result
         return list(latest.values())
 
+    def get_session(self, name: str) -> dict[str, Any] | None:
+        """The payloads of the ``session.created`` and latest ``session.state`` records of the
+        session *name*, as ``created`` and ``state`` (empty if missing), or ``None`` if the
+        index holds neither."""
+        self.catch_up()
+        found = {}
+        for key, table in (("created", "sessions"), ("state", "session_latest")):
+            sql = f"SELECT payload FROM {table} WHERE session = ?"  # nosec B608
+            row = self.connection.execute(sql, (name,)).fetchone()
+            found[key] = json.loads(row[0]) if row is not None else None
+        if found["created"] is None and found["state"] is None:
+            return None
+        return {key: value or {} for key, value in found.items()}
+
     def get_outcome_counts_for_session(self, session: str) -> dict[str, int]:
         """Return ``{status_outcome: count}`` for all results in *session*, counted as
         :meth:`get_results_for_session` lists them.

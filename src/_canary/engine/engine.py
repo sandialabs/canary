@@ -391,54 +391,79 @@ class Engine:
             jobs=s.jobs,
             load_jobs=ws.load_jobs,
         )
+        ended = discarded = False
+        ran: list[Job] = s.jobs
+        written: list[Job] = s.jobs
         try:
             if live_view := view_manager.start():
                 ws.register_view(live_view)
             self._run_session(s, self._context(view_manager), request=request or RunRequest())
+            ended = True
         except StopExecution:
-            if not s.ran:
-                # Nothing ran: left behind, the session would be listed and counted as
-                # running for ever.
-                shutil.rmtree(s.prefix, ignore_errors=True)
+            # Nothing ran: left behind, the session would be listed and counted as running
+            # for ever.
+            discarded = not s.ran
             raise
         finally:
-            try:
-                ran = expand_meta(ws, s.jobs)
-            except Exception:
-                logger.exception("Failed to load the jobs session %s ran", s.name)
-                ran = s.jobs
-            # The final in-memory state of every job, then a failure for each run left
-            # unfinished (the run was killed, a job never reported), so none is shown
-            # running for ever.  The runs a job launched are read from the index: only
-            # those left unfinished are written.
-            written = list(s.jobs)
-            for job in s.jobs:
-                jobjournal.record_job(job)
-            for job in written + [j for j in ran if j.workspace.parent]:
-                if not job.state.is_done():
-                    jobjournal.record_reconciled(job, **RECONCILED)
-                    written.append(job)
-            try:
-                ws.db.reconcile_running_jobs(s.name, **RECONCILED)
-            except Exception:
-                logger.exception("Failed to reconcile non-terminal jobs for session %s", s.name)
+            if not discarded:
+                ran, written = self._reconcile(s)
+            view = view_manager.finish()
+            if view is not None:
+                ws.register_view(view)
+            if ended:
+                # Before the journal is packed: the session's last record goes into the pack.
+                self._finish(s, ran)
             jobjournal.close()
-            # A job writes under the session it runs in: an earlier one when a session reruns
-            # jobs in place, or one a batch launched.  Each is packed again.
-            for name in sorted({s.name} | {j.workspace.session or s.name for j in written}):
+            if discarded:
                 try:
-                    JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
+                    JournalIndex(ws.db.path, ws.journal_dir).remove_session(s.name)
                 except Exception:
-                    logger.exception("Failed to index the journal of session %s", name)
+                    logger.exception("Failed to remove the journal of session %s", s.name)
+                shutil.rmtree(s.prefix, ignore_errors=True)
+            else:
+                # A job writes under the session it runs in: an earlier one when a session
+                # reruns jobs in place, or one a batch launched.  Each is packed again.
+                for name in sorted({s.name} | {j.workspace.session or s.name for j in written}):
+                    try:
+                        JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
+                    except Exception:
+                        logger.exception("Failed to index the journal of session %s", name)
             if journal_env is None:
                 os.environ.pop(jobjournal.JOURNAL_ENV, None)
             else:
                 os.environ[jobjournal.JOURNAL_ENV] = journal_env
             if job_env is not None:
                 os.environ[JOB_ID_ENV] = job_env
-            view = view_manager.finish()
-            if view is not None:
-                ws.register_view(view)
+        logger.trace(f"execute: session {s.name} returncode={s.returncode}")
+        return s
+
+    def _reconcile(self, s: Session) -> tuple[list[Job], list[Job]]:
+        """Journal the final in-memory state of every job of *s*, then a failure for each run
+        left unfinished (the run was killed, a job never reported), so none is shown running
+        for ever.  Return the jobs it ran, a meta job as the runs it launched (read from the
+        index, of which only those left unfinished are written), and the jobs written."""
+        ws = self.workspace
+        try:
+            ran = expand_meta(ws, s.jobs)
+        except Exception:
+            logger.exception("Failed to load the jobs session %s ran", s.name)
+            ran = s.jobs
+        written = list(s.jobs)
+        for job in s.jobs:
+            jobjournal.record_job(job)
+        for job in written + [j for j in ran if j.workspace.parent]:
+            if not job.state.is_done():
+                jobjournal.record_reconciled(job, **RECONCILED)
+                written.append(job)
+        try:
+            ws.db.reconcile_running_jobs(s.name, **RECONCILED)
+        except Exception:
+            logger.exception("Failed to reconcile non-terminal jobs for session %s", s.name)
+        return ran, written
+
+    def _finish(self, s: Session, ran: list[Job]) -> None:
+        """Show *s* as the jobs it ran (*ran*: a meta job as the jobs it launched), fire
+        ``canary_sessionfinish`` for a root session, and save it."""
         if ran is not s.jobs:
             started = {job.id for job in s.ran}
             s.ran = [
@@ -453,9 +478,10 @@ class Engine:
                 config.pluginmanager.hook.canary_sessionfinish(session=s)
             except Exception:
                 logger.exception("canary_sessionfinish failed for session %s", s.name)
-        s.save()
-        logger.trace(f"execute: session {s.name} returncode={s.returncode}")
-        return s
+        try:
+            s.save()
+        except Exception:
+            logger.exception("Failed to save session %s", s.name)
 
     def _select(self, jobs: list[Job], *, only: str) -> None:
         """Apply runtime selection rules; masks jobs in place and resets unmasked ones."""

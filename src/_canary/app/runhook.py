@@ -172,6 +172,7 @@ def _load_stored_session(workspace: Workspace, session: str) -> Session:
     stored.error = lock_data.get("error")
     stored.started_on = _parse_datetime(lock_data.get("started_on"))
     stored.finished_on = _parse_datetime(lock_data.get("finished_on"))
+    stored.created_journaled = True  # what it was asked is the run's, not this replay's
     return stored
 
 

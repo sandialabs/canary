@@ -14,7 +14,7 @@ from pathlib import Path
 
 #: The layout's version, in the workspace's ``VERSION`` file.  A workspace of another major
 #: version is not read.
-VERSION = (2, 0, 0)
+VERSION = (3, 0, 0)
 
 ETC = "etc"
 VAR = "var"

@@ -295,3 +295,39 @@ def test_exec_job_refuses_a_job_whose_upstream_has_not_run(tmp_path):
         engine = Engine(workspace)
         with pytest.raises(RuntimeError, match="not ready"):
             engine.exec_job(engine.job_for("down"))
+
+
+def test_a_sessions_lock_is_rendered_again_from_the_index_alone(tmp_path):
+    import json
+
+    from _canary.workspace.session import lock_from_index
+
+    (tmp_path / "fails.pyt").write_text("import sys\nif __name__ == '__main__':\n    sys.exit(1)\n")
+    workspace, specs = make_workspace(tmp_path, "a")
+    with working_dir(tmp_path), canary.config.override():
+        runner = Engine(workspace)
+        session = runner.execute(runner.prepare(list(specs.values()), only="all"))
+    written = json.loads(session.lockfile.read_text())
+    assert written["state"] == "finished" and written["summary"]["outcomes"] == {
+        "FAILED": 1,
+        "SUCCESS": 1,
+    }
+    session.lockfile.unlink()
+    assert lock_from_index(workspace.db, session.name) == written
+
+
+def test_a_session_that_ran_nothing_leaves_no_journal(tmp_path):
+    from _canary.stop import StopExecution
+
+    workspace, specs = make_workspace(tmp_path, "a")
+    with working_dir(tmp_path), canary.config.override():
+        runner = Engine(workspace)
+        session = runner.prepare(list(specs.values()), only="all")
+        for job in session.jobs:
+            job.state.phase = JobPhase.DONE  # not runnable
+        with pytest.raises(StopExecution):
+            runner.execute(session)
+    assert not session.prefix.exists()
+    assert journal.files(workspace.journal_dir, journal.COMPLETED, session.name) == []
+    assert journal.files(workspace.journal_dir, journal.INFLIGHT, session.name) == []
+    assert workspace.db.get_session(session.name) is None

@@ -23,7 +23,6 @@ Example:
     >>> session = engine.run(specs=specs)
 """
 
-import datetime
 import fnmatch
 import functools
 import os
@@ -65,18 +64,6 @@ logger = logging.get_logger(__name__)
 workspace_log = "canary.log"
 workspace_tombstone_re = re.compile(r"^\.canary\.\d+\.\d+$")
 view_tombstone_re = re.compile(r"^\.canary\.view\..+\.\d+\.\d+$")
-
-
-def _lock_data(lockfile: Path) -> dict[str, Any] | None:
-    try:
-        data = json.loads(lockfile.read_text())
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def _lock_state(lockfile: Path) -> str | None:
-    return (_lock_data(lockfile) or {}).get("state")
 
 
 def _display_path(path: str | Path) -> str:
@@ -527,6 +514,8 @@ class Workspace:
         from ..core import jobjournal
         from ..persistence.journal_index import JournalIndex
         from ..util import journal
+        from .session import crash
+        from .session import read_lock
 
         here = journal.host_id() + journal.SEP
         mine = [
@@ -536,22 +525,20 @@ class Workspace:
         ]
         if not mine or not all(journal.writer_gone(file) for file in mine):
             return False
-        lockfile = self.sessions_dir / name / "session.lock"
-        if _lock_state(lockfile) != "running":
+        lock = read_lock(self.sessions_dir / name) or {}
+        if lock.get("state") != "running":
             return False
-        parent = (_lock_data(lockfile) or {}).get("parent")
+        parent = lock.get("parent")
         if isinstance(parent, dict) and parent.get("session"):
-            if _lock_state(self.sessions_dir / parent["session"] / "session.lock") == "running":
+            if (read_lock(self.sessions_dir / parent["session"]) or {}).get("state") == "running":
                 return False
         reason = "canary exited before the session ended"
         n = self.db.reconcile_running_jobs(name, outcome="INTERRUPTED", reason=reason)
+        closed = crash(self.db, self.sessions_dir / name, reason)  # not if another closer did
         jobjournal.close(name)
         JournalIndex(self.db.path, self.journal_dir).finish_session(name)
-        data = _lock_data(lockfile)  # again: another closer may have ended it meanwhile
-        if data is None or data.get("state") != "running":
+        if not closed:
             return False
-        data.update(state="crashed", error=reason, finished_on=datetime.datetime.now().isoformat())
-        json.safesave(lockfile, data, indent=2)
         logger.info(f"Closed session {name}: {reason}; {n} unfinished job(s) INTERRUPTED")
         return True
 

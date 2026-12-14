@@ -180,16 +180,23 @@ def test_a_session_whose_canary_was_killed_is_closed_by_the_next_command(tmp_pat
 
 
 def _session(workspace, name, *, parent=None, writer=None):
-    """A session left running, with an empty journal file named for *writer*'s pid."""
+    """A session left running, journaled in a file named for *writer*'s pid."""
+    from _canary.core import jobrecords
     from _canary.util import journal
 
     (workspace.sessions_dir / name).mkdir(parents=True)
     lock = {"name": name, "state": "running", "parent": parent}
     (workspace.sessions_dir / name / "session.lock").write_text(json.dumps(lock))
     if writer is not None:
+        state = dict(started_on=None, finished_on=None, returncode=None, error=None)
+        records = [
+            jobrecords.session_created(name, parent=parent, root=str(workspace.root.parent)),
+            jobrecords.session_state(name, phase="running", authority=jobrecords.OBSERVER, **state),
+        ]
         folder = workspace.journal_dir / "inflight" / name
         folder.mkdir(parents=True)
-        (folder / f"{journal.host_id()}~{writer}~1.jsonl").touch()
+        text = "".join(journal.dumps(record) + "\n" for record in records)
+        (folder / f"{journal.host_id()}~{writer}~1.jsonl").write_text(text)
 
 
 def _dead_pid():

@@ -98,6 +98,19 @@ The parent reads files only when a runner died or timed out (``Job.refresh()``),
 otherwise takes the state it is sent, already journaled.  A session clears
 ``CANARY_JOB_ID`` for itself, so a canary run inside a job writes as its own.
 
+``session.lock`` is rendered from a session's two records by
+:func:`~_canary.workspace.session.render_lock`, with the summary of its jobs once it has
+ended.  The session's canary renders it from the records it has just written and its jobs in
+memory, when the session is prepared, starts and ends: the index may be held by another
+process past the time a reader waits.  Its last record (after ``canary_sessionfinish``) is written before the
+journal is packed, so it goes into the pack.  A closer (a dead session closed by
+``canary run`` or ``canary reindex``, or a batch's session closed by its batch) reads the
+index, journals a ``crashed`` state with the reconciler's authority and renders the lock from
+the index (``workspace.session.crash``), as it does a lock left ``running`` by a session
+the index shows ended.  ``lock_from_index`` renders any session's lock from the index
+alone, its jobs and summary from the jobs' rows.  A session that ran nothing is removed
+with its journal.
+
 ``testcase.lock`` is rendered by ``Job.save()`` when the job has none (it is being set up)
 and when it is done; in between it is not rewritten, so ``canary query job`` is the live
 answer.  It is a view: ``jobjournal.job_from_journal`` rebuilds a run, with the runs of its
@@ -194,6 +207,14 @@ defines the kinds and a function that builds each:
        after the run.
    * - ``job.allocation``
      - ``resources``, the resources the job was given.
+   * - ``session.created``
+     - What does not change of a session: ``parent``, ``root`` (the workspace's directory
+       when it was made), ``request``, ``excluded``, ``environment``, ``argv`` and
+       ``config``.  Written once, when the session is first saved.  It has no ``job``.
+   * - ``session.state``
+     - ``phase`` (``running``, ``finished`` or ``crashed``), ``started_on`` and
+       ``finished_on`` (ISO text), ``returncode``, ``error`` and ``measurements``.  It
+       replaces the previous state.  The session's jobs are its jobs' own records.
 
 A reader skips records of another ``v`` or of a kind it does not know, and reports them.
 
@@ -211,6 +232,12 @@ key, the table's rule decides which is kept, looking only at the two rows:
    (authority 2) beats the job's runner (1), which beats the reconciler that closes jobs
    left running when a session ends (0).  The parent copies the runner's state when a job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
    why, where the runner saw only an interrupt.
+``max`` (``sessions``, ``session_latest``)
+   ``sessions`` keeps the latest ``session.created`` (by ``t``, then id); it is written once.
+   The version of ``session_latest`` is ``(phase rank, authority, t, id)``: an ended
+   session (``finished`` or ``crashed``) outranks a running one, and between two ends the
+   session's own canary (authority 2) outranks a closer that found it dead (0), so a session
+   wrongly taken for dead still ends as itself.
 ``measurement`` (``job_measurements``)
    The earliest ``set`` of a name in a run (by ``t``, then id) is kept, unless a value was
    recorded with ``replace``; then the latest of those is kept.  A job, a test or
@@ -259,6 +286,9 @@ in the workspace beside ``results``:
        spec itself stays in the journal.
    * - ``job_allocations``
      - The resources of each job's latest attempt.
+   * - ``sessions``, ``session_latest``
+     - Each session's ``session.created`` and latest ``session.state``: their key fields
+       as columns (parent, root; phase, times, return code, error) and the payload.
    * - ``journal_watermarks``
      - How many bytes of each file (``session/name``) have been applied, and whether the
        file was read in ``completed/``.

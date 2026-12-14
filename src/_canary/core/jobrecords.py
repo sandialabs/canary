@@ -53,6 +53,8 @@ JOB_MEASUREMENT = "job.measurement"
 JOB_RECORD = "job.record"
 JOB_ANNOTATION = "job.annotation"
 JOB_ALLOCATION = "job.allocation"
+SESSION_CREATED = "session.created"
+SESSION_STATE = "session.state"
 KINDS = frozenset(
     (
         DEFINITION,
@@ -62,8 +64,13 @@ KINDS = frozenset(
         JOB_RECORD,
         JOB_ANNOTATION,
         JOB_ALLOCATION,
+        SESSION_CREATED,
+        SESSION_STATE,
     )
 )
+
+#: A session that ended, however, outranks one running; between two ends, authority decides.
+SESSION_PHASE_RANK: dict[str, int] = {"running": 0, "finished": 1, "crashed": 1}
 
 # ``overruled`` is a value the process recording it knew lost to one already recorded; it is
 # kept as an event only, so it cannot win however the clocks of its writers compare.
@@ -164,8 +171,44 @@ EVENTS = Table(
     key=("rid",),
     rule="set",
 )
+SESSIONS = Table(
+    "sessions",
+    ("session", "t", "rid", "parent_session", "parent_job", "root", "payload"),
+    key=("session",),
+    rule="max",
+    version=("t", "rid"),
+)
+SESSION_LATEST = Table(
+    "session_latest",
+    (
+        "session",
+        "rank",
+        "authority",
+        "t",
+        "rid",
+        "phase",
+        "started_on",
+        "finished_on",
+        "returncode",
+        "error",
+        "payload",
+    ),
+    key=("session",),
+    rule="max",
+    version=("rank", "authority", "t", "rid"),
+)
 _MEASUREMENT_ORDER = tuple(MEASUREMENTS.columns.index(c) for c in ("replace", "t", "rid"))
-TABLES: tuple[Table, ...] = (DEFINITIONS, RUNS, LATEST, ALLOCATIONS, MEASUREMENTS, RECORDS, EVENTS)
+TABLES: tuple[Table, ...] = (
+    DEFINITIONS,
+    RUNS,
+    LATEST,
+    ALLOCATIONS,
+    MEASUREMENTS,
+    RECORDS,
+    EVENTS,
+    SESSIONS,
+    SESSION_LATEST,
+)
 
 
 class InvalidRecord(ValueError):
@@ -238,6 +281,37 @@ def job_allocation(job: str, session: str, attempt: int, resources: Any) -> dict
     return _job_record(JOB_ALLOCATION, job, session, attempt, {"resources": resources})
 
 
+def session_created(
+    session: str, *, parent: dict[str, str] | None, root: str, **payload: Any
+) -> dict[str, Any]:
+    """What a session was asked to run, where and by whom: written once, when it is prepared."""
+    payload = {"parent": parent, "root": root, **payload}
+    return make_record(SESSION_CREATED, payload, session=session)
+
+
+def session_state(
+    session: str,
+    *,
+    phase: str,
+    authority: int,
+    started_on: str | None,
+    finished_on: str | None,
+    returncode: int | None,
+    error: str | None,
+    **payload: Any,
+) -> dict[str, Any]:
+    """A session's state at *phase*, which replaces the previous one; times are ISO text."""
+    payload = {
+        "phase": phase,
+        "started_on": started_on,
+        "finished_on": finished_on,
+        "returncode": returncode,
+        "error": error,
+        **payload,
+    }
+    return make_record(SESSION_STATE, payload, session=session, authority=authority)
+
+
 def unknown_label(record: dict[str, Any]) -> str:
     kind, v, payload = record.get("kind"), record.get("v"), record.get("payload")
     if v == RECORD_VERSION and kind in KINDS and isinstance(payload, dict):
@@ -308,6 +382,9 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
             None if spec.get("file_path") is None else str(spec["file_path"]),
         )
         return [(DEFINITIONS, row)]
+
+    if kind in (SESSION_CREATED, SESSION_STATE):
+        return _session_rows(record, rid, t, payload)
 
     job, session, attempt = record.get("job"), record.get("session"), record.get("attempt")
     if not (isinstance(job, str) and bool(job)):
@@ -393,6 +470,41 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
     elif kind == JOB_ALLOCATION:
         rows.append((ALLOCATIONS, (job, session, attempt, t, rid, dumps(payload.get("resources")))))
     return rows
+
+
+def _session_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple[Table, tuple]]:
+    session = record.get("session")
+    if not (isinstance(session, str) and bool(session)):
+        raise _invalid(record, "session must be non-empty text")
+    if record["kind"] == SESSION_CREATED:
+        parent = payload.get("parent") or {}
+        if not (isinstance(parent, dict) and all(isinstance(v, str) for v in parent.values())):
+            raise _invalid(record, "parent must name a session and a job")
+        row = (session, t, rid, parent.get("session"), parent.get("job"))
+        return [(SESSIONS, (*row, _optional_text(record, payload, "root"), dumps(payload)))]
+    phase = payload.get("phase")
+    if phase not in SESSION_PHASE_RANK:
+        raise _invalid(record, f"unknown session phase {phase!r}")
+    authority = record.get("authority")
+    if not _is_int(authority):
+        raise _invalid(record, "authority must be an integer")
+    returncode = payload.get("returncode")
+    if not (returncode is None or _is_int(returncode)):
+        raise _invalid(record, "returncode must be an integer")
+    row = (
+        session,
+        SESSION_PHASE_RANK[phase],
+        authority,
+        t,
+        rid,
+        phase,
+        _optional_text(record, payload, "started_on"),
+        _optional_text(record, payload, "finished_on"),
+        returncode,
+        _optional_text(record, payload, "error"),
+        dumps(payload),
+    )
+    return [(SESSION_LATEST, row)]
 
 
 def wins(table: Table, candidate: tuple, current: tuple) -> bool:
