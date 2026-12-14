@@ -396,6 +396,53 @@ def test_index_tables_sit_beside_the_workspace_tables(tmp_path):
     assert version == SCHEMA_VERSION
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write a read-only directory")
+def test_a_read_only_workspace_folds_what_its_index_lacks_in_a_copy(tmp_path):
+    from _canary.persistence.database import WorkspaceDatabase
+
+    db = WorkspaceDatabase.create(tmp_path)
+    journal_dir = db.journal_dir
+    with journal.JournalWriter(journal_dir) as writer:
+        write_job(writer, "a")
+    db.catch_up()
+    db.close()
+    with journal.JournalWriter(journal_dir) as writer:
+        write_job(writer, "b")
+    lib = db.path.parent
+    modes = {p: p.stat().st_mode for p in [lib, db.path, *lib.rglob("*")]}
+    try:
+        for p in modes:
+            p.chmod(modes[p] & ~0o222)
+        reader = WorkspaceDatabase(tmp_path)
+        reader.catch_up()
+        assert reader.in_memory
+        rows = reader.connection.execute("SELECT spec_id FROM job_latest").fetchall()
+        assert {row[0] for row in rows} == {"a", "b"}
+    finally:
+        for p, mode in modes.items():
+            p.chmod(mode)
+    on_disk = journal_index.JournalIndex(db.path, journal_dir)
+    assert {row[0] for row in on_disk.rows(J.LATEST)} == {"a"}
+
+
+def test_a_reader_warns_once_when_another_process_holds_the_index(tmp_path, caplog):
+    from _canary.persistence.database import WorkspaceDatabase
+
+    db = WorkspaceDatabase.create(tmp_path)
+    with journal.JournalWriter(db.journal_dir) as writer:
+        write_job(writer, "a")
+    holder = journal_index.JournalIndex(db.path, db.journal_dir).connect()
+    holder.execute("BEGIN IMMEDIATE")
+    try:
+        with caplog.at_level("WARNING"):
+            db.catch_up()
+            db.catch_up()
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    assert sum("may be a few seconds behind" in r.message for r in caplog.records) == 1
+
+
 KILLED_REINDEX = textwrap.dedent(
     """
     import sys, time

@@ -285,7 +285,7 @@ def format_table(rows: Sequence[Sequence[str]]) -> str:
     return "\n".join(line.rstrip() for line in lines)
 
 
-def format_command(argv: list[str], *workspace_dirs: str) -> str:
+def format_command(argv: list[str], *workspace_dirs: str | None) -> str:
     """*argv* shortened for reading: this environment's ``bin/`` dropped and the workspace's
     directory, where it is now or was when the session ran, written ``<workspace>``."""
     text = " ".join(arg.removeprefix(f"{sys.prefix}/bin/") for arg in argv) or "-"

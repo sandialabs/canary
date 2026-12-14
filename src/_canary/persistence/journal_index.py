@@ -232,11 +232,20 @@ def _create_schema(conn: sqlite3.Connection, *, drop: bool) -> None:
 class JournalIndex:
     """The index at *path* (an SQLite file) of the journal in the directory *journal_dir*."""
 
-    def __init__(self, path: str | Path, journal_dir: str | Path, *, timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        journal_dir: str | Path,
+        *,
+        timeout: float = 60.0,
+        conn: sqlite3.Connection | None = None,
+    ) -> None:
         self.path = Path(path)
         self.journal_dir = Path(journal_dir)
         #: How long to wait for another writer's lock.
         self.timeout = timeout
+        #: A connection to use in place of opening *path*: a copy of the index in memory.
+        self.conn = conn
 
     def connect(self) -> sqlite3.Connection:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -245,22 +254,31 @@ class JournalIndex:
         return conn
 
     @contextmanager
-    def _transaction(self) -> Generator[sqlite3.Connection]:
+    def _connected(self) -> Generator[sqlite3.Connection]:
+        if self.conn is not None:
+            yield self.conn
+            return
         conn = self.connect()
-        # A transaction whose dirty pages outgrow the cache (2 MiB by default) writes them
-        # to the file and its rollback journal before it commits, which on NFS made a
-        # reindex 1.6 times slower.  The cache only grows as pages are touched.
-        conn.execute(f"PRAGMA cache_size = -{_CACHE_KIB}")
         try:
-            conn.execute("BEGIN IMMEDIATE")
             yield conn
-            conn.execute("COMMIT")
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
         finally:
             conn.close()
+
+    @contextmanager
+    def _transaction(self) -> Generator[sqlite3.Connection]:
+        with self._connected() as conn:
+            # A transaction whose dirty pages outgrow the cache (2 MiB by default) writes
+            # them to the file and its rollback journal before it commits, which on NFS made
+            # a reindex 1.6 times slower.  The cache only grows as pages are touched.
+            conn.execute(f"PRAGMA cache_size = -{_CACHE_KIB}")
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                yield conn
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
 
     def catch_up(self) -> CatchUp:
         """Apply the journal lines written since the last catch-up."""
@@ -381,16 +399,16 @@ class JournalIndex:
         """Whether the index holds the whole journal, found without the write lock that
         applying takes, so that a reader of an index already current waits on no writer.
         A month whose mtime changed is not current: applying records it."""
-        conn = self.connect()
-        try:
-            row = conn.execute("SELECT value FROM journal_meta WHERE key = 'projection'").fetchone()
-            if row is None or row[0] != str(PROJECTION_VERSION):
-                return False
-            entries, applied, listed = self._scan(conn)
-        except sqlite3.OperationalError:
-            return False  # no index yet
-        finally:
-            conn.close()
+        with self._connected() as conn:
+            try:
+                row = conn.execute(
+                    "SELECT value FROM journal_meta WHERE key = 'projection'"
+                ).fetchone()
+                if row is None or row[0] != str(PROJECTION_VERSION):
+                    return False
+                entries, applied, listed = self._scan(conn)
+            except sqlite3.OperationalError:
+                return False  # no index yet
         if listed:
             return False
         for key, path, _ in entries:
@@ -451,8 +469,7 @@ class JournalIndex:
 
     def rows(self, table: Table) -> list[tuple]:
         """The rows of *table*, ordered by key."""
-        conn = self.connect()
-        try:
+        with self._connected() as conn:
             exists = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table.name,)
             ).fetchone()
@@ -460,8 +477,6 @@ class JournalIndex:
                 return []
             sql = f"SELECT {', '.join(table.columns)} FROM {table.name} ORDER BY {', '.join(table.key)}"  # nosec B608
             return [tuple(row) for row in conn.execute(sql)]
-        finally:
-            conn.close()
 
     def _report(self, result: CatchUp) -> None:
         for kind, n in result.unknown.items():

@@ -74,6 +74,9 @@ Breaking changes:
 
 Other changes:
 
+- **A workspace canary cannot write shows its current results.**  `status`, `log` and the
+  other reports fold what the journal holds beyond the index into a copy in memory; they
+  showed the index as it was last written.
 - **`canary reindex` rebuilds the workspace's index of job state from its journal,** the
   record of every job's state that canary keeps in `var/lib/journal/`.  Use it if the
   index is damaged or a warning asks for it; what `status`, `log` and `query` show comes

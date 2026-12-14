@@ -80,6 +80,9 @@ class WorkspaceDatabase:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._connection: sqlite3.Connection | None = None
         self._ready: bool = False
+        #: Whether the database is a copy in memory of one this process cannot write.
+        self.in_memory = False
+        self._noted_behind = False
 
     @property
     def connection(self) -> sqlite3.Connection:
@@ -100,6 +103,7 @@ class WorkspaceDatabase:
             self._connection.close()
             self._connection = None
         self._ready = False
+        self.in_memory = False
 
     @classmethod
     def create(cls, path: Path) -> "WorkspaceDatabase":
@@ -137,6 +141,9 @@ class WorkspaceDatabase:
         """
         if self._connection is not None and self._ready:
             return
+        if self._connection is None and not _writable(self.path):
+            self._connection = _copy_in_memory(self.path)
+            self.in_memory = True
         if self._connection is None:
             conn = sqlite3.connect(self.path, timeout=30.0, isolation_level=None)
             try:
@@ -268,18 +275,30 @@ class WorkspaceDatabase:
 
         Skipped inside a transaction: catch-up writes through a connection of its own, which
         would wait on this one's lock.  ``SCHEMA_VERSION`` does not cover the index, whose
-        tables catch-up creates or rebuilds.
+        tables catch-up creates or rebuilds.  A database copied in memory is caught up in
+        place.
         """
         from .journal_index import JournalIndex
 
         if self._connection is not None and self._connection.in_transaction:
             return
+        conn = self.connection  # opened first: connect() decides whether it is a copy
         try:
-            JournalIndex(self.path, self.journal_dir, timeout=2.0).catch_up()
+            index = JournalIndex(
+                self.path, self.journal_dir, timeout=2.0, conn=conn if self.in_memory else None
+            )
+            index.catch_up()
         except sqlite3.OperationalError as e:
             # Locked by another catch-up or a running session's write: read the index as
             # it is rather than wait.
-            logger.debug("Journal not indexed: %s", e)
+            if "locked" not in str(e):
+                logger.warning("Failed to index the journal: %s", e)
+            elif not self._noted_behind:
+                self._noted_behind = True
+                logger.warning(
+                    "Another canary process is writing the workspace's index; "
+                    "what is shown may be a few seconds behind"
+                )
         except Exception:
             logger.warning("Failed to index the journal", exc_info=True)
 
@@ -1316,6 +1335,40 @@ RECORDS_VIEW_DDL = """CREATE VIEW IF NOT EXISTS records AS
 
 class DatabaseVersionError(RuntimeError):
     """Raised when a workspace database was written by a newer, incompatible canary."""
+
+
+def _writable(path: Path) -> bool:
+    """Whether this process may write the database at *path*: SQLite also creates files
+    beside it (its rollback journal, or WAL files)."""
+    return os.access(path.parent, os.W_OK) and (not path.exists() or os.access(path, os.W_OK))
+
+
+def _copy_in_memory(path: Path) -> sqlite3.Connection:
+    """A connection to a copy in memory of the database at *path* (empty if it is absent)."""
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    if not path.exists():
+        return conn
+    try:
+        _backup(path, "mode=ro", conn)
+    except sqlite3.OperationalError:
+        with open(path, "rb") as fh:
+            wal = fh.read(20)[18:20] == b"\x02\x02"  # the header's read and write versions
+        if not wal:
+            raise
+        # A database in WAL mode opens read-only only where its -shm file can be written.
+        # Read the main file as it stands: its watermarks are of the same image, so
+        # catch-up folds from the journal what that image lacks.
+        _backup(path, "immutable=1", conn)
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def _backup(path: Path, query: str, into: sqlite3.Connection) -> None:
+    source = sqlite3.connect(f"{path.as_uri()}?{query}", uri=True, timeout=30.0)
+    try:
+        source.backup(into)
+    finally:
+        source.close()
 
 
 def _get_user_version(conn: sqlite3.Connection) -> int:

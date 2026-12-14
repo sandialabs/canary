@@ -326,7 +326,18 @@ and :class:`~_canary.workspace.reconstruction.JobReconstructor` all read through
 
 Each read catches up first.  When every file is already applied it learns so without the
 index's write lock and returns; otherwise it waits at most two seconds for that lock, and a
-reader that finds it held reads the index as it stands.
+reader that finds it held reads the index as it stands and warns, once, that it may be
+behind.
+
+A process that cannot write the database (a read-only workspace) copies it into memory
+when it first opens it, and catches up that copy: it reads what the journal holds, at the
+cost of the copy (1.5 s for 100,000 jobs × 4 sessions) and of listing every month of
+``completed/`` on each catch-up, since it records no mtime.  A database in WAL mode
+cannot be opened read-only where its ``-shm`` file cannot be written; then the main file
+is read as it stands: catch-up folds what the index lacks, but the specs and selections
+are those the main file holds, without what the WAL file has not yet checkpointed.  The copy is never written back:
+commands that change the workspace take its in-use lock first, which a read-only
+workspace refuses.
 
 ``results`` and ``records`` are views over ``job_results``, kept for ``canary query db``
 and scripts that read them.  The database is never migrated: a change that needs one bumps
