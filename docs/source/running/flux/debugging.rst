@@ -10,34 +10,17 @@ Debugging a Flux run
 The results of a Flux run are read the usual way: :doc:`/results/status`, :doc:`/results/logs`
 and :doc:`/results/debugging`.  This page covers what is specific to Flux.
 
-Files Canary writes for each job
---------------------------------
-
-Canary writes a submit directory for each job under the cache directory of the
-workspace:
-
-.. code-block:: text
-
-   <cache dir>/canary-flux/<session>/jobs/<job id>/
-
-It holds what the job process needs, ``job.json``, ``environment.json`` and ``config.json``,
-and the Flux job's standard output and error in ``flux.out`` and ``flux.err``.  Read
-these when a job fails before it runs (a submission error, a missing module on the
-node) since the job's own log is empty in that case.
-
 Rerunning one job by hand
 -------------------------
 
-Run the job's process again, with the same Python, inside a Flux allocation:
+The job's ``command_line`` measurement is the command Canary ran in the allocation:
 
 .. code-block:: console
 
-   flux alloc -N1 --time-limit=10
-   python3 -m canary_flux.exec .canary/var/cache/canary-flux/<session>/jobs/<job id>
+   canary query job JOB measurements.command_line
 
-The job uses the configuration, environment, and resource pool recorded in the directory,
-as written; nothing from your shell is added.  The command takes only the directory and
-is meant for debugging.
+Run it from the job's directory inside a Flux allocation, or run the job again with
+``canary flux run`` and a selection that names it.
 
 Common failures
 ---------------
@@ -54,7 +37,7 @@ A job fails with ``timeout``
    The job exceeded its own timeout, which is also the time limit of its Flux job.
 
 A GPU job sees the wrong or no devices
-   Canary records the device ids from the environment Flux sets for the job.  Look at
-   the job's environment inside the allocation.
+   Flux chooses the devices; Canary's ``CANARY_GPU_IDS`` are its own bookkeeping
+   (:doc:`/running/flux/resources`).  Look at the environment Flux sets for the job.
 
 Run ``canary -d flux run ...`` to log at debug level.  Debug mode turns off the live display.

@@ -33,11 +33,9 @@ from ..core import rules
 from ..core.job import JOB_ID_ENV
 from ..core.job import Job
 from ..execution.context import ExecutionContext
-from ..execution.runtest import JobExecutor
 from ..execution.runtest import Runner
 from ..execution.runtest import canary_runtests
 from ..persistence.journal_index import JournalIndex
-from ..plugins.user_execspace import exec_prefix_redirect
 from ..stop import StopExecution
 from ..util import logging
 from ..util.misc import paused_gc
@@ -76,9 +74,6 @@ def _in_use(method: Callable) -> Callable:
 
     return wrapper
 
-
-#: An observer receives each raw executor event dict, with the job under ``"job"``.
-JobEventObserver = Callable[[dict], None]
 
 _SESSION_DIR_VARIABLES = ("PYTHONPATH", "PATH")
 
@@ -243,59 +238,6 @@ class Engine:
                 specs, inplace=inplace, only=only, request=request, name=name, parent=parent
             )
         return self.execute(s, view_t=view_t, request=request)
-
-    def job_for(self, spec_id: str, *, session: str | None = None) -> Job:
-        """Build the job for *spec_id* (with its upstreams) in *session*, ready to run again.
-
-        Args:
-            spec_id: Spec ID, ID prefix, or matching pattern.
-            session: Session directory name; a new timestamped name by default.
-        """
-        ws = self.workspace
-        session_dir = ws.sessions_dir / (session or new_session_name())
-        spec = ws.find_jobspec(spec_id)
-        specs = ws.db.load_specs(ids=[spec.id], include_upstreams=True)
-        job = next(j for j in construct_jobs(ws, specs, session_dir) if j.id == spec.id)
-        job.status.reset()
-        job.state.reset()
-        return job
-
-    @_in_use
-    def exec_job(self, job: Job, *, observer: JobEventObserver | None = None) -> Job:
-        """Run one job directly, outside the session scheduler, and record its result.
-
-        The job runs through :class:`~_canary.execution.runtest.JobExecutor` (the same
-        lifecycle as a scheduled job).  A job that is not ready has its readiness
-        refreshed: if an upstream outcome blocks it, it is recorded as BLOCKED and
-        returned without running.  The result is journaled; a nested process
-        journals it with the authority that outranks the top level.
-
-        Args:
-            job: A job from :meth:`job_for`.
-            observer: Called with each executor event (the event dict plus the job
-                under ``"job"``), for live status rendering.
-
-        Raises:
-            RuntimeError: If the job is not ready and could still run later (an
-                upstream has not finished).
-        """
-        with jobjournal.running(job):
-            if job.is_ready():
-                ws = self.workspace
-                with exec_prefix_redirect(
-                    [job],
-                    workspace_root=ws.root,
-                    session=Path(job.workspace.root).name,
-                    cache_dir=ws.cache_dir,
-                ):
-                    JobExecutor()(job, _PhaseTrackingSink(job, observer))
-            else:
-                job.refresh_readiness()
-                if not job.state.is_done():
-                    raise RuntimeError(f"{job}: job is not ready to run")
-                job.save()
-            jobjournal.record_job(job)
-        return job
 
     @_in_use
     def prepare(
@@ -609,34 +551,3 @@ def replace_session_dir_variables(job: Job, *, old: Path, new: Path) -> None:
             variables[key] = new_s
         elif value.startswith(old_s + os.pathsep):
             variables[key] = new_s + value[len(old_s) :]
-
-
-class _PhaseTrackingSink:
-    """Advance a job's lifecycle from executor events, forwarding each to an observer.
-
-    :class:`~_canary.execution.runtest.JobExecutor` drives a job by ``put``-ing event
-    dicts onto a queue-like sink.  In the session scheduler that sink advances
-    the job's phase via an :class:`ExecutionSlot`; ``exec`` has no slot, so this
-    sink applies the same ``on_submit``/``on_stage``/``on_start``/``on_stop``
-    transitions.  Each event is then forwarded to the caller's *observer* (if
-    any), with the running job added under ``"job"``, so the observer can render
-    without owning the transition logic or needing a separate job reference.
-    """
-
-    def __init__(self, job: "Job", observer: JobEventObserver | None) -> None:
-        self._job = job
-        self._observer = observer
-
-    def put(self, event: dict) -> None:
-        name = event.get("event")
-        at = event.get("timestamp")
-        if name == "job_submitted":
-            self._job.on_submit(at=at)
-        elif name == "job_staged":
-            self._job.on_stage(at=at)
-        elif name == "job_started":
-            self._job.on_start(at=at)
-        elif name == "job_stopped":
-            self._job.on_stop(at=at)
-        if self._observer is not None:
-            self._observer({**event, "job": self._job})

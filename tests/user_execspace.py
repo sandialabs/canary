@@ -10,8 +10,6 @@ from pathlib import Path
 
 import pytest
 
-import canary
-from _canary import app
 from _canary.core.testinst import load_instance
 from _canary.plugins import user_execspace as ues
 from _canary.testing import CanaryCommand
@@ -246,26 +244,3 @@ def test_exec_prefix_not_set_runs_in_session(tmp_path):
     assert cp.returncode == 0, cp.stdout
     session = _session_dir(src)
     assert Path((session / "a.x=1" / "out.txt").read_text()) == session / "a.x=1"
-
-
-def test_exec_prefix_applies_to_a_job_run_alone(tmp_path, monkeypatch):
-    src = tmp_path / "src"
-    src.mkdir()
-    prefix = tmp_path / "fast"
-    (src / "a.pyt").write_text(PASS_BODY)
-    cp = _run(src, "-w")
-    assert cp.returncode == 0, cp.stdout
-    session = _session_dir(src)
-    with working_dir(str(src)):
-        spec_id = next(j.id for j in Workspace.load().load_jobs() if j.name == "a.x=1")
-
-    monkeypatch.setenv(ues.EXEC_PREFIX_ENV, str(prefix))
-    with working_dir(str(src)), canary.config.override():
-        app.exec_job(spec_id, session=session.name)
-
-    job_dir = session / "a.x=1"
-    exec_dir = ues.session_exec_root(prefix, src / ".canary", session.name) / "a.x=1"
-    assert Path((job_dir / "out.txt").read_text()) == exec_dir
-    assert Path(os.readlink(job_dir / "abs_link")) == job_dir / "out.txt"
-    assert str(prefix) not in (job_dir / "testcase.lock").read_text()
-    assert _load_job(job_dir).status.outcome.name == "SUCCESS"

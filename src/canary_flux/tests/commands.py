@@ -71,14 +71,3 @@ def test_flux_run_parser_defaults_and_time_parsing(monkeypatch):
     assert args.workers == 7
     assert args.flux_submit_args == ["--foo", "--bar"]
     assert args.paths == ["some/path"]
-
-
-def test_canary_flux_exec_rejects_a_directory_that_is_not_a_job(tmp_path):
-    import subprocess
-    import sys
-
-    cp = subprocess.run(
-        [sys.executable, "-m", "canary_flux.exec", str(tmp_path)], capture_output=True, text=True
-    )
-    assert cp.returncode != 0
-    assert "is not a canary flux job directory" in cp.stdout + cp.stderr

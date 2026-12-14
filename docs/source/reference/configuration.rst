@@ -190,9 +190,8 @@ finishes.  ``--exec-prefix`` sets it for one run and ``CANARY_EXEC_PREFIX`` over
 configuration files.  Environment variables in it are expanded where the jobs run, so
 ``'$SLURM_JOB_ID'`` resolves in the batch.  Under ``canary hpc run`` the jobs run in the
 batches: the parent keeps the setting under ``hpc:exec_prefix``, and each batch's
-configuration puts it back.  ``canary flux run`` likewise keeps it under
-``flux:exec_prefix`` for the processes that run its jobs (``canary_flux.exec``), each of
-which runs its job below the prefix and copies it back when it finishes.
+configuration puts it back.  ``canary flux run`` applies it as ``canary run`` does; only
+the jobs' commands run in the allocation.
 
 .. _config-history:
 

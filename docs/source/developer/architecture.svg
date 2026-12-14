@@ -66,7 +66,7 @@
   <text x="140" y="227" class="pkg">app/   one implementation of each operation</text>
   <text x="140" y="248" class="sub">Options dataclasses: RunOptions · CollectOptions · SelectOptions · FindOptions · RebaselineOptions · …</text>
   <text x="140" y="263" class="sub">(app/options.py turns them into argparse arguments for the CLI and pydantic request models for the API)</text>
-  <text x="140" y="278" class="sub">run · collect · select · find · rebaseline · runhook · exec_job · run_in_subprocess · queries (the read layer)</text>
+  <text x="140" y="278" class="sub">run · collect · select · find · rebaseline · runhook · run_in_subprocess · queries (the read layer)</text>
 
   <path d="M187,165 L187,203" class="edge"/>
   <path d="M321,165 L321,203" class="edge"/>
@@ -76,7 +76,7 @@
   <rect x="130" y="325" width="650" height="65" class="box" fill="#fef7e0"/>
   <text x="140" y="347" class="pkg">engine/   Engine(workspace)</text>
   <text x="140" y="367" class="sub">collect · select · prepare (build jobs, runtime/rerun rules → Session) · execute (live view,</text>
-  <text x="140" y="382" class="sub">ExecutionContext → canary_runtests backends) · exec_job</text>
+  <text x="140" y="382" class="sub">ExecutionContext → canary_runtests backends)</text>
 
   <path d="M455,285 L455,323" class="edge"/>
 

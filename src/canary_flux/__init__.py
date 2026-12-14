@@ -4,12 +4,14 @@
 
 import argparse
 import math
-import os
 import time
 from typing import TYPE_CHECKING
 from typing import Any
 
 import canary
+from _canary.core.error import TestSkipped
+from _canary.execution.launcher import SubprocessLauncher
+from _canary.execution.runtest import default_runtests
 from _canary.plugins.hookspec import hookimpl
 from _canary.plugins.user_execspace import add_exec_prefix_option
 from _canary.util.rich import bold
@@ -30,19 +32,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 @hookimpl
-def canary_addconfig(config: "CanaryConfig") -> None:
-    # flux run keeps exec_prefix here, for the jobs it submits rather than itself.
-    schema = {
-        "type": "object",
-        "properties": {"exec_prefix": {"type": ["string", "null"]}},
-        "additionalProperties": False,
-    }
-    config.add_section("flux", schema)
-
-
-@hookimpl
 def canary_addoption(parser: "Parser") -> None:
-    # The jobs run in the canary_flux.exec processes flux run submits.
     add_exec_prefix_option(parser, command="flux::run")
 
 
@@ -131,11 +121,8 @@ Flux timeout types:\n\n
 
 
 class FluxConductor:
-    """The hooks of one ``canary flux run``: its resource pool and its jobs' execution.
-
-    ``canary flux run`` registers it (:meth:`register`); the jobs it submits
-    (:mod:`canary_flux.exec`) do not.
-    """
+    """The hooks of one ``canary flux run``: its resource pool, the allocation its session
+    runs in and the launcher of its jobs."""
 
     def register(self, pluginmanager: canary.CanaryPluginManager) -> None:
         pluginmanager.register(self, "canary_flux_conductor")
@@ -170,16 +157,19 @@ class FluxConductor:
         logger.debug("Created Flux resource pool from backend %s", backend.name)
         return pool
 
+    @hookimpl
+    def canary_runtest_launcher(self, case: "canary.Job") -> "FluxLauncher":
+        return FluxLauncher()
+
     @hookimpl(tryfirst=True)
     def canary_runtests(self, runner: "Runner") -> bool:
+        """Run the session as ``canary run`` does, inside a Flux allocation its jobs are
+        launched into."""
         from hpcc_flux.allocation import FluxAllocation  # type: ignore[import-untyped]
-
-        from .executor import FluxDirectExecutor
 
         node_count = allocation_node_count(runner.jobs)
         queue_timeout = allocation_queue_timeout()
         time_limit = allocation_time_limit()
-
         logger.info(
             "[bold]Starting[/] Flux allocation for %d jobs: nodes=%d, "
             "queue_timeout=%.1fs, time_limit=%.1fs",
@@ -188,39 +178,64 @@ class FluxConductor:
             queue_timeout,
             time_limit,
         )
-
-        alloc_args: list[str] = []
-        if time_limit:
-            alloc_args.append(f"--time-limit={minutes(time_limit)}")
+        alloc_args: list[str] = [f"--time-limit={minutes(time_limit)}"]
         if extra_alloc_args := canary.config.getoption("flux_alloc_args"):
             alloc_args.extend(extra_alloc_args)
-
-        allocation_requested_at = time.time()
-        allocation_granted_at: float = -1.0
         allocation = FluxAllocation(nodes=node_count)
         pm = logger.progress_monitor("[bold]Waiting[/] for Flux allocation")
         try:
-            with allocation.open(alloc_args, timeout=queue_timeout) as alloc:
-                pm.done()
-                allocation_granted_at = time.time()
-                logger.info(
-                    "[bold]Flux allocation active[/]: jobid=%s uri=%s", alloc.jobid, alloc.uri
-                )
-
-                executor = FluxDirectExecutor(
-                    runner,
-                    time_limit=time_limit,
-                    allocation_requested_at=allocation_requested_at,
-                    allocation_granted_at=allocation_granted_at,
-                )
-                executor.run()
-        finally:
-            if allocation_granted_at < 0:
-                pm.done(status="failed")
-
+            # Sets FLUX_URI for the workers, whose launchers submit into the allocation.
+            allocation.open(alloc_args, timeout=queue_timeout)
+        except BaseException:
+            pm.done(status="failed")
+            raise
+        pm.done()
+        if time_limit > 0:
+            # The jobs' launchers travel to the workers with the jobs, after this.
+            deadline = time.time() + time_limit
+            for job in runner.jobs:
+                if isinstance(job.launcher, FluxLauncher):
+                    job.launcher.deadline = deadline
+        with allocation as alloc:
+            logger.info("[bold]Flux allocation active[/]: jobid=%s uri=%s", alloc.jobid, alloc.uri)
+            default_runtests(runner)
         logger.info("[bold]Flux allocation closed[/]")
-
         return True
+
+
+class FluxLauncher(SubprocessLauncher):
+    """Runs a job's command in the Flux allocation ``FLUX_URI`` names.
+
+    The job's resource ids (``CANARY_CPU_IDS`` and the like) come from canary's pool of
+    the allocation, which bounds how many jobs run at once; Flux places the command.
+    """
+
+    #: When the allocation ends.  A job is not started past it: Flux would refuse it.
+    deadline: float | None = None
+
+    def command(self, job: "canary.Job") -> list[str]:
+        nodes = max(1, job.nodes)
+        # Rounded up, so canary times the job out before Flux kills it.
+        wall_limit = math.ceil(canary.config.timeout_multiplier() * job.timeout)
+        if self.deadline is not None:
+            remaining = math.floor(self.deadline - time.time())
+            if remaining <= 0:
+                raise TestSkipped("Flux allocation expired")
+            wall_limit = min(wall_limit, remaining)
+        if nodes == 1:
+            args = ["flux", "run", "--nodes=1", "--ntasks=1", f"--cores-per-task={job.cpus}"]
+            if job.gpus:
+                args.append(f"--gpus-per-task={job.gpus}")
+        else:
+            # flux run would run the command on every node; an instance of the nodes runs
+            # it once, at about 3 s a job against 0.4 s.
+            args = ["flux", "alloc", f"--nodes={nodes}", f"--nslots={nodes}"]
+            args.append(f"--cores-per-slot={math.ceil(job.cpus / nodes)}")
+            if job.gpus:
+                args.append(f"--gpus-per-slot={math.ceil(job.gpus / nodes)}")
+        args.append(f"--time-limit={wall_limit}s")
+        args.extend(canary.config.getoption("flux_submit_args") or [])
+        return [*args, "--", *super().command(job)]
 
 
 def allocation_queue_timeout() -> float:
@@ -314,54 +329,6 @@ def _resource_specs(count: int, *, rtype: str) -> list[dict[str, Any]]:
             spec["properties"] = {"vendor": "UNKNOWN"}
         specs.append(spec)
     return specs
-
-
-def assign_flux_resources(job: "canary.Job") -> None:
-    """
-    Best-effort resource assignment from Flux environment.
-
-    For now, use visible GPU env vars if present. CPU assignment can be added
-    after we confirm the basic path.
-    """
-    resources: dict[str, list[dict]] = {}
-
-    if dinfo := _device_info():
-        resources["gpus"] = [
-            {"node": os.getenv("FLUX_JOB_ID", "0"), "id": id, "slots": 1} for id in dinfo.ids
-        ]
-        job.variables[dinfo.varname] = ",".join(dinfo.ids)
-
-    # Optional simple CPU placeholder. If tests rely on CANARY_CPU_IDS, we can
-    # improve this using Flux-provided cpuset information later.
-    cpus = int(job.cpus or 1)
-    resources["cpus"] = [
-        {"node": os.getenv("FLUX_JOB_ID", "0"), "id": str(i), "slots": 1} for i in range(cpus)
-    ]
-    job.assign_resources(
-        {
-            "metadata": {
-                "source": "canary_flux",
-                "flux_jobid": os.getenv("FLUX_JOB_ID"),
-                "flux_uri": os.getenv("FLUX_URI"),
-            },
-            "resources": resources,
-        }
-    )
-
-
-def _device_info() -> argparse.Namespace | None:
-    for name in (
-        "CUDA_VISIBLE_DEVICES",
-        "ROCR_VISIBLE_DEVICES",
-        "HIP_VISIBLE_DEVICES",
-        "GPU_DEVICE_ORDINAL",
-    ):
-        value = os.getenv(name)
-        if value:
-            return argparse.Namespace(
-                varname=name, ids=[item.strip() for item in value.split(",") if item.strip()]
-            )
-    return None
 
 
 def minutes(seconds: float) -> float:

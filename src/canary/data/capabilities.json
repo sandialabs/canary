@@ -1017,7 +1017,6 @@
       "application": [
         "canary.app.run",
         "canary.app.select",
-        "canary.app.exec_job",
         "canary.app.list_jobs",
         "_canary.events.get_event_bus"
       ],

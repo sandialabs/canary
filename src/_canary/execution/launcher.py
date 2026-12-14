@@ -62,16 +62,21 @@ class SubprocessLauncher(Launcher):
             os.environ.clear()
             os.environ.update(old_env)
 
+    def command(self, job: "Job") -> list[str]:
+        """The command line that runs *job*, in its directory and environment."""
+        args: list[str] = list(job.spec.command)
+        args.extend(self.default_args)
+        args.extend(job.script_args)
+        if a := job.get_attribute("script_args"):
+            args.extend(a)
+        if not args:
+            raise RuntimeError(f"{job}: not command defined")
+        return args
+
     def run(self, job: "Job") -> int:
         logger.debug(f"Starting {job.display_name()} on pid {os.getpid()}")
         with self.context(job):
-            args: list[str] = list(job.spec.command)
-            args.extend(self.default_args)
-            args.extend(job.script_args)
-            if a := job.get_attribute("script_args"):
-                args.extend(a)
-            if not args:
-                raise RuntimeError(f"{job}: not command defined")
+            args = self.command(job)
             job.add_measurement("command_line", shlex.join(args), replace=True)
             stdout: TextIO = open(job.stdout, "a")
             stderr: StdErrorT = subprocess.STDOUT if job.stderr is None else open(job.stderr, "a")

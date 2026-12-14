@@ -79,11 +79,24 @@ Breaking changes:
   each other resource as its largest job needs (it was CPUs and GPUs only).  Variables
   given with `--export` are written to the batch's `environment.json`, not its
   `submit.sh`.
-- **`canary exec` is removed.**  `canary_flux.exec` runs its jobs through `app.exec_job`
-  as before.  To see what a hook logs while jobs run, use `canary log --events`.
+- **`canary flux run` runs each job as `canary run` does, its command in the allocation.**
+  A job is set up, journaled and finished by canary; its command runs as
+  `flux run --nodes=1 --ntasks=1 --cores-per-task=C [--gpus-per-task=G] -- COMMAND`, or
+  under `flux alloc --nodes=N` for a job of several nodes, and the job's `command_line`
+  measurement shows it.  The job's memory and CPU measurements are those of the
+  `flux run` client, which is all canary can see.  A job not started before the
+  allocation ends is `SKIPPED` ("Flux allocation expired").  `python3 -m canary_flux.exec`, the jobs' submit directories
+  (`<cache>/canary-flux/`), the `flux` timing measurement, the `flux:exec_prefix` setting
+  and `canary.app.exec_job` are gone.  `--workers` bounds the jobs running at once, as
+  under `canary run`, and canary runs no more than its pool of the allocation holds.
+  `CANARY_GPU_IDS` and the other ids are canary's: they no longer copy
+  `CUDA_VISIBLE_DEVICES` and say nothing of the devices Flux chose.  `--exec-prefix` must
+  be visible on the allocation's nodes, since the job is set up where canary runs.
+- **`canary exec` is removed.**  To see what a hook logs while jobs run, use
+  `canary log --events`.
 - **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**
-  `canary_finish` runs in every canary but those an HPC batch or a Flux job resumes from
-  the configuration they were given.
+  `canary_finish` runs in every canary but those an HPC batch resumes from the
+  configuration it was given.
 
 Other changes:
 

@@ -14,7 +14,6 @@ if it decides or combines something; plain reads go straight to ``Workspace``.
 
 from .collect import CollectOptions
 from .collect import collect
-from .exec_ import exec_job
 from .find import FindOptions
 from .find import find
 from .lifecycle import BootstrapOptions
@@ -61,7 +60,6 @@ __all__ = [
     "RunHandle",
     "rebaseline",
     "RebaselineOptions",
-    "exec_job",
     "find",
     "FindOptions",
     "classify_pathspec",

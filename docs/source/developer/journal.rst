@@ -66,10 +66,10 @@ The one exception is a session a batch launched (see below): once the scheduler 
 batch's job finished, its processes are gone wherever they ran, and the process that
 waited on the scheduler moves and packs the files of every other host too.
 
-Any process may write into a session after it ended: ``canary annotate``, a Flux job run
-by ``app.exec_job``, or a session that reruns an earlier session's jobs in place.  Its file is read
-like any other; ``annotate`` and the rerunning session pack the session again.  ``canary rm --session`` removes the
-session's journal and its rows in the index.
+Any process may write into a session after it ended: ``canary annotate`` or a session
+that reruns an earlier session's jobs in place.  Its file is read like any other;
+``annotate`` and the rerunning session pack the session again.  ``canary rm --session``
+removes the session's journal and its rows in the index.
 
 Operations
 ----------

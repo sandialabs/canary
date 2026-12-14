@@ -21,17 +21,11 @@ for more nodes than the pool has is an error before the allocation is requested.
 Each job's own request (its ``cpus``, ``gpus``, and ``nodes`` parameters) becomes the resource
 request of its Flux job.
 
-GPU assignment
---------------
+Resource ids
+------------
 
-Flux decides which devices a job gets.  Inside the job, Canary reads the first of
-``CUDA_VISIBLE_DEVICES``, ``ROCR_VISIBLE_DEVICES``, ``HIP_VISIBLE_DEVICES`` and
-``GPU_DEVICE_ORDINAL`` that is set and records its comma-separated ids as the job's GPUs,
-so the job's ``gpus`` resources match what Flux gave it.  If none is set, the job gets no
-recorded GPU ids.
-
-CPU ids are a placeholder: the job is assigned as many CPUs as it requests, numbered from
-zero, and Canary does not read the cpuset Flux granted.  A job that needs the real CPU ids
-should read them from Flux.
-
-See also :doc:`/concepts/resources`.
+Canary assigns each job resources from its pool of the allocation, as under
+``canary run``, and so runs no more jobs at once than the allocation holds.  The ids it
+gives a job (``CANARY_CPU_IDS``, ``CANARY_GPU_IDS`` and the like) are Canary's own: Flux
+places the command, and the ids say nothing of the cores or devices it chose.  A job that
+needs those reads them from Flux or the environment Flux sets.

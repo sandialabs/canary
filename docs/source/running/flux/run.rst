@@ -15,15 +15,16 @@ Flux instance) with the paths you would give ``canary run``:
    canary flux run ./tests
 
 Canary collects and selects jobs as ``canary run`` does, requests an allocation, waits for
-it, and then submits each runnable job inside it.  When the last job finishes, Canary
-closes the allocation.  Dependencies are honored: a job is submitted when the jobs it
-depends on have finished, and a job whose dependency did not pass is marked blocked
-without being submitted.  Among the jobs that are ready, those needing more CPUs are
-submitted first.
-
-Each job is submitted as ``python3 -m canary_flux.exec JOB_DIR``, which runs that one job
-in the session that submitted it.  The job is the same job as under ``canary run``, so file formats,
-parameters, and results are unchanged.  ``canary flux run`` does not batch.
+it, and then runs the session as ``canary run`` does, inside it.  When the last job
+finishes, Canary closes the allocation.  Each job is set up and finished by Canary as
+under ``canary run``; only its command runs in the allocation, as
+``flux run --nodes=1 --ntasks=1 --cores-per-task=C [--gpus-per-task=G] -- COMMAND``, or,
+for a job that needs several nodes, ``flux alloc --nodes=N`` so that the command runs once
+on all of them.  The command line is the job's ``command_line`` measurement.  The
+command's processes are Flux's, not Canary's, so a job's resource measurements (its
+memory and CPU use) are those of the ``flux run`` client.
+File formats, parameters, dependencies and results are unchanged.  ``canary flux run``
+does not batch.
 
 Options
 -------
@@ -39,18 +40,19 @@ Options
    Pass ``ARG`` to the allocation request.  May be repeated.
 
 ``--submit-arg ARG``
-   Pass ``ARG`` to the submission of each job.  May be repeated.
+   Pass ``ARG`` to each job's ``flux run`` (or ``flux alloc``).  May be repeated.
 
 ``--workers N``
-   Submit at most ``N`` jobs at a time.  Without it, every ready job is submitted at once
-   and Flux decides when each runs.
+   Run at most ``N`` jobs at a time, as under ``canary run``.  Canary also runs no more at
+   once than its pool of the allocation holds.
 
 ``--timeout TYPE=T``
    Sets the Flux timeouts described in :doc:`/running/flux/timeouts`.
 
 ``--exec-prefix PATH``
-   Run each job below ``PATH`` on the node that runs it and copy its results back to the
-   session directory.  The default is ``$CANARY_EXEC_PREFIX``.
+   Run each job below ``PATH`` and copy its results back to the session directory, as
+   under ``canary run``.  The job is set up where Canary runs, so ``PATH`` must be visible
+   at the same path on the allocation's nodes.  The default is ``$CANARY_EXEC_PREFIX``.
 
 .. code-block:: console
 

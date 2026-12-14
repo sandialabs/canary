@@ -41,20 +41,16 @@ the execution host.
 
 The prefix is the ``exec_prefix`` setting: ``--exec-prefix`` sets it for one
 run, ``CANARY_EXEC_PREFIX`` or a configuration file otherwise.  The redirect
-applies to the process in which ``canary_runtests_start`` fires with it set, and
-to a process that runs one job on its own (``app.exec_job``), which wraps the job
-in :func:`exec_prefix_redirect`.  A plugin that replaces ``canary_runtests`` to
-dispatch jobs to another process or host moves the setting aside in its own
-configuration (``config.pop``) and puts it back in the configuration of the
-processes that execute the jobs.
+applies to the process in which ``canary_runtests_start`` fires with it set.  A
+launcher that runs the job's command on another host (``canary flux run``)
+needs the prefix visible there at the same path: the job is set up and
+finished in this process.
 """
 
 import dataclasses
 import os
 import shutil
 from collections.abc import Callable
-from collections.abc import Generator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -176,30 +172,6 @@ def canary_runtests_finish(runner: "Runner") -> None:
     state, _state = _state, None
     if state is not None:
         _copy_back_and_restore(state, record=runner.context.record)
-
-
-@contextmanager
-def exec_prefix_redirect(
-    jobs: list["Job"], *, workspace_root: Path, session: str, cache_dir: Path
-) -> Generator[None, None, None]:
-    """Run *jobs* below ``exec_prefix``, if it is set, while the context is active.
-
-    For a process that runs jobs itself without a session runner (``app.exec_job``),
-    where ``canary_runtests_start`` does not fire.  On exit each job's directory is
-    copied back and the job is saved with its session directory paths.  If the
-    process is killed first, the job's outputs stay below the prefix.
-    """
-    raw = config.get("exec_prefix")
-    if not raw:
-        yield
-        return
-    state = _redirect(
-        jobs, raw=str(raw), workspace_root=workspace_root, session=session, cache_dir=cache_dir
-    )
-    try:
-        yield
-    finally:
-        _copy_back_and_restore(state, record=None)
 
 
 def _redirect(

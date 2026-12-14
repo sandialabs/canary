@@ -138,9 +138,11 @@ the jobs a batch never started.
 The distributed plugin batches the same way, with ids ``dist-…``, and runs each batch on
 the machine its job checks out of the pool server: its ``canary_runtests`` calls
 ``default_runtests`` with the server as the pool, so core's queue does the checkout and the
-checkin, and the batch runs ``python3 -m canary_dist.exec``.  Flux still replaces
-``canary_runtests``: it receives the ``Runner`` (the jobs plus an
-:class:`~_canary.execution.context.ExecutionContext`) and runs them its own way.
+checkin, and the batch runs ``python3 -m canary_dist.exec``.  The Flux plugin's
+``canary_runtests`` opens a Flux allocation and calls ``default_runtests`` inside it, and
+its ``canary_runtest_launcher`` gives each job a ``SubprocessLauncher`` whose ``command``
+wraps the job's in ``flux run``: the job is set up, journaled and finished in the worker
+as under ``canary run``.
 
 See also
 --------

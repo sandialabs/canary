@@ -63,13 +63,12 @@ Plugins in worker processes and batches
 ---------------------------------------
 
 Plugins loaded by any source reach every execution context: the parent process, the
-worker processes of ``canary run``, and the batches of ``canary hpc run`` and ``canary
-flux run``.  Canary serializes its configuration, including the list of loaded plugins,
-to a JSON snapshot: once per session in the session's ``config.json``, and in memory
-for each worker.  Jobs receive the file's path in ``CANARYCFGFILE``.  A batch
-(``python3 -m canary_hpc.exec BATCH_DIR``) or a Flux job (``python3 -m canary_flux.exec
-JOB_DIR``) loads the snapshot in its directory, which is a layer over the session's.
-Each restores the configuration, including the options of the command that started the
+worker processes of ``canary run``, and the batches of ``canary hpc run``.  Canary
+serializes its configuration, including the list of loaded plugins, to a JSON snapshot:
+once per session in the session's ``config.json``, and in memory for each worker.  Jobs
+receive the file's path in ``CANARYCFGFILE``.  A batch (``python3 -m canary_hpc.exec
+BATCH_DIR``) loads the snapshot in its directory, which is a layer over the session's.
+It restores the configuration, including the options of the command that started the
 session, so ``canary.config.getoption`` answers there as it does in the parent, and loads
 every plugin in it.
 

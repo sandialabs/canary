@@ -78,7 +78,7 @@ nitpick_ignore_regex = [
     ),
     (
         "py:meth",
-        r"(BaseJob\.display_name|Engine\.(exec_job|job_for)|FAILED|Job\.run|JobReconstructor\.(find|find_job|find_jobspec|find_specids|load_jobs)|"
+        r"(BaseJob\.display_name|FAILED|Job\.run|JobReconstructor\.(find|find_job|find_jobspec|find_specids|load_jobs)|"
         r"ParameterSet|ResourcePool\.fill|ResourceQueue\._update_costs_locked|ResourceQueueExecutor\.notify_listeners|SUCCESS|SpecSelector\.(apply_selection_rules|select|select_from_specs|select_from_tag)|"
         r"Status\.set|TIMEOUT|BatchJob\.wall_limit|ViewSettings\.include_job|Workspace\.(create|info|load|tag_info)|"
         r"WorkspaceDatabase\.(get_partial_specs|get_result_history|get_results|put_results)|_canary\.persistence\.database\.WorkspaceDatabase\.put_results|"

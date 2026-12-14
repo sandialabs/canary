@@ -42,10 +42,10 @@ describes the packages named here.
            _run_session
              execution.runtest.canary_runtests(Runner)
                canary_runtests_start
-               canary_runtests           first backend to answer wins:
-                 canary_flux, or
-                 default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool);
-                                         canary_dist calls it with the pool server as the pool
+               canary_runtests           first backend to answer wins; each ends in
+                 default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool):
+                                         canary_dist with the pool server as the pool,
+                                         canary_flux inside a Flux allocation
                    JobExecutor per job:  canary_runteststart -> canary_runtest -> canary_runtest_finish
                    job events            -> ExecutionContext.record -> journal, live view
                canary_runtests_finish    (canary_hpc: journal the jobs a batch never started)
