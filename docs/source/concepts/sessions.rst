@@ -93,6 +93,8 @@ session starts and ends.  Like ``testcase.lock`` for a job, it can be read on it
   directory.  ``excluded`` counts the selected jobs that were not run, by reason.
 - ``request`` holds the options the command ran with (unset ones omitted);
   ``environment`` says who ran the session, where, and with which canary.
+- ``argv`` is the command that started the session, as it would be typed: ``canary ...``,
+  or for a batch's session ``python3 -m canary_hpc.exec DIR``.  ``canary log`` shows it.
 - ``config`` names the session's configuration file, beside it.
 
 This file is written by ``canary`` and should not be edited manually.

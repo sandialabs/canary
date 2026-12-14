@@ -644,6 +644,7 @@ def session_summary(workspace: Workspace, session_dir: Path) -> dict[str, Any] |
         "returncode": session_data.get("returncode"),
         "error": session_data.get("error"),
         "argv": session_data.get("argv", []),
+        "root_at_creation": session_data.get("root_at_creation"),
         "job_count": total,
         "outcomes": counts,
     }

@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -225,7 +226,7 @@ def print_session_history(workspace: "Workspace", args: argparse.Namespace) -> i
     if not history:
         print(f"No sessions in {workspace.root}")
         return 0
-    page_text(format_session_history(history))
+    page_text(format_session_history(history, workspace.root.parent))
     return 0
 
 
@@ -284,7 +285,16 @@ def format_table(rows: Sequence[Sequence[str]]) -> str:
     return "\n".join(line.rstrip() for line in lines)
 
 
-def format_session_history(history: list[dict[str, Any]]) -> str:
+def format_command(argv: list[str], *workspace_dirs: str) -> str:
+    """*argv* shortened for reading: this environment's ``bin/`` dropped and the workspace's
+    directory, where it is now or was when the session ran, written ``<workspace>``."""
+    text = " ".join(arg.removeprefix(f"{sys.prefix}/bin/") for arg in argv) or "-"
+    for where in sorted(filter(None, workspace_dirs), key=len, reverse=True):
+        text = text.replace(where, "<workspace>")
+    return text
+
+
+def format_session_history(history: list[dict[str, Any]], workspace_dir: Path) -> str:
     header = ("SESSION", "STARTED", "DURATION", "STATE", "RC", "JOBS", "OUTCOMES", "COMMAND")
     rows = [header]
     for entry in history:
@@ -301,8 +311,9 @@ def format_session_history(history: list[dict[str, Any]]) -> str:
                 "-" if returncode is None else str(returncode),
                 str(entry.get("job_count", 0)),
                 ", ".join(f"{n} {name}" for name, n in sorted(outcomes.items())) or "-",
-                # argv[0] is however canary was started (a path, under python -m canary)
-                " ".join(["canary", *argv[1:]]) if (argv := entry.get("argv")) else "-",
+                format_command(
+                    entry.get("argv") or [], str(workspace_dir), entry.get("root_at_creation")
+                ),
             )
         )
     return format_table(rows)

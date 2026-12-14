@@ -117,7 +117,7 @@ class Session:
             "jobs": [{"id": job.id, "name": job.name} for job in self.jobs],
             "request": {**self.request, **({"only": self.only} if self.only else {})},
             "environment": self.environment,
-            "argv": list(sys.argv),
+            "argv": command_line(),
             "config": SESSION_CONFIG_FILE,
             "measurements": dict(self.measurements.data),
         }
@@ -184,3 +184,19 @@ def _environment() -> dict[str, Any]:
         "pid": os.getpid(),
         "cwd": os.getcwd(),
     }
+
+
+def command_line() -> list[str]:
+    """The command that started this process, as a user would type it.
+
+    ``sys.argv[0]`` is the path of the script or, under ``python -m``, of the module's file,
+    which a reader cannot run.  A module other than canary's own is named as such
+    (``python3 -m canary_hpc.exec``); anything else is ``canary``.
+    """
+    main = sys.modules.get("__main__")
+    spec = getattr(main, "__spec__", None)
+    if spec is not None and getattr(main, "__file__", None) == sys.argv[0]:
+        module = spec.name.removesuffix(".__main__")
+        if module != "canary":
+            return ["python3", "-m", module, *sys.argv[1:]]
+    return ["canary", *sys.argv[1:]]

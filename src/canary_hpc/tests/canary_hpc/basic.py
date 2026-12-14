@@ -615,6 +615,9 @@ def test_a_batch_runs_again_from_its_directory(tmpdir, monkeypatch):
         launched = [lock for lock in locks if lock["parent"]]
         assert len(launched) == 2  # the run's and the rerun's
         assert {lock["parent"]["job"] for lock in launched} == {environment["CANARY_HPC_BATCH"]}
+        for lock in launched:
+            assert lock["argv"][:3] == ["python3", "-m", "canary_hpc.exec"]
+            assert Path(lock["argv"][3]).name.startswith("local-")
 
 
 def test_canary_hpc_exec_rejects_a_directory_that_is_not_a_batch(tmpdir):
