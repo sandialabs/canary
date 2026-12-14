@@ -100,7 +100,8 @@ def test_reindex_refuses_while_the_workspace_is_in_use(tmp_path):
     finally:
         holder.kill()
         holder.wait()
-    assert workspace.reindex().records == 0
+    assert workspace.reindex().records == 1  # its own op.begin
+    assert [op["command"] for op in workspace.db.get_operations()] == ["reindex"]
 
 
 def test_a_running_canary_run_holds_the_workspace(tmp_path):
@@ -177,6 +178,11 @@ def test_a_session_whose_canary_was_killed_is_closed_by_the_next_command(tmp_pat
     assert lock["finished_on"] is not None
     status = json.loads(canary_("status", "--json", "-a").stdout)
     assert {job["name"]: job["status"]["outcome"] for job in status}["slow"] == "INTERRUPTED"
+    killed, closer = json.loads(canary_("log", "--json").stdout)
+    assert (killed["state"], killed["returncode"]) == ("interrupted", None)
+    assert [s["name"] for s in killed["sessions"]] == [session.name]
+    assert (closer["command"], closer["state"]) == (command[0], "finished")
+    assert list(inflight.iterdir()) == []
 
 
 def _session(workspace, name, *, parent=None, writer=None, phase="running"):

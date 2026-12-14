@@ -7,7 +7,7 @@
 Logs and job locations
 ======================
 
-``canary log`` prints a job's output, or without a job the workspace's session history.
+``canary log`` prints a job's output, or without a job the workspace's history.
 ``canary location`` prints where a job's directories and files are, so you can ``cd`` to
 them or hand them to another tool.
 Both take a job name or the ID that ``canary status`` prints.
@@ -50,20 +50,26 @@ Other files of the job:
 ``canary query jobs --with logs:40`` (the last 40 lines of each log) rather than one
 ``canary log`` per job.
 
-Session history
----------------
+History
+-------
 
-Without a job, ``canary log`` lists the workspace's sessions in the order they started:
-when each started, how long it ran, whether it is ``running``, ``finished`` or
-``crashed``, its return code, its jobs' outcomes, and the command that ran it.
-``--tail N`` shows the last ``N`` sessions and ``--json`` prints them as JSON.
+Without a job, ``canary log`` lists what changed the workspace, in the order it started:
+each ``run``, ``rm``, ``rebaseline``, ``annotate``, ``select`` and ``reindex``.  For each it
+shows when it started, how long it took, whether it is ``running``, ``finished`` or
+``interrupted`` (its canary exited before it ended), its return code, who ran it, the
+command, and for a run its session and the outcomes of the session's jobs.  ``--tail N``
+shows the last ``N`` and ``--json`` prints them as JSON, each with its sessions.
 
 .. code-block:: console
 
    $ canary log
-   SESSION                     STARTED              DURATION  STATE     RC  JOBS  OUTCOMES               COMMAND
-   2026-12-12T09-14-02.118204  2026-12-12 09:14:02  0:00:41   finished  1   12    1 FAILED, 11 SUCCESS   canary run tests
-   2026-12-12T09-20-37.904511  2026-12-12 09:20:37  0:00:05   finished  0   1     1 SUCCESS              canary run --only failed tests
+   STARTED              DURATION  OPERATION  STATE     RC  USER  SESSION                     JOBS  OUTCOMES              COMMAND
+   2026-12-12 09:14:02  0:00:41   run        finished  1   ann   2026-12-12T09-14-02.118204  12    1 FAILED, 11 SUCCESS  canary run tests
+   2026-12-12 09:20:37  0:00:05   run        finished  0   ann   2026-12-12T09-20-37.904511  1     1 SUCCESS             canary run --only failed tests
+   2026-12-12 09:22:10  0:00:00   annotate   finished  0   ann   -                           -     -                     canary annotate --job solver -m verdict=ok
+
+A session a batch launched is not listed; ``canary log JOB --stat`` shows each run of a job
+with the batch that launched it.
 
 ``canary log --events`` prints the events canary logged instead, the record of what canary
 did (``--raw`` for its JSON lines, ``--tail N`` for the last ``N``).

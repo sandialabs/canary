@@ -12,6 +12,12 @@ from _canary.core import jobrecords as J
 from _canary.persistence.journal_index import JournalIndex
 from _canary.util import journal
 
+
+def sessions(directory, state):
+    """The sessions in the journal, without the operations."""
+    return [s for s in journal.sessions(directory, state) if not journal.is_operation(s)]
+
+
 JOB = """\
 import sys
 import canary
@@ -91,7 +97,7 @@ def test_annotating_a_finished_run_journals_an_annotation(tmp_path):
     assert sources["annotation"] == 2  # the note, and the record of the measurement
     names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
     assert "verdict" in names
-    (session,) = journal.sessions(root / "var/lib/journal", "completed")
+    (session,) = sessions(root / "var/lib/journal", "completed")
     (pack,) = journal.files(root / "var/lib/journal", "completed", session)
     assert pack.name.startswith(f"{session}~pack-")
 
@@ -100,8 +106,8 @@ def test_an_ended_session_is_one_pack(tmp_path):
     (tmp_path / "job.pyt").write_text(JOB)
     canary(tmp_path, "run", "-w", ".")
     directory = tmp_path / ".canary" / "var/lib/journal"
-    assert journal.sessions(directory, "inflight") == []
-    (session,) = journal.sessions(directory, "completed")
+    assert sessions(directory, "inflight") == []
+    (session,) = sessions(directory, "completed")
     (pack,) = journal.files(directory, "completed", session)
     assert pack.name.startswith(f"{session}~pack-")
 
@@ -111,10 +117,10 @@ def test_removing_a_session_removes_its_journal(tmp_path):
     canary(tmp_path, "run", "-w", ".")
     canary(tmp_path, "run", "--only", "failed", ".")
     root = tmp_path / ".canary"
-    first, second = journal.sessions(root / "var/lib/journal", "completed")
+    first, second = sessions(root / "var/lib/journal", "completed")
     run = canary(tmp_path, "rm", "--session", first)
     assert run.returncode == 0, run.stderr
-    assert journal.sessions(root / "var/lib/journal", "completed") == [second]
+    assert sessions(root / "var/lib/journal", "completed") == [second]
     rows = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal").rows(J.LATEST)
     assert [column(J.LATEST, r, "session") for r in rows] == [second]
 

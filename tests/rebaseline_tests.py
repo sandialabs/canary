@@ -4,6 +4,7 @@
 
 """Tests for _canary.app.rebaseline selection helpers and keyword filtering."""
 
+import contextlib
 import importlib
 from pathlib import Path
 from types import SimpleNamespace
@@ -279,6 +280,9 @@ class _FakeWorkspace:
 
     def relative_to_view(self, path):
         return self._relative_to_view
+
+    def operation(self, command):
+        return contextlib.nullcontext({})
 
     def is_session_dir(self, path):
         return Path(path).absolute().is_relative_to(self.sessions_dir)

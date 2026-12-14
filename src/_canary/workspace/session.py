@@ -46,6 +46,8 @@ class Session:
     #: The job that launched this session (``{"session": ..., "job": ...}``), if a job of
     #: the same workspace did; a session without one is a root, the run a user started.
     parent: dict[str, str] | None = None
+    #: The operation that prepared the session, for one no job launched.
+    op: str | None = None
 
     returncode: int = dataclasses.field(init=False, default=-1)
     #: Why the session stopped before its jobs finished (an exception canary raised), if it did.
@@ -60,7 +62,7 @@ class Session:
     only: str | None = None
     #: The command and the options the session was asked to run with.
     request: dict[str, Any] = dataclasses.field(default_factory=dict)
-    environment: dict[str, Any] = dataclasses.field(default_factory=lambda: _environment())
+    environment: dict[str, Any] = dataclasses.field(default_factory=lambda: host_environment())
     #: The command that started the session (:func:`command_line`).
     argv: list[str] = dataclasses.field(default_factory=lambda: command_line())
     #: Whether its ``session.created`` record is written: once, the first time it is saved.
@@ -109,6 +111,7 @@ class Session:
         """The payload of the session's ``session.created`` record: what does not change."""
         return {
             "parent": self.parent,
+            "op": self.op,
             "root": str(self.prefix.parent.parent.parent),
             "excluded": dict(self.excluded),
             "request": {**self.request, **({"only": self.only} if self.only else {})},
@@ -291,7 +294,7 @@ def _iso(when: datetime.datetime) -> str | None:
     return None if when == datetime.datetime.min else when.isoformat()
 
 
-def _environment() -> dict[str, Any]:
+def host_environment() -> dict[str, Any]:
     """Who ran the session, where, and with which canary: what differs between sessions."""
     try:
         user = getpass.getuser()

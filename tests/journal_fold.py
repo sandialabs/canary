@@ -29,7 +29,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
         kind = rng.choice(
             [J.JOB_STATE, J.JOB_STATE, J.JOB_MEASUREMENT, J.JOB_MEASUREMENT, J.JOB_RECORD]
             + [J.JOB_ANNOTATION, J.JOB_CREATED, J.JOB_ALLOCATION, J.DEFINITION]
-            + [J.SESSION_CREATED, J.SESSION_STATE]
+            + [J.SESSION_CREATED, J.SESSION_STATE, J.OP_BEGIN, J.OP_END]
         )
         if kind == J.DEFINITION:
             spec = {
@@ -42,6 +42,11 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             continue
         if kind in (J.SESSION_CREATED, J.SESSION_STATE):
             records.append(random_session_record(rng, session, rid, t, kind))
+            continue
+        if kind in (J.OP_BEGIN, J.OP_END):
+            fields = {"command": rng.choice(["run", "rm"]), "started_on": "2026-12-14T00:00:00"}
+            fields |= {"returncode": rng.choice([None, 0, 1]), "argv": ["canary"]}
+            records.append({**J.op_record(kind, f"{session}.run", **fields), "id": rid, "t": t})
             continue
         envelope = {"v": 1, "id": rid, "kind": kind, "t": t, "job": job}
         envelope |= {"session": session, "attempt": attempt}
@@ -82,6 +87,7 @@ def random_session_record(rng: random.Random, session: str, rid: str, t: float, 
     if kind == J.SESSION_CREATED:
         parent = rng.choice([None, {"session": "s0", "job": "b"}])
         payload = {"parent": parent, "root": rng.choice(["/a", "/b"]), "argv": ["canary"]}
+        payload["op"] = rng.choice([None, f"{session}.run"])
         return {**envelope, "payload": payload}
     payload = {
         "phase": rng.choice(list(J.SESSION_PHASE_RANK)),
@@ -145,6 +151,7 @@ def test_python_and_sql_folds_agree_on_any_delivery():
         ("job_measurements", "(excluded.t, excluded.rid) < (", "(excluded.t, excluded.rid) > ("),
         ("job_latest", "excluded.authority, excluded.t", "excluded.t, excluded.authority"),
         ("session_latest", "excluded.authority, excluded.t", "excluded.t, excluded.authority"),
+        ("operations", "excluded.rank, excluded.t", "excluded.t, excluded.rank"),
     ],
 )
 def test_the_equivalence_test_detects_a_changed_rule(table, old, new):
@@ -263,3 +270,12 @@ def test_a_session_that_ended_outranks_a_later_running_state_and_its_canary_its_
     finished = state("finished", J.OBSERVER, 2.0)
     (row,) = J.fold([closed, finished, late]).rows(J.SESSION_LATEST)
     assert row[J.SESSION_LATEST.columns.index("phase")] == "finished"
+
+
+def test_an_operations_end_outranks_its_begin_whatever_the_clocks():
+    fields = {"command": "run", "started_on": "2026-12-14T00:00:00", "argv": ["canary"]}
+    begin = {**J.op_record(J.OP_BEGIN, "o.run", **fields), "t": 9.0}
+    end = {**J.op_record(J.OP_END, "o.run", **fields, returncode=0), "t": 1.0}
+    for records in ([begin, end], [end, begin]):
+        (row,) = J.fold(records).rows(J.OPERATIONS)
+        assert row[J.OPERATIONS.columns.index("returncode")] == 0

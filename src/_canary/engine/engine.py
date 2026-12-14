@@ -47,6 +47,7 @@ from ..workspace.session import Session
 from ..workspace.session import new_session_name
 from ..workspace.view import ViewManager
 from ..workspace.view import ViewSettings
+from ..workspace.workspace import current_operation
 from . import rerun
 from . import selector as select
 from .collection import collect_specs
@@ -351,6 +352,7 @@ class Engine:
             prefix=session_dir,
             jobs=ready,
             parent=parent,
+            op=current_operation(ws.journal_dir) if parent is None else None,
             request={"command": request.command, **request.options},
         )
         s.excluded = dict(Counter(job.mask.reason or "masked" for job in jobs if job.mask))
@@ -413,7 +415,8 @@ class Engine:
             if ended:
                 # Before the journal is packed: the session's last record goes into the pack.
                 self._finish(s, ran)
-            jobjournal.close()
+            # The operation's file stays open: it ends after the session.
+            jobjournal.close(keep=current_operation(ws.journal_dir))
             if discarded:
                 try:
                     JournalIndex(ws.db.path, ws.journal_dir).remove_session(s.name)

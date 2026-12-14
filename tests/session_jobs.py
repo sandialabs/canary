@@ -107,8 +107,6 @@ def test_a_job_that_runs_others_is_shown_as_their_runs(tmpdir):
         assert run["status"]["outcome"] == "SUCCESS"
 
         cp = log("--json", stdout=subprocess.PIPE)
-        history = {entry["name"]: entry for entry in json.loads(cp.stdout)}
-        assert (
-            history[root]["outcomes"] == history[child]["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
-        )
-        assert history[child]["parent"] == {"session": root, "job": "all"}
+        (run,) = [entry for entry in json.loads(cp.stdout) if entry["sessions"]]
+        (session,) = run["sessions"]  # the session the job launched is not listed
+        assert session["name"] == root and session["outcomes"] == {"FAILED": 1, "SUCCESS": 1}

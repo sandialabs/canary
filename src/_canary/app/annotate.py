@@ -96,7 +96,9 @@ def annotate(options: AnnotateOptions, workspace: Workspace | None = None) -> li
         raise ValueError("a session needs a job")
     if options.job is None:
         return annotate_this_job(options)
-    return annotate_run(options, workspace or Workspace.load())
+    workspace = workspace or Workspace.load()
+    with workspace.operation("annotate"):
+        return annotate_run(options, workspace)
 
 
 def annotate_this_job(options: AnnotateOptions) -> list[dict[str, Any]]:

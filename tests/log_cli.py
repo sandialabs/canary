@@ -105,37 +105,43 @@ FAIL = 'import sys\nif __name__ == "__main__":\n    sys.exit(1)\n'
 
 @pytest.fixture(scope="module")
 def sessions(tmp_path_factory):
-    """A workspace with two sessions: a run with one failure, then a rerun of the failure."""
+    """A workspace of three operations: a run with one failure, a rerun of the failure, and
+    an annotation."""
     root = tmp_path_factory.mktemp("sessions")
     (root / "fail.pyt").write_text(FAIL)
     (root / "quiet.pyt").write_text(QUIET)
     assert canary(root, "run", "-w", ".").returncode != 0
     assert canary(root, "run", "--only", "failed", ".").returncode != 0
+    assert canary(root, "annotate", "--job", "quiet", "-m", "verdict=ok").returncode == 0
     return root
 
 
-def test_log_without_a_job_lists_sessions_in_the_order_they_started(sessions):
+def test_log_without_a_job_lists_operations_in_the_order_they_started(sessions):
     run = canary(sessions, "log", "--json")
     assert run.returncode == 0, run.stderr
-    first, second = json.loads(run.stdout)
-    assert first["started_on"] < second["started_on"]
-    assert (first["state"], second["state"]) == ("finished", "finished")
-    assert first["returncode"] != 0 and first["duration"] >= 0
-    assert first["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
-    assert second["outcomes"] == {"FAILED": 1}
+    first, second, third = json.loads(run.stdout)
+    assert first["started_on"] < second["started_on"] < third["started_on"]
+    assert [op["command"] for op in (first, second, third)] == ["run", "run", "annotate"]
+    assert {op["state"] for op in (first, second, third)} == {"finished"}
+    assert first["returncode"] != 0 and first["duration"] >= 0 and third["returncode"] == 0
+    (session,) = first["sessions"]
+    assert session["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
+    assert second["sessions"][0]["outcomes"] == {"FAILED": 1}
+    assert third["sessions"] == []
     assert first["argv"][1:] == ["run", "-w", "."]
     assert second["argv"][1:] == ["run", "--only", "failed", "."]
 
 
 def test_log_history_text_and_tail(sessions):
     lines = canary(sessions, "--no-pager", "log").stdout.splitlines()
-    assert lines[0].split()[:4] == ["SESSION", "STARTED", "DURATION", "STATE"]
-    assert len(lines) == 3
+    assert lines[0].split()[:4] == ["STARTED", "DURATION", "OPERATION", "STATE"]
+    assert len(lines) == 4
     assert lines[1].endswith("canary run -w .")
     assert lines[2].endswith("canary run --only failed .")
     assert "1 FAILED, 1 SUCCESS" in lines[1]
+    assert lines[3].split()[3] == "annotate"  # the date and time are two words
     (last,) = json.loads(canary(sessions, "log", "--tail", "1", "--json").stdout)
-    assert last["argv"][1:] == ["run", "--only", "failed", "."]
+    assert last["command"] == "annotate"
 
 
 def test_log_events_shows_the_events_canary_logged(sessions):
@@ -151,5 +157,5 @@ def test_log_events_shows_the_events_canary_logged(sessions):
 def test_log_without_sessions(tmp_path):
     assert canary(tmp_path, "init", ".").returncode == 0
     run = canary(tmp_path, "log")
-    assert run.returncode == 0 and run.stdout.startswith("No sessions in ")
+    assert run.returncode == 0 and run.stdout.startswith("No operations in ")
     assert json.loads(canary(tmp_path, "log", "--json").stdout) == []

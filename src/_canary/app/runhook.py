@@ -172,6 +172,7 @@ def _load_stored_session(workspace: Workspace, session: str) -> Session:
         jobs=workspace.load_jobs(ids) if ids else [],
         prefix=session_dir,
         parent=created.get("parent"),
+        op=created.get("op"),
         excluded=created.get("excluded") or {},
         request=created.get("request") or {},
         environment=created.get("environment") or {},

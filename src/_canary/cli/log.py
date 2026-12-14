@@ -9,6 +9,7 @@ import datetime
 import io
 import json
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -31,12 +32,12 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Log(CanarySubcommand):
-    """Display the session history, the events canary logged, or a job's stdout, stderr, or
+    """Display the operation history, the events canary logged, or a job's stdout, stderr, or
     workspace file."""
 
     name = "log"
     group = "results"
-    description = "Show the session history or a job's log file"
+    description = "Show the operation history or a job's log file"
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register ``testspec``, ``-e/--error``, ``-l/--lock``, ``-f/--file``, ``--tail``,
@@ -79,7 +80,7 @@ class Log(CanarySubcommand):
             action="store_true",
             help="Show the events canary logged (the workspace's JSONL event log, or with a "
             "job that ran a canary of its own, such as a batch, that canary's) instead of the "
-            "session history",
+            "operation history",
         )
         parser.add_argument(
             "--raw",
@@ -122,7 +123,7 @@ class Log(CanarySubcommand):
         parser.add_argument(
             "testspec",
             nargs="*",
-            help="Test name or TEST_ID.  If not given, the session history is shown",
+            help="Test name or TEST_ID.  If not given, the operation history is shown",
         )
 
     def get_file_from_workspace(self, job: "Job", args: argparse.Namespace) -> Path | None:
@@ -144,7 +145,7 @@ class Log(CanarySubcommand):
         return job.workspace.joinpath(job.stdout)
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Display the session history, the logged events, or job log files, paging if needed."""
+        """Display the operation history, the logged events, or job log files, paging if needed."""
         from ..app.failure_analysis import list_existing_logs
         from ..app.failure_analysis import tail_lines
         from ..workspace.workspace import Workspace
@@ -182,7 +183,7 @@ class Log(CanarySubcommand):
             raise ValueError(f"no log file found in {workspace.root}")
 
         if not args.testspec:
-            return print_session_history(workspace, args)
+            return print_operation_history(workspace, args)
 
         results = []
         testspecs = args.testspec if isinstance(args.testspec, list) else [args.testspec]
@@ -212,21 +213,21 @@ class Log(CanarySubcommand):
         return 0
 
 
-def print_session_history(workspace: "Workspace", args: argparse.Namespace) -> int:
-    """``canary log`` without a job: every session in the order it started, the last *N*
+def print_operation_history(workspace: "Workspace", args: argparse.Namespace) -> int:
+    """``canary log`` without a job: every operation in the order it started, the last *N*
     with ``--tail N``."""
-    from ..app.queries import session_history
+    from ..app.queries import operation_history
 
-    history = session_history(workspace)
+    history = operation_history(workspace)
     if args.tail is not None:
         history = history[-args.tail :] if args.tail > 0 else []
     if getattr(args, "json", False):
         print(json.dumps(history, indent=2))
         return 0
     if not history:
-        print(f"No sessions in {workspace.root}")
+        print(f"No operations in {workspace.root}")
         return 0
-    page_text(format_session_history(history, workspace.root.parent))
+    page_text(format_operation_history(history, workspace.root.parent))
     return 0
 
 
@@ -282,26 +283,41 @@ def format_command(argv: list[str], *workspace_dirs: str | None) -> str:
     return text
 
 
-def format_session_history(history: list[dict[str, Any]], workspace_dir: Path) -> str:
-    header = ("SESSION", "STARTED", "DURATION", "STATE", "RC", "JOBS", "OUTCOMES", "COMMAND")
+def format_operation_history(history: list[dict[str, Any]], workspace_dir: Path) -> str:
+    header = (
+        "STARTED",
+        "DURATION",
+        "OPERATION",
+        "STATE",
+        "RC",
+        "USER",
+        "SESSION",
+        "JOBS",
+        "OUTCOMES",
+        "COMMAND",
+    )
     rows = [header]
     for entry in history:
         started = entry.get("started_on")
         duration = entry.get("duration")
         returncode = entry.get("returncode")
-        outcomes = entry.get("outcomes") or {}
+        sessions = entry["sessions"]
+        outcomes: Counter[str] = Counter()
+        for session in sessions:
+            outcomes.update(session.get("outcomes") or {})
+        roots = [session.get("root_at_creation") for session in sessions]
         rows.append(
             (
-                entry["name"],
                 started.replace("T", " ").split(".")[0] if started else "-",
                 str(datetime.timedelta(seconds=round(duration))) if duration is not None else "-",
+                entry.get("command") or "-",
                 entry["state"],
                 "-" if returncode is None else str(returncode),
-                str(entry.get("job_count", 0)),
+                (entry.get("environment") or {}).get("user") or "-",
+                ", ".join(session["name"] for session in sessions) or "-",
+                str(sum(session.get("job_count", 0) for session in sessions)) if sessions else "-",
                 ", ".join(f"{n} {name}" for name, n in sorted(outcomes.items())) or "-",
-                format_command(
-                    entry.get("argv") or [], str(workspace_dir), entry.get("root_at_creation")
-                ),
+                format_command(entry.get("argv") or [], str(workspace_dir), *roots),
             )
         )
     return format_table(rows)

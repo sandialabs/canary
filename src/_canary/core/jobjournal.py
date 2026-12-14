@@ -127,12 +127,20 @@ def journal_dir(job: "Job") -> Path | None:
     return None
 
 
-def close(session: str | None = None) -> None:
+def close(session: str | None = None, *, keep: str | None = None) -> None:
     """Close this process's journal files, which moves them to ``completed/``, and forget
     what it wrote: a later write starts new files, which the fold reads as copies.  With
-    *session*, close only this process's file of that session, and forget nothing."""
+    *session*, close only this process's file of that session, and forget nothing.  With
+    *keep*, leave this process's file of that shard open (an operation still running)."""
     global _writer
     with _lock:
+        if keep is not None and session is None and _writer is not None:
+            _written.clear()
+            try:
+                _writer.close(keep=keep)
+            except Exception:
+                logger.warning("Failed to close the journal", exc_info=True)
+            return
         if session is not None:
             if _writer is not None:
                 try:

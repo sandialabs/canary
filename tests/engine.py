@@ -20,6 +20,7 @@ from _canary.util import journal
 from _canary.util.filesystem import working_dir
 from _canary.workspace.session import Session
 from _canary.workspace.workspace import Workspace
+from _canary.workspace.workspace import current_operation
 
 PASSING = """\
 import sys
@@ -334,8 +335,8 @@ def test_a_session_that_ran_nothing_leaves_no_journal(tmp_path):
 
 
 def test_sessions_are_listed_and_queried_without_their_lock(tmp_path):
+    from _canary.app.queries import operation_history
     from _canary.app.queries import session_document
-    from _canary.app.queries import session_history
 
     workspace, specs = make_workspace(tmp_path, "a")
     with working_dir(tmp_path), canary.config.override():
@@ -343,7 +344,71 @@ def test_sessions_are_listed_and_queried_without_their_lock(tmp_path):
         session = runner.execute(runner.prepare(list(specs.values()), only="all"))
         session.lockfile.unlink()
         assert workspace.latest_session() == session.name
-        (entry,) = session_history(workspace)
+        ((entry,),) = [op["sessions"] for op in operation_history(workspace)]
         assert (entry["name"], entry["state"], entry["returncode"]) == (session.name, "finished", 0)
         document = session_document(session.name, start=tmp_path)
         assert document["state"] == "finished" and document["summary"]["total"] == 1
+
+
+def test_a_session_names_the_operation_that_prepared_it_which_outlives_it(tmp_path):
+    from _canary.app.queries import operation_history
+
+    workspace, specs = make_workspace(tmp_path, "a")
+    with working_dir(tmp_path), canary.config.override():
+        with workspace.operation("run"):
+            with workspace.operation("nested") as op:  # part of the outer one
+                runner = Engine(workspace)
+                session = runner.execute(runner.prepare(list(specs.values()), only="all"))
+                op["returncode"] = 3
+            # Still open after the session closed its files, so a closer finds it if killed.
+            current = current_operation(workspace.journal_dir)
+            assert journal.files(workspace.journal_dir, journal.INFLIGHT, current)
+        (run,) = operation_history(workspace)
+        assert (run["command"], run["state"], run["returncode"]) == ("run", "finished", 3)
+        assert [s["name"] for s in run["sessions"]] == [session.name]
+        assert workspace.db.get_session(session.name)["created"]["op"] == run["op"]
+        workspace.remove_session(session.name)
+        (run, rm) = operation_history(workspace)
+        assert run["sessions"] == [] and rm["command"] == "rm"
+    files = sorted(p.name for p in (workspace.journal_dir / "completed").rglob("*.jsonl"))
+    assert [name.split("~")[0] for name in files] == [run["op"], rm["op"]]
+
+
+def test_an_operation_ends_with_how_its_block_exited(tmp_path):
+    from _canary.app.queries import operation_history
+
+    workspace, _ = make_workspace(tmp_path, "a")
+    with pytest.raises(RuntimeError), workspace.operation("rebaseline"):
+        raise RuntimeError("no baseline")
+    with pytest.raises(SystemExit), workspace.operation("annotate"):
+        raise SystemExit(0)
+    with pytest.raises(KeyboardInterrupt), workspace.operation("select"):
+        raise KeyboardInterrupt
+    raised, exited, interrupted = operation_history(workspace)
+    assert (raised["returncode"], raised["error"]) == (1, "RuntimeError: no baseline")
+    assert (exited["state"], exited["returncode"], exited["error"]) == ("finished", 0, None)
+    assert (interrupted["state"], interrupted["error"]) == ("interrupted", "interrupted")
+    assert raised["sessions"] == [] and raised["argv"]
+
+
+def test_an_operation_of_another_workspace_is_its_own(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    first, _ = make_workspace(tmp_path / "a", "a")
+    second, _ = make_workspace(tmp_path / "b", "b")
+    with first.operation("run"), second.operation("rm"):
+        assert current_operation(first.journal_dir) != current_operation(second.journal_dir)
+    assert [op["command"] for op in first.db.get_operations()] == ["run"]
+    assert [op["command"] for op in second.db.get_operations()] == ["rm"]
+
+
+def test_a_session_no_operation_prepared_is_listed_on_its_own(tmp_path):
+    from _canary.app.queries import operation_history
+
+    workspace, specs = make_workspace(tmp_path, "a")
+    with working_dir(tmp_path), canary.config.override():
+        runner = Engine(workspace)
+        session = runner.execute(runner.prepare(list(specs.values()), only="all"))
+    (entry,) = operation_history(workspace)
+    assert (entry["op"], entry["state"]) == (None, "finished")
+    assert [s["name"] for s in entry["sessions"]] == [session.name]

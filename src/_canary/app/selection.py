@@ -93,24 +93,25 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
     workspace = workspace or Workspace.load()
     if workspace.is_tag(options.tag):
         raise SelectionExists(f"selection {options.tag!r} already exists")
-    engine = Engine(workspace)
-    filters = options.engine_filters()
-    if options.pathspec or options.paths_file:
-        scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
-        logger.trace(f"tag {options.tag!r}: choosing among {len(scanpaths)} scanned root(s)")
-        return engine.create_selection(
-            options.tag, scanpaths, options.on_options, options.parsing_policy, **filters
+    with workspace.operation("select"):
+        engine = Engine(workspace)
+        filters = options.engine_filters()
+        if options.pathspec or options.paths_file:
+            scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
+            logger.trace(f"tag {options.tag!r}: choosing among {len(scanpaths)} scanned root(s)")
+            return engine.create_selection(
+                options.tag, scanpaths, options.on_options, options.parsing_policy, **filters
+            )
+        prefixes = [os.path.abspath(p) for p in options.from_root] or None
+        if options.from_tag is None:
+            logger.trace(f"tag {options.tag!r}: choosing among all specs, prefixes={prefixes}")
+            return engine.select(options.tag, prefixes, **filters)
+        if not workspace.is_tag(options.from_tag):
+            raise NotASelection(f"no selection {options.from_tag!r}")
+        logger.trace(
+            f"tag {options.tag!r}: choosing within tag {options.from_tag!r}, prefixes={prefixes}"
         )
-    prefixes = [os.path.abspath(p) for p in options.from_root] or None
-    if options.from_tag is None:
-        logger.trace(f"tag {options.tag!r}: choosing among all specs, prefixes={prefixes}")
-        return engine.select(options.tag, prefixes, **filters)
-    if not workspace.is_tag(options.from_tag):
-        raise NotASelection(f"no selection {options.from_tag!r}")
-    logger.trace(
-        f"tag {options.tag!r}: choosing within tag {options.from_tag!r}, prefixes={prefixes}"
-    )
-    return engine.select_from_tag(options.tag, options.from_tag, prefixes, **filters)
+        return engine.select_from_tag(options.tag, options.from_tag, prefixes, **filters)
 
 
 def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
@@ -118,7 +119,8 @@ def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
     workspace = workspace or Workspace.load()
     if not workspace.is_tag(tag):
         raise NotASelection(f"no selection {tag!r}")
-    workspace.db.delete_selection(tag)
+    with workspace.operation("select"):
+        workspace.db.delete_selection(tag)
 
 
 def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> None:
@@ -128,4 +130,5 @@ def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> 
         raise NotASelection(f"no selection {old!r}")
     if workspace.is_tag(new):
         raise SelectionExists(f"selection {new!r} already exists")
-    workspace.db.rename_selection(old, new)
+    with workspace.operation("select"):
+        workspace.db.rename_selection(old, new)

@@ -221,9 +221,11 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         empty_ok=options.empty_ok,
         script_args=list(options.script_args),
     )
-    session = Engine(workspace).run(
-        specs, inplace=inplace, only=only, view_t=options.view, request=run_request
-    )
+    with workspace.operation(command) as op:
+        session = Engine(workspace).run(
+            specs, inplace=inplace, only=only, view_t=options.view, request=run_request
+        )
+        op["returncode"] = session.returncode
     return session.returncode
 
 

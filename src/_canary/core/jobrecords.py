@@ -55,6 +55,8 @@ JOB_ANNOTATION = "job.annotation"
 JOB_ALLOCATION = "job.allocation"
 SESSION_CREATED = "session.created"
 SESSION_STATE = "session.state"
+OP_BEGIN = "op.begin"
+OP_END = "op.end"
 KINDS = frozenset(
     (
         DEFINITION,
@@ -66,6 +68,8 @@ KINDS = frozenset(
         JOB_ALLOCATION,
         SESSION_CREATED,
         SESSION_STATE,
+        OP_BEGIN,
+        OP_END,
     )
 )
 
@@ -173,7 +177,7 @@ EVENTS = Table(
 )
 SESSIONS = Table(
     "sessions",
-    ("session", "t", "rid", "parent_session", "parent_job", "root", "payload"),
+    ("session", "t", "rid", "parent_session", "parent_job", "op", "root", "payload"),
     key=("session",),
     rule="max",
     version=("t", "rid"),
@@ -197,6 +201,25 @@ SESSION_LATEST = Table(
     rule="max",
     version=("rank", "authority", "t", "rid"),
 )
+# Keyed by ``op``, not ``session``: removing a session keeps the operations that made it.
+OPERATIONS = Table(
+    "operations",
+    (
+        "op",
+        "rank",
+        "t",
+        "rid",
+        "command",
+        "started_on",
+        "finished_on",
+        "returncode",
+        "error",
+        "payload",
+    ),
+    key=("op",),
+    rule="max",
+    version=("rank", "t", "rid"),
+)
 _MEASUREMENT_ORDER = tuple(MEASUREMENTS.columns.index(c) for c in ("replace", "t", "rid"))
 TABLES: tuple[Table, ...] = (
     DEFINITIONS,
@@ -208,6 +231,7 @@ TABLES: tuple[Table, ...] = (
     EVENTS,
     SESSIONS,
     SESSION_LATEST,
+    OPERATIONS,
 )
 
 
@@ -312,6 +336,15 @@ def session_state(
     return make_record(SESSION_STATE, payload, session=session, authority=authority)
 
 
+def op_record(kind: str, op: str, **payload: Any) -> dict[str, Any]:
+    """An ``op.begin`` or ``op.end`` of the operation *op*, a command that changed the
+    workspace: its ``command``, ``argv``, ``environment`` and ``started_on``, and for an end
+    ``finished_on``, ``returncode`` and ``error``.  An end repeats the begin's payload, so
+    the latest record is the whole operation; one with no ``returncode`` was found
+    interrupted."""
+    return make_record(kind, payload, op=op)
+
+
 def unknown_label(record: dict[str, Any]) -> str:
     kind, v, payload = record.get("kind"), record.get("v"), record.get("payload")
     if v == RECORD_VERSION and kind in KINDS and isinstance(payload, dict):
@@ -385,6 +418,8 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
 
     if kind in (SESSION_CREATED, SESSION_STATE):
         return _session_rows(record, rid, t, payload)
+    if kind in (OP_BEGIN, OP_END):
+        return [(OPERATIONS, _op_row(record, rid, t, payload))]
 
     job, session, attempt = record.get("job"), record.get("session"), record.get("attempt")
     if not (isinstance(job, str) and bool(job)):
@@ -480,7 +515,8 @@ def _session_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple
         parent = payload.get("parent") or {}
         if not (isinstance(parent, dict) and all(isinstance(v, str) for v in parent.values())):
             raise _invalid(record, "parent must name a session and a job")
-        row = (session, t, rid, parent.get("session"), parent.get("job"))
+        op = _optional_text(record, payload, "op")
+        row = (session, t, rid, parent.get("session"), parent.get("job"), op)
         return [(SESSIONS, (*row, _optional_text(record, payload, "root"), dumps(payload)))]
     phase = payload.get("phase")
     if phase not in SESSION_PHASE_RANK:
@@ -505,6 +541,27 @@ def _session_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple
         dumps(payload),
     )
     return [(SESSION_LATEST, row)]
+
+
+def _op_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
+    op = record.get("op")
+    if not (isinstance(op, str) and bool(op)):
+        raise _invalid(record, "op must be non-empty text")
+    returncode = payload.get("returncode")
+    if not (returncode is None or _is_int(returncode)):
+        raise _invalid(record, "returncode must be an integer")
+    return (
+        op,
+        int(record["kind"] == OP_END),
+        t,
+        rid,
+        _optional_text(record, payload, "command"),
+        _optional_text(record, payload, "started_on"),
+        _optional_text(record, payload, "finished_on"),
+        returncode,
+        _optional_text(record, payload, "error"),
+        dumps(payload),
+    )
 
 
 def wins(table: Table, candidate: tuple, current: tuple) -> bool:

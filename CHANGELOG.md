@@ -19,10 +19,13 @@ Breaking changes:
   record into the job's journal; the lock shows what they added once the run ends.  A done
   job's lock shows its allocation freed.  An asset copied or linked to `testcase.lock` or
   `.canary` in the job's directory breaks the job.
-- **`canary log` without a job lists the workspace's sessions** in the order they started:
-  when each started, how long it ran, its state (`running`, `finished`, `crashed`), return
-  code, outcomes and command.  `--tail N` shows the last `N` and `--json` prints them as
-  JSON.  It printed the events canary logged (its JSONL event log), which
+- **`canary log` without a job lists what changed the workspace** in the order it started:
+  each `run`, `rm`, `rebaseline`, `annotate`, `select` and `reindex`, with when it
+  started, how long it took, its state (`running`, `finished`, or `interrupted` when its
+  canary exited before it ended), return code, user and command, and for a run its session
+  and the outcomes of its jobs.  A session a batch launched is not listed
+  (`canary log JOB --stat` shows it).  `--tail N` shows the last `N` and `--json` prints
+  them as JSON.  It printed the events canary logged (its JSONL event log), which
   `canary log --events` prints now (`--raw` and `--tail` apply to it as before).
 - **`results` and `records` in `workspace.sqlite3` are read-only views of the journal's
   index.**  `canary query db` and scripts that read them see the same columns, without

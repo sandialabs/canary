@@ -71,6 +71,28 @@ by ``app.exec_job``, or a session that reruns an earlier session's jobs in place
 like any other; ``annotate`` and the rerunning session pack the session again.  ``canary rm --session`` removes the
 session's journal and its rows in the index.
 
+Operations
+----------
+
+A command that changes the workspace (``run``, ``rm``, ``rebaseline``, ``annotate``,
+``select``, ``reindex``) is an operation
+(:meth:`~_canary.workspace.workspace.Workspace.operation`).  It writes ``op.begin`` when it
+starts and ``op.end`` when it ends, in a shard of its own named for when it started and its
+command (``2026-12-14T10-00-00.123456@run``; a session's name never holds ``@``).  Its file
+stays in ``inflight/`` until it ends: a session ending inside it closes this process's
+other files only, so a canary killed after its session is still found by the closer.  The
+operation is opened in the application function the command calls, so a run made through
+the API is one too.  Inside an operation of the same workspace, a block that would open
+another is part of the first.
+
+A session prepared in an operation names it as ``op`` in its ``session.created``.  A session
+a batch launched names its parent job instead, so every session leads back to an
+operation.  Removing a session keeps the operation that prepared it and adds the operation
+of its removal.  An operation whose canary exited before it ended is closed with the dead
+sessions, by an ``op.end`` with no return code, which reads as interrupted.  A session
+whose operation the index does not hold (its ``op.begin`` failed to write) is listed by
+``canary log`` on its own.
+
 Who writes
 ----------
 
@@ -209,12 +231,17 @@ defines the kinds and a function that builds each:
      - ``resources``, the resources the job was given.
    * - ``session.created``
      - What does not change of a session: ``parent``, ``root`` (the workspace's directory
-       when it was made), ``request``, ``excluded``, ``environment``, ``argv`` and
-       ``config``.  Written once, when the session is first saved.  It has no ``job``.
+       when it was made), ``op`` (the operation that prepared it), ``request``,
+       ``excluded``, ``environment``, ``argv`` and ``config``.  Written once, when the
+       session is first saved.  It has no ``job``.
    * - ``session.state``
      - ``phase`` (``running``, ``finished`` or ``crashed``), ``started_on`` and
        ``finished_on`` (ISO text), ``returncode``, ``error`` and ``measurements``.  It
        replaces the previous state.  The session's jobs are its jobs' own records.
+   * - ``op.begin``, ``op.end``
+     - ``command``, ``argv``, ``environment``, ``started_on``; an end adds
+       ``finished_on``, ``returncode`` and ``error``.  The envelope has ``op`` in place of
+       ``session``, and the writer files the record under it.
 
 A reader skips records of another ``v`` or of a kind it does not know, and reports them.
 
@@ -238,6 +265,10 @@ key, the table's rule decides which is kept, looking only at the two rows:
    session (``finished`` or ``crashed``) outranks a running one, and between two ends the
    session's own canary (authority 2) outranks a closer that found it dead (0), so a session
    wrongly taken for dead still ends as itself.
+``max`` (``operations``)
+   The version is ``(rank, t, id)``, where ``op.end`` has rank 1 and ``op.begin`` 0: an end
+   outranks the begin whatever the clocks.  An end repeats the begin's payload, so the
+   winner is the whole operation.
 ``measurement`` (``job_measurements``)
    The earliest ``set`` of a name in a run (by ``t``, then id) is kept, unless a value was
    recorded with ``replace``; then the latest of those is kept.  A job, a test or
@@ -288,7 +319,10 @@ in the workspace beside ``results``:
      - The resources of each job's latest attempt.
    * - ``sessions``, ``session_latest``
      - Each session's ``session.created`` and latest ``session.state``: their key fields
-       as columns (parent, root; phase, times, return code, error) and the payload.
+       as columns (parent, operation, root; phase, times, return code, error) and the
+       payload.
+   * - ``operations``
+     - Each operation's latest record: command, times, return code, error, payload.
    * - ``journal_watermarks``
      - How many bytes of each file (``session/name``) have been applied, and whether the
        file was read in ``completed/``.
@@ -374,7 +408,9 @@ Sessions are read from ``sessions`` and ``session_latest``, never from ``session
 the latest finished session (``latest_session``), a session's parent and root (read for
 every session at once and kept, since they never change), ``canary log``, ``canary query
 session(s)``, the API, ``canary runhook canary_sessionfinish`` and the closers.  A
-session's directory is still what names it on the command line.
+session's directory is still what names it on the command line.  ``canary log`` lists
+``operations``, each with the sessions that name it, and sessions no operation or job
+prepared as operations of their own.
 
 Each read catches up first.  When every file is already applied it learns so without the
 index's write lock and returns; otherwise it waits at most two seconds for that lock, and a

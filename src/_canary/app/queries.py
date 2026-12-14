@@ -15,6 +15,7 @@ TUI, GUI, and REST all sit on the same ``canary.app`` surface).
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from typing import TypedDict
@@ -149,27 +150,36 @@ def session_summaries(start: Path | str | None = None) -> list[dict[str, Any]]:
     return [session_summary(ws, session) for session in _sessions(ws)]
 
 
-def session_history(ws: Workspace) -> list[dict[str, Any]]:
-    """Every session of *ws* in the order it started, each a :func:`session_summary`
-    with its ``state`` and ``duration`` in seconds.
+def operation_history(ws: Workspace) -> list[dict[str, Any]]:
+    """Every operation of *ws* in the order it started (see
+    :meth:`~_canary.persistence.database.WorkspaceDatabase.get_operations`), with its
+    ``duration`` in seconds and each session it prepared as a :func:`session_summary` with
+    its ``state``; a session removed since is left out.
 
-    ``state`` is ``running`` until the session finishes, then ``finished``, or ``crashed`` if
-    canary raised an exception that stopped it, or was found dead.  A session that never
-    started sorts first.
+    A session no job launched and no operation the index holds prepared (one made through
+    the engine directly, or whose operation failed to journal) is listed as an operation of
+    its own, with ``op`` ``None``.
     """
-    from datetime import datetime
-
-    history: list[dict[str, Any]] = []
+    history: list[dict[str, Any]] = ws.db.get_operations()
+    prepared: dict[str | None, list[dict[str, Any]]] = {op["op"]: [] for op in history}
     for session in _sessions(ws):
-        entry = session_summary(ws, session) | {"state": session["state"]}
+        summary = session_summary(ws, session) | {"state": session["state"]}
+        if session["op"] in prepared:
+            prepared[session["op"]].append(summary)
+        elif session["parent"] is None:
+            keys = ("started_on", "finished_on", "returncode", "error", "argv", "state")
+            fields = {key: session[key] for key in keys}
+            history.append({"op": None, "command": None, **fields, "sessions": [summary]})
+    for op in history:
+        op.setdefault("sessions", prepared.get(op["op"], []))
+    for entry in history:
         started, finished = entry.get("started_on"), entry.get("finished_on")
         entry["duration"] = (
             (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
             if started and finished
             else None
         )
-        history.append(entry)
-    return sorted(history, key=lambda entry: (entry.get("started_on") or "", entry["name"]))
+    return sorted(history, key=lambda entry: (entry.get("started_on") or "", entry["op"] or ""))
 
 
 def _sessions(ws: Workspace) -> list[dict[str, Any]]:

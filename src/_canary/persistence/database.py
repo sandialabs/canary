@@ -824,7 +824,7 @@ class WorkspaceDatabase:
         (``state`` is ``running`` for one with none yet)."""
         self.catch_up()
         rows = self.connection.execute(
-            "SELECT s.session, s.parent_session, s.parent_job, s.root, s.payload, l.phase, "
+            "SELECT s.session, s.parent_session, s.parent_job, s.op, s.root, s.payload, l.phase, "
             "l.started_on, l.finished_on, l.returncode, l.error "
             "FROM sessions AS s LEFT JOIN session_latest AS l ON l.session = s.session "
             "ORDER BY s.session"
@@ -833,6 +833,7 @@ class WorkspaceDatabase:
             {
                 "name": name,
                 "parent": {"session": psession, "job": pjob} if psession else None,
+                "op": op,
                 "root_at_creation": root,
                 "argv": json.loads(created).get("argv") or [],
                 "state": phase or "running",
@@ -841,7 +842,40 @@ class WorkspaceDatabase:
                 "returncode": returncode,
                 "error": error,
             }
-            for name, psession, pjob, root, created, phase, started, finished, returncode, error in rows
+            for (
+                name,
+                psession,
+                pjob,
+                op,
+                root,
+                created,
+                phase,
+                started,
+                finished,
+                returncode,
+                error,
+            ) in rows
+        ]
+
+    def get_operations(self, op: str | None = None) -> list[dict[str, Any]]:
+        """Every operation the index holds, or the one *op*, in the order they started: the
+        payload of its latest record with its ``op`` and its ``state``.
+
+        ``state`` is ``running`` until the operation ends, then ``finished``, or
+        ``interrupted`` if it was found ended with no return code.  The sessions an operation
+        prepared name it (:meth:`get_sessions`).
+        """
+        self.catch_up()
+        sql = "SELECT op, rank, returncode, payload FROM operations"
+        where, args = (" WHERE op = ?", (op,)) if op is not None else ("", ())
+        rows = self.connection.execute(f"{sql}{where} ORDER BY started_on, op", args)  # nosec B608
+        return [
+            {
+                **json.loads(payload),
+                "op": name,
+                "state": "running" if not ended else "interrupted" if rc is None else "finished",
+            }
+            for name, ended, rc, payload in rows
         ]
 
     def latest_session(self) -> str | None:

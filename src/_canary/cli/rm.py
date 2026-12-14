@@ -71,7 +71,8 @@ class RemoveWorkspace(CanarySubcommand):
             return 1
         workspace = Workspace.load(start=root)
         names = [resolve_session_dir(workspace, session).name for session in sessions]
-        for name in dict.fromkeys(names):
-            n = workspace.remove_session(name)
-            logger.info(f"[bold]Removed[/] session {name} ({n} result(s))")
+        with workspace.operation("rm"):
+            for name in dict.fromkeys(names):
+                n = workspace.remove_session(name)
+                logger.info(f"[bold]Removed[/] session {name} ({n} result(s))")
         return 0

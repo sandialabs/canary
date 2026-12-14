@@ -80,6 +80,16 @@ def make_record(
     }
 
 
+#: Separates the time an operation started from its command in the operation's shard name
+#: (``2026-12-14T10-00-00.123456@run``); a session's name, a time, never holds it.
+OP_SEP = "@"
+
+
+def is_operation(name: str) -> bool:
+    """Whether the shard *name* is an operation's rather than a session's."""
+    return OP_SEP in name
+
+
 def valid_session(name: Any) -> TypeGuard[str]:
     """Whether *name* can name a session's directory and prefix a completed file's name."""
     return (
@@ -156,10 +166,11 @@ class JournalWriter:
         return entry.path if entry else None
 
     def append(self, record: dict[str, Any], *, sync: bool = False) -> None:
-        """Append *record* to its session's file; with *sync*, fsync before returning."""
-        session = record.get("session")
+        """Append *record* to the file of its session, or of its operation (an ``op``
+        record); with *sync*, fsync before returning."""
+        session = record.get("session") or record.get("op")
         if not valid_session(session):
-            raise ValueError(f"a journal record needs a session, not {session!r}")
+            raise ValueError(f"a journal record needs a session or an op, not {session!r}")
         entry = self._open(session)
         record = {**record, "w": entry.path.name[: -len(SUFFIX)]}
         view = memoryview((dumps(record) + "\n").encode("utf-8"))
@@ -179,13 +190,14 @@ class JournalWriter:
                 os.fsync(entry.fd)
                 entry.unsynced = 0
 
-    def close(self, session: str | None = None) -> None:
-        """Close this process's files, or its file of *session*, and move them to
-        ``completed/``.  A file that cannot be moved is logged and left in ``inflight/``,
-        where readers still find it."""
+    def close(self, session: str | None = None, *, keep: str | None = None) -> None:
+        """Close this process's files, or its file of *session*, or all but its file of
+        *keep*, and move them to ``completed/``.  A file that cannot be moved is logged and
+        left in ``inflight/``, where readers still find it."""
         self._forget_if_forked()
         if session is None:
-            files, self._files = self._files, {}
+            files = {name: entry for name, entry in self._files.items() if name != keep}
+            self._files = {name: entry for name, entry in self._files.items() if name == keep}
         else:
             files = {session: entry} if (entry := self._files.pop(session, None)) else {}
         for session, entry in files.items():

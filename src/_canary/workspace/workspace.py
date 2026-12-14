@@ -23,6 +23,9 @@ Example:
     >>> session = engine.run(specs=specs)
 """
 
+import contextlib
+import contextvars
+import datetime
 import fnmatch
 import functools
 import os
@@ -32,6 +35,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Generator
 
 from .. import config
 from .. import version
@@ -64,6 +68,18 @@ logger = logging.get_logger(__name__)
 workspace_log = "canary.log"
 workspace_tombstone_re = re.compile(r"^\.canary\.\d+\.\d+$")
 view_tombstone_re = re.compile(r"^\.canary\.view\..+\.\d+\.\d+$")
+
+#: The operation this code runs in: its journal, its id and the outcome it will record.
+_operation: contextvars.ContextVar[tuple[Path, str, dict[str, Any]] | None] = (
+    contextvars.ContextVar("op", default=None)
+)
+
+
+def current_operation(journal_dir: Path) -> str | None:
+    """The operation of the workspace whose journal is *journal_dir* that this code runs in
+    (:meth:`Workspace.operation`), if any."""
+    current = _operation.get()
+    return current[1] if current is not None and current[0] == journal_dir else None
 
 
 def _display_path(path: str | Path) -> str:
@@ -454,6 +470,58 @@ class Workspace:
         self.db = WorkspaceDatabase.load(self.root)
         return self
 
+    @contextlib.contextmanager
+    def operation(self, command: str) -> Generator[dict[str, Any], None, None]:
+        """Journal the block as an operation of *command*: an ``op.begin`` record now and an
+        ``op.end`` when the block ends, with the ``returncode`` the block sets in the dict
+        it is given (0 by default), or 1 and the error if it raised.  A session prepared in
+        the block names the operation as its ``op``.  Within another operation of this
+        workspace the block is part of that one.
+
+        An operation is its own shard of the journal, named for when it started and its
+        command (``2026-12-14T10-00-00.123456@run``), so ``ls inflight`` shows the operations
+        in progress.
+        """
+        from ..core import jobjournal
+        from ..core import jobrecords
+        from ..util import journal
+        from .session import command_line
+        from .session import host_environment
+        from .session import new_session_name
+
+        current = _operation.get()
+        if current is not None and current[0] == self.journal_dir:
+            yield current[2]
+            return
+        op = f"{new_session_name()}{journal.OP_SEP}{command}"
+        begin = {
+            "command": command,
+            "started_on": datetime.datetime.now().isoformat(),
+            "argv": command_line(),
+            "environment": host_environment(),
+        }
+        record = jobrecords.op_record(jobrecords.OP_BEGIN, op, **begin)
+        jobjournal.append(jobjournal.writer(self.journal_dir), [record])
+        outcome: dict[str, Any] = {"returncode": 0, "error": None}
+        token = _operation.set((self.journal_dir, op, outcome))
+        try:
+            yield outcome
+        except KeyboardInterrupt:
+            outcome.update(returncode=None, error="interrupted")
+            raise
+        except SystemExit as e:
+            outcome["returncode"] = e.code if isinstance(e.code, int) else int(e.code is not None)
+            raise
+        except BaseException as e:
+            outcome.update(returncode=1, error=f"{type(e).__name__}: {e}")
+            raise
+        finally:
+            _operation.reset(token)
+            end = {**begin, **outcome, "finished_on": datetime.datetime.now().isoformat()}
+            record = jobrecords.op_record(jobrecords.OP_END, op, **end)
+            jobjournal.append(jobjournal.writer(self.journal_dir), [record])
+            jobjournal.close(op)
+
     def remove_session(self, name: str) -> int:
         """Delete session *name*: its results and its directory.
 
@@ -463,7 +531,8 @@ class Workspace:
         session_dir = self.sessions_dir / name
         if not session_dir.is_dir():
             raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
-        with inuse.removing(self.root, what=f"remove session {name} from the workspace"):
+        what = f"remove session {name} from the workspace"
+        with inuse.removing(self.root, what=what), self.operation("rm"):
             # First: readers read the index, so a failure must leave the session whole.
             removed = self.db.delete_session(name)
             force_remove(session_dir)
@@ -477,7 +546,7 @@ class Workspace:
         that exited.  Refused while a canary command uses the workspace: the rebuild holds the
         index's write lock for as long as it takes, and a session ending meanwhile would
         wait on it."""
-        with inuse.removing(self.root, what="reindex the workspace"):
+        with inuse.removing(self.root, what="reindex the workspace"), self.operation("reindex"):
             result = self.db.reindex()
             self.close_dead_sessions()
             return result
@@ -485,7 +554,8 @@ class Workspace:
     def close_dead_sessions(self) -> list[str]:
         """End each session a canary on this host left running when it exited: its
         unfinished jobs become ``INTERRUPTED``, its journal is packed, and its
-        ``session.lock`` says it crashed.  Returns their names.
+        ``session.lock`` says it crashed.  An operation left so is ended with no return
+        code, which reads as interrupted.  Returns the names of what was closed.
 
         Candidates are the sessions with files in ``inflight/``, where a dead canary leaves
         them.  One is closed when this host wrote some of them and every writer of those has
@@ -510,6 +580,29 @@ class Workspace:
                 logger.warning(f"Failed to close session {name}", exc_info=True)
         return closed
 
+    def _close_operation(self, name: str) -> bool:
+        """End the operation *name* with no return code, unless it ended, and move its
+        files to ``completed/``."""
+        from ..core import jobjournal
+        from ..core import jobrecords
+        from ..persistence.journal_index import JournalIndex
+        from ..util import journal
+
+        found = self.db.get_operations(op=name)
+        ended = bool(found) and found[0]["state"] != "running"
+        if not ended:
+            reason = "canary exited before the operation ended"
+            op = found[0] if found else {"command": name.partition(journal.OP_SEP)[2]}
+            fields = {key: op.get(key) for key in ("command", "started_on", "argv", "environment")}
+            fields.update(returncode=None, error=reason)
+            fields["finished_on"] = datetime.datetime.now().isoformat()
+            record = jobrecords.op_record(jobrecords.OP_END, name, **fields)
+            jobjournal.append(jobjournal.writer(self.journal_dir), [record])
+            jobjournal.close(name)
+            logger.info(f"Closed operation {name}: {reason}")
+        JournalIndex(self.db.path, self.journal_dir).finish_session(name)
+        return not ended
+
     def _running(self, name: str) -> bool:
         found = self.db.get_session(name)
         return found is not None and (found["state"].get("phase") or "running") == "running"
@@ -528,6 +621,8 @@ class Workspace:
         ]
         if not mine or not all(journal.writer_gone(file) for file in mine):
             return False
+        if journal.is_operation(name):
+            return self._close_operation(name)
         reason = "canary exited before the session ended"
         if not self._running(name):
             crash(self.db, self.sessions_dir / name, reason)  # renders a lock left running
