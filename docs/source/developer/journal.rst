@@ -197,17 +197,14 @@ key, the table's rule decides which is kept, looking only at the two rows:
    ``(attempt, phase rank, authority, t, id)``: a rerun beats every state of an earlier
    attempt, a later phase beats an earlier one, and at the same phase the session's parent
    (authority 2) beats the job's runner (1), which beats the reconciler that closes jobs
-   left running when a session ends (0), which beats results migrated from a workspace that
-   kept no journal (-1).  Records an unreleased canary wrote with authority 3 fold by their
-   number.  The parent copies the runner's state when a job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
+   left running when a session ends (0).  The parent copies the runner's state when a job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
    why, where the runner saw only an interrupt.
 ``measurement`` (``job_measurements``)
    The earliest ``set`` of a name in a run (by ``t``, then id) is kept, unless a value was
    recorded with ``replace``; then the latest of those is kept.  A job, a test or
    ``canary annotate`` that records a name already recorded keeps the first value, warns,
    and journals its own as ``overruled``, which is kept as an event only: it cannot win,
-   however its writer's clock compares.  A measurement written before actions carries
-   ``replace: true`` instead, read as ``replace``.  A record whose ``action`` this canary
+   however its writer's clock compares.  A record whose ``action`` this canary
    does not know is skipped and reported, as an unknown kind is.
 ``set`` (``job_definitions``, ``job_records``, ``job_events``)
    One row per id.  Ids are random or content hashes, so two records with one id are
@@ -314,10 +311,6 @@ index's write lock and returns; otherwise it waits at most two seconds for that 
 reader that finds it held reads the index as it stands.
 
 ``results`` and ``records`` are views over ``job_results``, kept for ``canary query db``
-and scripts that read them.  A workspace whose ``results`` is a table, written by an earlier
-canary, is converted when it is first opened: the runs of sessions that have no journal are
-journaled once with the authority ``MIGRATED``, which every other writer outranks, and the
-table is replaced by the view.  The runs are written under ``var/lib/journal/.migrating`` and moved
-into ``completed/`` once all are written, so a migration that fails leaves no session half
-journaled.  The runs of a session that has a journal are not migrated:
-they are in its journal already.
+and scripts that read them.  The database is never migrated: a change that needs one bumps
+the workspace's major version (:mod:`~_canary.util.layout`), and a workspace of another
+major version is refused.

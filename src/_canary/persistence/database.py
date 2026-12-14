@@ -28,7 +28,6 @@ import contextlib
 import dataclasses
 import datetime
 import os
-import shutil
 import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -62,7 +61,7 @@ class WorkspaceDatabase:
     """SQLite wrapper for the canary workspace database.
 
     Manages schema creation, spec/result/selection CRUD, dependency graph
-    queries, and backward-compatibility migrations.
+    queries.
 
     The database file lives at ``<workspace_root>/var/lib/workspace.sqlite3``.  Use
     :meth:`create` to initialise a new database or :meth:`load` to attach to
@@ -123,14 +122,13 @@ class WorkspaceDatabase:
         return self
 
     def connect(self) -> None:
-        """Open the SQLite connection and create or migrate the schema.
+        """Open the SQLite connection and create the schema.
 
-        This method is idempotent — calling it multiple times has no effect if
-        the connection is already open.  The schema is created with
-        ``CREATE TABLE IF NOT EXISTS`` guards so it is safe to call on an
-        existing database.  Schema creation and any legacy migrations run in a
-        single ``BEGIN IMMEDIATE`` transaction and the schema version is
-        recorded in ``PRAGMA user_version``.
+        The schema is created once, in one ``BEGIN IMMEDIATE`` transaction that records
+        ``SCHEMA_VERSION`` in ``PRAGMA user_version``; a database at that version skips it.
+        Two processes opening a new workspace at once both see version 0, so the second
+        runs the setup again after the first commits, and every ``CREATE`` must tolerate
+        an existing object.
 
         Raises:
             DatabaseVersionError: If the database was written by a newer canary
@@ -153,9 +151,9 @@ class WorkspaceDatabase:
                 f"{self.path} has schema version {version}, but this version of canary only "
                 f"understands up to version {SCHEMA_VERSION}.  Upgrade canary to use this workspace."
             )
-        if version == SCHEMA_VERSION and not _has_object(conn, "index", "ix_results_id"):
+        if version == SCHEMA_VERSION:
             # Already current: skip the setup transaction, whose write lock would make every
-            # reader wait on a running session and whose migration probes scan ``results``.
+            # reader wait on a running session.
             self._ready = True
             return
         with self.transaction(immediate=True):
@@ -190,15 +188,13 @@ class WorkspaceDatabase:
             sql = "CREATE INDEX IF NOT EXISTS ix_spec_deps_dep_id ON spec_deps (dep_id)"
             conn.execute(sql)
 
-            conn.execute(SELECTIONS_DDL.format(name="selections"))
+            conn.execute(SELECTIONS_DDL)
 
             sql = """CREATE TABLE IF NOT EXISTS selection_meta (
               tag TEXT PRIMARY KEY,
               data TEXT
             )"""
             conn.execute(sql)
-            # Must precede the trigger DDL below: the rebuild drops the triggers on selections.
-            _migrate_selections_self_fk(conn)
 
             conn.execute(
                 """
@@ -226,22 +222,9 @@ class WorkspaceDatabase:
             from .journal_index import ensure_schema
 
             ensure_schema(conn)
-            if _has_object(conn, "table", "results"):
-                # A ``results`` table of an earlier canary: bring it to the current layout,
-                # journal the runs it holds of sessions with no journal, and replace it with
-                # the view.  One transaction: after a crash the table is still there, and the next
-                # connect journals the sessions this one did not move into the journal.
-                _migrate_results_table(conn)
-                _migrate_status_category_skip_to_notrun(conn)
-                _migrate_status_category_cancel_to_aborted(conn)
-                _migrate_results_add_records(conn)
-                self._journal_results()
-                conn.execute("DROP VIEW IF EXISTS records")
-                conn.execute("DROP TABLE results")
-            for name, ddl in (("results", RESULTS_VIEW_DDL), ("records", RECORDS_VIEW_DDL)):
-                _create_view(conn, name, ddl)
-            if _get_user_version(conn) != SCHEMA_VERSION:
-                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            conn.execute(RESULTS_VIEW_DDL)
+            conn.execute(RECORDS_VIEW_DDL)
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self._ready = True
         return
 
@@ -298,93 +281,6 @@ class WorkspaceDatabase:
             logger.debug("Journal not indexed: %s", e)
         except Exception:
             logger.warning("Failed to index the journal", exc_info=True)
-
-    def _journal_results(self) -> None:
-        """Journal the runs the legacy ``results`` table holds of sessions that have no
-        journal: those a canary that kept none ran.  A session with a journal is left alone:
-        its runs are journaled already, or it is running and will be.
-
-        The runs are written under ``.migrating`` and each session's file moved into the
-        journal only once all are written, so a migration that fails or is killed leaves no
-        session half journaled, which the next one would take for journaled.
-        """
-        from ..core import jobrecords
-        from ..util import journal
-
-        conn = self.connection
-        cols = ", ".join(f"r.{c}" for c in RESULTS_COLUMNS)
-        journaled = {
-            session
-            for state in (journal.INFLIGHT, journal.COMPLETED)
-            for session in journal.sessions(self.journal_dir, state)
-        }
-        rows, invalid = [], 0
-        for row in conn.execute(f"SELECT {cols} FROM results AS r"):  # nosec B608
-            if not journal.valid_session(row[5]):
-                invalid += 1
-            elif row[5] not in journaled:
-                rows.append(row)
-        if invalid:
-            logger.warning("Dropping %d result(s) whose session cannot name a directory", invalid)
-        staging = self.journal_dir / ".migrating"
-        shutil.rmtree(staging, ignore_errors=True)  # left by a migration that did not finish
-        with journal.JournalWriter(staging) as out:
-            for row in rows:
-                result = self._reconstruct_results(row)
-                session = result["session"]
-                # A legacy row's timekeeper and measurements may be plain objects.
-                tk = (
-                    vars(result["timekeeper"])
-                    if not isinstance(result["timekeeper"], dict)
-                    else result["timekeeper"]
-                )
-                measurements = getattr(result["measurements"], "data", result["measurements"])
-                attempt = jobjournal.attempt_of(float(tk.get("_submitted", -1.0)))
-                spec_id, status = result["id"], result["status"]
-                created = jobrecords.job_created(
-                    spec_id,
-                    session,
-                    attempt,
-                    def_sha="",
-                    exec_path=result["workspace"],
-                    name=result["spec_name"],
-                    fullname=result["spec_fullname"],
-                    file_root=result["file_root"],
-                    file_path=result["file_path"],
-                )
-                out.append(created)
-                times = {
-                    name: jobjournal.time_or_none(float(tk.get(f"_{name}", -1.0)))
-                    for name in jobjournal.TIMES
-                }
-                state = jobrecords.job_state(
-                    spec_id,
-                    session,
-                    attempt,
-                    authority=jobrecords.MIGRATED,
-                    phase=result["state"].phase.value,
-                    category=status.category.value,
-                    status=status.outcome.name,
-                    reason=status.reason or None,
-                    exit_code=status.code,
-                    **times,
-                )
-                out.append(state)
-                for name, value in measurements.items():
-                    if name == "__type__":
-                        continue
-                    value = jobjournal.plain(value)
-                    out.append(jobrecords.job_measurement(spec_id, session, attempt, name, value))
-                for record in result["records"]:
-                    out.append(jobrecords.job_record(spec_id, session, attempt, record))
-        if journal.sessions(staging, journal.INFLIGHT):
-            raise OSError(f"failed to close the journal files in {staging}")
-        for session in journal.sessions(staging, journal.COMPLETED):
-            completed = journal.completed_dir(self.journal_dir, session)
-            completed.mkdir(parents=True, exist_ok=True)
-            for path in journal.files(staging, journal.COMPLETED, session):
-                os.replace(path, completed / path.name)
-        shutil.rmtree(staging, ignore_errors=True)
 
     @contextlib.contextmanager
     def _temp_ids(self, ids: "Collection[str]") -> Generator[sqlite3.Connection, None, None]:
@@ -673,11 +569,8 @@ class WorkspaceDatabase:
         Dependency links stored in ``spec_deps`` are reconnected so each spec's
         ``spec.dependencies[i].spec`` points to the actual ``JobSpec`` object.
 
-        Handles both the current compact format (``dep.spec`` is a plain
-        ``{"id": "..."}`` stub written by the new serializer) and the legacy
-        format (``dep.spec`` is a full deserialized ``JobSpec`` object written
-        by older canary versions).  The stub format is preferred — it eliminates
-        redundant full-spec blobs embedded inside parent spec blobs.
+        A stored dependency holds only an ``{"id": ...}`` stub
+        (:meth:`~_canary.core.jobspec.SpecDependency.__serialize__`).
         """
         spec: JobSpec
         specs: dict[str, JobSpec] = {}
@@ -685,13 +578,7 @@ class WorkspaceDatabase:
         for row in rows:
             spec = json.loads(row[-1])
             specs[spec.id] = spec
-            # dep.spec may be either a full JobSpec object (legacy blobs written
-            # by canary < this change) or a plain dict {"id": "..."} (current
-            # compact format).  Extract the ID from either form.
-            imap[spec.id] = {
-                (dep.spec.id if isinstance(dep.spec, JobSpec) else dep.spec["id"]): i
-                for i, dep in enumerate(spec.dependencies)
-            }
+            imap[spec.id] = {dep.spec["id"]: i for i, dep in enumerate(spec.dependencies)}
         ids = [spec.id for spec in specs.values()]
         edges = self.get_edges(ids)
         for spec_id, dep_id in edges:
@@ -1369,22 +1256,20 @@ class NotASelection(Exception):
 # Connection configuration
 
 
-#: Schema version stored in ``PRAGMA user_version``.  Bump this and add a step to
-#: :func:`_migrate_results_table` (or a new migration) whenever the on-disk
-#: layout changes, including any new table, index, view or trigger: a database
-#: already at this version skips schema setup on open.  Version 0 means
-#: "unversioned" (any database written before versioning was introduced); such
-#: databases are migrated in place on open.
+#: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
+#: setup on open.  No database is migrated: a change to a table, index, view or trigger
+#: bumps this and the major version of ``util.layout``, whose check refuses the older
+#: workspace.
 SCHEMA_VERSION = 3
 
-SELECTIONS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
+SELECTIONS_DDL = """CREATE TABLE IF NOT EXISTS selections (
   tag TEXT,
   spec_id TEXT,
   PRIMARY KEY (tag, spec_id),
   FOREIGN KEY (spec_id) REFERENCES specs(spec_id) ON DELETE CASCADE
 )"""
 
-#: Current column layout of the ``results`` table.
+#: The columns of the ``results`` view.
 RESULTS_COLUMNS = (
     "spec_id",
     "spec_name",
@@ -1403,8 +1288,7 @@ RESULTS_COLUMNS = (
     "records",
 )
 
-#: The view of ``results`` an earlier canary kept as a table, for SQL across jobs and
-#: sessions: one row per run in each session.
+#: ``results``, for SQL across jobs and sessions: one row per run in each session.
 RESULTS_VIEW_DDL = (
     f"CREATE VIEW IF NOT EXISTS results AS SELECT {', '.join(RESULTS_COLUMNS)} "  # nosec B608
     "FROM job_results WHERE meta IS NOT 1"
@@ -1412,26 +1296,6 @@ RESULTS_VIEW_DDL = (
 
 #: The leading ``results`` columns that ``get_results(summary=True)`` reads.
 _SUMMARY_RESULT_COLUMNS = RESULTS_COLUMNS[: RESULTS_COLUMNS.index("measurements")]
-
-RESULTS_DDL = """CREATE TABLE IF NOT EXISTS {name} (
-            spec_id TEXT,
-            spec_name TEXT,
-            spec_fullname TEXT,
-            file_root TEXT,
-            file_path TEXT,
-            session TEXT,
-            workspace TEXT,
-            job_state TEXT,
-            status_category TEXT,
-            status_outcome TEXT,
-            status_reason TEXT,
-            status_code INTEGER,
-            timekeeper TEXT,
-            measurements TEXT,
-            records TEXT NOT NULL DEFAULT '[]',
-            PRIMARY KEY (spec_id, session)
-            )"""
-
 
 #: One row per record of each result (``Job.add_record``), for SQL across jobs and
 #: sessions.  ``record`` is JSON: ``json_extract(record, '$.version')``.
@@ -1443,26 +1307,12 @@ RECORDS_VIEW_DDL = """CREATE VIEW IF NOT EXISTS records AS
   ORDER BY r.spec_id, r.session, x.t, x.rid"""
 
 
-def _create_view(conn: sqlite3.Connection, name: str, ddl: str) -> None:
-    """Make the view *name* with *ddl*, replacing a view of that name an earlier canary made
-    differently."""
-    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?", (name,))
-    if (found := row.fetchone()) and found[0] != ddl.replace(" IF NOT EXISTS", "", 1):
-        conn.execute(f"DROP VIEW {name}")
-    conn.execute(ddl)
-
-
 class DatabaseVersionError(RuntimeError):
     """Raised when a workspace database was written by a newer, incompatible canary."""
 
 
 def _get_user_version(conn: sqlite3.Connection) -> int:
     return int(conn.execute("PRAGMA user_version").fetchone()[0])
-
-
-def _has_object(conn: sqlite3.Connection, type: str, name: str) -> bool:
-    sql = "SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?"
-    return conn.execute(sql, (type, name)).fetchone() is not None
 
 
 #: Filesystem types on which SQLite's WAL mode is unsafe (no shared-memory
@@ -1534,219 +1384,3 @@ def _configure_connection(conn: sqlite3.Connection) -> None:
             mode = str(conn.execute("PRAGMA journal_mode=DELETE;").fetchone()[0]).upper()
         conn.execute("PRAGMA synchronous=FULL;")
     conn.execute("PRAGMA foreign_keys=ON;")
-
-
-# Backward compatibility
-
-
-#: Legacy ``status_state`` values mapped to :class:`JobPhase` values.
-_LEGACY_STATE_SQL = """CASE {col}
-                WHEN 'COMPLETE' THEN 'DONE'
-                WHEN 'NOTRUN'   THEN 'DONE'
-                WHEN 'DONE'     THEN 'DONE'
-                WHEN 'READY'    THEN 'PENDING'
-                WHEN 'PENDING'  THEN 'PENDING'
-                WHEN 'STAGING'  THEN 'STAGING'
-                WHEN 'RUNNING'  THEN 'RUNNING'
-                WHEN 'FINISHING' THEN 'FINISHING'
-                ELSE 'PENDING'
-              END"""
-
-
-def _iso_to_epoch(value: Any) -> float:
-    """Convert a legacy ISO-8601 (or numeric) timestamp to a Unix epoch float."""
-    if value is None:
-        return -1.0
-    if isinstance(value, (int, float)):
-        return float(value) if value > 0 else -1.0
-    text = str(value).strip()
-    if not text or text.upper() == "NA":
-        return -1.0
-    try:
-        return float(text)
-    except ValueError:
-        pass
-    try:
-        return datetime.datetime.fromisoformat(text).timestamp()
-    except ValueError:
-        return -1.0
-
-
-def _legacy_timekeeper(submitted: Any, started: Any, finished: Any, duration: Any = None) -> str:
-    """Build a serialized :class:`Timekeeper` from legacy start/finish columns."""
-    from ..core.timekeeper import Timekeeper
-
-    sub = _iso_to_epoch(submitted)
-    start = _iso_to_epoch(started)
-    fin = _iso_to_epoch(finished)
-    if fin < 0 and start > 0 and duration not in (None, "", "NA"):
-        try:
-            d = float(duration)
-            if d >= 0:
-                fin = start + d
-        except (TypeError, ValueError):
-            pass
-    tk = Timekeeper()
-    if sub > 0:
-        tk.open(at=sub)
-    if start > 0:
-        tk.start(at=start)
-    if fin > 0:
-        tk.stop(at=fin)
-        tk.close(at=fin)
-    return json.dumps_min(tk)
-
-
-def _migrate_results_table(conn: sqlite3.Connection) -> None:
-    """Rebuild a legacy ``results`` table into the current layout.
-
-    Several historical layouts exist in the wild:
-
-    * ``status_state``/``status_status`` + ``started_on``/``finished_on``/``duration`` (ISO text)
-    * the same with an additional ``submitted_on``
-    * ``status_state``/``status_status`` + ``submitted``/``started``/``finished`` (REAL)
-    * ``job_state``/``status_outcome`` + ``submitted``/``started``/``finished`` (REAL)
-    * current: ``job_state``/``status_outcome`` + ``timekeeper`` (JSON)
-
-    Detection is by column set (never by row count), and the rebuild is done
-    with the current DDL so the result is always readable by
-    :meth:`WorkspaceDatabase._reconstruct_results`.  Must be called inside a
-    transaction; a failure part-way through rolls back to the original table.
-    Safe to call on an already-current database (no-op).
-    """
-    assert conn.in_transaction, "_migrate_results_table must run inside a transaction"
-    info = conn.execute("PRAGMA table_info(results)").fetchall()
-    cols = [r[1] for r in info]
-    colset = set(cols)
-    current = set(RESULTS_COLUMNS) - {"records"}  # added by _migrate_results_add_records
-    if not cols or (colset >= current and "status_state" not in colset):
-        return
-
-    def pick(*names: str) -> str | None:
-        for name in names:
-            if name in colset:
-                return name
-        return None
-
-    state_col = pick("job_state", "status_state")
-    outcome_col = pick("status_outcome", "status_status")
-    if state_col is None:
-        raise sqlite3.DatabaseError(f"Unrecognized legacy results schema: {cols}")
-    logger.info("DB migration: rebuilding legacy results table (%s)", ", ".join(cols))
-
-    def col(name: str, default: str = "NULL") -> str:
-        return name if name in colset else default
-
-    state_expr = _LEGACY_STATE_SQL.format(col=state_col)
-    outcome_expr = outcome_col or "'NONE'"
-    has_tk = "timekeeper" in colset
-    sub_col = pick("submitted", "submitted_on")
-    start_col = pick("started", "started_on")
-    fin_col = pick("finished", "finished_on")
-    dur_col = pick("duration")
-
-    select_cols = [
-        "spec_id",
-        col("spec_name", "''"),
-        col("spec_fullname", "''"),
-        col("file_root", "''"),
-        col("file_path", "''"),
-        "session",
-        col("workspace", "''"),
-        state_expr,
-        col("status_category", "'NONE'"),
-        outcome_expr,
-        col("status_reason", "''"),
-        col("status_code", "-1"),
-        "timekeeper" if has_tk else "NULL",
-        col("measurements", "'{}'"),
-        "'[]'",
-        sub_col or "NULL",
-        start_col or "NULL",
-        fin_col or "NULL",
-        dur_col or "NULL",
-    ]
-    rows = conn.execute(f"SELECT {', '.join(select_cols)} FROM results").fetchall()  # nosec B608
-
-    conn.execute("DROP TABLE IF EXISTS results_new")
-    conn.execute(RESULTS_DDL.format(name="results_new"))
-    placeholders = ", ".join("?" for _ in RESULTS_COLUMNS)
-    insert = (
-        f"INSERT OR REPLACE INTO results_new ({', '.join(RESULTS_COLUMNS)}) VALUES ({placeholders})"  # nosec B608
-    )
-
-    def convert(row: tuple[Any, ...]) -> tuple[Any, ...]:
-        base = list(row[:15])
-        if not base[12]:
-            base[12] = _legacy_timekeeper(row[15], row[16], row[17], row[18])
-        if not base[13]:
-            base[13] = "{}"
-        if base[11] is None:
-            base[11] = -1
-        return tuple(base)
-
-    conn.executemany(insert, (convert(r) for r in rows))
-    conn.execute("DROP TABLE results")
-    conn.execute("ALTER TABLE results_new RENAME TO results")
-
-
-def _migrate_results_add_records(conn: sqlite3.Connection) -> None:
-    """Add the ``records`` column (schema version 2) to a version-1 ``results`` table."""
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(results)").fetchall()}
-    if "records" not in cols:
-        conn.execute("ALTER TABLE results ADD COLUMN records TEXT NOT NULL DEFAULT '[]'")
-
-
-def _migrate_status_category_skip_to_notrun(conn: sqlite3.Connection) -> None:
-    """One-time migration: rename the ``status_category`` value ``'SKIP'`` to ``'NOTRUN'``.
-
-    Databases written before the ``Category.SKIP`` → ``Category.NOTRUN`` rename
-    store the string ``'SKIP'`` in ``results.status_category``.  Safe to call on
-    already-migrated databases (no-op when no ``'SKIP'`` rows remain).
-    """
-    row = conn.execute("SELECT 1 FROM results WHERE status_category = 'SKIP' LIMIT 1").fetchone()
-    if row is None:
-        return
-    logger.info("DB migration: results.status_category 'SKIP' -> 'NOTRUN'")
-    conn.execute("UPDATE results SET status_category = 'NOTRUN' WHERE status_category = 'SKIP'")
-
-
-def _migrate_status_category_cancel_to_aborted(conn: sqlite3.Connection) -> None:
-    """One-time migration: rename the ``status_category`` value ``'CANCEL'`` to ``'ABORTED'``.
-
-    Safe to call on already-migrated databases (no-op when no ``'CANCEL'`` rows remain).
-    """
-    row = conn.execute("SELECT 1 FROM results WHERE status_category = 'CANCEL' LIMIT 1").fetchone()
-    if row is None:
-        return
-    logger.info("DB migration: results.status_category 'CANCEL' -> 'ABORTED'")
-    conn.execute("UPDATE results SET status_category = 'ABORTED' WHERE status_category = 'CANCEL'")
-
-
-def _migrate_selections_self_fk(conn: sqlite3.Connection) -> None:
-    """One-time migration: rebuild ``selections`` without its malformed self-referential FK.
-
-    Databases created between 8093dda2 and 87f0d30a declare
-    ``FOREIGN KEY (tag) REFERENCES selections(spec_id)``.  ``spec_id`` is not unique, so
-    once foreign keys are enforced every write to ``selections`` fails with
-    ``foreign key mismatch - "selections" referencing "selections"``.  Those databases also
-    lack the ``spec_id -> specs`` constraint, so rows naming unknown specs are dropped.
-    The old table is only read and dropped, never written, so this works with
-    ``foreign_keys=ON``.  Dropping the table drops its triggers; the caller recreates them.
-    Safe to call on already-migrated databases (no-op without a self-referential FK).
-    """
-    fks = conn.execute("PRAGMA foreign_key_list(selections)").fetchall()
-    if not any(fk[2] == "selections" for fk in fks):
-        return
-    logger.info("DB migration: rebuilding selections without self-referential foreign key")
-    conn.execute("DROP TABLE IF EXISTS selections_new")
-    conn.execute(SELECTIONS_DDL.format(name="selections_new"))
-    conn.execute(
-        "INSERT INTO selections_new (tag, spec_id) SELECT tag, spec_id FROM selections "
-        "WHERE spec_id IN (SELECT spec_id FROM specs)"
-    )
-    conn.execute("DROP TABLE selections")
-    conn.execute("ALTER TABLE selections_new RENAME TO selections")
-    conn.execute(
-        "DELETE FROM selection_meta WHERE tag NOT IN (SELECT DISTINCT tag FROM selections)"
-    )

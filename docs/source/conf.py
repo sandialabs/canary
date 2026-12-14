@@ -70,7 +70,7 @@ nitpick_ignore_regex = [
     (
         "py:func",
         r"(_canary\.(app\.(pathspec\.classify_pathspec|run\.run|run_in_subprocess)|core\.job\.find_cache_dir)|"
-        r"_migrate_results_table|_resolve_dependencies_serial|canary\.Config\.getoption|canary_runtest_rebaseline|"
+        r"_resolve_dependencies_serial|canary\.Config\.getoption|canary_runtest_rebaseline|"
         r"classify_pathspec|cli\.argparsing\.Parser\.add_(argument|command)|Collector\.add_(generator|skip_dirs)|"
         r"get_(category|default_outcome|event_bus|possible_outcomes)|math\.isclose|"
         r"_canary\.app\.pathspec\.resolve_pathspec|_canary\.cli\.argparsing\.Parser\.add_argument|_canary\.util\.filesystem\.locked_file|"

@@ -41,13 +41,10 @@ PHASE_RANK: dict[str, int] = {phase.value: rank for rank, phase in enumerate(Job
 # runs the session copies the runner's state when the job ends normally, and otherwise knows
 # why it stopped the job (a timeout, --fail-fast, a signal) where the runner saw only an
 # interrupt, so it outranks the runner.  The reconciler, which closes jobs left unfinished
-# when a session ends, ranks below them both, and results journaled from an earlier canary's
-# database below that.  Records an unreleased canary wrote with authority 3 still fold by
-# their number.
+# when a session ends, ranks below them both.
 OBSERVER = 2
 RUNNER = 1
 RECONCILER = 0
-MIGRATED = -1
 
 DEFINITION = "definition"
 JOB_CREATED = "job.created"
@@ -368,8 +365,7 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
             raise _invalid(record, "name must be non-empty text")
         if not ("value" in payload):
             raise _invalid(record, "a measurement needs a value")
-        # Written before actions: ``replace`` was a flag.
-        action = payload.get("action", REPLACE if payload.get("replace") else SET)
+        action = payload.get("action", SET)
         if action not in MEASUREMENT_ACTIONS:
             raise UnknownKind(f"unknown measurement action {action!r}")
         if action == OVERRULED:

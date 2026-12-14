@@ -51,7 +51,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
                 "finished": rng.choice([None, t, 7]),
                 "failure_sig": rng.choice([None, "sig"]),
             }
-            envelope["authority"] = rng.choice([3, J.OBSERVER, J.RUNNER, J.RECONCILER, J.MIGRATED])
+            envelope["authority"] = rng.choice([J.OBSERVER, J.RUNNER, J.RECONCILER])
         elif kind == J.JOB_MEASUREMENT:
             payload = {
                 "name": rng.choice("abc"),
@@ -161,14 +161,6 @@ def test_the_parent_outranks_the_runner_at_the_same_phase():
     assert row[STATUS] == "INTERRUPTED"
 
 
-def test_migrated_results_rank_last():
-    top = J.job_state("j", "s", 0, phase="DONE", status="FAILED", authority=J.OBSERVER, t=1.0)
-    migrated = J.job_state("j", "s", 0, phase="DONE", status="PASS", authority=J.MIGRATED, t=2.0)
-    for order in ([top, migrated], [migrated, top]):
-        (row,) = J.fold(order).rows(J.LATEST)
-        assert row[STATUS] == "FAILED"
-
-
 def test_measurements_keep_the_first_value_unless_one_replaces():
     first = J.job_measurement("j", "s", 0, "m", 1)
     second = J.job_measurement("j", "s", 0, "m", 2)
@@ -181,16 +173,12 @@ def test_measurements_keep_the_first_value_unless_one_replaces():
     assert row[-1] == "3"
 
 
-def test_an_overruled_value_never_wins_and_a_replace_flag_still_replaces():
+def test_an_overruled_value_never_wins():
     first = J.job_measurement("j", "s", 0, "m", 1)
     lost = J.job_measurement("j", "s", 0, "m", 2, action=J.OVERRULED)
     first["t"], lost["t"] = 2.0, 1.0  # a writer whose clock is behind
     (row,) = J.fold([lost, first]).rows(J.MEASUREMENTS)
     assert row[-1] == "1"
-    flagged = J.job_measurement("j", "s", 0, "m", 3)
-    flagged["payload"] = {"name": "m", "value": 3, "replace": True}  # written before actions
-    (row,) = J.fold([first, flagged]).rows(J.MEASUREMENTS)
-    assert row[-1] == "3"
 
 
 def test_an_unknown_action_is_reported_and_not_folded():
