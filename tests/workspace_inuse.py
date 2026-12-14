@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The workspace in-use lock: removal refuses while a canary command or server uses it."""
 
+import json
 import os
 import signal
 import subprocess
@@ -133,3 +134,91 @@ def test_a_running_canary_run_holds_the_workspace(tmp_path):
         os.killpg(run.pid, signal.SIGKILL)
         run.wait()
     assert canary_("rm").returncode == 0
+
+
+@pytest.mark.parametrize("command", [["reindex"], ["run", "ok"]], ids=["reindex", "run"])
+def test_a_session_whose_canary_was_killed_is_closed_by_the_next_command(tmp_path, command):
+    (tmp_path / "ok").mkdir()
+    (tmp_path / "ok" / "ok.pyt").write_text(PASSING)
+    (tmp_path / "slow").mkdir()
+    (tmp_path / "slow" / "slow.pyt").write_text(
+        'import time\nif __name__ == "__main__":\n    time.sleep(10)\n'
+    )
+
+    def canary_(*args):
+        return subprocess.run(
+            [sys.executable, "-m", "canary", *args], cwd=tmp_path, capture_output=True, text=True
+        )
+
+    run = subprocess.Popen(
+        [sys.executable, "-m", "canary", "run", "-w", "slow"],
+        cwd=tmp_path,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    deadline = time.time() + 60
+    while not list((tmp_path / ".canary").glob("sessions/*/slow/testcase.lock")):
+        assert time.time() < deadline and run.poll() is None, "the run never started"
+        time.sleep(0.1)
+    time.sleep(1.0)
+    os.killpg(run.pid, signal.SIGKILL)
+    run.wait()
+    (session,) = (tmp_path / ".canary" / "sessions").iterdir()
+    inflight = tmp_path / ".canary" / "var/lib/journal/inflight"
+    assert (inflight / session.name).exists()
+
+    cp = canary_(*command)
+    assert cp.returncode == 0, cp.stderr
+    assert f"Closed session {session.name}" in cp.stdout + cp.stderr
+    lock = json.loads((session / "session.lock").read_text())
+    assert lock["state"] == "crashed"
+    assert not (inflight / session.name).exists()
+    assert lock["finished_on"] is not None
+    status = json.loads(canary_("status", "--json", "-a").stdout)
+    assert {job["name"]: job["status"]["outcome"] for job in status}["slow"] == "INTERRUPTED"
+
+
+def _session(workspace, name, *, parent=None, writer=None):
+    """A session left running, with an empty journal file named for *writer*'s pid."""
+    from _canary.util import journal
+
+    (workspace.sessions_dir / name).mkdir(parents=True)
+    lock = {"name": name, "state": "running", "parent": parent}
+    (workspace.sessions_dir / name / "session.lock").write_text(json.dumps(lock))
+    if writer is not None:
+        folder = workspace.journal_dir / "inflight" / name
+        folder.mkdir(parents=True)
+        (folder / f"{journal.host_id()}~{writer}~1.jsonl").touch()
+
+
+def _dead_pid():
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    return proc.pid
+
+
+def test_only_sessions_whose_writers_on_this_host_all_exited_are_closed(tmp_path):
+    workspace = Workspace.create(tmp_path)
+    _session(workspace, "2026-01-01T00-00-00.000001", writer=os.getpid())
+    _session(workspace, "2026-01-01T00-00-00.000002", writer=_dead_pid())
+    assert workspace.close_dead_sessions() == ["2026-01-01T00-00-00.000002"]
+    states = {
+        p.name: json.loads((p / "session.lock").read_text())["state"]
+        for p in workspace.sessions_dir.iterdir()
+    }
+    assert states == {
+        "2026-01-01T00-00-00.000001": "running",
+        "2026-01-01T00-00-00.000002": "crashed",
+    }
+
+
+def test_a_session_a_batch_launched_is_left_while_its_parent_runs(tmp_path):
+    workspace = Workspace.create(tmp_path)
+    parent, child = "2026-01-01T00-00-00.000001", "2026-01-01T00-00-00.000002"
+    _session(workspace, parent)
+    _session(workspace, child, parent={"session": parent, "job": "b"}, writer=_dead_pid())
+    assert workspace.close_dead_sessions() == []
+    lock = workspace.sessions_dir / parent / "session.lock"
+    lock.write_text(json.dumps({"name": parent, "state": "crashed"}))
+    assert workspace.close_dead_sessions() == [child]

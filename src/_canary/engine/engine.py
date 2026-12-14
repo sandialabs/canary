@@ -233,8 +233,10 @@ class Engine:
         name: str | None = None,
         parent: dict[str, str] | None = None,
     ) -> Session:
-        """Run *specs* in a new session: :meth:`prepare`, then :meth:`execute`."""
+        """Run *specs* in a new session: :meth:`prepare`, then :meth:`execute`.  Sessions an
+        exited canary left running are closed first (:meth:`Workspace.close_dead_sessions`)."""
         request = request or RunRequest()
+        self.workspace.close_dead_sessions()
         with paused_gc():
             s = self.prepare(
                 specs, inplace=inplace, only=only, request=request, name=name, parent=parent

@@ -52,7 +52,16 @@ files it replaces are removed.  A writer is known to have exited only from its p
 same host and in the same pid namespace, which the host part of the file name records
 (``node12+4026531836``), since containers may share a host name: a file moved while its writer still has it open would lose what is written
 after.  So a file from another host, or from a writer that outlived the session, stays in
-``inflight/``, where catch-up still reads it.  If the parent is killed, nothing is packed.
+``inflight/``, where catch-up still reads it.  If the parent is killed, its session is
+closed by the next ``canary run`` or ``canary reindex`` on its host
+(:meth:`~_canary.workspace.workspace.Workspace.close_dead_sessions`): the candidates are the
+sessions in ``inflight/``, and one is closed when ``session.lock`` still says ``running``,
+this host wrote some of its files (a session's canary always writes one), and every writer
+of those has exited.  A session a batch launched is left to the batch while the session
+that ran the batch is running.  Its unfinished jobs are reconciled as ``INTERRUPTED``, it
+is packed, and its ``session.lock`` says it crashed.  A writer on another host keeps its
+file in ``inflight/``, and what it writes later outranks the interruption; a dead writer's
+pid taken by another process keeps the session open until that one exits.
 The one exception is a session a batch launched (see below): once the scheduler reports the
 batch's job finished, its processes are gone wherever they ran, and the process that
 waited on the scheduler moves and packs the files of every other host too.

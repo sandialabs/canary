@@ -23,6 +23,7 @@ Example:
     >>> session = engine.run(specs=specs)
 """
 
+import datetime
 import fnmatch
 import functools
 import os
@@ -64,6 +65,18 @@ logger = logging.get_logger(__name__)
 workspace_log = "canary.log"
 workspace_tombstone_re = re.compile(r"^\.canary\.\d+\.\d+$")
 view_tombstone_re = re.compile(r"^\.canary\.view\..+\.\d+\.\d+$")
+
+
+def _lock_data(lockfile: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(lockfile.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _lock_state(lockfile: Path) -> str | None:
+    return (_lock_data(lockfile) or {}).get("state")
 
 
 def _display_path(path: str | Path) -> str:
@@ -473,11 +486,74 @@ class Workspace:
         return removed
 
     def reindex(self) -> "CatchUp":
-        """Rebuild the index from the journal.  Refused while a canary command uses the
-        workspace: the rebuild holds the index's write lock for as long as it takes, and a
-        session ending meanwhile would wait on it."""
+        """Rebuild the index from the journal, then close the sessions left by a canary
+        that exited.  Refused while a canary command uses the workspace: the rebuild holds the
+        index's write lock for as long as it takes, and a session ending meanwhile would
+        wait on it."""
         with inuse.removing(self.root, what="reindex the workspace"):
-            return self.db.reindex()
+            result = self.db.reindex()
+            self.close_dead_sessions()
+            return result
+
+    def close_dead_sessions(self) -> list[str]:
+        """End each session a canary on this host left running when it exited: its
+        unfinished jobs become ``INTERRUPTED``, its journal is packed, and its
+        ``session.lock`` says it crashed.  Returns their names.
+
+        Candidates are the sessions with files in ``inflight/``, where a dead canary leaves
+        them.  One is closed when this host wrote some of them and every writer of those has
+        exited; a session's canary always writes one.  A writer on another host cannot be
+        seen to have exited: its file stays in ``inflight/``, and what it writes later
+        outranks the interruption.  A session a batch launched is left to the batch while
+        the session that ran the batch is running.  A dead canary's pid taken by another
+        process keeps its session open until that one exits.
+        """
+        from ..util import journal
+
+        closed = []
+        try:
+            names = sorted(journal.sessions(self.journal_dir, journal.INFLIGHT))
+        except OSError:
+            return closed
+        for name in names:  # by start: a dead parent before the sessions its batches launched
+            try:
+                if self._close_if_dead(name):
+                    closed.append(name)
+            except Exception:
+                logger.warning(f"Failed to close session {name}", exc_info=True)
+        return closed
+
+    def _close_if_dead(self, name: str) -> bool:
+        from ..core import jobjournal
+        from ..persistence.journal_index import JournalIndex
+        from ..util import journal
+
+        here = journal.host_id() + journal.SEP
+        mine = [
+            path.name
+            for path in journal.files(self.journal_dir, journal.INFLIGHT, name)
+            if path.name.startswith(here)
+        ]
+        if not mine or not all(journal.writer_gone(file) for file in mine):
+            return False
+        lockfile = self.sessions_dir / name / "session.lock"
+        if _lock_state(lockfile) != "running":
+            return False
+        parent = (_lock_data(lockfile) or {}).get("parent")
+        if isinstance(parent, dict) and parent.get("session"):
+            if _lock_state(self.sessions_dir / parent["session"] / "session.lock") == "running":
+                return False
+        reason = "canary exited before the session ended"
+        n = self.db.reconcile_running_jobs(name, outcome="INTERRUPTED", reason=reason)
+        jobjournal.close(name)
+        JournalIndex(self.db.path, self.journal_dir).finish_session(name)
+        data = _lock_data(lockfile)  # again: another closer may have ended it meanwhile
+        if data is None or data.get("state") != "running":
+            return False
+        data.update(state="crashed", error=reason, finished_on=datetime.datetime.now().isoformat())
+        json.safesave(lockfile, data, indent=2)
+        logger.info(f"Closed session {name}: {reason}; {n} unfinished job(s) INTERRUPTED")
+        return True
 
     def _unlink_upstreams_in(self, name: str) -> None:
         """Remove the links other sessions hold to upstreams in removed session *name*.

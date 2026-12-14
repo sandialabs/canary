@@ -74,6 +74,9 @@ Breaking changes:
 
 Other changes:
 
+- **A session whose canary was killed no longer shows as running for ever.**  The next
+  `canary run` or `canary reindex` on the same host marks it `crashed` and its unfinished
+  jobs `INTERRUPTED`.
 - **A batch ends sooner:** its jobs are no longer journaled and rendered again by the batch
   once its session has done so, and packing a session whose records are already indexed
   does not read them again.  `-b backend=local` on the examples: 23.6 s → 20.2 s.
