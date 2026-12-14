@@ -165,10 +165,6 @@ class JobState:
         return self.phase == JobPhase.DONE
 
 
-class MeasurementExists(ValueError):
-    """A job's measurement of that name was recorded already this run."""
-
-
 def unnest_measurements(stored: dict[str, Any]) -> dict[str, Any]:
     """A job's measurements by name, from a lock file or result row of any canary version.
 
@@ -396,22 +392,27 @@ class BaseJob(ABC):
     def result_label(self) -> str:
         return self.status.outcome.label
 
-    def add_measurement(self, name: str, value: Any, *, replace: bool = False) -> None:
-        """Record *value* as the job's measurement *name*.
+    def add_measurement(self, name: str, value: Any, *, replace: bool = False) -> bool:
+        """Record *value* as the job's measurement *name*; return whether it is now the
+        job's value.
 
         Canary, its plugins and hooks all record through here, so the first value recorded
-        under a name in a run is kept: a second raises, unless *replace* (to update one's
-        own).  Plugins should prefix their names (``myplugin.name``) to stay out of the way.
-
-        Raises:
-            MeasurementExists: if *name* was recorded already this run (and not *replace*).
+        under a name in a run is kept: a second is journaled and warned of, and loses,
+        unless *replace* (to update one's own).  Plugins should prefix their names
+        (``myplugin.name``) to stay out of the way.
         """
         if not replace and name in self.measurements.data:
-            raise MeasurementExists(
+            from . import jobjournal
+
+            logger.warning(
                 f"{self.display_name()}: measurement {name!r} was already recorded this run; "
-                "give yours another name, or pass replace=True to update your own"
+                "keeping the first value (give yours another name, or pass replace=True to "
+                "update your own)"
             )
+            jobjournal.record_overruled(cast("Job", self), name, value)
+            return False
         self.measurements.add_measurement(name, value)
+        return True
 
 
 T = TypeVar("T")

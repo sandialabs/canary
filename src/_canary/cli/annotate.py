@@ -9,7 +9,6 @@ import sys
 from typing import TYPE_CHECKING
 from typing import Any
 
-from ..core.job import MeasurementExists
 from ..plugins.hookspec import hookimpl
 from ..util import json_helper
 from .base import CanarySubcommand
@@ -90,7 +89,7 @@ string.  A measurement added to a finished run also gets a `measurement` record.
         try:
             args.records = [parse_record(arg) for arg in args.records]
             annotate(from_namespace(AnnotateOptions, args))
-        except (ValueError, LookupError, MeasurementExists, FileNotFoundError) as e:
+        except (ValueError, LookupError, FileNotFoundError) as e:
             sys.stderr.write(f"canary annotate: {e}\n")
             return 1
         return 0

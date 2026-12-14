@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from ..core import jobjournal
+from ..core import jobrecords
 from ..core.job import JOB_ID_ENV
 from ..core.job import LOCKFILE_ENV
 from ..core.job import JobPhase
-from ..core.job import MeasurementExists
 from ..core.job import Measurements
 from ..core.job import default_author
 from ..core.job import make_record
@@ -88,7 +88,6 @@ def annotate(options: AnnotateOptions, workspace: Workspace | None = None) -> li
             without *job* this is not inside a canary job.
         LookupError: If the job has no result (in *session*).
         RunNotDone: If the run is not done.
-        MeasurementExists: If a measurement was recorded already (and not *replace*).
     """
     if not options.records and not options.measurements:
         raise ValueError("nothing to add: give records or measurements")
@@ -163,13 +162,20 @@ def journal_annotations(
 ) -> None:
     """Write the annotations to the session's journal and pack it again, so an ended session
     stays one file."""
+    kept = {r["record"]["name"] for r in added if r["kind"] == "measurement"}
+
+    def action(name: str) -> str:
+        if options.replace:
+            return jobrecords.REPLACE
+        return jobrecords.SET if name in kept else jobrecords.OVERRULED
+
     with JournalWriter(workspace.journal_dir) as out:
         jobjournal.record_additions(
             out,
             job_id,
             session,
             jobjournal.attempt_of(submitted),
-            [(name, value, options.replace) for name, value in options.measurements.items()],
+            [(name, value, action(name)) for name, value in options.measurements.items()],
             added,
             annotation=True,
         )
@@ -182,15 +188,19 @@ def journal_annotations(
 def add_annotations(
     records: list[dict[str, Any]], measurements: Measurements, options: AnnotateOptions
 ) -> list[dict[str, Any]]:
-    if not options.replace and (
-        taken := [name for name in options.measurements if name in measurements.data]
-    ):
-        raise MeasurementExists(
-            f"measurements {taken} were already recorded; replace them to change them"
+    """Add the annotations to *records* and *measurements*; a measurement already recorded is
+    kept, and warned of, unless *options* replace it (it is still journaled)."""
+    taken = [] if options.replace else [n for n in options.measurements if n in measurements.data]
+    if taken:
+        logger.warning(
+            f"measurements {taken} were already recorded; keeping the recorded values "
+            "(replace them to change them)"
         )
     author = options.author or default_author()
     added = [make_record(r.kind, r.record, author=author) for r in options.records]
     for name, value in options.measurements.items():
+        if name in taken:
+            continue
         entry: dict[str, Any] = {"name": name, "value": value}
         if name in measurements.data:
             entry["previous"] = measurements.data[name]

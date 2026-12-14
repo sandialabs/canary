@@ -35,7 +35,6 @@ from _canary.app.selection import delete_selection as app_delete_selection
 from _canary.app.selection import rename_selection as app_rename_selection
 from _canary.app.selection import select as app_select
 from _canary.config import ConfigError
-from _canary.core.job import MeasurementExists
 from _canary.persistence.database import NotASelection
 from _canary.stop import SessionTerminated
 from _canary.stop import StopExecution
@@ -189,8 +188,8 @@ def annotate(request: AnnotateOptions, ctx: Context) -> dict[str, Any]:
 
     Its data is ``{"records": [...]}``, the records added (a ``measurement`` record for
     each measurement).  ``400`` without a job or anything to add, ``404`` for an unknown
-    job or a job without a result there, ``409`` for a run that is not done or a
-    measurement already recorded (without *replace*).
+    job or a job without a result there, ``409`` for a run that is not done.  A
+    measurement already recorded is kept, unless *replace*, and is not an error.
     """
     if request.job is None:
         raise RequestError(400, "give the job whose run to annotate")
@@ -199,7 +198,7 @@ def annotate(request: AnnotateOptions, ctx: Context) -> dict[str, Any]:
         request.session = _session(request.session, ctx)
     try:
         return {"records": app_annotate(request, ctx.workspace)}
-    except (RunNotDone, MeasurementExists) as exc:
+    except RunNotDone as exc:
         raise RequestError(409, str(exc)) from None
     except LookupError as exc:
         raise RequestError(404, str(exc)) from None

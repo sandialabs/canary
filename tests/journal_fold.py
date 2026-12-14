@@ -57,11 +57,12 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
         elif kind == J.JOB_MEASUREMENT:
             payload = {
                 "name": rng.choice("abc"),
-                "replace": rng.random() < 0.3,
+                "action": rng.choice([J.SET, J.SET, J.REPLACE, J.OVERRULED]),
                 "value": rng.choice([1, 2.5, "x", [1, 2], {"k": None}, None]),
             }
         elif kind in (J.JOB_RECORD, J.JOB_ANNOTATION):
             payload = {"kind": "note", "author": "u", "date": "2026-12-12", "record": {"n": t}}
+            payload["action"] = J.APPEND
         elif kind == J.JOB_CREATED:
             payload = {"def": rng.choice(["d1", "d2"]), "exec_path": f"{job}/{attempt}"}
         else:
@@ -173,10 +174,39 @@ def test_measurements_keep_the_first_value_unless_one_replaces():
     first["t"], second["t"] = 1.0, 2.0
     (row,) = J.fold([second, first]).rows(J.MEASUREMENTS)
     assert row[-1] == "1"
-    replaced = J.job_measurement("j", "s", 0, "m", 3, replace=True)
+    replaced = J.job_measurement("j", "s", 0, "m", 3, action=J.REPLACE)
     replaced["t"] = 0.5
     (row,) = J.fold([second, replaced, first]).rows(J.MEASUREMENTS)
     assert row[-1] == "3"
+
+
+def test_an_overruled_value_never_wins_and_a_replace_flag_still_replaces():
+    first = J.job_measurement("j", "s", 0, "m", 1)
+    lost = J.job_measurement("j", "s", 0, "m", 2, action=J.OVERRULED)
+    first["t"], lost["t"] = 2.0, 1.0  # a writer whose clock is behind
+    (row,) = J.fold([lost, first]).rows(J.MEASUREMENTS)
+    assert row[-1] == "1"
+    flagged = J.job_measurement("j", "s", 0, "m", 3)
+    flagged["payload"] = {"name": "m", "value": 3, "replace": True}  # written before actions
+    (row,) = J.fold([first, flagged]).rows(J.MEASUREMENTS)
+    assert row[-1] == "3"
+
+
+def test_an_unknown_action_is_reported_and_not_folded():
+    record = J.job_record(
+        "j", "s", 0, {"id": "r", "kind": "k", "author": "a", "date": "d", "record": {}}
+    )
+    later = {
+        **J.job_measurement("j", "s", 0, "m", 1),
+        "payload": {"name": "m", "value": 1, "action": "add"},
+    }
+    record["payload"]["action"] = "prepend"
+    folded = J.fold([later, record])
+    assert folded.rows(J.MEASUREMENTS) == [] and folded.rows(J.RECORDS) == []
+    assert folded.unknown == {
+        "job.measurement action 'add' (v1)": 1,
+        "job.record action 'prepend' (v1)": 1,
+    }
 
 
 def test_invalid_and_unknown_records_are_counted_not_folded():

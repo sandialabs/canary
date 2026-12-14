@@ -88,8 +88,8 @@ which job it is running for.
 * For one job, hooks of the inner file run before those of the outer one.  A case hook
   that needs a value the study hook records should mark the study hook
   ``@canary.hookimpl(tryfirst=True)``.
-* Measurement names are shared by every hook on a job: recording one name from two
-  files raises ``MeasurementExists``.  Name them by level (``study.error``,
+* Measurement names are shared by every hook on a job: when two files record one name,
+  the first value is kept and the second logs a warning.  Name them by level (``study.error``,
   ``study.case1.peak``).
 
 Scope

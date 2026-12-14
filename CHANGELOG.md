@@ -14,6 +14,11 @@ Breaking changes:
   `rowid`.  The first command run in an existing workspace journals the results of its
   earlier sessions and replaces the table by the view; an older canary then refuses the
   workspace as written by a newer version.
+- **Recording a measurement name a second time warns instead of raising
+  `MeasurementExists`.**  The first value of a run is kept, as before; the second is kept
+  only in the journal.  `canary annotate -m NAME=VALUE` on a name already recorded keeps the
+  recorded value, warns and exits 0, and the API's `/canary/annotate` accepts it rather than
+  answering `409`.  Pass `replace` to change a value, as before.
 
 Other changes:
 

@@ -117,3 +117,37 @@ def test_removing_a_session_removes_its_journal(tmp_path):
     assert journal.sessions(root / "journal", "completed") == [second]
     rows = JournalIndex(root / "workspace.sqlite3", root / "journal").rows(J.LATEST)
     assert [column(J.LATEST, r, "session") for r in rows] == [second]
+
+
+TWICE = """\
+import canary
+
+if __name__ == "__main__":
+    with canary.get_instance().open() as f:
+        f.add_measurement("answer", 42)
+        f.add_measurement("answer", 41)
+    with canary.get_instance().open() as f:
+        f.add_measurement("answer", 43)
+"""
+
+
+def test_a_second_value_is_journaled_and_loses_to_the_first(tmp_path):
+    (tmp_path / "job.pyt").write_text(TWICE)
+    run = canary(tmp_path, "run", "-w", ".")
+    assert run.returncode == 0, run.stderr
+    root = tmp_path / ".canary"
+    values = {
+        (r["payload"]["value"], r["payload"]["action"])
+        for r in journal.iter_records(root / "journal")
+        if r["kind"] == J.JOB_MEASUREMENT and r["payload"]["name"] == "answer"
+    }
+    assert values == {(42, J.SET), (41, J.OVERRULED), (43, J.OVERRULED)}
+    ix = JournalIndex(root / "workspace.sqlite3", root / "journal")
+    (value,) = [
+        column(J.MEASUREMENTS, m, "value")
+        for m in ix.rows(J.MEASUREMENTS)
+        if column(J.MEASUREMENTS, m, "name") == "answer"
+    ]
+    assert value == "42"
+    (lock,) = (tmp_path / ".canary").glob("sessions/*/job/testcase.lock")
+    assert '"answer": 42' in lock.read_text()

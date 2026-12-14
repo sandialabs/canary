@@ -293,7 +293,9 @@ def test_annotate_adds_to_a_finished_run(root, serving):
     assert stored["records"][-2:] == [note, measured]
 
     again = _do(root, "a2", "/canary/annotate", job=job["id"], measurements={"verdict": "no"})
-    assert (again["state"], again["status_code"]) == ("rejected", 409)
+    assert again["state"] == "done", again  # the recorded value is kept, with a warning
+    stored = _do(root, "q3", f"/canary/query/job/{job['id']}")["data"]
+    assert stored["measurements"]["verdict"] == "accepted"
     unknown = _do(root, "a3", "/canary/annotate", job="nope", measurements={"x": 1})
     assert (unknown["state"], unknown["status_code"]) == ("rejected", 404)
     no_job = _do(root, "a4", "/canary/annotate", measurements={"x": 1})

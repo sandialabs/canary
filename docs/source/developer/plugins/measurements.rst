@@ -22,8 +22,8 @@ The API
    Appends a record to the job.
 
 Values must be JSON-serializable.  The first value recorded under a name in a run is
-kept: recording the name again raises ``MeasurementExists`` (a ``ValueError``), unless
-``replace=True``.  Canary's own features record ``duration``, ``samples``,
+kept: recording the name again logs a warning and leaves the value as it was (the second
+value is kept only in the journal), unless ``replace=True``.  Canary's own features record ``duration``, ``samples``,
 ``inputs``, ``command_line``, ``cpu_percent``, ``memory_rss_mb``, ``memory_vms_mb``
 and ``num_threads``, unprefixed.  A plugin should prefix its names (``myplugin.name``).
 

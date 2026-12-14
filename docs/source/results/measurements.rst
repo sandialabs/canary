@@ -35,8 +35,8 @@ exits:
 Canary keeps what you added whether the job passed, failed, or timed out.  If the job is
 killed inside the ``with`` block, the values from that block are lost.
 
-Names are one flat namespace per run.  Recording a name twice raises
-``MeasurementExists`` when the block exits, so pass ``replace=True`` to
+Names are one flat namespace per run.  The first value recorded under a name is kept: a
+second logs a warning and is kept only in the job's journal, so pass ``replace=True`` to
 ``f.add_measurement`` to change a value you set earlier.  Canary records some
 measurements itself (see below), so give yours specific names: ``solve_time``, not
 ``duration``.

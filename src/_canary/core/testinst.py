@@ -18,10 +18,10 @@ from ..util.filesystem import file_lock
 from ..util.paramview import MultiParameters
 from ..util.paramview import Parameters
 from . import jobjournal
+from . import jobrecords
 from .job import LOCKFILE_ENV
 from .job import SESSIONS_DIR_ENV
 from .job import JobState
-from .job import MeasurementExists
 from .job import default_author
 from .job import find_dependency
 from .job import make_record
@@ -128,19 +128,14 @@ class LockWriter:
 
     def __init__(self, instance: TestInstance) -> None:
         self.instance = instance
-        self.measurements: dict[str, tuple[Any, bool]] = {}
+        self.measurements: list[tuple[str, Any, bool]] = []
         self.records: list[dict[str, Any]] = []
 
     def add_measurement(self, name: str, value: Any, *, replace: bool = False) -> None:
-        """Record *value* as the job's measurement *name*, as ``Job.add_measurement`` does.
-
-        Raises:
-            MeasurementExists: on exit, if *name* was recorded already this run (and not
-                *replace*).  The other measurements and records are written regardless.
-        """
-        if not replace and name in self.measurements:
-            raise MeasurementExists(f"measurement {name!r} was already added in this block")
-        self.measurements[name] = (value, replace)
+        """Record *value* as the job's measurement *name* on exit, as ``Job.add_measurement``
+        does: a second value of a name, in this block or before it, is warned of and loses
+        unless *replace*."""
+        self.measurements.append((name, value, replace))
 
     def add_record(
         self, kind: str, record: dict[str, Any], *, author: str | None = None
@@ -154,18 +149,13 @@ class LockWriter:
         if not self.measurements and not self.records:
             return
         path = Path(self.instance.lockfile)
-        exists: list[str] = []
-        added: list[tuple[str, Any, bool]] = []
+        added: list[tuple[str, Any, str]] = []
         with file_lock(path):
             job: "Job" = json.loads(path.read_text())
             job.records.extend(self.records)
-            for name, (value, replace) in self.measurements.items():
-                try:
-                    job.add_measurement(name, value, replace=replace)
-                except MeasurementExists:
-                    exists.append(name)
-                else:
-                    added.append((name, value, replace))
+            for name, value, replace in self.measurements:
+                if job.add_measurement(name, value, replace=replace):
+                    added.append((name, value, jobrecords.REPLACE if replace else jobrecords.SET))
             json.safesave(path, job)
         if session := job.workspace.session:
             jobjournal.record_additions(
@@ -178,11 +168,6 @@ class LockWriter:
             )
         self.measurements.clear()
         self.records.clear()
-        if exists:
-            raise MeasurementExists(
-                f"{self.instance.name}: measurements {exists} were already recorded this run; "
-                "give yours other names, or pass replace=True to update your own"
-            )
 
 
 class TestMultiInstance(TestInstance):

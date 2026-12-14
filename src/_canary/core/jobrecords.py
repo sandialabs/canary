@@ -69,6 +69,15 @@ KINDS = frozenset(
     )
 )
 
+# ``overruled`` is a value the process recording it knew lost to one already recorded; it is
+# kept as an event only, so it cannot win however the clocks of its writers compare.
+SET = "set"
+REPLACE = "replace"
+OVERRULED = "overruled"
+APPEND = "append"
+MEASUREMENT_ACTIONS = frozenset((SET, REPLACE, OVERRULED))
+RECORD_ACTIONS = frozenset((APPEND,))
+
 STATE_FIELDS = (
     "category",
     "status",
@@ -202,9 +211,9 @@ def job_state(
 
 
 def job_measurement(
-    job: str, session: str, attempt: int, name: str, value: Any, *, replace: bool = False
+    job: str, session: str, attempt: int, name: str, value: Any, *, action: str = SET
 ) -> dict[str, Any]:
-    payload = {"name": name, "value": value, "replace": replace}
+    payload = {"name": name, "value": value, "action": action}
     return _job_record(JOB_MEASUREMENT, job, session, attempt, payload)
 
 
@@ -212,7 +221,7 @@ def job_record(
     job: str, session: str, attempt: int, record: dict[str, Any], *, annotation: bool = False
 ) -> dict[str, Any]:
     """*record* as made by ``core.job.make_record``; its id becomes the record's id."""
-    payload = {k: record[k] for k in ("kind", "author", "date", "record")}
+    payload = {k: record[k] for k in ("kind", "author", "date", "record")} | {"action": APPEND}
     kind = JOB_ANNOTATION if annotation else JOB_RECORD
     return make_record(kind, payload, id=record["id"], job=job, session=session, attempt=attempt)
 
@@ -222,7 +231,10 @@ def job_allocation(job: str, session: str, attempt: int, resources: Any) -> dict
 
 
 def unknown_label(record: dict[str, Any]) -> str:
-    return f"{record.get('kind')} (v{record.get('v')})"
+    kind, v, payload = record.get("kind"), record.get("v"), record.get("payload")
+    if v == RECORD_VERSION and kind in KINDS and isinstance(payload, dict):
+        return f"{kind} action {payload.get('action')!r} (v{v})"
+    return f"{kind} (v{v})"
 
 
 def _invalid(record: dict[str, Any], what: str) -> InvalidRecord:
@@ -338,10 +350,18 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
             raise _invalid(record, "name must be non-empty text")
         if not ("value" in payload):
             raise _invalid(record, "a measurement needs a value")
-        replace = 1 if payload.get("replace") else 0
+        # Written before actions: ``replace`` was a flag.
+        action = payload.get("action", REPLACE if payload.get("replace") else SET)
+        if action not in MEASUREMENT_ACTIONS:
+            raise UnknownKind(f"unknown measurement action {action!r}")
+        if action == OVERRULED:
+            return rows
+        replace = 1 if action == REPLACE else 0
         value = dumps(payload["value"])
         rows.append((MEASUREMENTS, (job, session, attempt, name, replace, t, rid, value)))
     elif kind in (JOB_RECORD, JOB_ANNOTATION):
+        if payload.get("action", APPEND) not in RECORD_ACTIONS:
+            raise UnknownKind(f"unknown record action {payload.get('action')!r}")
         source = "annotation" if kind == JOB_ANNOTATION else "record"
         row = (
             rid,

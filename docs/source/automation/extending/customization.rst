@@ -36,8 +36,8 @@ The hooks
    it to aggregate across jobs.
 
 ``case`` is a :class:`canary.Job` and ``session`` a :class:`canary.Session <_canary.workspace.session.Session>`.  Both have
-``add_measurement(name, value)``.  A name can be recorded once per run; recording it again
-raises ``MeasurementExists`` unless you pass ``replace=True``.  See
+``add_measurement(name, value)``.  A job keeps the first value of a name in a run;
+recording it again logs a warning unless you pass ``replace=True``.  See
 :doc:`/results/measurements`.
 
 Hooks for the jobs in one directory

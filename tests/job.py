@@ -474,22 +474,20 @@ def test_measurements_are_stored_by_name_and_old_locks_still_load():
 
 def test_the_first_value_of_a_measurement_is_kept():
     from _canary.core.job import Job
-    from _canary.core.job import MeasurementExists
 
     job = Job.__new__(Job)  # only its measurements are used
     job.measurements = Measurements()
+    job.workspace = types.SimpleNamespace(session=None)  # type: ignore[assignment]
     job.display_name = lambda **kwargs: "j"  # type: ignore[method-assign]
-    job.add_measurement("duration", 1.0)  # e.g. canary's
-    with pytest.raises(MeasurementExists, match="already recorded this run"):
-        job.add_measurement("duration", 2.0)  # e.g. a hook's
+    assert job.add_measurement("duration", 1.0)  # e.g. canary's
+    assert not job.add_measurement("duration", 2.0)  # e.g. a hook's, warned of
     assert job.measurements.data == {"duration": 1.0}
-    job.add_measurement("duration", 3.0, replace=True)  # updating one's own
+    assert job.add_measurement("duration", 3.0, replace=True)  # updating one's own
     job.add_measurement("loss", 0.5)
     assert job.measurements.data == {"duration": 3.0, "loss": 0.5}
 
 
 def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
-    from _canary.core.job import MeasurementExists
     from _canary.core.testinst import from_job
 
     job = Job(spec=spec, workspace=space)
@@ -501,12 +499,10 @@ def test_save_keeps_what_the_job_wrote_to_its_lock(spec: JobSpec, space):
     with from_job(job).open() as f:
         f.add_measurement("job.value", 2)
         f.add_record("software", {"name": "solver"})
-        with pytest.raises(MeasurementExists, match="already added"):
-            f.add_measurement("job.value", 3)
-    with pytest.raises(MeasurementExists, match="'shared'"):
-        with from_job(job).open() as f:
-            f.add_measurement("shared", "job")
-            f.add_record("note", {"text": "kept anyway"})
+        f.add_measurement("job.value", 3)  # a second value in the block loses
+    with from_job(job).open() as f:
+        f.add_measurement("shared", "job")  # recorded already, so it loses
+        f.add_record("note", {"text": "kept anyway"})
 
     job.add_record("note", {"text": "after the run"}, author="a_plugin")
     job.save()  # the parent's copy predates the job's writes

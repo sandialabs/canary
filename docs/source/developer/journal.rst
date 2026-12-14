@@ -106,10 +106,11 @@ defines the kinds and a function that builds each:
        ``exit_code``, the times, ``failure_sig``.  It replaces the previous state, so it repeats the
        fields that still hold.
    * - ``job.measurement``
-     - ``name``, ``value`` and ``replace``.
+     - ``name``, ``value`` and ``action``, one of ``set``, ``replace`` and ``overruled``.
    * - ``job.record``, ``job.annotation``
-     - A record made by ``make_record``: ``kind``, ``author``, ``date``, ``record``.  Its
-       id is the record's id.  Annotations are records added after the run.
+     - A record made by ``make_record``: ``kind``, ``author``, ``date``, ``record``, and
+       ``action``, ``append``.  Its id is the record's id.  Annotations are records added
+       after the run.
    * - ``job.allocation``
      - ``resources``, the resources the job was given.
 
@@ -133,8 +134,13 @@ key, the table's rule decides which is kept, looking only at the two rows:
    job ends normally; when it stops a job (a timeout, ``--fail-fast``, a signal), it knows
    why, where the runner saw only an interrupt.
 ``measurement`` (``job_measurements``)
-   The first value recorded in a run is kept, unless a value was recorded with
-   ``replace``; then the last of those is kept.
+   The earliest ``set`` of a name in a run (by ``t``, then id) is kept, unless a value was
+   recorded with ``replace``; then the latest of those is kept.  A job, a test or
+   ``canary annotate`` that records a name already recorded keeps the first value, warns,
+   and journals its own as ``overruled``, which is kept as an event only: it cannot win,
+   however its writer's clock compares.  A measurement written before actions carries
+   ``replace: true`` instead, read as ``replace``.  A record whose ``action`` this canary
+   does not know is skipped and reported, as an unknown kind is.
 ``set`` (``job_definitions``, ``job_records``, ``job_events``)
    One row per id.  Ids are random or content hashes, so two records with one id are
    copies of one record.

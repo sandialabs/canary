@@ -202,8 +202,9 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         previous = sent["measurements"].get(name)
         if previous == text:
             continue
+        action = jobrecords.SET if previous is None else jobrecords.REPLACE
         measurement = jobrecords.job_measurement(
-            job.id, session, attempt, name, value, replace=previous is not None
+            job.id, session, attempt, name, value, action=action
         )
         out.append(measurement)
         sent["measurements"][name] = text
@@ -224,17 +225,17 @@ def record_additions(
     job_id: str,
     session: str,
     attempt: int,
-    measurements: list[tuple[str, Any, bool]],
+    measurements: list[tuple[str, Any, str]],
     records: list[dict[str, Any]],
     *,
     annotation: bool = False,
 ) -> None:
-    """Write measurements ``(name, value, replace)`` and records added to run *attempt* of
+    """Write measurements ``(name, value, action)`` and records added to run *attempt* of
     job *job_id* by a process that does not run it: the test, through
     ``TestInstance.open``, or ``canary annotate``."""
     new = [
-        jobrecords.job_measurement(job_id, session, attempt, name, plain(value), replace=replace)
-        for name, value, replace in measurements
+        jobrecords.job_measurement(job_id, session, attempt, name, plain(value), action=action)
+        for name, value, action in measurements
     ]
     new += [
         jobrecords.job_record(job_id, session, attempt, record, annotation=annotation)
@@ -283,3 +284,17 @@ def record_reconciled(job: "Job", *, outcome: str, reason: str) -> None:
     attempt = attempt_of(job.timekeeper._submitted)
     record = reconciled_state(job.id, session, attempt, times, outcome=outcome, reason=reason)
     append(writer(journal_dir(job)), [record])
+
+
+def record_overruled(job: "Job", name: str, value: Any) -> None:
+    """Write a value of *job*'s measurement *name* that lost to the one recorded already: it
+    is journaled, as everything recorded is, though no reader shows it."""
+    try:
+        if session := job.workspace.session:
+            attempt = attempt_of(job.timekeeper._submitted)
+            out = writer(journal_dir(job))
+            record_additions(
+                out, job.id, session, attempt, [(name, value, jobrecords.OVERRULED)], []
+            )
+    except Exception:
+        logger.warning("Failed to journal a value of %s that lost", name, exc_info=True)

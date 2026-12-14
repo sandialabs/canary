@@ -33,7 +33,7 @@ def test():
     cp = annotate("-r", "file", '{"path": "out.exo", "bytes": 1024}')
     assert cp.returncode == 0, cp.stderr
     cp = annotate("-m", "max_stress=1")
-    assert cp.returncode == 1 and "already recorded" in cp.stderr, cp.stderr
+    assert cp.returncode == 0 and "already recorded" in cp.stderr, cp.stderr
     assert canary.get_instance().id == os.environ["CANARY_JOB_ID"]
 
 if __name__ == "__main__":
@@ -115,7 +115,9 @@ def test_annotate_a_finished_run(tmp_path):
 
     cp = canary(tmp_path, "annotate", "--job", "case", "--session", first["session"],
                 "-m", "verdict=rejected")  # fmt: skip
-    assert cp.returncode == 1 and "already recorded" in cp.stderr
+    assert cp.returncode == 0 and "already recorded" in cp.stderr
+    kept, _ = results(tmp_path)
+    assert kept["measurements"]["verdict"] == "accepted"
     cp = canary(tmp_path, "annotate", "--job", "case", "--session", first["session"],
                 "-m", "verdict=rejected", "--replace")  # fmt: skip
     assert cp.returncode == 0, cp.stderr
