@@ -74,6 +74,9 @@ Breaking changes:
 
 Other changes:
 
+- **A batch ends sooner:** its jobs are no longer journaled and rendered again by the batch
+  once its session has done so, and packing a session whose records are already indexed
+  does not read them again.  `-b backend=local` on the examples: 23.6 s → 20.2 s.
 - **A workspace canary cannot write shows its current results.**  `status`, `log` and the
   other reports fold what the journal holds beyond the index into a copy in memory; they
   showed the index as it was last written.

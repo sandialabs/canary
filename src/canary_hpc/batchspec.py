@@ -772,7 +772,9 @@ class BatchJob(BaseJob):
             self._allocation["state"] = "inactive"
 
             try:
-                self.save()
+                # Not the jobs: the child session's runners journaled and rendered each one
+                # they ran, and finalize_status_from_child_jobs saved those it ended.
+                self.save(children=False)
             except Exception:
                 logger.exception(f"Failed to save batch {self}")
             if ended and self.child_session:

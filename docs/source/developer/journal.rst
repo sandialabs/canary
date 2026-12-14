@@ -285,8 +285,12 @@ Three rules keep a month from being passed over while it holds something unread:
   moved from ``inflight/`` while a catch-up listed it is listed in both states; the
   completed entry reads on from where the inflight one stopped.
 
-``finish_session()`` packs a session, drops its watermarks and its month's recorded mtime, and reads
-the pack from the start, which changes nothing already applied.  ``reindex()`` drops the
+``finish_session()`` packs a session and replaces the watermarks of the merged files with
+the pack's, and drops its month's recorded mtime.  If every merged file had been applied
+to its end, the pack holds nothing new and its watermark is set at its end; otherwise the
+pack is read from the start, which changes nothing already applied.  A batch's session is
+packed twice, by its own canary and by the batch once the scheduler reports it ended, so
+the second pack costs a listing.  ``reindex()`` drops the
 tables and applies the whole journal.  ``canary reindex`` runs it, and refuses while a
 canary command uses the workspace (its in-use lock): the rebuild holds the write lock
 throughout, 42 s for 100,000 jobs on NFS, and a session ending meanwhile waits on it for

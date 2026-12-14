@@ -126,6 +126,7 @@ _MARK_SQL = """INSERT INTO journal_watermarks (segment, offset, done) VALUES (?,
 ON CONFLICT (segment) DO UPDATE SET offset = excluded.offset, done = excluded.done"""
 #: Deletes the watermarks of one session: keys from ``session/`` up to ``session0``, ``0``
 #: being the character after ``/``.
+_DELETE_MARK = "DELETE FROM journal_watermarks WHERE segment = ?"
 _DELETE_SESSION_MARKS = (
     "DELETE FROM journal_watermarks WHERE segment >= ? || '/' AND segment < ? || '0'"
 )
@@ -304,18 +305,30 @@ class JournalIndex:
         """Merge the completed files of *session* into one pack and apply it.
 
         With *other_hosts*, files of writers on other hosts are taken to be finished too
-        (see :func:`journal.complete_inflight`).  The session's watermarks are dropped and
-        the pack read from the start, which changes nothing already applied.
+        (see :func:`journal.complete_inflight`).  The watermarks of the merged files are
+        replaced by the pack's: at its end if every merged file was applied to its end, so
+        the pack holds nothing new, else at its start, so it is read again, which changes
+        nothing already applied.
         """
         journal.complete_inflight(self.journal_dir, session, other_hosts=other_hosts)
         pack = journal.pack(self.journal_dir, session)
         result = CatchUp()
         with self._transaction() as conn:
             result.rebuilt = ensure_schema(conn)
-            conn.execute(_DELETE_SESSION_MARKS, (session, session))
-            months = _months(conn)
-            months.pop(journal.shard(session), None)
-            conn.execute(_SET_META, (_MONTHS, json.dumps(months)))
+            if pack is not None:
+                folder = journal.completed_dir(self.journal_dir, session)
+                marks = _watermarks(conn, [f"{session}/"])
+                merged = {
+                    journal.key(journal.COMPLETED, folder / k): n for k, n in pack.merged.items()
+                }
+                applied = all(marks.get(k, (0, False))[0] == n for k, n in merged.items())
+                conn.executemany(_DELETE_MARK, [(k,) for k in merged])
+                if applied:
+                    path = folder / pack.name
+                    conn.execute(_MARK_SQL, (journal.key(journal.COMPLETED, path), pack.size, 1))
+                months = _months(conn)
+                months.pop(journal.shard(session), None)
+                conn.execute(_SET_META, (_MONTHS, json.dumps(months)))
             self._apply(conn, result)
         self._report(result)
         return pack

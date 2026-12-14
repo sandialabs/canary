@@ -278,6 +278,52 @@ def marks(ix: journal_index.JournalIndex) -> dict[str, tuple[int, int]]:
         conn.close()
 
 
+def test_a_pack_of_files_already_applied_is_not_read_again(tmp_path, monkeypatch):
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a")
+    write_and_exit(tmp_path, 2)
+    ix.catch_up()
+    expected = all_rows(ix)
+    read = []
+    segment = journal.read_segment
+    monkeypatch.setattr(
+        journal, "read_segment", lambda path, *a, **k: read.append(path) or segment(path, *a, **k)
+    )
+    pack = ix.finish_session("s")
+    assert pack is not None and read == []
+    assert marks(ix) == {journal.key("completed", tmp_path / pack.name): (pack.size, 1)}
+    assert all_rows(ix) == expected
+
+
+def test_a_pack_holding_records_not_yet_applied_is_read(tmp_path):
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a")
+        ix.catch_up()
+        write_job(writer, "b")
+    pack = ix.finish_session("s")
+    assert pack is not None
+    assert {row[0] for row in ix.rows(J.LATEST)} == {"a", "b"}
+    assert marks(ix) == {journal.key("completed", tmp_path / pack.name): (pack.size, 1)}
+
+
+def test_a_session_packed_again_with_a_new_file_reads_the_new_records(tmp_path):
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a")
+    ix.finish_session("s")
+    with journal.JournalWriter(tmp_path) as writer:  # as canary annotate does
+        write_job(writer, "b")
+    pack = ix.finish_session("s")
+    assert pack is not None and len(pack.merged) == 2
+    assert marks(ix) == {journal.key("completed", tmp_path / pack.name): (pack.size, 1)}
+    expected = all_rows(ix)
+    assert {row[0] for row in ix.rows(J.LATEST)} == {"a", "b"}
+    ix.reindex()
+    assert all_rows(ix) == expected
+
+
 def test_finishing_a_session_packs_it_without_changing_the_index(tmp_path):
     ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
     with journal.JournalWriter(tmp_path) as writer:
