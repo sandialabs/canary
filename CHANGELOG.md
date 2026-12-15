@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs
+## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto
 
 Breaking changes:
 
@@ -10,6 +10,11 @@ Breaking changes:
   `os.environ["FOO"] = "BAR"` at the top of `A/B/canaryconf.py` reached `A/C/test.pyt`.
   It no longer reaches any job, including those in `A/B`.  Make such changes in a hook
   that takes the job, such as `canary_runteststart`.
+- **The results view is updated a few seconds at a time by default (`workspace:view:when:
+  auto`).**  A job appears in `TestResults/` within 5 s of starting and its result within
+  5 s of finishing; before, the view was updated at every change of every job, which cost
+  a few locks on the view per job and slowed runs of many short jobs.  `when: live` keeps
+  the old behavior, and `when: always`, the old default, now means `live`.
 
 Other changes:
 

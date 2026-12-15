@@ -22,9 +22,11 @@ import dataclasses
 import datetime
 import fcntl
 import json
+import math
 import os
 import shutil
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -40,7 +42,7 @@ from ..core.job import Job
 from ..util import logging
 from ..util.filesystem import force_remove
 
-ViewWhen = Literal["always", "never", "on_success", "on_failure"]
+ViewWhen = Literal["auto", "live", "always", "never", "on_success", "on_failure"]
 ViewOnly = Literal["all", "failed", "not_pass", "passed"]
 ViewMode = Literal["symlink", "hardlink", "copy"]
 
@@ -55,9 +57,11 @@ class ViewSettings:
     Attributes:
         name: Directory name for the view, relative to the workspace parent.
             Must not contain a path separator.
-        when: Condition under which the view is populated:
-            ``'always'`` (default), ``'never'``, ``'on_success'``, or
-            ``'on_failure'``.
+        when: When the view is populated: ``'auto'`` (default) updates it during the
+            run, applying the updates of a few seconds at a time; ``'live'`` updates it
+            at each change of a job; ``'always'`` is ``'live'``; ``'never'`` disables
+            it; ``'on_success'`` and ``'on_failure'`` populate it when the session ends,
+            if its jobs passed or if one failed.
         only: Which jobs to include: ``'all'``, ``'failed'``, ``'not_pass'``,
             or ``'passed'``.
         mode: How job output directories are linked into the view:
@@ -65,7 +69,7 @@ class ViewSettings:
     """
 
     name: str = "TestResults"
-    when: ViewWhen = "always"
+    when: ViewWhen = "auto"
     only: ViewOnly = "all"
     mode: ViewMode = "symlink"
 
@@ -74,7 +78,7 @@ class ViewSettings:
         """Return a ``ViewSettings`` populated from the active canary configuration."""
         view_cfg = config.get("workspace:view") or {}
         name = str(view_cfg.get("name") or "TestResults")
-        when = cast(ViewWhen, view_cfg.get("when") or "always")
+        when = cast(ViewWhen, view_cfg.get("when") or "auto")
         only = cast(ViewOnly, view_cfg.get("only") or "all")
         mode = cast(ViewMode, view_cfg.get("mode") or "symlink")
         return ViewSettings(name=name, when=when, only=only, mode=mode)
@@ -95,7 +99,9 @@ class ViewSettings:
     def __post_init__(self):
         """Validate field values against their allowed sets."""
         assert os.path.sep not in self.name
-        assert self.when in {"always", "never", "on_success", "on_failure"}
+        assert self.when in {"auto", "live", "always", "never", "on_success", "on_failure"}
+        if self.when == "always":
+            self.when = "live"
         assert self.only in {"all", "failed", "not_pass", "passed"}
         assert self.mode in {"symlink", "hardlink", "copy"}
 
@@ -120,7 +126,7 @@ class ViewSettings:
 
         Evaluates :attr:`when` against the aggregate job outcomes.
         """
-        if self.when == "always":
+        if self.when in ("auto", "live"):
             return True
         if self.when == "never":
             return False
@@ -135,8 +141,12 @@ class ViewSettings:
         return self.when == "never"
 
     def always_enabled(self) -> bool:
-        """Return ``True`` if the view is unconditionally enabled (``when='always'``)."""
-        return self.when == "always"
+        """Return ``True`` if the view is updated during the run (``auto`` or ``live``)."""
+        return self.when in ("auto", "live")
+
+    def batched(self) -> bool:
+        """Return ``True`` if updates during the run are applied a few seconds at a time."""
+        return self.when == "auto"
 
     def deferred_until_finish(self) -> bool:
         """Return ``True`` if the view update must wait until the session ends.
@@ -534,6 +544,8 @@ class ViewManager:
     load_jobs: Callable[[], list[Job]] | None = None
     #: Seconds between live manifest writes; links are still made per job.
     flush_interval: float = 1.0
+    #: With ``when: auto``, the most seconds an update waits to be applied.
+    batch_interval: float = 5.0
 
     view: ResultsView | None = dataclasses.field(init=False, default=None)
     enabled: bool = dataclasses.field(init=False, default=False)
@@ -552,6 +564,14 @@ class ViewManager:
     )
     _last_flush: float = dataclasses.field(init=False, default=0.0)
     _lock_fh: TextIO | None = dataclasses.field(init=False, default=None, repr=False)
+    # ``when: auto``: the jobs whose updates wait for the timer, which applies them in
+    # one pass under the view lock; ``_mutex`` keeps the timer and the caller apart.
+    _queued: dict[str, Job] = dataclasses.field(init=False, default_factory=dict)
+    _last_batch: float = dataclasses.field(init=False, default=-math.inf)
+    _timer: threading.Timer | None = dataclasses.field(init=False, default=None, repr=False)
+    _mutex: threading.RLock = dataclasses.field(
+        init=False, default_factory=threading.RLock, repr=False
+    )
 
     @property
     def lock_file(self) -> Path:
@@ -584,7 +604,7 @@ class ViewManager:
     def start(self) -> ResultsView | None:
         """Initialise the view manager at the start of a session.
 
-        Creates the view directory (for ``always`` mode) or records that updates
+        Creates the view directory (``auto`` and ``live``) or records that updates
         are deferred until session end.  Idempotent — safe to call multiple times.
 
         Returns:
@@ -658,10 +678,16 @@ class ViewManager:
 
     def finish(self) -> ResultsView | None:
         """Finalise the view at session end (see :meth:`_finish`) and close the lock file."""
-        try:
-            return self._finish()
-        finally:
-            self.close()
+        with self._mutex:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            try:
+                if self.enabled and self.view is not None and not self.finished:
+                    self._apply_queued()
+                return self._finish()
+            finally:
+                self.close()
 
     def _finish(self) -> ResultsView | None:
         """Finalise the view at session end.
@@ -733,14 +759,50 @@ class ViewManager:
             raise RuntimeError("ViewManager is enabled but not initialized")
         if self.settings.deferred_until_finish():
             return
-        with self.locked():
-            manifest = self._current_manifest()
-            if self._entry_is_current(manifest.entries.get(job.id), job):
+        with self._mutex:
+            if self.settings.batched():
+                self._queued[job.id] = job
+                wait = self._last_batch + self.batch_interval - time.monotonic()
+                if wait <= 0:
+                    self._apply_queued()
+                elif self._timer is None:
+                    self._timer = threading.Timer(wait, self._on_timer)
+                    self._timer.daemon = True
+                    self._timer.start()
                 return
+            with self.locked():
+                self._sync_locked([job])
+
+    def _sync_locked(self, jobs: list[Job]) -> None:
+        """Bring *jobs*' entries up to date.  Call with the view lock held."""
+        assert self.view is not None
+        manifest = self._current_manifest()
+        for job in jobs:
+            if self._entry_is_current(manifest.entries.get(job.id), job):
+                continue
             if self.view.sync(job, manifest=manifest, save=False):
                 self._pending[job.id] = manifest.entries.get(job.id)
-            if self._pending and time.monotonic() - self._last_flush >= self.flush_interval:
-                self._flush()
+        if self._pending and time.monotonic() - self._last_flush >= self.flush_interval:
+            self._flush()
+
+    def _apply_queued(self) -> None:
+        """Apply the queued updates in one pass.  Call with ``_mutex`` held."""
+        self._last_batch = time.monotonic()
+        if not self._queued:
+            return
+        jobs, self._queued = list(self._queued.values()), {}
+        with self.locked():
+            self._sync_locked(jobs)
+
+    def _on_timer(self) -> None:
+        with self._mutex:
+            self._timer = None
+            if self.finished:
+                return
+            try:
+                self._apply_queued()
+            except Exception:
+                logger.exception("Failed to update the results view")
 
     def rebuild(self, jobs: list[Job], old_view: ResultsView | None) -> ResultsView | None:
         """Rebuild the view from *jobs* (the workspace's latest results).

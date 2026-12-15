@@ -4,6 +4,7 @@
 """ViewManager takes its inputs and never calls back into the workspace."""
 
 import json
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -93,3 +94,50 @@ def test_live_view_keeps_another_process_manifest_writes(tmp_path):
     manager.sync(_job(tmp_path, "c"))
     manager.finish()
     assert set(_entries(view)) == {"a", "b", "c"}
+
+
+def test_always_is_live():
+    assert ViewSettings(when="always").when == "live"
+    assert ViewSettings().when == "auto"
+
+
+def test_auto_view_applies_a_burst_of_updates_in_one_locked_pass(tmp_path, monkeypatch):
+    manager = _manager(tmp_path, "auto", batch_interval=3600, flush_interval=0)
+    view = manager.start()
+    assert view is not None
+    locks: list[int] = []
+    locked = manager.locked
+
+    def counting_locked():
+        locks.append(1)
+        return locked()
+
+    monkeypatch.setattr(manager, "locked", counting_locked)
+    first, *rest = [_job(tmp_path, name) for name in "abcd"]
+    manager.sync(first)  # the first update after a quiet spell is applied at once
+    assert (view.dir / "tests/a").is_symlink() and len(locks) == 1
+    for job in rest:
+        manager.sync(job)
+    assert not (view.dir / "tests/b").exists() and len(locks) == 1
+    rest[0].status.outcome.name = "SUCCESS"
+    manager.sync(rest[0])  # the same job again: still one queued update
+    manager.finish()
+    assert len(locks) == 3  # the queued updates in one pass, then the final manifest write
+    assert all((view.dir / f"tests/{name}").is_symlink() for name in "abcd")
+    entries = _entries(view)
+    assert set(entries) == set("abcd") and entries["b"]["outcome"] == "SUCCESS"
+
+
+def test_auto_view_applies_queued_updates_when_the_interval_ends(tmp_path):
+    manager = _manager(tmp_path, "auto", batch_interval=0.2, flush_interval=0)
+    view = manager.start()
+    assert view is not None
+    manager.sync(_job(tmp_path, "a"))
+    manager.sync(_job(tmp_path, "b"))  # queued; no further sync comes to apply it
+    assert not (view.dir / "tests/b").exists()
+    deadline = time.monotonic() + 5
+    while not (view.dir / "tests/b").is_symlink() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert (view.dir / "tests/b").is_symlink()
+    manager.finish()
+    assert set(_entries(view)) == {"a", "b"}

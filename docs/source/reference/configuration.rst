@@ -108,14 +108,22 @@ The view controls how ``TestResults/`` is populated after each run:
      view:
        name: TestResults    # Directory name for the results view
        mode: symlink        # How result files are placed: symlink, hardlink, or copy
-       when: always         # When to update the view: always, never, or on_failure
+       when: auto           # When to update the view: auto, live, never, on_success, or on_failure
        only: all            # Which results to include: all, failed, or passed
 
 - ``name`` — the directory name for the results view (default: ``TestResults``)
 - ``mode`` — ``symlink`` (default, fastest), ``hardlink`` (avoids broken links on
   delete), or ``copy`` (full copy, safe for archiving)
-- ``when`` — ``always`` (default), ``never`` (disable view creation), or
-  ``on_failure`` (only write failed results)
+- ``when`` — when the view is updated:
+
+  - ``auto`` (default): during the run, applying the updates of up to 5 seconds at a
+    time, so a job appears within a few seconds of starting and its result within a few
+    seconds of finishing.  The view of a long simulation is as current as with ``live``,
+    and a run of many short jobs takes one view lock per batch instead of a few per job.
+  - ``live``: at every change of a job.  ``always`` is ``live``.
+  - ``never``: no view.
+  - ``on_success`` / ``on_failure``: once the session ends, if all of its jobs passed or
+    if one failed.
 - ``only`` — ``all`` (default), ``failed`` (write only failed job results), or
   ``passed`` (write only passing job results)
 

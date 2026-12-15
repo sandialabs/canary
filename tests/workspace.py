@@ -517,7 +517,7 @@ def test_view_settings_deserialize_ignores_unknown_keys():
     settings = json.loads(blob)
     assert isinstance(settings, ViewSettings)
     assert settings.name == "TestResults"
-    assert settings.when == "always"
+    assert settings.when == "live"  # "always" is read as "live"
     assert settings.only == "all"
     assert settings.mode == "symlink"
     assert not hasattr(settings, "reports")

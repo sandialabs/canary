@@ -61,10 +61,10 @@ ENVIRONMENT = strict_object(
     }
 )
 
-default_view = {"name": "TestResults", "mode": "symlink", "when": "always", "only": "all"}
+default_view = {"name": "TestResults", "mode": "symlink", "when": "auto", "only": "all"}
 view_choices = {
     "mode": ["symlink", "hardlink", "copy"],
-    "when": ["on_success", "on_failure", "always", "never"],
+    "when": ["auto", "live", "always", "on_success", "on_failure", "never"],
     "only": ["failed", "passed", "not_pass", "all"],
 }
 

@@ -81,7 +81,9 @@ class RunOptions(SelectionFilters, CollectOptions):
         description="Configure the results view. Given as comma separated key=value pairs:\n\n"
         "• mode={symlink,hardlink,copy}[symlink]: how to create the view\n\n"
         "• only={all,failed,not_pass,passed}[all]: which tests to include\n\n"
-        "• when={on_success,on_failure,always,never}[always]: when to create the view\n\n"
+        "• when={auto,live,always,on_success,on_failure,never}[auto]: when to update the view "
+        "(auto: during the run, a few seconds at a time; live: at each change of a job; "
+        "always: live)\n\n"
         "• name=NAME[TestResults]: the view's directory",
     )
     workers: int | None = field(

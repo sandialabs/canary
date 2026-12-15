@@ -68,7 +68,7 @@ def default_config_values() -> dict[str, Any]:
         "plugins": [],
         "environment": {"prepend-path": {}, "append-path": {}, "set": {}, "unset": []},
         "workspace": {
-            "view": {"name": "TestResults", "mode": "symlink", "when": "always", "only": "all"}
+            "view": {"name": "TestResults", "mode": "symlink", "when": "auto", "only": "all"}
         },
         "timeout": {
             "session": -1.0,

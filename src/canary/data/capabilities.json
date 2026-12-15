@@ -783,9 +783,15 @@
         "modes": [
           "symlink",
           "hardlink",
-          "copy",
-          "none"
+          "copy"
         ],
+        "when": {
+          "auto": "Default. Updated during the run, a few seconds of updates at a time: a job appears within seconds of starting and its result within seconds of finishing.",
+          "live": "Updated at every change of a job; 'always' is 'live'.",
+          "never": "No view.",
+          "on_success": "Populated when the session ends, if all of its jobs passed.",
+          "on_failure": "Populated when the session ends, if one of its jobs failed."
+        },
         "purpose": "Expose latest results in a user-facing tree."
       },
       "reports": {
