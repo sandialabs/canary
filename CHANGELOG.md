@@ -20,11 +20,10 @@ Breaking changes:
   job's lock shows its allocation freed.  An asset copied or linked to `testcase.lock` or
   `.canary` in the job's directory breaks the job.
 - **`canary log` without a job lists what changed the workspace** in the order it started:
-  each `run`, `rm`, `rebaseline`, `annotate`, `select` and `reindex`, with when it
+  each `run`, `rm`, `rebaseline`, `annotate`, `select`, `reindex` and `runhook`, with when it
   started, how long it took, its state (`running`, `finished`, or `interrupted` when its
   canary exited before it ended), return code, user and command, and for a run its session
-  and the outcomes of its jobs.  A session a batch launched is not listed
-  (`canary log JOB --stat` shows it).  `--tail N` shows the last `N` and `--json` prints
+  and the outcomes of its jobs.  `--tail N` shows the last `N` and `--json` prints
   them as JSON.  It printed the events canary logged (its JSONL event log), which
   `canary log --events` prints now (`--raw` and `--tail` apply to it as before).
 - **`results` and `records` in `workspace.sqlite3` are read-only views of the journal's
@@ -100,11 +99,22 @@ Breaking changes:
 - **`canary exec` is removed.**  To see what a hook logs while jobs run, use
   `canary log --events`.
 - **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**
-  `canary_finish` runs in every canary but those an HPC batch resumes from the
-  configuration it was given.
+  `canary_finish` runs in every canary but a batch and a canary a job runs that runs no
+  session of its own (`canary annotate` in a test).
 
 Other changes:
 
+- **`canary reindex --close SESSION` ends a session a canary on another host left
+  running when it died.**  Only the host that ran a canary can see it exit, so `canary run`
+  and `canary reindex` close only their own host's; this one is on your word.  The
+  session's unfinished jobs, and those of the sessions its batches launched, become
+  `INTERRUPTED`.  `canary log` shows such a run as `running on HOST`, and `canary status`
+  its running jobs as `RUNNING on HOST`.
+- **`canary log` lists the sessions a run's batches launched,** indented under the run
+  with the batch's id, and on a narrow terminal cuts the command, outcomes, user and
+  session to fit.  `canary runhook` is listed with the operations, and `rebaseline`,
+  `annotate`, `runhook` and `rm --session` give the number of jobs they acted on.  `--json` gives each session its `children`, `host`, `user` and
+  `duration`.
 - **canary reads sessions from the index, not `session.lock`.**  `latest` no longer reads
   every session's lock, nor `status --json` a lock per job.  `canary runhook
   canary_sessionfinish` replays the session's own jobs, command and environment, which it
@@ -207,7 +217,7 @@ Other changes:
   and the sessions directory itself is an error.  `canary runhook` and the request server
   resolve paths the same way.
 - **A plugin's `canary_finish` runs once, at the end of the run,** not also in each HPC
-  batch, Flux job and job process (`CANARY_LEVEL` above 0).  A plugin that cleaned up or
+  batch and in-job command.  A plugin that cleaned up or
   sent a notification from `canary_finish` did it once per batch.  `canary_configure` still
   runs in every process.
 - **`canary status` groups its failure summary by the reason in the Details column,** and

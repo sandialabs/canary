@@ -88,8 +88,9 @@ session starts and ends.  Like ``testcase.lock`` for a job, it can be read on it
 
 - ``state`` is ``running`` until the session ends, then ``finished``, or ``crashed`` if
   canary itself raised or was killed (``error`` says what).  A session whose canary was
-  killed is marked so by the next ``canary run`` or ``canary reindex`` on its host, which
-  marks its unfinished jobs ``INTERRUPTED`` and sets ``finished_on``; its ``returncode``
+  killed is marked so by the next ``canary run`` or ``canary reindex`` on its host, or by
+  ``canary reindex --close SESSION`` on another, which marks its unfinished jobs
+  ``INTERRUPTED`` and sets ``finished_on``; its ``returncode``
   and ``summary`` stay ``null``.  ``returncode``, ``finished_on``,
   ``duration`` and ``summary`` are ``null`` while it runs.
 - ``summary.not_passed`` lists every job that did not pass, with its outcome, reason and

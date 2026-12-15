@@ -58,6 +58,10 @@ if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
     from ..workspace.workspace import Workspace
 
+#: Whether this process ran a session: a canary a job started then ran something of its own,
+#: not a helper of the job (``canary annotate``), and its ``canary_finish`` runs.
+ran_session = False
+
 logger = logging.get_logger(__name__)
 
 #: Exit code used when a run selects no tests (distinct from any test outcome).
@@ -324,6 +328,8 @@ class Engine:
         # into the journal of the canary that started it, nor as a process of that job.
         os.environ[jobjournal.JOURNAL_ENV] = str(ws.journal_dir)
         job_env = os.environ.pop(JOB_ID_ENV, None)
+        global ran_session
+        ran_session = True
         if view_t is None:
             last = ws.latest_view()
             view_t = last.settings if last is not None else ViewSettings.default()

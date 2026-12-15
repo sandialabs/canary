@@ -62,9 +62,16 @@ that ran the batch is running.  Its unfinished jobs are reconciled as ``INTERRUP
 is packed, and its ``session.lock`` says it crashed.  A writer on another host keeps its
 file in ``inflight/``, and what it writes later outranks the interruption; a dead writer's
 pid taken by another process keeps the session open until that one exits.
-The one exception is a session a batch launched (see below): once the scheduler reports the
-batch's job finished, its processes are gone wherever they ran, and the process that
-waited on the scheduler moves and packs the files of every other host too.
+Two exceptions take a writer on another host to be gone.  A session a batch launched (see
+below): once the scheduler reports the batch's job finished, its processes are gone
+wherever they ran, and the process that waited on the scheduler moves and packs the files
+of every other host too.  And ``canary reindex --close SESSION``
+(:meth:`~_canary.workspace.workspace.Workspace.close_session`), when the user says the
+canary that ran the session on another host is gone: it closes the session, the running
+sessions its batches launched and its operation as the closer above would, packing the
+files of every host, and refuses if a writer of them on this host is alive.  ``canary log``
+and ``canary status`` name the host of a session running elsewhere (the ``host`` of its
+``environment``) for that reason.
 
 Any process may write into a session after it ended: ``canary annotate`` or a session
 that reruns an earlier session's jobs in place.  Its file is read like any other;
@@ -75,7 +82,7 @@ Operations
 ----------
 
 A command that changes the workspace (``run``, ``rm``, ``rebaseline``, ``annotate``,
-``select``, ``reindex``) is an operation
+``select``, ``reindex``, ``runhook``) is an operation
 (:meth:`~_canary.workspace.workspace.Workspace.operation`).  It writes ``op.begin`` when it
 starts and ``op.end`` when it ends, in a shard of its own named for when it started and its
 command (``2026-12-14T10-00-00.123456@run``; a session's name never holds ``@``).  Its file

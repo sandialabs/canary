@@ -820,8 +820,9 @@ class WorkspaceDatabase:
 
     def get_sessions(self) -> list[dict[str, Any]]:
         """Every session the index holds, by name: its ``parent``, ``root_at_creation``,
-        ``argv``, and the ``state``, times, ``returncode`` and ``error`` of its latest state
-        (``state`` is ``running`` for one with none yet)."""
+        ``argv``, the ``environment`` it ran in (``host``, ``user``, ...), and the ``state``,
+        times, ``returncode`` and ``error`` of its latest state (``state`` is ``running`` for
+        one with none yet)."""
         self.catch_up()
         rows = self.connection.execute(
             "SELECT s.session, s.parent_session, s.parent_job, s.op, s.root, s.payload, l.phase, "
@@ -829,33 +830,37 @@ class WorkspaceDatabase:
             "FROM sessions AS s LEFT JOIN session_latest AS l ON l.session = s.session "
             "ORDER BY s.session"
         ).fetchall()
-        return [
-            {
-                "name": name,
-                "parent": {"session": psession, "job": pjob} if psession else None,
-                "op": op,
-                "root_at_creation": root,
-                "argv": json.loads(created).get("argv") or [],
-                "state": phase or "running",
-                "started_on": started,
-                "finished_on": finished,
-                "returncode": returncode,
-                "error": error,
-            }
-            for (
-                name,
-                psession,
-                pjob,
-                op,
-                root,
-                created,
-                phase,
-                started,
-                finished,
-                returncode,
-                error,
-            ) in rows
-        ]
+        sessions = []
+        for name, psession, pjob, op, root, payload, *latest in rows:
+            created = json.loads(payload)
+            phase, started, finished, returncode, error = latest
+            sessions.append(
+                {
+                    "name": name,
+                    "parent": {"session": psession, "job": pjob} if psession else None,
+                    "op": op,
+                    "root_at_creation": root,
+                    "argv": created.get("argv") or [],
+                    "environment": created.get("environment") or {},
+                    "state": phase or "running",
+                    "started_on": started,
+                    "finished_on": finished,
+                    "returncode": returncode,
+                    "error": error,
+                }
+            )
+        return sessions
+
+    def session_hosts(self, names: Collection[str]) -> dict[str, str | None]:
+        """The host each of the sessions *names* ran on."""
+        self.catch_up()
+        names = list(names)
+        marks = ",".join("?" * len(names))
+        sql = (
+            "SELECT session, json_extract(payload, '$.environment.host') FROM sessions "
+            f"WHERE session IN ({marks})"  # nosec B608
+        )
+        return dict(self.connection.execute(sql, names).fetchall())
 
     def get_operations(self, op: str | None = None) -> list[dict[str, Any]]:
         """Every operation the index holds, or the one *op*, in the order they started: the

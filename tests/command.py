@@ -680,8 +680,12 @@ if __name__ == '__main__':
             config_mod.pluginmanager.unregister(name="test.runhook.measure")
 
         (row,) = Workspace.load().db.get_results_for_session(session.name)
+        operations = Workspace.load().db.get_operations()
 
     assert row["measurements"].data["replayed"] == 43
+    assert [(op["command"], op["state"], op["jobs"]) for op in operations] == [
+        ("runhook", "finished", 1)
+    ] * 2
 
 
 def test_runhook_finish_replays_latest_session_for_the_all_tag(tmp_path):

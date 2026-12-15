@@ -187,25 +187,32 @@ def test_a_session_whose_canary_was_killed_is_closed_by_the_next_command(tmp_pat
     assert verified.returncode == 0 and "note: session" not in verified.stdout, verified.stdout
 
 
-def _session(workspace, name, *, parent=None, writer=None, phase="running"):
+def _session(workspace, name, *, parent=None, writer=None, phase="running", host=None):
     """A session at *phase*, journaled in a file named for *writer*'s pid (this process's
-    by default, which is alive)."""
+    by default, which is alive) on *host* (this one by default)."""
     from _canary.core import jobrecords
     from _canary.util import journal
+    from _canary.util.filesystem import gethost
 
     (workspace.sessions_dir / name).mkdir(parents=True, exist_ok=True)
     lock = {"name": name, "state": "running", "parent": parent}
     (workspace.sessions_dir / name / "session.lock").write_text(json.dumps(lock))
     state = dict(started_on=None, finished_on=None, returncode=None, error=None)
     records = [
-        jobrecords.session_created(name, parent=parent, root=str(workspace.root.parent)),
+        jobrecords.session_created(
+            name,
+            parent=parent,
+            root=str(workspace.root.parent),
+            environment={"host": host or gethost()},
+        ),
         jobrecords.session_state(name, phase=phase, authority=jobrecords.OBSERVER, **state),
     ]
     folder = workspace.journal_dir / "inflight" / name
     folder.mkdir(parents=True, exist_ok=True)
     text = "".join(journal.dumps(record) + "\n" for record in records)
     pid = os.getpid() if writer is None else writer
-    (folder / f"{journal.host_id()}~{pid}~{phase}.jsonl").write_text(text)
+    writer_host = journal.host_id() if host is None else f"{host}+1"
+    (folder / f"{writer_host}~{pid}~{phase}.jsonl").write_text(text)
 
 
 def _dead_pid():
@@ -238,3 +245,61 @@ def test_a_session_a_batch_launched_is_left_while_its_parent_runs(tmp_path):
     (workspace.sessions_dir / parent / "session.lock").unlink()
     _session(workspace, parent, phase="crashed")
     assert workspace.close_dead_sessions() == [child]
+
+
+def test_a_session_left_running_on_another_host_is_closed_when_asked(tmp_path):
+    workspace = Workspace.create(tmp_path)
+    parent, child, here = (f"2026-01-01T00-00-00.00000{i}" for i in (1, 2, 3))
+    _session(workspace, parent, host="elsewhere")
+    _session(workspace, child, parent={"session": parent, "job": "b"}, host="node7")
+    _session(workspace, here)
+    assert workspace.close_dead_sessions() == []
+    with pytest.raises(ValueError, match="a canary on this host is writing it"):
+        workspace.close_session(here)
+    assert workspace.close_session(parent) == [parent, child]
+    states = {
+        p.name: json.loads((p / "session.lock").read_text())["state"]
+        for p in workspace.sessions_dir.iterdir()
+    }
+    assert states == {parent: "crashed", child: "crashed", here: "running"}
+    inflight = workspace.journal_dir / "inflight"
+    assert sorted(p.name for p in inflight.iterdir()) == [here]
+    with pytest.raises(ValueError, match="not running"):
+        workspace.close_session(parent)
+
+
+def test_log_and_status_name_the_host_a_session_runs_on(tmp_path):
+    from _canary.app.queries import operation_history
+    from _canary.cli.log import format_operation_history
+
+    workspace = Workspace.create(tmp_path)
+    parent, child = "2026-01-01T00-00-00.000001", "2026-01-01T00-00-00.000002"
+    _session(workspace, parent, host="elsewhere")
+    _session(workspace, child, parent={"session": parent, "job": "slurm-" + "a" * 64})
+    lines = format_operation_history(operation_history(workspace), tmp_path).splitlines()
+    assert "running on elsewhere" in lines[1]
+    assert lines[2].split()[2:4] == ["└─", "slurm-aaaaaaa"]
+    assert "running on" not in lines[2] and child in lines[2]
+    from _canary.cli.status import get_attribute
+    from _canary.core.job import JobPhase
+    from _canary.core.job import JobState
+    from _canary.core.status import Status
+
+    row = {"state": JobState(JobPhase.RUNNING), "status": Status(), "host": "elsewhere"}
+    assert get_attribute(row, "status_name") == "[cyan]RUNNING on elsewhere[/cyan]"
+
+
+def test_reindex_close_ends_the_session_named(tmp_path):
+    workspace = Workspace.create(tmp_path)
+    name = "2026-01-01T00-00-00.000001"
+    _session(workspace, name, host="elsewhere")
+    cp = subprocess.run(
+        [sys.executable, "-m", "canary", "reindex", "--close", name],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert cp.returncode == 0, cp.stderr
+    assert f"Closed {name}" in cp.stdout
+    lock = json.loads((workspace.sessions_dir / name / "session.lock").read_text())
+    assert lock["state"] == "crashed" and "canary on elsewhere exited" in lock["error"]

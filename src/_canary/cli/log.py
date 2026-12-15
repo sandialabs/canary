@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import json
+import shutil
 import sys
 from collections import Counter
 from collections.abc import Sequence
@@ -18,6 +19,7 @@ from typing import Any
 from ..core.job import EVENTS_FILE
 from ..core.jobspec import short_id
 from ..plugins.hookspec import hookimpl
+from ..util.filesystem import other_host
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -227,7 +229,7 @@ def print_operation_history(workspace: "Workspace", args: argparse.Namespace) ->
     if not history:
         print(f"No operations in {workspace.root}")
         return 0
-    page_text(format_operation_history(history, workspace.root.parent))
+    page_text(format_operation_history(history, workspace.root.parent, width=terminal_width()))
     return 0
 
 
@@ -263,15 +265,42 @@ def print_job_history(
                 )
             )
         print(f"{runs[0]['name']} ({short_id(runs[0]['id'])})" if runs else testspec)
-        print(format_table(rows))
+        print(format_table(rows, width=terminal_width(), cut=(5, 1)))
     return 0
 
 
-def format_table(rows: Sequence[Sequence[str]]) -> str:
-    """*rows* in columns, the last one unpadded: it may be long."""
-    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]) - 1)]
-    lines = ["  ".join(v.ljust(w) for v, w in zip(row, widths)) + "  " + row[-1] for row in rows]
-    return "\n".join(line.rstrip() for line in lines)
+def format_table(
+    rows: Sequence[Sequence[str]], *, width: int | None = None, cut: Sequence[int] = ()
+) -> str:
+    """*rows* in columns, the first a header, one line a row.  Where they do not fit
+    *width*, the columns *cut* names are narrowed in that order, each down to its header,
+    their cells ending in ``…``; the other columns are kept whole."""
+    from rich.console import Console
+    from rich.table import Table
+    from rich.text import Text
+
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+    excess = sum(widths) + 2 * (len(widths) - 1) - (width or sys.maxsize)
+    for i in cut:
+        if excess <= 0:
+            break
+        narrower = max(len(rows[0][i]), widths[i] - excess)
+        excess -= widths[i] - narrower
+        widths[i] = narrower
+    table = Table(box=None, show_header=False, pad_edge=False, padding=(0, 2, 0, 0))
+    for w in widths:
+        table.add_column(width=w, no_wrap=True, overflow="ellipsis")
+    for row in rows:
+        table.add_row(*(Text(value) for value in row))
+    out = io.StringIO()
+    Console(file=out, width=sum(widths) + 2 * len(widths), color_system=None).print(table)
+    return "\n".join(line.rstrip() for line in out.getvalue().splitlines())
+
+
+def terminal_width() -> int | None:
+    """The terminal's width, or ``None`` when the output is not a terminal: piped output
+    keeps a row to a line."""
+    return shutil.get_terminal_size().columns if sys.stdout.isatty() else None
 
 
 def format_command(argv: list[str], *workspace_dirs: str | None) -> str:
@@ -283,44 +312,80 @@ def format_command(argv: list[str], *workspace_dirs: str | None) -> str:
     return text
 
 
-def format_operation_history(history: list[dict[str, Any]], workspace_dir: Path) -> str:
-    header = (
-        "STARTED",
-        "DURATION",
-        "OPERATION",
-        "STATE",
-        "RC",
-        "USER",
-        "SESSION",
-        "JOBS",
-        "OUTCOMES",
-        "COMMAND",
-    )
-    rows = [header]
+def running_on(state: str, host: str | None) -> str:
+    """*state*, naming the host when it is ``running`` on another: only there can it be seen
+    to have stopped."""
+    if state == "running" and (elsewhere := other_host(host)):
+        return f"running on {elsewhere}"
+    return state
+
+
+HISTORY_HEADER = (
+    "STARTED",
+    "DURATION",
+    "OPERATION",
+    "STATE",
+    "RC",
+    "USER",
+    "SESSION",
+    "JOBS",
+    "OUTCOMES",
+    "COMMAND",
+)
+
+
+def format_operation_history(
+    history: list[dict[str, Any]], workspace_dir: Path, *, width: int | None = None
+) -> str:
+    """One row per operation, then one per session its batches launched, indented under
+    the session that ran the batch, fitted to *width* (:func:`format_table`)."""
+    rows = [HISTORY_HEADER]
     for entry in history:
-        started = entry.get("started_on")
-        duration = entry.get("duration")
-        returncode = entry.get("returncode")
         sessions = entry["sessions"]
-        outcomes: Counter[str] = Counter()
+        rows.append(_history_row(entry, entry.get("command") or "-", sessions, workspace_dir))
         for session in sessions:
-            outcomes.update(session.get("outcomes") or {})
-        roots = [session.get("root_at_creation") for session in sessions]
-        rows.append(
-            (
-                started.replace("T", " ").split(".")[0] if started else "-",
-                str(datetime.timedelta(seconds=round(duration))) if duration is not None else "-",
-                entry.get("command") or "-",
-                entry["state"],
-                "-" if returncode is None else str(returncode),
-                (entry.get("environment") or {}).get("user") or "-",
-                ", ".join(session["name"] for session in sessions) or "-",
-                str(sum(session.get("job_count", 0) for session in sessions)) if sessions else "-",
-                ", ".join(f"{n} {name}" for name, n in sorted(outcomes.items())) or "-",
-                format_command(entry.get("argv") or [], str(workspace_dir), *roots),
-            )
-        )
-    return format_table(rows)
+            rows.extend(_launched_rows(session, "", workspace_dir))
+    cut = [HISTORY_HEADER.index(c) for c in ("COMMAND", "OUTCOMES", "USER", "SESSION")]
+    return format_table(rows, width=width, cut=cut)
+
+
+def _launched_rows(session: dict[str, Any], indent: str, workspace_dir: Path) -> list[tuple]:
+    rows = []
+    children = session["children"]
+    for i, child in enumerate(children):
+        last = i == len(children) - 1
+        operation = f"{indent}{'└─' if last else '├─'} {short_id(child['parent']['job'])}"
+        rows.append(_history_row(child, operation, [child], workspace_dir))
+        rows.extend(_launched_rows(child, indent + ("   " if last else "│  "), workspace_dir))
+    return rows
+
+
+def _history_row(
+    entry: dict[str, Any], operation: str, sessions: list[dict[str, Any]], workspace_dir: Path
+) -> tuple[str, ...]:
+    """The row of *entry*, an operation or a session, that ran *sessions*."""
+    started = entry.get("started_on")
+    duration = entry.get("duration")
+    returncode = entry.get("returncode")
+    who = entry.get("environment") or {}
+    outcomes: Counter[str] = Counter()
+    for session in sessions:
+        outcomes.update(session.get("outcomes") or {})
+    roots = [session.get("root_at_creation") for session in sessions]
+    return (
+        started.replace("T", " ").split(".")[0] if started else "-",
+        str(datetime.timedelta(seconds=round(duration))) if duration is not None else "-",
+        operation,
+        running_on(entry["state"], who.get("host")),
+        "-" if returncode is None else str(returncode),
+        who.get("user") or "-",
+        ", ".join(session["name"] for session in sessions) or "-",
+        str(sum(session.get("job_count", 0) for session in sessions))
+        if sessions
+        else str(entry.get("jobs", "-")),
+        ", ".join(f"{n} {name}" for name, n in sorted(outcomes.items())) or "-",
+        format_command(entry.get("argv") or [], str(workspace_dir), *roots),
+    )
 
 
 def grep(workspace: "Workspace", args: argparse.Namespace) -> int:

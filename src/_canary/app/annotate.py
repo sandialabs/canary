@@ -97,7 +97,8 @@ def annotate(options: AnnotateOptions, workspace: Workspace | None = None) -> li
     if options.job is None:
         return annotate_this_job(options)
     workspace = workspace or Workspace.load()
-    with workspace.operation("annotate"):
+    with workspace.operation("annotate") as op:
+        op["jobs"] = 1
         return annotate_run(options, workspace)
 
 

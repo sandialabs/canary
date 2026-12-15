@@ -626,6 +626,7 @@ def session_summary(workspace: Workspace, session: dict[str, Any]) -> dict[str, 
         "returncode",
         "error",
         "argv",
+        "environment",
     )
     return {
         **{key: session[key] for key in keys},

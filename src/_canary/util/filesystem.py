@@ -299,6 +299,11 @@ def gethost() -> str:
 getnode = gethost
 
 
+def other_host(host: str | None) -> str | None:
+    """*host*, if it names a host other than this one."""
+    return host if host and host != gethost() else None
+
+
 def gettempdir(user: bool = False, suffix: str | None = None) -> str:
     """Get the name of the system's preferred temporary directory. If `user`
     is given, postfix the directory with the user name"""

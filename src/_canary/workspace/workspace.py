@@ -474,8 +474,9 @@ class Workspace:
     @contextlib.contextmanager
     def operation(self, command: str) -> Generator[dict[str, Any], None, None]:
         """Journal the block as an operation of *command*: an ``op.begin`` record now and an
-        ``op.end`` when the block ends, with the ``returncode`` the block sets in the dict
-        it is given (0 by default), or 1 and the error if it raised.  A session prepared in
+        ``op.end`` when the block ends, with what the block sets in the dict it is given:
+        the ``returncode`` (0 by default, or 1 and the error if it raised) and, for one that
+        acts on jobs without a session of its own, the number of ``jobs``.  A session prepared in
         the block names the operation as its ``op``.  Within another operation of this
         workspace the block is part of that one.
 
@@ -607,9 +608,44 @@ class Workspace:
                 logger.warning(f"Failed to close session {name}", exc_info=True)
         return closed
 
-    def _close_operation(self, name: str) -> bool:
+    def close_session(self, name: str) -> list[str]:
+        """End the session *name*, left running by a canary on another host that the caller
+        says has exited, as :meth:`close_dead_sessions` would on that host: the sessions its
+        batches launched and the operation that prepared it are ended with it, and the files
+        their writers on other hosts left in ``inflight/`` are packed.  Refused while a
+        canary on this host writes one of them.  Returns the names of what was closed.
+
+        What the canary writes if it was still running outranks the interruption, but its
+        files are no longer packed.
+        """
+        from ..util import journal
+
+        sessions = {session["name"]: session for session in self.db.get_sessions()}
+        found = sessions.get(name)
+        if found is None:
+            raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
+        if found["state"] != "running":
+            raise ValueError(f"{name}: the session is not running")
+        names = [name]
+        for session in sessions.values():  # by start: a parent before its children
+            if (launcher := session["parent"]) and launcher["session"] in names:
+                if session["state"] == "running":
+                    names.append(session["name"])
+        op = found["op"]
+        for shard in [*names, *([op] if op else [])]:
+            if not all(journal.writer_gone(file) for file in self._written_here(shard)):
+                raise ValueError(f"{shard}: a canary on this host is writing it")
+        host = found["environment"].get("host") or "another host"
+        reason = f"canary on {host} exited before the session ended"
+        with self.operation("reindex"):
+            closed = [n for n in names if self._close(n, reason, other_hosts=True)]
+            if op and self._close_operation(op, other_hosts=True):
+                closed.append(op)
+        return closed
+
+    def _close_operation(self, name: str, *, other_hosts: bool = False) -> bool:
         """End the operation *name* with no return code, unless it ended, and move its
-        files to ``completed/``."""
+        files to ``completed/``, with *other_hosts* those of writers on other hosts too."""
         from ..core import jobjournal
         from ..core import jobrecords
         from ..persistence.journal_index import JournalIndex
@@ -627,25 +663,26 @@ class Workspace:
             jobjournal.append(jobjournal.writer(self.journal_dir), [record])
             jobjournal.close(name)
             logger.info(f"Closed operation {name}: {reason}")
-        JournalIndex(self.db.path, self.journal_dir).finish_session(name)
+        JournalIndex(self.db.path, self.journal_dir).finish_session(name, other_hosts=other_hosts)
         return not ended
 
     def _running(self, name: str) -> bool:
         found = self.db.get_session(name)
         return found is not None and (found["state"].get("phase") or "running") == "running"
 
+    def _written_here(self, shard: str) -> list[str]:
+        """The names of *shard*'s files in ``inflight/`` whose writer is on this host."""
+        from ..util import journal
+
+        here = journal.host_id() + journal.SEP
+        files = journal.files(self.journal_dir, journal.INFLIGHT, shard)
+        return [path.name for path in files if path.name.startswith(here)]
+
     def _close_if_dead(self, name: str) -> bool:
-        from ..core import jobjournal
-        from ..persistence.journal_index import JournalIndex
         from ..util import journal
         from .session import crash
 
-        here = journal.host_id() + journal.SEP
-        mine = [
-            path.name
-            for path in journal.files(self.journal_dir, journal.INFLIGHT, name)
-            if path.name.startswith(here)
-        ]
+        mine = self._written_here(name)
         if not mine or not all(journal.writer_gone(file) for file in mine):
             return False
         if journal.is_operation(name):
@@ -656,16 +693,24 @@ class Workspace:
             return False
         if (parent := self.db.session_parent(name)) and self._running(parent["session"]):
             return False
+        return self._close(name, reason)
+
+    def _close(self, name: str, reason: str, *, other_hosts: bool = False) -> bool:
+        """Interrupt the unfinished jobs of the session *name*, mark it crashed for *reason*
+        and pack it; return whether this closed it (another closer may have)."""
+        from ..core import jobjournal
+        from ..persistence.journal_index import JournalIndex
+        from .session import crash
+
         n = self.db.reconcile_running_jobs(name, outcome="INTERRUPTED", reason=reason)
-        closed = crash(self.db, self.sessions_dir / name, reason)  # not if another closer did
+        closed = crash(self.db, self.sessions_dir / name, reason)
         if closed:
             self.seal([name])
         jobjournal.close(name)
-        JournalIndex(self.db.path, self.journal_dir).finish_session(name)
-        if not closed:
-            return False
-        logger.info(f"Closed session {name}: {reason}; {n} unfinished job(s) INTERRUPTED")
-        return True
+        JournalIndex(self.db.path, self.journal_dir).finish_session(name, other_hosts=other_hosts)
+        if closed:
+            logger.info(f"Closed session {name}: {reason}; {n} unfinished job(s) INTERRUPTED")
+        return closed
 
     def _unlink_upstreams_in(self, name: str) -> None:
         """Remove the links other sessions hold to upstreams in removed session *name*.

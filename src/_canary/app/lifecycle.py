@@ -30,6 +30,7 @@ from typing import Any
 
 from .. import config
 from ..config import config as config_mod
+from ..core.job import JOB_ID_ENV
 
 
 @dataclasses.dataclass
@@ -143,8 +144,11 @@ def start(ctx: Context, plugin_options: Any = None) -> None:
     *plugin_options*, an object with an attribute per option (the parsed command line),
     is what ``config.getoption`` answers plugins reading the options they registered.
     """
+    from ..engine import engine
+
     if plugin_options is not None:
         config.set_options(plugin_options)
+    engine.ran_session = False
     config.pluginmanager.hook.canary_configure(config=config)
     ctx.started = True
 
@@ -153,13 +157,17 @@ def shutdown(ctx: Context) -> None:
     """Run the plugins' ``canary_finish`` if :func:`start` ran, and change back to the
     invocation directory.
 
-    ``canary_finish`` ends the run the user started, so it does not run in a process that
-    was resumed (an HPC batch, a Flux job).
+    ``canary_finish`` ends what the user ran, so it does not run in a process that was
+    resumed (a batch), nor in a helper of a job (``canary annotate`` in a test).  A canary a
+    job starts that runs a session of its own is not a helper.
     """
+    from ..engine import engine
+
     try:
         if ctx.started:
             ctx.started = False
-            if not ctx.resumed:
+            in_job = JOB_ID_ENV in os.environ and not engine.ran_session
+            if not ctx.resumed and not in_job:
                 config.pluginmanager.hook.canary_finish(config=config)
     finally:
         # The module-level invocation directory if loading the configuration failed:

@@ -27,10 +27,24 @@ class Reindex(CanarySubcommand):
     group = "workspace"
     description = "Rebuild the workspace's index of job state from its journal"
 
+    def setup_parser(self, parser: "Parser") -> None:
+        parser.add_argument(
+            "--close",
+            metavar="SESSION",
+            help="Instead of rebuilding, end SESSION, which a canary on another host left "
+            "running when it exited: its unfinished jobs become INTERRUPTED, as do those of "
+            "the sessions its batches launched.  Only the host that ran a canary can see "
+            "it exit, so this is left to you",
+        )
+
     def execute(self, args: "argparse.Namespace") -> int:
         from ..workspace.workspace import Workspace
 
         workspace = Workspace.load()
+        if args.close:
+            for name in workspace.close_session(args.close):
+                print(f"Closed {name}")
+            return 0
         start = time.monotonic()
         try:
             result = workspace.reindex()

@@ -154,7 +154,8 @@ def operation_history(ws: Workspace) -> list[dict[str, Any]]:
     """Every operation of *ws* in the order it started (see
     :meth:`~_canary.persistence.database.WorkspaceDatabase.get_operations`), with its
     ``duration`` in seconds and each session it prepared as a :func:`session_summary` with
-    its ``state``; a session removed since is left out.
+    its ``state``, ``duration`` and, as ``children``, the sessions its jobs (batches)
+    launched, in turn; a session removed since is left out.
 
     A session no job launched and no operation the index holds prepared (one made through
     the engine directly, or whose operation failed to journal) is listed as an operation of
@@ -162,17 +163,26 @@ def operation_history(ws: Workspace) -> list[dict[str, Any]]:
     """
     history: list[dict[str, Any]] = ws.db.get_operations()
     prepared: dict[str | None, list[dict[str, Any]]] = {op["op"]: [] for op in history}
-    for session in _sessions(ws):
-        summary = session_summary(ws, session) | {"state": session["state"]}
-        if session["op"] in prepared:
+    sessions = _sessions(ws)
+    summaries: dict[str, dict[str, Any]] = {
+        session["name"]: session_summary(ws, session) | {"state": session["state"], "children": []}
+        for session in sessions
+    }
+    for session in sessions:
+        summary = summaries[session["name"]]
+        if launcher := session["parent"]:
+            if launcher["session"] in summaries:
+                summaries[launcher["session"]]["children"].append(summary)
+        elif session["op"] in prepared:
             prepared[session["op"]].append(summary)
-        elif session["parent"] is None:
+        else:
             keys = ("started_on", "finished_on", "returncode", "error", "argv", "state")
             fields = {key: session[key] for key in keys}
+            fields["environment"] = session["environment"]
             history.append({"op": None, "command": None, **fields, "sessions": [summary]})
     for op in history:
         op.setdefault("sessions", prepared.get(op["op"], []))
-    for entry in history:
+    for entry in [*history, *summaries.values()]:
         started, finished = entry.get("started_on"), entry.get("finished_on")
         entry["duration"] = (
             (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()

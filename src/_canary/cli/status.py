@@ -17,6 +17,7 @@ from ..core.status import Status as _Status
 from ..plugins.hookspec import hookimpl
 from ..util import glyphs
 from ..util import logging
+from ..util.filesystem import other_host
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -173,7 +174,7 @@ class Status(CanarySubcommand):
         if getattr(args, "output_json", False):
             self.print_json(attach_options(db, db.get_results(meta=args.meta)), args)
             return 0
-        results = attach_options(db, db.get_results(summary=True, meta=args.meta))
+        results = attach_hosts(db, attach_options(db, db.get_results(summary=True, meta=args.meta)))
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)
@@ -417,6 +418,16 @@ def attach_options(db: Any, results: dict[str, dict[str, Any]]) -> dict[str, dic
     return results
 
 
+def attach_hosts(db: Any, results: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Give each of *results*' running rows the ``host`` its session runs on, if another."""
+    running = [row for row in results.values() if row["state"].is_running()]
+    if running:
+        hosts = db.session_hosts({row["session"] for row in running})
+        for row in running:
+            row["host"] = other_host(hosts.get(row["session"]))
+    return results
+
+
 def display_name(row: dict[str, Any]) -> str:
     """The job's name, followed by the options it was generated with: ``check +big``.
 
@@ -461,7 +472,9 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
         state: JobState = row["state"]
         status: _Status = row["status"]
         if state.is_running() and status.is_unset():
-            return "[cyan]RUNNING[/cyan]"
+            # Only on its host can a job be seen to have stopped.
+            where = f" on {host}" if (host := row.get("host")) else ""
+            return f"[cyan]RUNNING{where}[/cyan]"
         return status.display_name(style="rich")
     elif attr == "status_reason":
         return row["status"].reason or ""

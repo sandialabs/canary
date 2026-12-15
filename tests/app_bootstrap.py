@@ -89,6 +89,32 @@ def test_a_resumed_process_leaves_canary_finish_to_the_canary_the_user_ran(tmp_p
     assert not (tmp_path / "finished").exists()
 
 
+def test_a_canary_a_job_runs_leaves_canary_finish_to_the_canary_the_user_ran(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANARY_JOB_ID", "abc")
+    (tmp_path / "canaryhooks.py").write_text(HOOKS)
+    with config.override():
+        ctx = app.bootstrap(app.BootstrapOptions())
+        app.start(ctx)
+        app.shutdown(ctx)
+    assert (tmp_path / "configured").exists()
+    assert not (tmp_path / "finished").exists()
+
+
+def test_a_canary_a_job_runs_that_runs_a_session_runs_canary_finish(tmp_path, monkeypatch):
+    from _canary.engine import engine
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANARY_JOB_ID", "abc")
+    (tmp_path / "canaryhooks.py").write_text(HOOKS)
+    with config.override():
+        ctx = app.bootstrap(app.BootstrapOptions())
+        app.start(ctx)
+        monkeypatch.setattr(engine, "ran_session", True)
+        app.shutdown(ctx)
+    assert (tmp_path / "finished").exists()
+
+
 def test_a_missing_cwd_is_an_error(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with config.override(), pytest.raises(ValueError, match="cannot change to 'nowhere'"):

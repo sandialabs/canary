@@ -88,7 +88,7 @@ item: per generator, per spec or per job.
      canary_runtest_finish                job.finish(), plugin post-processing
    canary_runtests_finish
    canary_sessionfinish                   console summary, report plugins' files
-   canary_finish                          lifecycle.shutdown, unless resumed
+   canary_finish                          lifecycle.shutdown; not in a batch or job helper
 
 Per-job hooks run in the job's own process (see :doc:`/developer/executor`). Results
 reach the parent only through the job's events and its saved lock file.

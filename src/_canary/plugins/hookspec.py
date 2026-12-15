@@ -393,7 +393,9 @@ def canary_skills() -> dict[str, Any] | None:
 
 @hookspec
 def canary_finish(config: "CanaryConfig") -> None:
-    """Called after a session completes to allow plugins to release resources.
+    """Called when the canary command the user ran ends, whatever it was, after
+    ``canary_configure``, to allow plugins to release resources.  Not called in a batch, nor
+    in a canary a job runs that runs no session (``canary annotate`` in a test).
 
     Use this hook to close file handles, flush caches, disconnect from external
     services, or perform any other cleanup that must happen at the end of a run.

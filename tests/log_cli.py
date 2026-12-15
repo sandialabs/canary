@@ -127,7 +127,7 @@ def test_log_without_a_job_lists_operations_in_the_order_they_started(sessions):
     (session,) = first["sessions"]
     assert session["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
     assert second["sessions"][0]["outcomes"] == {"FAILED": 1}
-    assert third["sessions"] == []
+    assert third["sessions"] == [] and third["jobs"] == 1
     assert first["argv"][1:] == ["run", "-w", "."]
     assert second["argv"][1:] == ["run", "--only", "failed", "."]
 
@@ -159,3 +159,16 @@ def test_log_without_sessions(tmp_path):
     run = canary(tmp_path, "log")
     assert run.returncode == 0 and run.stdout.startswith("No operations in ")
     assert json.loads(canary(tmp_path, "log", "--json").stdout) == []
+
+
+def test_a_table_too_wide_cuts_the_columns_named_in_order():
+    from _canary.cli.log import format_table
+
+    rows = [("A", "OUTCOMES", "COMMAND"), ("x", "1 FAILED, 2 SUCCESS", "canary run -w ./examples")]
+    assert format_table(rows).splitlines()[1] == "x  1 FAILED, 2 SUCCESS  canary run -w ./examples"
+    cut = [2, 1]
+    assert (
+        format_table(rows, width=40, cut=cut).splitlines()[1]
+        == "x  1 FAILED, 2 SUCCESS  canary run -w .…"
+    )
+    assert format_table(rows, width=30, cut=cut).splitlines()[1] == "x  1 FAILED, 2 SUCCE…  canary…"

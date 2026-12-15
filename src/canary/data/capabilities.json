@@ -61,7 +61,7 @@
           },
           {
             "name": "persistence",
-            "description": "Job lock files, session lock files, artifacts, logs, and a SQLite index persist execution state."
+            "description": "An append-only journal holds job and session state; the SQLite index is folded from it and rebuilt by canary reindex, and testcase.lock and session.lock are rendered from it. Artifacts and logs are the jobs' own files."
           }
         ],
         "important_distinction": "Canary core does not parse every supported job-definition format. Generators own input formats; Canary core owns execution of Jobs."
@@ -141,9 +141,9 @@
       "layout": {
         ".canary/var/lib/workspace.sqlite3": "SQLite index/result/state store.",
         ".canary/var/lib/journal": "The append-only journal the index is folded from.",
-        ".canary/sessions/<session>/session.lock": "Session manifest and session-level state.",
+        ".canary/sessions/<session>/session.lock": "Session manifest and session-level state, rendered from the index.",
         ".canary/sessions/<session>/<job-path>/testcase.lock": "The job and its run, written when it is set up and when it ends; a view of the journal, which canary does not read to learn state.",
-        ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock": "An HPC batch's job (a meta job: never reported, its jobs are); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
+        ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock": "An HPC or dist batch's job (a meta job: never reported, its jobs are); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
         ".canary/var/log": "JSON log files.",
         ".canary/var/cache": "Caches that may be deleted: the job timing history.",
         ".canary/etc/config.json": "Workspace configuration.",
@@ -153,7 +153,10 @@
       "commands": {
         "init": "canary init",
         "remove": "canary rm PATH",
-        "info": "canary info"
+        "info": "canary info",
+        "reindex": "canary reindex",
+        "close": "canary reindex --close SESSION",
+        "verify": "canary verify"
       }
     },
     "jobs": {
@@ -194,7 +197,7 @@
         "finish_hook": "canary_sessionfinish(session)",
         "run": "Engine.execute (_canary.engine.engine.Engine) runs a prepared Session: it builds a Runner for the runnable jobs and invokes canary_runtests."
       },
-      "latest": "The workspace refs/latest file points to the latest session directory."
+      "latest": "The session that finished last, as the index records it (Workspace.latest_session()); -s latest names it."
     },
     "resources": {
       "summary": "Canary uses a topology-aware ResourcePool to prevent oversubscription and to assign runtime resource IDs to jobs.",

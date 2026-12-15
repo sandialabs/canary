@@ -65,7 +65,14 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
     journaled.  Returns the number of jobs whose hook raised.
     """
     workspace = workspace or Workspace.load()
+    with workspace.operation("runhook") as op:
+        op["returncode"] = failures = _run_finish_hook(workspace, options, op)
+    return failures
+
+
+def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str, Any]) -> int:
     jobs = _resolve_hook_jobs(workspace, _request(options.items), options)
+    op["jobs"] = len(jobs)
     if not jobs:
         logger.warning(f"No jobs selected for {FINISH}")
         return 0
@@ -94,7 +101,14 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
 def run_sessionfinish_hook(session: str = "latest", workspace: Workspace | None = None) -> int:
     """Run ``canary_sessionfinish`` on the stored *session*; 1 if the hook raised."""
     workspace = workspace or Workspace.load()
+    with workspace.operation("runhook") as op:
+        op["returncode"] = returncode = _run_sessionfinish_hook(workspace, session, op)
+    return returncode
+
+
+def _run_sessionfinish_hook(workspace: Workspace, session: str, op: dict[str, Any]) -> int:
     stored = _load_stored_session(workspace, session)
+    op["jobs"] = len(stored.jobs)
     logger.info(f"[bold]Running hook[/] {SESSIONFINISH} on session {stored.name}")
     try:
         config.pluginmanager.hook.canary_sessionfinish(session=stored)
