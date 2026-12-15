@@ -7,18 +7,35 @@
 Canary
 ======
 
-Canary finds your tests, works out how they depend on each other and what resources
-they need, runs them as fast as your hardware allows, and tells you what happened.
-The same tool runs a handful of tests on a laptop and thousands of jobs across an HPC
-allocation.
+Jobs have dependencies. Hardware has limits. Canary handles both.
+-----------------------------------------------------------------
 
-A test is an ordinary script.  This one runs three times, on one, two, and four CPUs:
+Canary runs tests, simulations, parameter sweeps, and analysis jobs. It tracks
+dependencies, schedules work around available CPUs, GPUs, and nodes, and keeps
+the results. The same tool runs a few jobs on your laptop or thousands across
+an HPC allocation.
+
+.. button-ref:: /start/getting-started
+   :color: primary
+
+   Get started
+
+.. button-ref:: /start/tutorial/index
+   :color: secondary
+   :outline:
+
+   Follow the tutorial
+
+One script. Three runs.
+-----------------------
+
+A job is an ordinary script. This test runs three times, on one, two, and four
+CPUs. Canary schedules each run when the CPUs it needs are available.
 
 .. code-block:: python
 
    import canary_pyt
 
-   canary_pyt.directives.keywords("fast")
    canary_pyt.directives.parameterize("cpus", [1, 2, 4])
 
 
@@ -29,10 +46,13 @@ A test is an ordinary script.  This one runs three times, on one, two, and four 
    if __name__ == "__main__":
        test()
 
+Install Canary and try the examples:
+
 .. code-block:: console
 
    $ python3 -m pip install canary-wm
-   $ canary run ./tests
+   $ canary fetch examples
+   $ canary run ./examples
    $ canary status
 
 .. toctree::
@@ -52,40 +72,41 @@ Why Canary
 .. grid:: 1 2 3 3
    :gutter: 2
 
-   .. grid-item-card:: Tests are Python
+   .. grid-item-card:: Start with a script
 
-      A ``.pyt`` test is a Python script with a few directives at the top.  Setup,
-      checking, and analysis use whatever Python you already know.  Existing
-      ``.vvt`` and CTest suites run unchanged.
+      A ``.pyt`` file is a Python script with a few directives at the top.
+      Setup, execution, and analysis use whatever Python you already know.
+      Existing ``.vvt`` and CTest suites run unchanged.
 
    .. grid-item-card:: Built for HPC
 
-      CPUs, GPUs, and nodes are real resources, and Canary packs jobs onto them.  Run
-      directly, submit batches through Slurm, PBS, or Flux, or spread work over a
-      pool of machines.
+      Tell Canary what each job needs, and it fits the work onto available
+      CPUs, GPUs, and nodes. Run directly, submit batches through Slurm, PBS,
+      or Flux, or spread work over a pool of machines.
 
    .. grid-item-card:: Sweeps and pipelines
 
-      One file can expand into a full parameter study, with analysis jobs that wait
-      for the runs they need.  A job doesn't have to be a test: simulations and
-      post-processing steps run the same way.
+      Expand one script into a parameter study. Connect simulations, checks,
+      and post-processing through dependencies so each job waits for the
+      work it needs.
 
    .. grid-item-card:: Results that last
 
-      Every run is kept in a workspace with a results database.  Ask what failed last
-      time, which jobs got slower, or what a solver reported, and rerun only what
-      didn't pass.
+      Every run is kept in a workspace with a results database. Ask what
+      failed last time, which jobs got slower, or what a solver reported,
+      and rerun only what didn't pass.
 
-   .. grid-item-card:: Fits your toolchain
+   .. grid-item-card:: Built for testing, too
 
-      Run CTest suites from CMake builds, post results to CDash and GitLab merge
-      requests, and write JUnit, HTML, Markdown, or JSON reports for CI.
+      Canary began as a test runner. Run CTest suites from CMake builds,
+      post results to CDash and GitLab merge requests, and write JUnit,
+      HTML, Markdown, or JSON reports for CI.
 
    .. grid-item-card:: Ready for agents
 
-      Every command has structured output, a workspace can serve requests to other
-      programs, and ``canary agent bootstrap`` sets up coding agents to use Canary
-      the way you would.
+      Every command has structured output, and a workspace can serve requests
+      from other programs. Use ``canary agent bootstrap`` to set up coding
+      agents to work with Canary.
 
 Find your way
 -------------
