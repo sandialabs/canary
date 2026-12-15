@@ -92,6 +92,7 @@ Breaking changes:
   `CANARY_GPU_IDS` and the other ids are canary's: they no longer copy
   `CUDA_VISIBLE_DEVICES` and say nothing of the devices Flux chose.  `--exec-prefix` must
   be visible on the allocation's nodes, since the job is set up where canary runs.
+  `canary flux run` no longer needs Flux's Python bindings.
 - **`canary exec` is removed.**  To see what a hook logs while jobs run, use
   `canary log --events`.
 - **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**

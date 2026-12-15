@@ -60,7 +60,12 @@ The supported schedulers are:
 
 * ``shell``, which runs each batch in a subprocess of the current shell
 * `slurm <https://slurm.schedmd.com/overview.html>`_
-* `flux <https://flux-framework.readthedocs.io>`_
+* `flux <https://flux-framework.readthedocs.io>`_, as ``flux`` (or ``flux:py``), which
+  submits through Flux's Python bindings, or ``flux:sh``, which runs the ``flux`` command
+  and checks on each batch every 15 seconds.  The bindings are built for the Python Flux
+  was built with: ``flux:py`` needs Canary to run on that Python version, with Flux's
+  Python directory (``flux env printenv PYTHONPATH``) on ``PYTHONPATH`` and the ``cffi``
+  and ``ply`` packages installed.  ``flux:sh`` works from any Python.
 * ``pbs``
 
 Canary sends the submit arguments to the scheduler unchanged, so use that scheduler's

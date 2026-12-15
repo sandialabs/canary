@@ -9,7 +9,8 @@ Running jobs inside a Flux allocation
 
 ``canary flux run`` requests one allocation from Flux and submits every selected job
 inside it as its own Flux job.  Use it on a system where Flux is the resource manager and
-you want each job to be visible to Flux individually, with Flux timing recorded for each.
+you want each job to be visible to Flux individually.  It runs the ``flux`` command and
+does not need Flux's Python bindings.
 To pack many jobs into fewer scheduler submissions, use :doc:`/running/hpc/index` with
 ``--backend=flux`` instead.
 

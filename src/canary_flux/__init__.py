@@ -135,7 +135,9 @@ class FluxConductor:
         """
         import hpc_connect
 
-        backend = hpc_connect.get_backend("flux")
+        # The shell backend asks the flux command, so canary's Python need not be able to
+        # import Flux's bindings, which are built for the Python Flux was built with.
+        backend = hpc_connect.get_backend("flux:sh")
         resources_per_node = _flux_resources_per_node(backend)
         nodes: list[dict[str, Any]] = []
         node_count: int = int(config.getoption("flux_nodes") or backend.node_count)
