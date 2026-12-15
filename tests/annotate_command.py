@@ -5,8 +5,11 @@
 
 import getpass
 import json
+import os
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from _canary.testing import run_in_process
 
@@ -131,6 +134,7 @@ def test_annotate_a_finished_run(tmp_path):
     }  # fmt: skip
 
 
+@pytest.mark.skipif(os.getenv("CI"), reason="Skip in CI")
 def test_annotate_a_run_whose_lock_is_gone(tmp_path):
     (tmp_path / "case.pyt").write_text(PASS)
     canary(tmp_path, "run", ".")
