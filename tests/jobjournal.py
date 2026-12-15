@@ -112,19 +112,6 @@ def test_an_ended_session_is_one_pack(tmp_path):
     assert pack.name.startswith(f"{session}~pack-")
 
 
-def test_removing_a_session_removes_its_journal(tmp_path):
-    (tmp_path / "job.pyt").write_text(JOB)
-    canary(tmp_path, "run", "-w", ".")
-    canary(tmp_path, "run", "--only", "failed", ".")
-    root = tmp_path / ".canary"
-    first, second = sessions(root / "var/lib/journal", "completed")
-    run = canary(tmp_path, "rm", "--session", first)
-    assert run.returncode == 0, run.stderr
-    assert sessions(root / "var/lib/journal", "completed") == [second]
-    rows = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal").rows(J.LATEST)
-    assert [column(J.LATEST, r, "session") for r in rows] == [second]
-
-
 TWICE = """\
 import canary
 

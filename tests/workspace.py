@@ -872,7 +872,7 @@ def test_rm_cleans_stale_tombstones(chdir_tmp, monkeypatch):
 
     monkeypatch.setattr(_workspace_module, "async_rmtree", fake_async_rmtree)
 
-    rc = RemoveWorkspace().execute(argparse.Namespace(rm_path=str(chdir_tmp), rm_sessions=None))
+    rc = RemoveWorkspace().execute(argparse.Namespace(rm_path=str(chdir_tmp), rm_session=None))
 
     assert rc == 0
     assert not ws.root.exists()
@@ -886,7 +886,7 @@ def test_rm_command_rejects_missing_path(chdir_tmp):
 
     ws = Workspace.create(chdir_tmp)
     rc = RemoveWorkspace().execute(
-        argparse.Namespace(rm_path=str(chdir_tmp / "nope"), rm_sessions=None)
+        argparse.Namespace(rm_path=str(chdir_tmp / "nope"), rm_session=None)
     )
     assert rc == 1
     assert ws.root.exists()

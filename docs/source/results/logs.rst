@@ -54,7 +54,7 @@ History
 -------
 
 Without a job, ``canary log`` lists what changed the workspace, in the order it started:
-each ``run``, ``rm``, ``rebaseline``, ``annotate``, ``select``, ``reindex`` and ``runhook``.  For each it
+each ``run``, ``rebaseline``, ``annotate``, ``select``, ``reindex`` and ``runhook``.  For each it
 shows when it started, how long it took, whether it is ``running``, ``finished`` or
 ``interrupted`` (its canary exited before it ended), its return code, who ran it, the
 command, and for a run its session and the outcomes of the session's jobs, or for another

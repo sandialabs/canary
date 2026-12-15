@@ -4,6 +4,10 @@
 
 Breaking changes:
 
+- **`canary rm --session` is removed.**  A session stays in the workspace's history: a later
+  job may depend on what it ran, by result and by the files in its directory, and removing
+  it left that job's rerun without its upstream.  The option now exits 1 saying so.  Rerun a
+  job to supersede its run; `canary rm` still removes the whole workspace.
 - **The workspace follows the Linux filesystem hierarchy, and a canary reads only a
   workspace of its own layout.**  `config.json` is `etc/config.json`; the journal,
   `workspace.sqlite3` and the registered view are in `var/lib/`; the timing history
@@ -20,7 +24,7 @@ Breaking changes:
   job's lock shows its allocation freed.  An asset copied or linked to `testcase.lock` or
   `.canary` in the job's directory breaks the job.
 - **`canary log` without a job lists what changed the workspace** in the order it started:
-  each `run`, `rm`, `rebaseline`, `annotate`, `select`, `reindex` and `runhook`, with when it
+  each `run`, `rebaseline`, `annotate`, `select`, `reindex` and `runhook`, with when it
   started, how long it took, its state (`running`, `finished`, or `interrupted` when its
   canary exited before it ended), return code, user and command, and for a run its session
   and the outcomes of its jobs.  `--tail N` shows the last `N` and `--json` prints
@@ -113,8 +117,8 @@ Other changes:
 - **`canary log` lists the sessions a run's batches launched,** indented under the run
   with the batch's id, and on a narrow terminal cuts the command, outcomes, user and
   session to fit.  `canary runhook` is listed with the operations, and `rebaseline`,
-  `annotate`, `runhook` and `rm --session` give the number of jobs they acted on.  `--json` gives each session its `children`, `host`, `user` and
-  `duration`.
+  `annotate` and `runhook` give the number of jobs they acted on.  `--json` gives each
+  session its `children`, `environment` and `duration`.
 - **canary reads sessions from the index, not `session.lock`.**  `latest` no longer reads
   every session's lock, nor `status --json` a lock per job.  `canary runhook
   canary_sessionfinish` replays the session's own jobs, command and environment, which it
@@ -162,7 +166,7 @@ Other changes:
   HTML report read job state from that index, through the views `job_results` and
   `job_latest_results`, which have the columns of `results`; the first command run in an
   existing workspace adds its earlier results to the journal.  `testcase.lock` is still
-  written.  `canary rm --session` removes the session's journal.  The result spool
+  written.  The result spool
   (`.canary/var/spool`) and the thread that drained it are gone.  A canary run started inside a job of another workspace journals into its own workspace.
 - **`add_canary_test(... NO_DEFAULT_LINK)` and `add_parallel_canary_test(... NO_DEFAULT_LINK)`
   no longer link the program.**  `Canary.cmake` tested `NO_DEFAULT_LINK` rather than the

@@ -541,25 +541,6 @@ class Workspace:
         if records:
             jobjournal.append(jobjournal.writer(self.journal_dir), records)
 
-    def remove_session(self, name: str) -> int:
-        """Delete session *name*: its results and its directory.
-
-        Jobs the session ran fall back to their previous results, and the view is rebuilt
-        from them.  Returns the number of results removed.
-        """
-        session_dir = self.sessions_dir / name
-        if not session_dir.is_dir():
-            raise ValueError(f"{name!r}: no such session in {self.sessions_dir}")
-        what = f"remove session {name} from the workspace"
-        with inuse.removing(self.root, what=what), self.operation("rm"):
-            # First: readers read the index, so a failure must leave the session whole.
-            removed = self.db.delete_session(name)
-            force_remove(session_dir)
-            self._unlink_upstreams_in(name)
-            if self.latest_view() is not None:
-                self.rebuild_view()
-        return removed
-
     def reindex(self) -> "CatchUp":
         """Rebuild the index from the journal, then close the sessions left by a canary
         that exited.  Refused while a canary command uses the workspace: the rebuild holds the
@@ -711,24 +692,6 @@ class Workspace:
         if closed:
             logger.info(f"Closed session {name}: {reason}; {n} unfinished job(s) INTERRUPTED")
         return closed
-
-    def _unlink_upstreams_in(self, name: str) -> None:
-        """Remove the links other sessions hold to upstreams in removed session *name*.
-
-        A job rerun without its upstreams gets them linked into its session (see
-        ``link_upstreams_from_earlier_sessions``); with *name* gone they would dangle.
-        """
-        removed = self.sessions_dir / name
-        for dirpath, dirnames, filenames in os.walk(self.sessions_dir):
-            for entry in [*dirnames, *filenames]:
-                path = Path(dirpath) / entry
-                if not path.is_symlink():
-                    continue
-                target = Path(os.path.normpath(path.parent / os.readlink(path)))
-                if target.is_relative_to(removed):
-                    path.unlink()
-                    if entry in dirnames:
-                        dirnames.remove(entry)
 
     def rebuild_view(self, view_t: ViewSettings | None = None) -> None:
         if view_t is None:

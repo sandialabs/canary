@@ -123,18 +123,12 @@ terminals at once each leave their finished results reachable as ``latest`` in t
 Commands such as ``canary status`` and ``canary log`` use it when no session is
 requested.
 
-Removing a session
-------------------
+Sessions are not removed
+------------------------
 
-``canary rm --session NAME`` deletes one session: its directory and the results it
-recorded.  ``NAME`` is a session name, a unique prefix, or ``latest``, and the option
-can be repeated.  The jobs the session ran fall back to their previous results, and
-the ``TestResults`` view is rebuilt.  Like ``canary rm``, it refuses while another
-``canary`` command or the request server is using the workspace.
-
-.. code-block:: console
-
-   canary rm --session latest
+A session stays in the workspace's history: rerunning a job supersedes its earlier run,
+and ``canary rm`` removes the whole workspace.  A later job may depend on what an
+earlier session ran, by result and by the files in its directory.
 
 Session lifecycle
 -----------------
@@ -204,8 +198,6 @@ Commands that work on sessions
      - Show the status of the jobs in the latest session
    * - ``canary query session``, ``canary query sessions``
      - Read one session's record, or list all sessions
-   * - ``canary rm --session``
-     - Remove a session
    * - ``canary junit``, ``canary json``, ``canary html``, ``canary markdown``
      - Write a report of the latest result of every job
 

@@ -117,17 +117,6 @@ def test_a_name_finds_the_job_of_that_name_not_one_of_its_family(tmp_path):
     assert path.name == "rod"  # the analyze job, not rod.N=1 (also of family "rod")
 
 
-def test_removing_the_upstreams_session_removes_the_links_to_it(tmp_path):
-    root, env = rerun_workspace(tmp_path)
-    first, second = sorted((root / ".canary" / "sessions").iterdir())
-    run = canary(root, "rm", "--session", first.name, env=env)
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert not first.exists()
-    assert sorted(p.name for p in (second / "rod").iterdir()) == ["rod"]
-    status = canary(root, "status", env=env)
-    assert status.returncode == 0 and "1 passed" in status.stdout
-
-
 def test_rebaseline_the_sessions_directory(tmp_path):
     root, env = rerun_workspace(tmp_path)
     run = canary(root, "rebaseline", ".canary/sessions", env=env)

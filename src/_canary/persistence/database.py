@@ -1141,17 +1141,6 @@ class WorkspaceDatabase:
             self.connection.execute("DELETE FROM selections WHERE tag = ?", (tag,))
         return True
 
-    def delete_session(self, session: str) -> int:
-        """Remove *session*'s journal and its runs from the index; return how many runs.
-
-        A job's latest result is its newest remaining run, so the jobs *session* ran fall
-        back to their previous results.
-        """
-        from .journal_index import JournalIndex
-
-        self.catch_up()
-        return JournalIndex(self.path, self.journal_dir).remove_session(session)
-
     def reindex(self) -> "CatchUp":
         """Drop the index and fold the whole journal into it again."""
         from .journal_index import JournalIndex

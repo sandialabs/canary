@@ -59,8 +59,8 @@ class JobReconstructor:
         from ..core.jobspec_graph import make_spec_graph
 
         lookup: dict[str, Job] = {}
-        # Upstreams with no result (``canary rm --session`` removed their only run) are
-        # still needed as dependencies; they are not jobs with results, so not returned.
+        # Upstreams with no result are still needed as dependencies; they are not jobs
+        # with results, so not returned.
         unrun: dict[str, Job] = {}
         latest = self.db.get_results(ids, include_upstreams=True)
         specs = self.db.load_specs(ids, include_upstreams=True)

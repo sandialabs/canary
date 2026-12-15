@@ -37,44 +37,22 @@ class RemoveWorkspace(CanarySubcommand):
             "or the .canary directory itself) [default: .].  Parent directories are "
             "never searched.",
         )
-        parser.add_argument(
-            "--session",
-            dest="rm_sessions",
-            metavar="NAME",
-            action="append",
-            default=None,
-            help="Remove only this session (a name, unique prefix, or 'latest'; "
-            "repeatable).  Jobs it ran fall back to their previous results.",
-        )
+        parser.add_argument("--session", dest="rm_session", help=argparse.SUPPRESS)
 
     def execute(self, args: "argparse.Namespace") -> int:
         from ..workspace.workspace import Workspace
 
+        if args.rm_session is not None:
+            logger.error(
+                "canary rm --session was removed: a later job may depend on what a session "
+                "ran.  Rerun a job to supersede its run, or remove the whole workspace with "
+                "canary rm"
+            )
+            return 1
         path = Path(args.rm_path) if args.rm_path else Path(os.getcwd())
         if not path.exists():
             logger.error(f"{path}: no such file or directory")
             return 1
-        if args.rm_sessions:
-            return self.remove_sessions(path, args.rm_sessions)
         if p := Workspace.detach(start=path, cleanup_stale=True):
             logger.info(f"[bold]Removed[/] workspace at {p}")
-        return 0
-
-    @staticmethod
-    def remove_sessions(path: Path, sessions: list[str]) -> int:
-        from ..app.query_helpers import resolve_session_dir
-        from ..workspace.workspace import Workspace
-
-        root = Workspace.workspace_at(path)
-        if root is None:
-            logger.error(f"{path}: not a Canary workspace")
-            return 1
-        workspace = Workspace.load(start=root)
-        names = [resolve_session_dir(workspace, session).name for session in sessions]
-        with workspace.operation("rm") as op:
-            op["jobs"] = 0
-            for name in dict.fromkeys(names):
-                n = workspace.remove_session(name)
-                op["jobs"] += n
-                logger.info(f"[bold]Removed[/] session {name} ({n} result(s))")
         return 0

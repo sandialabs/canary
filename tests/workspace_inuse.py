@@ -303,3 +303,15 @@ def test_reindex_close_ends_the_session_named(tmp_path):
     assert f"Closed {name}" in cp.stdout
     lock = json.loads((workspace.sessions_dir / name / "session.lock").read_text())
     assert lock["state"] == "crashed" and "canary on elsewhere exited" in lock["error"]
+
+
+def test_rm_session_says_it_was_removed(tmp_path):
+    Workspace.create(tmp_path)
+    cp = subprocess.run(
+        [sys.executable, "-m", "canary", "rm", "--session", "latest"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert cp.returncode == 1 and "canary rm --session was removed" in cp.stderr
+    assert (tmp_path / ".canary").exists()

@@ -75,13 +75,14 @@ and ``canary status`` name the host of a session running elsewhere (the ``host``
 
 Any process may write into a session after it ended: ``canary annotate`` or a session
 that reruns an earlier session's jobs in place.  Its file is read like any other;
-``annotate`` and the rerunning session pack the session again.  ``canary rm --session``
-removes the session's journal and its rows in the index.
+``annotate`` and the rerunning session pack the session again.  A session is never removed
+from the journal, except by the engine, of a session it prepared and discarded before it
+ran.
 
 Operations
 ----------
 
-A command that changes the workspace (``run``, ``rm``, ``rebaseline``, ``annotate``,
+A command that changes the workspace (``run``, ``rebaseline``, ``annotate``,
 ``select``, ``reindex``, ``runhook``) is an operation
 (:meth:`~_canary.workspace.workspace.Workspace.operation`).  It writes ``op.begin`` when it
 starts and ``op.end`` when it ends, in a shard of its own named for when it started and its
