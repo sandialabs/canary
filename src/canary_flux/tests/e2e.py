@@ -46,10 +46,10 @@ import time
 
 import canary_pyt
 
-canary_pyt.directives.timeout(3)
+canary_pyt.directives.timeout(10)
 
 if __name__ == "__main__":
-    time.sleep(10)
+    time.sleep(25)
     pathlib.Path("not-cancelled").touch()
 """,
     # Keeps the allocation open past the time slow.pyt would have finished, had it not
@@ -62,7 +62,7 @@ import canary_pyt
 canary_pyt.directives.depends_on("slow", result="*")
 
 if __name__ == "__main__":
-    time.sleep(9)
+    time.sleep(18)
 """,
     "wide.pyt": """\
 import subprocess

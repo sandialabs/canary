@@ -28,8 +28,9 @@ Allocation time limit
 
 Job timeout
    Each job's timeout, as under ``canary run`` (the ``timeout`` directive and
-   ``--timeout TYPE=T`` for keywords, ``multiplier`` and ``all``), becomes the time limit of its
-   Flux job.
+   ``--timeout TYPE=T`` for keywords, ``multiplier`` and ``all``).  Canary times the job
+   out and reports it ``TIMEOUT``; its Flux job is given 60 seconds more, so that Flux ends
+   it only if Canary could not.
 
 ``T`` is a duration such as ``90`` (seconds), ``30m``, ``2h`` or ``1h30m``.
 

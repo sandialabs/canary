@@ -93,6 +93,10 @@ Breaking changes:
   `CUDA_VISIBLE_DEVICES` and say nothing of the devices Flux chose.  `--exec-prefix` must
   be visible on the allocation's nodes, since the job is set up where canary runs.
   `canary flux run` no longer needs Flux's Python bindings.
+  A job that times out or is interrupted is cancelled in Flux: SIGTERM goes to the
+  `flux run` client alone, since signalling its process group also killed its connection to
+  the allocation and left the job running.  Canary's timeout decides `TIMEOUT`; the job's
+  Flux limit is 60 seconds longer.
 - **`canary exec` is removed.**  To see what a hook logs while jobs run, use
   `canary log --events`.
 - **`CANARY_LEVEL` and `CANARY_LEVEL_OVERRIDE` are no longer read or set.**

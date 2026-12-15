@@ -4,16 +4,19 @@
 
 import argparse
 import math
+import subprocess
 import time
 from typing import TYPE_CHECKING
 from typing import Any
 
 import canary
 from _canary.core.error import TestSkipped
+from _canary.execution.launcher import MeasuredProcess
 from _canary.execution.launcher import SubprocessLauncher
 from _canary.execution.runtest import default_runtests
 from _canary.plugins.hookspec import hookimpl
 from _canary.plugins.user_execspace import add_exec_prefix_option
+from _canary.util import procutil
 from _canary.util.rich import bold
 from _canary.util.time import time_in_seconds
 
@@ -217,8 +220,9 @@ class FluxLauncher(SubprocessLauncher):
 
     def command(self, job: "canary.Job") -> list[str]:
         nodes = max(1, job.nodes)
-        # Rounded up, so canary times the job out before Flux kills it.
-        wall_limit = math.ceil(canary.config.timeout_multiplier() * job.timeout)
+        # Flux's limit is a backstop: with less margin, a loaded host lets Flux kill the
+        # job (exit 142) in the second canary would have timed it out.
+        wall_limit = math.ceil(canary.config.timeout_multiplier() * job.timeout) + 60
         if self.deadline is not None:
             remaining = math.floor(self.deadline - time.time())
             if remaining <= 0:
@@ -238,6 +242,18 @@ class FluxLauncher(SubprocessLauncher):
         args.append(f"--time-limit={wall_limit}s")
         args.extend(canary.config.getoption("flux_submit_args") or [])
         return [*args, "--", *super().command(job)]
+
+    def stop(self, mp: "MeasuredProcess") -> None:
+        # The flux run client cancels its job when it gets SIGTERM, but only if its
+        # connection to the allocation lives: over an ssh:// URI that is a child in its
+        # process group, so signalling the group first leaves the job running.
+        if mp.popen is not None:
+            try:
+                mp.popen.terminate()
+                mp.popen.wait(timeout=procutil.kill_grace_period())
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        mp.kill_tree()
 
 
 def allocation_queue_timeout() -> float:

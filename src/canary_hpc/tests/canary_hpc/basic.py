@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -727,6 +728,8 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         assert {entry["name"] for entry in json.loads(cp.stdout)} == names
 
         # The same jobs make the same batches, so each batch has two runs; --meta lists the later.
+        # Without the first run's timings, so they are batched as the first run batched them.
+        shutil.rmtree(".canary/var/cache/jobs", ignore_errors=True)
         first = {Path(d).parent.name for d in batch_dirs()}
         assert_success(hpc("run", "--only=all", "--batch-spec=count=2", "--scheduler=shell", "."))
         cp = status("--meta", "--json", capture_output=True, text=True)

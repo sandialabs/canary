@@ -141,8 +141,9 @@ the machine its job checks out of the pool server: its ``canary_runtests`` calls
 checkin, and the batch runs ``python3 -m canary_dist.exec``.  The Flux plugin's
 ``canary_runtests`` opens a Flux allocation and calls ``default_runtests`` inside it, and
 its ``canary_runtest_launcher`` gives each job a ``SubprocessLauncher`` whose ``command``
-wraps the job's in ``flux run``: the job is set up, journaled and finished in the worker
-as under ``canary run``.
+wraps the job's in ``flux run`` and whose ``stop`` sends SIGTERM to that client alone, so
+it can cancel the Flux job before its group is killed: the job is set up, journaled and
+finished in the worker as under ``canary run``.
 
 See also
 --------

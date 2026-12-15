@@ -381,7 +381,8 @@ def test_a_completed_file_once_read_is_not_stat_again(tmp_path, monkeypatch):
     statted = []
     monkeypatch.setattr(journal.Path, "stat", lambda p, **kw: statted.append(p) or stat(p, **kw))
     assert ix.catch_up().records == 0
-    assert statted == []
+    # Python 3.12's pathlib also stats the index's directory as it connects.
+    assert [p for p in statted if p.suffix == ".jsonl"] == []
 
 
 def test_a_file_written_into_an_ended_session_is_read(tmp_path):

@@ -73,6 +73,10 @@ class SubprocessLauncher(Launcher):
             raise RuntimeError(f"{job}: not command defined")
         return args
 
+    def stop(self, mp: "MeasuredProcess") -> None:
+        """Stop the job's command before it finished."""
+        mp.kill_tree()
+
     def run(self, job: "Job") -> int:
         logger.debug(f"Starting {job.display_name()} on pid {os.getpid()}")
         with self.context(job):
@@ -102,7 +106,7 @@ class SubprocessLauncher(Launcher):
 
                     if time.time() > deadline:
                         # kill whole process group (requires start_new_session=True)
-                        mp.kill_tree()
+                        self.stop(mp)
                         raise TestTimedOut(f"Test exceeded timeout of {wall_limit:.1f} s")
 
                     time.sleep(0.1)
@@ -114,7 +118,7 @@ class SubprocessLauncher(Launcher):
                 try:
                     if mp.popen is not None and mp.poll() is None:
                         logger.debug(f"Terminating still-running test {job.display_name()}")
-                        mp.kill_tree()
+                        self.stop(mp)
                 except BaseException:  # pragma: no cover - never mask the original error
                     logger.debug("Failed to terminate test process", exc_info=True)
                 stdout.close()
