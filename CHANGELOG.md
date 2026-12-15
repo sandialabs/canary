@@ -30,6 +30,9 @@ Other changes:
   A job's process no longer reloads the configuration its worker loaded, configuration
   schemas are checked once per process, and a job ends as soon as its test exits rather
   than up to 0.1 s later.
+- **Experimental: `CANARY_EXECUTOR=forkserver` runs each job in one process forked from a
+  fork server** (Linux and macOS), with no long-lived workers: about 58% less memory with
+  many concurrent jobs.  It is not the default; see the executor's developer page.
 
 ## 26.12.12: rerunning a job from its directory
 

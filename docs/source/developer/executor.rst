@@ -129,6 +129,31 @@ When the session ends, every unfinished job gets a terminal status from
 ``reconcile_unfinished_jobs`` in :mod:`_canary.execution.runtest`: interrupted
 on Ctrl-C, broken if it had started, cancelled otherwise.
 
+Experimental: one process per job
+---------------------------------
+
+``CANARY_EXECUTOR=forkserver`` selects
+:class:`~_canary.execution.forkserver_executor.ForkServerExecutor` where Python's
+``forkserver`` start method exists (Linux and macOS); elsewhere the executor above runs.
+Each job runs in a fresh process forked from one fork server with canary imported, and
+reports to the parent directly: there are no long-lived workers, and the parent runs the
+watchdog and notices a job process that died.  A job process watches a pipe only the
+parent can write to, so it stops its test when canary exits, even by SIGKILL, on macOS as
+on Linux.
+
+With 48 concurrent jobs on Linux it used about 58% less memory (990 MiB against
+2,382 MiB) and about a third of the start-up CPU.  It is not the default because:
+
+* it has not been run on macOS;
+* each job reloads the configuration snapshot, about 0.12 s, which a job forked from a
+  worker skips, so it is likely slower for many short jobs; preloading the plugins and
+  configuration in the fork server would remove that;
+* the fork server outlives a session in a long-lived process such as ``canary server``,
+  keeping the modules it imported first (the environment, cwd and ``sys.path`` are taken
+  from each session);
+* a job killed while sending an event could leave a partial message in its pipe;
+* the executor's unit tests exercise the worker it replaces, and CI does not run it.
+
 See also
 --------
 

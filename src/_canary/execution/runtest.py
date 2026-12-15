@@ -267,7 +267,12 @@ def reconcile_unfinished_jobs(runner: Runner, *, interrupted: bool = False) -> i
 def default_runtests(runner: Runner, rpool: "ResourcePool | None" = None) -> bool:
     """Run *runner*'s jobs, checking their resources out of *rpool*, by default the
     session's pool."""
+    from . import forkserver_executor
     from .queue_executor import ResourceQueueExecutor
+
+    executor_cls = ResourceQueueExecutor
+    if os.getenv("CANARY_EXECUTOR") == "forkserver" and forkserver_executor.available():
+        executor_cls = forkserver_executor.ForkServerExecutor
 
     try:
         if rpool is None:
@@ -281,7 +286,7 @@ def default_runtests(runner: Runner, rpool: "ResourcePool | None" = None) -> boo
     executor = JobExecutor()
     max_workers = runner.workers or -1
     logger.trace(f"default_runtests: local process pool, max_workers={max_workers}")
-    with ResourceQueueExecutor(
+    with executor_cls(
         queue,
         executor,
         max_workers=max_workers,
