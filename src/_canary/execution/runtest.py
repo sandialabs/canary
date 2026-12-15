@@ -315,7 +315,7 @@ class JobExecutor:
 
     def __call__(self, job: "Job", queue, **kwargs: Any) -> None:
         # A job pickled to a worker skips Job.__init__, where canaryconf.py files load.
-        canaryconf_errors = canaryconf.load_for_spec(config.pluginmanager, job.spec)
+        canaryconf_errors = canaryconf.load_for_spec(config.pluginmanager, job.spec, warn=False)
         pm = config.pluginmanager.hook
 
         def mark_broken(phase: str, exc: Exception) -> None:

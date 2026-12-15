@@ -1,6 +1,15 @@
 # Changelog
 
-## 26.12.15: run names the workspace it reuses
+## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory
+
+Breaking changes:
+
+- **What a `canaryconf.py` changes in the environment, the working directory or `sys.path`
+  when it is imported is undone, with a warning.**  The session's canary imports the
+  `canaryconf.py` of every job it runs, and every job's process inherits those from it, so
+  `os.environ["FOO"] = "BAR"` at the top of `A/B/canaryconf.py` reached `A/C/test.pyt`.
+  It no longer reaches any job, including those in `A/B`.  Make such changes in a hook
+  that takes the job, such as `canary_runteststart`.
 
 Other changes:
 

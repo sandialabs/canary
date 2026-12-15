@@ -1,6 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
+import os
 import sys
 from pathlib import Path
 
@@ -202,3 +203,48 @@ def test_removed_setup_teardown_functions_warn(tmp_path, caplog):
 
     text = "\n".join(r.getMessage() for r in caplog.records)
     assert "canary_setup no longer run" in text
+
+
+NO_LEAK_JOB = """\
+import os
+import os
+import sys
+def test():
+    assert "CANARYCONF_LEAK" not in os.environ, "environment leaked"
+    assert not any(p.endswith("leaked_path") for p in sys.path), "sys.path leaked"
+if __name__ == '__main__':
+    test()
+"""
+
+IMPORT_SIDE_EFFECTS = """\
+import os
+import os
+import sys
+os.environ["CANARYCONF_LEAK"] = "1"
+sys.path.insert(0, "/leaked_path")
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+"""
+
+
+def test_canaryconf_import_side_effects_reach_no_job(tmp_path, caplog):
+    write(tmp_path / "A" / "B" / "canaryconf.py", IMPORT_SIDE_EFFECTS)
+    write(tmp_path / "A" / "B" / "b.pyt", NO_LEAK_JOB)
+    write(tmp_path / "A" / "C" / "test.pyt", NO_LEAK_JOB)
+    env_before, path_before = dict(os.environ), list(sys.path)
+    with working_dir(tmp_path), canary.config.override():
+        workspace = Workspace.create(tmp_path)
+        specs = Engine(workspace).collect({str(tmp_path): []})
+        session = Engine(workspace).run(specs, only="all")
+        cwd_after = os.getcwd()
+        jobs = workspace.load_jobs()
+
+    assert {job.name: job.status.outcome.name for job in jobs} == {
+        "b": "SUCCESS",
+        "test": "SUCCESS",
+    }
+    assert session.returncode == 0
+    assert dict(os.environ) == env_before and sys.path == path_before
+    assert cwd_after == str(tmp_path)
+    warnings = [r.getMessage() for r in caplog.records if "were undone" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "CANARYCONF_LEAK" in warnings[0] and "sys.path" in warnings[0]

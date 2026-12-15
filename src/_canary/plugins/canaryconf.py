@@ -17,6 +17,11 @@ A ``canaryconf.py`` is imported as a standalone module; its directory is not put
 ``sys.path``.  Helpers it imports must be importable the usual way (installed, or on
 ``PYTHONPATH``), so imports resolve the same in every process and for every command.
 
+What a file changes in ``os.environ``, the working directory or ``sys.path`` while it is
+imported is undone, with a warning: the session's canary imports the files of all its
+jobs, and every job's process inherits those from it.  Changes meant for a file's jobs
+belong in a hook that takes the job.
+
 A file that fails to import is reported once and skipped; jobs it governs still run, and
 the job executor adds the import error to their status (see :func:`load_for_spec`).
 
@@ -29,15 +34,18 @@ none of which need collection to have run in the same process.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import importlib.util
 import inspect
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
+from typing import Generator
 
 from ..util import logging
 from ..workspace import locator
@@ -60,8 +68,11 @@ _load_errors: dict[Path, str] = {}
 REMOVED_FUNCTIONS = ("canary_setup", "canary_teardown")
 
 
-def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec") -> list[str]:
+def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec", *, warn: bool = True) -> list[str]:
     """Register every ``canaryconf.py`` governing *spec* that *pm* has not seen.
+
+    *warn* is false in a job's own process, which imports files the session's canary
+    imported, and warned about, first.
 
     Returns the import errors of the governing files that failed to load, now or earlier.
     """
@@ -76,7 +87,7 @@ def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec") -> list[str]:
         if pm.has_plugin(name):
             continue
         try:
-            module = import_canaryconf(path)
+            module = import_canaryconf(path, warn=warn)
         except Exception as e:
             error = f"{path} failed to load: {e.__class__.__name__}: {e}"
             logger.error(error)
@@ -113,7 +124,41 @@ def find_canaryconf_files(directory: Path, root: Path) -> list[Path]:
     return found[::-1]
 
 
-def import_canaryconf(path: Path) -> Any:
+@contextlib.contextmanager
+def _process_state_kept(path: Path, warn: bool) -> Generator[None, None, None]:
+    """Undo what importing *path* did to ``os.environ``, the cwd and ``sys.path``.
+
+    The session's canary imports the ``canaryconf.py`` of every job it builds, and the
+    processes that run jobs inherit those three from it, so a change made at import would
+    reach jobs outside the file's directory.
+    """
+    env, cwd, path_list = dict(os.environ), os.getcwd(), list(sys.path)
+    try:
+        yield
+    finally:
+        changed: list[str] = []
+        if dict(os.environ) != env:
+            names = sorted(
+                k for k in env.keys() | os.environ.keys() if env.get(k) != os.environ.get(k)
+            )
+            changed.append(f"environment variables {', '.join(names)}")
+            os.environ.clear()
+            os.environ.update(env)
+        if os.getcwd() != cwd:
+            changed.append("the working directory")
+            os.chdir(cwd)
+        if sys.path != path_list:
+            changed.append("sys.path")
+            sys.path[:] = path_list
+        if changed and warn:
+            logger.warning(
+                f"{path}: changes to {' and '.join(changed)} made when it was imported were "
+                "undone; they would reach jobs outside its directory.  Make them in a hook "
+                "that takes the job (canary_runteststart)"
+            )
+
+
+def import_canaryconf(path: Path, *, warn: bool = True) -> Any:
     name = f"_canaryconf_{abs(hash(str(path)))}"
     spec = importlib.util.spec_from_file_location(name, str(path))
     if spec is None or spec.loader is None:
@@ -121,7 +166,8 @@ def import_canaryconf(path: Path) -> Any:
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:
-        spec.loader.exec_module(module)
+        with _process_state_kept(path, warn):
+            spec.loader.exec_module(module)
     except BaseException:
         sys.modules.pop(name, None)
         raise
