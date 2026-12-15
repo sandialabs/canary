@@ -1,5 +1,15 @@
 # Changelog
 
+## 26.12.15: run names the workspace it reuses
+
+Other changes:
+
+- **`canary run` and `canary server start` say which workspace they use when it is
+  above the current directory.**  `Using canary workspace at /path (run 'canary init .'
+  to start a separate one here)` is printed when the nearest workspace is in a parent
+  directory; before, reusing it looked the same as creating one.  Nothing is printed when
+  the workspace is in the current directory or named with `--canary-dir` or `CANARY_DIR`.
+
 ## 26.12.12: rerunning a job from its directory
 
 Breaking changes:

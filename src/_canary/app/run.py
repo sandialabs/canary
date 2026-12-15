@@ -27,6 +27,7 @@ from ..util.string import pluralize
 from ..workspace.view import ViewSettings
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
+from ..workspace.workspace import note_enclosing_workspace
 from .collect import CollectOptions
 from .options import field
 from .options import request_record
@@ -128,7 +129,7 @@ def open_workspace(work_tree: str) -> Workspace:
     except NotAWorkspaceError:
         logger.trace(f"no workspace at or above {work_tree}; creating one")
         return Workspace.create(path=work_tree)
-    logger.trace(f"reusing workspace {workspace.root}")
+    note_enclosing_workspace(workspace.root, work_tree)
     return workspace
 
 

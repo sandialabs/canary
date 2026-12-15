@@ -161,6 +161,24 @@ def _get_workspace_override() -> Path | None:
     return _override_workspace_dir
 
 
+def note_enclosing_workspace(root: Path, where: str | Path) -> None:
+    """Say so when work started in *where* goes to the workspace *root* found above it.
+
+    ``canary run`` creates a workspace when it finds none, and otherwise reuses the one
+    above; without this line the two look alike.  Silent when the workspace was named
+    explicitly (``--canary-dir``, ``CANARY_DIR``).
+    """
+    if _get_workspace_override() is not None:
+        return
+    anchor = root.parent
+    if anchor.resolve() == Path(where).resolve():
+        return
+    logger.info(
+        f"[bold]Using[/] canary workspace at {anchor} "
+        "(run 'canary init .' to start a separate one here)"
+    )
+
+
 class Workspace:
     version_info = layout.VERSION
 

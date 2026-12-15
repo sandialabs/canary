@@ -1037,3 +1037,30 @@ def test_a_workspace_of_another_layout_is_refused_but_can_be_removed(tmp_path, v
         Workspace.load(proj)
     assert Workspace.remove(proj) is not None
     assert not (proj / ".canary").exists()
+
+
+def test_run_from_a_subdirectory_says_it_uses_the_enclosing_workspace(chdir_tmp, capsys):
+    import canary
+    from _canary import app
+
+    sub = chdir_tmp / "a" / "b"
+    (sub / "c").mkdir(parents=True)
+    (sub / "c" / "ok.pyt").write_text("def test():\n    pass\n")
+    parent = Workspace.create(chdir_tmp)
+    with canary.config.override():
+        app.run(app.RunOptions(pathspec=["a/b/c"]))
+    capsys.readouterr()
+
+    os.chdir(sub)
+    with canary.config.override():
+        app.run(app.RunOptions(pathspec=["c"], only="all"))
+    out = capsys.readouterr()
+    assert f"Using canary workspace at {chdir_tmp}" in out.out + out.err
+    assert Workspace.workspace_at(sub) is None
+    assert len([d for d in (parent.root / "sessions").iterdir() if d.is_dir()]) == 2
+
+    os.chdir(chdir_tmp)
+    with canary.config.override():
+        app.run(app.RunOptions(pathspec=["a/b/c"], only="all"))
+    out = capsys.readouterr()
+    assert "Using canary workspace" not in out.out + out.err

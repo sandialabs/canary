@@ -121,8 +121,12 @@ def workspace_root(where: str, *, wipe: bool = False) -> Path:
             )
         Workspace.detach(where)
         return Workspace.create(path=where).root
+    from _canary.workspace.workspace import note_enclosing_workspace
+
     try:
-        return Workspace.load(start=where).root
+        root = Workspace.load(start=where).root
+        note_enclosing_workspace(root, where)
+        return root
     except NotAWorkspaceError:
         logger.info(f"[bold]Creating[/] a canary workspace in {os.path.abspath(where)}")
         return Workspace.create(path=where).root
