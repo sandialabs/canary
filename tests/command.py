@@ -2354,7 +2354,7 @@ def test_query_compare_digest(setup, capsys):
     assert all("->" in line for line in lines)
 
 
-@pytest.mark.skipif(os.getenv("CI"), reason="Skip in CI")
+@pytest.mark.skipif(os.getenv("CI") is not None, reason="Skip in CI")
 def test_query_job_blockers(setup, capsys):
     from _canary.cli.query import _exec_job
     from _canary.core.status import Status
