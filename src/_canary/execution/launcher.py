@@ -110,7 +110,6 @@ class SubprocessLauncher(Launcher):
                         self.stop(mp)
                         raise TestTimedOut(f"Test exceeded timeout of {wall_limit:.1f} s")
 
-                    # Returns as soon as the test exits, rather than up to 0.1 s later.
                     with contextlib.suppress(subprocess.TimeoutExpired):
                         mp.wait(timeout=0.1)
             finally:

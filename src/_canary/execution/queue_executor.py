@@ -202,6 +202,24 @@ def inner_ctx() -> Any:
         return mp.get_context()
 
 
+def watchdog_limits(job: BaseJob) -> tuple[float, float]:
+    """The seconds *job* may run before the watchdog kills it, and the grace after that."""
+    wall_limit = config.timeout_multiplier() * job.timeout
+    # Jobs may declare a longer worst-case lifetime than their run timeout
+    # (e.g. HPC batches: scheduler queue wait + 2x wall backstop) so the
+    # watchdog never fires while they are legitimately waiting.
+    budget = wall_limit
+    try:
+        if (declared := job.watchdog_timeout()) is not None:
+            budget = max(wall_limit, float(declared))
+    except Exception as e:
+        logger.debug("watchdog_timeout() failed for %s: %s", short_id(job.id), e)
+    grace = float(
+        os.getenv("CANARY_WORKER_WATCHDOG_GRACE", str(max(300.0, min(1800.0, 0.10 * budget))))
+    )
+    return budget, grace
+
+
 class _MainWorker:
     def __init__(
         self,
@@ -339,19 +357,7 @@ class _MainWorker:
 
         job_id = job.id
 
-        wall_limit = config.timeout_multiplier() * job.timeout
-        # Jobs may declare a longer worst-case lifetime than their run timeout
-        # (e.g. HPC batches: scheduler queue wait + 2x wall backstop) so the
-        # watchdog never fires while they are legitimately waiting.
-        budget = wall_limit
-        try:
-            if (declared := job.watchdog_timeout()) is not None:
-                budget = max(wall_limit, float(declared))
-        except Exception as e:
-            logger.debug("watchdog_timeout() failed for %s: %s", short_id(job_id), e)
-        watchdog_grace = float(
-            os.getenv("CANARY_WORKER_WATCHDOG_GRACE", str(max(300.0, min(1800.0, 0.10 * budget))))
-        )
+        budget, watchdog_grace = watchdog_limits(job)
         watchdog_deadline = time.time() + budget + watchdog_grace
 
         def terminate_and_report(event: str, **extra: Any) -> None:

@@ -53,6 +53,7 @@ from ..util import logging
 from ..util import procutil
 from .queue_executor import JobFunctor
 from .queue_executor import ResourceQueueExecutor
+from .queue_executor import watchdog_limits
 
 logger = logging.get_logger(__name__)
 
@@ -209,7 +210,8 @@ class ForkServerExecutor(ResourceQueueExecutor):
         )
         proc.start()
         self.workers[wid]["proc"] = proc
-        self._deadlines[wid] = _watchdog(job)
+        budget, grace = watchdog_limits(job)
+        self._deadlines[wid] = (time.time() + budget + grace, budget)
 
     def _reap(self, wid: int) -> None:
         proc = self.workers[wid]["proc"]
@@ -254,22 +256,3 @@ class ForkServerExecutor(ResourceQueueExecutor):
         self.busy_workers.pop(wid, None)
         if wid not in self.idle_workers:
             self.idle_workers.append(wid)
-
-
-def _watchdog(job: BaseJob) -> tuple[float, float]:
-    """The deadline past which the parent kills *job*, and the timeout it reports.
-
-    The same budget and grace as the base executor's worker watchdog.
-    """
-    import os
-
-    budget = config.timeout_multiplier() * job.timeout
-    try:
-        if (declared := job.watchdog_timeout()) is not None:
-            budget = max(budget, float(declared))
-    except Exception as e:
-        logger.debug("watchdog_timeout() failed for %s: %s", short_id(job.id), e)
-    grace = float(
-        os.getenv("CANARY_WORKER_WATCHDOG_GRACE", str(max(300.0, min(1800.0, 0.10 * budget))))
-    )
-    return time.time() + budget + grace, budget

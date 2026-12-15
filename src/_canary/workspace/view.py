@@ -452,7 +452,6 @@ class ResultsView:
             self.make(exist_ok=True)
         manifest = manifest or self.load_manifest()
         if self._link_is_current(manifest.entries.get(job.id), job):
-            # Only the outcome changed: the link already points at the job's directory.
             manifest.entries[job.id] = ViewManifestEntry.from_job(job)
             if save:
                 self.save_manifest(manifest)
@@ -471,8 +470,8 @@ class ResultsView:
     def _link_is_current(self, entry: ViewManifestEntry | None, job: Job) -> bool:
         """Whether *job*'s symlink in the view is already the one :meth:`add` would make.
 
-        A job's entry is synced each time its outcome changes during a run; remaking the
-        link each time cost an unlink and a symlink per change, slow on NFS.
+        A job's entry is synced at each change of its outcome during a run, and remaking
+        the link each time would cost an unlink and a symlink, each slow on NFS.
         """
         if entry is None or self.settings.mode != "symlink" or not self.settings.include_job(job):
             return False
@@ -583,8 +582,8 @@ class ViewManager:
         """Context manager that holds an exclusive ``flock`` on :attr:`lock_file`.
 
         The file is opened on first use and kept open until :meth:`close`: a live view
-        is locked a few times per job, and opening the file each time cost an open, a
-        mkdir and a path resolve, each a round trip on NFS.
+        is locked a few times per job, and opening the file each time would cost an
+        open, a mkdir and a path resolve, each a round trip on NFS.
         """
         if self._lock_fh is None:
             self.lock_file.parent.mkdir(parents=True, exist_ok=True)

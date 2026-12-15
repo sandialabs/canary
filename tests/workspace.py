@@ -1039,28 +1039,42 @@ def test_a_workspace_of_another_layout_is_refused_but_can_be_removed(tmp_path, v
     assert not (proj / ".canary").exists()
 
 
-def test_run_from_a_subdirectory_says_it_uses_the_enclosing_workspace(chdir_tmp, capsys):
+def test_run_from_a_subdirectory_says_it_uses_the_enclosing_workspace(chdir_tmp):
+    import logging
+
     import canary
     from _canary import app
 
-    sub = chdir_tmp / "a" / "b"
-    (sub / "c").mkdir(parents=True)
-    (sub / "c" / "ok.pyt").write_text("def test():\n    pass\n")
-    parent = Workspace.create(chdir_tmp)
-    with canary.config.override():
-        app.run(app.RunOptions(pathspec=["a/b/c"]))
-    capsys.readouterr()
+    # On the module's logger, not the root: a run clears the root's handlers, and a
+    # handler capsys gives it outlives the test and breaks later ones.
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = records.append  # type: ignore[method-assign]
+    _workspace_module.logger.addHandler(handler)
 
-    os.chdir(sub)
-    with canary.config.override():
-        app.run(app.RunOptions(pathspec=["c"], only="all"))
-    out = capsys.readouterr()
-    assert f"Using canary workspace at {chdir_tmp}" in out.out + out.err
-    assert Workspace.workspace_at(sub) is None
-    assert len([d for d in (parent.root / "sessions").iterdir() if d.is_dir()]) == 2
+    def notices() -> list[str]:
+        return [r.getMessage() for r in records if "canary workspace at" in r.getMessage()]
 
-    os.chdir(chdir_tmp)
-    with canary.config.override():
-        app.run(app.RunOptions(pathspec=["a/b/c"], only="all"))
-    out = capsys.readouterr()
-    assert "Using canary workspace" not in out.out + out.err
+    try:
+        sub = chdir_tmp / "a" / "b"
+        (sub / "c").mkdir(parents=True)
+        (sub / "c" / "ok.pyt").write_text("def test():\n    pass\n")
+        parent = Workspace.create(chdir_tmp)
+        with canary.config.override():
+            app.run(app.RunOptions(pathspec=["a/b/c"]))
+
+        records.clear()
+        os.chdir(sub)
+        with canary.config.override():
+            app.run(app.RunOptions(pathspec=["c"], only="all"))
+        assert any(f"Using[/] canary workspace at {chdir_tmp} " in m for m in notices())
+        assert Workspace.workspace_at(sub) is None
+        assert len([d for d in (parent.root / "sessions").iterdir() if d.is_dir()]) == 2
+
+        records.clear()
+        os.chdir(chdir_tmp)
+        with canary.config.override():
+            app.run(app.RunOptions(pathspec=["a/b/c"], only="all"))
+        assert not any("Using" in m for m in notices())
+    finally:
+        _workspace_module.logger.removeHandler(handler)
