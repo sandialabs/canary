@@ -99,7 +99,10 @@ class JobFunctor:
         """Process entrypoint: bootstraps environment and executes a single job."""
         _inner_process_setup()
         jobjournal.set_authority(jobrecords.RUNNER)
-        config.load_snapshot(config_snapshot)
+        # Forked from a worker that loaded this snapshot, the process has it loaded: the
+        # reload cost about 0.12 s per job (entry points, schemas).  Spawned, it has not.
+        if config_snapshot is not _LOADED_SNAPSHOT:
+            config.load_snapshot(config_snapshot)
         logging.clear_handlers()
         h = logging.QueueHandler(logging_queue)
         logging.add_handler(h)
@@ -128,6 +131,9 @@ class JobFunctor:
                 logging.clear_handlers()
                 h.close()
 
+
+#: The snapshot this worker loaded; a job process forked from it shares the object.
+_LOADED_SNAPSHOT: dict[str, Any] | None = None
 
 #: Parent-side connections that a *forked* inner job process must close so that
 #: the parent sees EOF promptly if the worker dies (set just before fork).
@@ -271,6 +277,8 @@ class _MainWorker:
         # that we in turn reap the job we are running.
         procutil.set_parent_death_signal(signal.SIGTERM)
         config.load_snapshot(self.config_snapshot)
+        global _LOADED_SNAPSHOT
+        _LOADED_SNAPSHOT = self.config_snapshot
         try:
             if os.getppid() != self.parent_pid:
                 return

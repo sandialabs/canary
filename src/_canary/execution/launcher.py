@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Defines launchers for individual test jobs"""
 
+import contextlib
 import os
 import shlex
 import signal
@@ -109,7 +110,9 @@ class SubprocessLauncher(Launcher):
                         self.stop(mp)
                         raise TestTimedOut(f"Test exceeded timeout of {wall_limit:.1f} s")
 
-                    time.sleep(0.1)
+                    # Returns as soon as the test exits, rather than up to 0.1 s later.
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        mp.wait(timeout=0.1)
             finally:
                 # Whatever got us here (normal return, timeout, KeyboardInterrupt,
                 # SIGTERM converted to an exception, or an unexpected error), the

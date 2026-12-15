@@ -100,6 +100,12 @@ def colorize(message: str, *, color: bool | None = None) -> str:
     """
     if not message:
         return message
+    if "[" not in message and "\t" not in message:
+        # No markup to style and no tabs to expand: rendering would only replace emoji
+        # codes, at about 0.3 ms a line.
+        from rich.emoji import Emoji
+
+        return Emoji.replace(message)
 
     use_color: bool
     if color is not None:

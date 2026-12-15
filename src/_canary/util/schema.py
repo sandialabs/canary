@@ -72,9 +72,20 @@ def log_level(value: str) -> str:
     return value.upper()
 
 
+#: Schemas found valid, by id; each is kept so that its id is not reused.
+_checked: dict[int, dict[str, Any]] = {}
+
+
 def check_schema(schema: dict[str, Any]) -> None:
-    """Raise :class:`jsonschema.SchemaError` if *schema* is not a valid JSON Schema."""
+    """Raise :class:`jsonschema.SchemaError` if *schema* is not a valid JSON Schema.
+
+    A schema is checked once per process: every configuration load adds each section
+    again, and checking a schema against the metaschema is slow.
+    """
+    if _checked.get(id(schema)) is schema:
+        return
     Draft202012Validator.check_schema(schema)
+    _checked[id(schema)] = schema
 
 
 def validate(value: Any, schema: dict[str, Any], *, where: str = "") -> None:

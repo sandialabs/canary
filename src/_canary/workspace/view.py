@@ -32,6 +32,7 @@ from typing import Any
 from typing import Callable
 from typing import Generator
 from typing import Literal
+from typing import TextIO
 from typing import cast
 
 from .. import config
@@ -440,6 +441,12 @@ class ResultsView:
         if not self.exists():
             self.make(exist_ok=True)
         manifest = manifest or self.load_manifest()
+        if self._link_is_current(manifest.entries.get(job.id), job):
+            # Only the outcome changed: the link already points at the job's directory.
+            manifest.entries[job.id] = ViewManifestEntry.from_job(job)
+            if save:
+                self.save_manifest(manifest)
+            return True
         changed = False
         if self.remove_entry(job.id, manifest):
             changed = True
@@ -450,6 +457,22 @@ class ResultsView:
         if save and changed:
             self.save_manifest(manifest)
         return changed
+
+    def _link_is_current(self, entry: ViewManifestEntry | None, job: Job) -> bool:
+        """Whether *job*'s symlink in the view is already the one :meth:`add` would make.
+
+        A job's entry is synced each time its outcome changes during a run; remaking the
+        link each time cost an unlink and a symlink per change, slow on NFS.
+        """
+        if entry is None or self.settings.mode != "symlink" or not self.settings.include_job(job):
+            return False
+        if entry.view_path != str(job.view_path) or entry.source != str(job.workspace.dir):
+            return False
+        dest = self._manifest_entry_path(entry)
+        try:
+            return dest.is_symlink() and os.readlink(dest) == entry.source
+        except OSError:
+            return False
 
     def remove_entry(self, job_id: str, manifest: ViewManifest) -> bool:
         """Remove a job's entry from the view and from *manifest*.
@@ -528,6 +551,7 @@ class ViewManager:
         init=False, default_factory=dict
     )
     _last_flush: float = dataclasses.field(init=False, default=0.0)
+    _lock_fh: TextIO | None = dataclasses.field(init=False, default=None, repr=False)
 
     @property
     def lock_file(self) -> Path:
@@ -536,14 +560,26 @@ class ViewManager:
 
     @contextmanager
     def locked(self) -> Generator[None, None, None]:
-        """Context manager that holds an exclusive ``flock`` on :attr:`lock_file`."""
-        self.lock_file.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.lock_file, "w") as fh:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        """Context manager that holds an exclusive ``flock`` on :attr:`lock_file`.
+
+        The file is opened on first use and kept open until :meth:`close`: a live view
+        is locked a few times per job, and opening the file each time cost an open, a
+        mkdir and a path resolve, each a round trip on NFS.
+        """
+        if self._lock_fh is None:
+            self.lock_file.parent.mkdir(parents=True, exist_ok=True)
+            self._lock_fh = open(self.lock_file, "w")
+        fcntl.flock(self._lock_fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(self._lock_fh.fileno(), fcntl.LOCK_UN)
+
+    def close(self) -> None:
+        """Close the lock file :meth:`locked` keeps open."""
+        if self._lock_fh is not None:
+            self._lock_fh.close()
+            self._lock_fh = None
 
     def start(self) -> ResultsView | None:
         """Initialise the view manager at the start of a session.
@@ -621,6 +657,13 @@ class ViewManager:
         )
 
     def finish(self) -> ResultsView | None:
+        """Finalise the view at session end (see :meth:`_finish`) and close the lock file."""
+        try:
+            return self._finish()
+        finally:
+            self.close()
+
+    def _finish(self) -> ResultsView | None:
         """Finalise the view at session end.
 
         For deferred views (``on_success`` / ``on_failure``) this is where the

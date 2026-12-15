@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory
+## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs
 
 Breaking changes:
 
@@ -18,6 +18,13 @@ Other changes:
   to start a separate one here)` is printed when the nearest workspace is in a parent
   directory; before, reusing it looked the same as creating one.  Nothing is printed when
   the workspace is in the current directory or named with `--canary-dir` or `CANARY_DIR`.
+- **Many small jobs run about twice as fast.**  480 trivial jobs with 48 workers on NFS took
+  27–29 s and take 14–19 s.  The session's canary no longer remakes a job's symlink in the
+  results view each time its outcome changes, keeps the view's lock file open for the
+  session, and writes log lines that have no markup without rendering them through Rich.
+  A job's process no longer reloads the configuration its worker loaded, configuration
+  schemas are checked once per process, and a job ends as soon as its test exits rather
+  than up to 0.1 s later.
 
 ## 26.12.12: rerunning a job from its directory
 
