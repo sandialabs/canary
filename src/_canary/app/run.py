@@ -17,6 +17,7 @@ from .. import config
 from ..core.jobspec import Mask
 from ..core.jobspec import short_id
 from ..engine import rerun
+from ..engine.collection import mask_missing
 from ..engine.engine import Engine
 from ..engine.engine import RunRequest
 from ..engine.rerun import StrategyType
@@ -53,10 +54,6 @@ class RunOptions(CollectOptions):
     results view (the workspace's tests if empty).
     """
 
-    tag: str | None = field(
-        default=None,
-        description="Also save the tests a pathspec of paths selects as the selection 'tag'",
-    )
     only: StrategyType | None = field(
         default=None,
         description=rerun.only_help()
@@ -156,6 +153,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     if request is None:
         logger.info("[bold]Running[/] tests in the workspace")
         specs = rerun.get_specs(workspace.db)
+        mask_missing(workspace.db, specs)
         Engine(workspace).apply_selection_rules(specs, **filters)
         logger.trace(f"workspace request resolved to {len(specs)} spec(s)")
         return specs
@@ -181,6 +179,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     else:
         raise ValueError(f"Unknown run request kind: {kind!r}")
 
+    mask_missing(workspace.db, specs)
     Engine(workspace).apply_selection_rules(specs, **filters)
     logger.trace(f"{kind} request resolved to {len(specs)} spec(s)")
     return specs

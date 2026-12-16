@@ -177,10 +177,18 @@ class SimpleTemplate:
         return self.pattern.sub(repl, self.string)
 
 
-#: The prefix of a pathspec item naming a selection tag: ``canary run ^smoke``.
-TAG_SIGIL = "^"
+#: A tag name: letters, digits, ``_`` and ``.``, not starting with ``.``, and not one of
+#: :data:`TAG_OPERATORS`, the words of a tag expression (``nightly or aria and not long``).
+TAG_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.]*")
+TAG_OPERATORS = ("and", "or", "not")
 
 
-def tag_name(text: str) -> str:
-    """The tag *text* names, written either ``smoke`` or ``^smoke``."""
-    return text.removeprefix(TAG_SIGIL)
+def check_tag_name(text: str) -> str:
+    """*text*, if it can name a tag; else ``ValueError``."""
+    if not TAG_NAME.fullmatch(text) or text in TAG_OPERATORS:
+        raise ValueError(
+            f"{text!r} cannot name a tag: use letters, digits, '_' and '.', starting with a "
+            "letter, digit or '_', other than 'and', 'or' and 'not' (which combine tags: "
+            "nightly or aria and not long)"
+        )
+    return text

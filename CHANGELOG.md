@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.16: collect then run, canary tag, selections named ^TAG, canary_resolve_pathspec, find --testpaths, faster pathspecs
+## 26.12.16: collect then run, canary tag, tag expressions, canary_resolve_pathspec, find --testpaths, faster pathspecs
 
 Breaking changes:
 
@@ -18,16 +18,31 @@ Breaking changes:
 - **`canary collect` creates the workspace in the current directory when there is none**,
   as `canary run` does.  It used to fail.
 
-- **A selection is named `^TAG` in a pathspec: `canary run ^smoke`.**  A bare tag name
-  still works, with a warning, but a path of the same name now wins over it: `canary run
-  smoke` scans the directory `smoke` when there is one.  `canary select`, `select --from`,
-  `select -m`, `run --tag`, and `info --tag` accept a tag name with or without `^`.
+- **Tags combine as `-k` keywords do: `canary run nightly or aria` runs the tests tagged
+  either, `canary run nightly and not long` those tagged nightly but not long**, and
+  parentheses group (`canary run '(nightly or aria) and not long'`).  `not long` is every
+  test in the workspace not tagged long.  The words need no quotes.  Naming two tags
+  without an operator is an error that shows the combinations; it used to run only the
+  last.  A tag wins over a path of the same name:
+  `canary run ./smoke` scans the directory `smoke`.
+- **A new tag's name has letters, digits, `_` and `.`**, starting with a letter, digit
+  or `_`, and is not `and`, `or` or `not`.  Existing tags of other names can still be run,
+  renamed and deleted.
 - **`repo@ROOT` is no longer a pathspec item.**  `git@ROOT` is unchanged.
 
 Other changes:
 
+- **A test whose file is gone is masked as stale** (`stale: a.pyt no longer exists`)
+  when a `collect` scans its directory or a `run` would run it, instead of erroring when
+  its job starts.  It keeps its results and is shown, but never runs; collecting its
+  file again unmasks it.  A test whose file exists is never stale.
+- **`canary tag -f/--force TAG` re-tags an existing tag.**  A tag is otherwise fixed: a
+  second `canary tag ... TAG` is an error, and collecting again does not change it.
+- **`canary collect --tag TAG` also saves the tests it keeps as the selection `TAG`**,
+  replacing a tag of that name: `canary collect -k fast --tag fast tests`, then `canary
+  run fast` runs just those, whatever else the workspace has collected.
 - **`canary tag` names the workspace's tests that match its filters**: `canary tag -k fast
-  -k nightly fast-nightly`, then `canary run ^fast-nightly`.  A bare `canary tag` lists
+  -k nightly fast_nightly`, then `canary run fast_nightly`.  A bare `canary tag` lists
   the tags and how many tests each has; `-m OLD NEW` renames a tag and `-d TAG` deletes
   it (its tests stay).  `--from TAG` and `--from-root ROOT` narrow the choice.  It never
   searches the file system: collect the tests first.
@@ -39,10 +54,10 @@ Other changes:
 - **A plugin can say what a pathspec item names: `canary_resolve_pathspec(item,
   workspace)`.**  `canary run`, `find` and every command taking a pathspec ask this
   first-result hook about each positional item.  Each kind of item canary knows is an
-  implementation of it: `^TAG`, view paths and session directories first, then `git@`
-  paths, and filesystem paths last, so a plugin is asked before canary
-  scans the item.  The items nothing recognizes are looked up as spec IDs (or bare tag
-  names) in one go.
+  implementation of it: view paths and session directories first, then `git@` paths,
+  and filesystem paths last, so a plugin is asked before canary scans the item.  The
+  items nothing recognizes are looked up as spec IDs in one go; tags and tag
+  expressions are claimed before the hook is asked.
   A plugin reading a list of tests in a format of its own returns a
   `canary.ScanPathsRequest` of `file::case` selectors and gets selection's exact
   matching, the upstream dependencies, and an error for a case that matches nothing.

@@ -173,8 +173,7 @@ def _result_rows_for_request(
         session_dir = resolve_session_dir(workspace, session)
         return workspace.db.get_results_for_session(session_dir.name)
     if request.kind == "tag":
-        tag = request.value
-        ids = [spec.id for spec in workspace.db.load_specs_by_tagname(tag)]
+        ids = sorted(workspace.db.tag_spec_ids(request.value))
         result_map = workspace.db.get_results(ids)
         return [result_map[spec_id] for spec_id in ids if spec_id in result_map]
     if request.kind == "specids":

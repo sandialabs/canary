@@ -16,7 +16,7 @@ from typing import Mapping
 from typing import NoReturn
 from typing import Sequence
 
-__all__ = ["Expression", "ParseError"]
+__all__ = ["Expression", "ParseError", "identifiers", "is_compound"]
 
 
 class TokenType(enum.Enum):
@@ -154,6 +154,23 @@ def not_expr(s: Scanner) -> ast.expr:
     if ident:
         return ast.Name(IDENT_PREFIX + ident.value, ast.Load())
     s.reject((TokenType.NOT, TokenType.LPAREN, TokenType.IDENT))
+
+
+def identifiers(input: str) -> list[str]:
+    """The identifiers of the match expression *input*, in order (``ParseError`` if it is
+    not one)."""
+    Expression.compile(input)
+    return [t.value for t in Scanner(input).lex(input) if t.type is TokenType.IDENT]
+
+
+def is_compound(input: str) -> bool:
+    """Does *input* use ``and``, ``or``, ``not`` or parentheses?"""
+    try:
+        return any(
+            t.type not in (TokenType.IDENT, TokenType.EOF) for t in Scanner(input).lex(input)
+        )
+    except ParseError:
+        return False
 
 
 class MatcherAdapter(Mapping[str, bool]):

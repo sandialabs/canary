@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from ..core import rules
 from ..generation.scanpaths import case_selectors
 from ..util import logging
+from ..util.string import check_tag_name
 from . import selector as select
 
 if TYPE_CHECKING:
@@ -198,6 +199,7 @@ class SpecSelector:
 
     def save_selection(self, tag: str, specs: list["JobSpec"], **meta: object) -> None:
         """Save *specs* as the selection *tag*, with *meta* (how they were chosen)."""
+        check_tag_name(tag)
         self.db.put_selection(tag, specs, **meta)
         logger.info(f"[bold]Created[/] selection '[bold]{tag}[/]'")
 

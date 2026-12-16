@@ -185,5 +185,5 @@ Tagging tests
 -------------
 
 ``canary collect`` adds the tests a filter keeps to the workspace, and ``canary tag``
-names a filtered subset of them to run with ``canary run ^TAG``; see
+names a filtered subset of them to run with ``canary run TAG``; see
 :doc:`/running/selecting`.

@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Test collection: scan paths -> generators -> resolved JobSpecs, cached in the database."""
 
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Callable
@@ -80,6 +82,7 @@ def collect_specs(
     pm = logger.progress_monitor("[bold]Caching[/] test specs")
     db.put_specs([spec for spec in resolved if spec.id not in generator.borrowed])
     pm.done()
+    mask_stale_specs(db, scanpaths, found=scanned)
     return resolved
 
 
@@ -106,3 +109,72 @@ def check_stored_exec_paths(specs: list["JobSpec"], db: "WorkspaceDatabase") -> 
         logger.log(logging.EMIT, f"  - {spec.display_name()}: {spec.file}", extra={"prefix": ""})
         logger.log(logging.EMIT, f"  - {other}", extra={"prefix": ""})
     raise ValueError("Duplicate test exec paths in test suite")
+
+
+#: The start of a stale spec's mask reason.
+STALE_REASON = "stale"
+
+
+def mask_stale_specs(
+    db: "WorkspaceDatabase", scanpaths: dict[str, list[str]], found: set[Path] | None = None
+) -> list[str]:
+    """Mask the stored specs under *scanpaths* whose test file no longer exists.
+
+    A spec whose file exists is left alone: that a collect did not generate it says
+    nothing, since what a file generates depends on the ``-o`` and plugin options.
+    *found*, the (resolved) files this collect generated from, are not looked for again.
+    Returns the IDs masked (see :func:`mask_missing`).
+    """
+    prefixes: set[Path] = set()
+    for root, paths in scanpaths.items():
+        if not os.path.isdir(root):  # git@ROOT and the like name no directory
+            continue
+        base = Path(root).resolve()
+        prefixes.update([base / p.partition("::")[0] for p in paths] if paths else [base])
+    if not prefixes:
+        return []
+    found = found or set()
+    real_roots: dict[Path, Path] = {}
+    candidates: dict[str, Path] = {}
+    for id, file_root, file_path in db.spec_sources():
+        if (real_root := real_roots.get(file_root)) is None:
+            real_root = real_roots[file_root] = file_root.resolve()
+        file = real_root / file_path
+        if file not in found and (file in prefixes or not prefixes.isdisjoint(file.parents)):
+            candidates[id] = file
+    gone = missing_files(set(candidates.values()))
+    ids = [id for id, file in candidates.items() if file in gone]
+    if not ids:
+        return []
+    return mask_missing(db, db.load_specs(ids))
+
+
+def mask_missing(db: "WorkspaceDatabase", specs: list["JobSpec"]) -> list[str]:
+    """Mask, in *specs* and in *db*, the specs whose test file no longer exists.
+
+    Such a spec keeps its results and is shown, with the reason, but never runs; if its
+    file comes back, collecting it stores the same ID unmasked.  Returns the IDs masked.
+    """
+    gone = missing_files({Path(spec.file) for spec in specs if not _is_stale(spec)})
+    stale = [spec for spec in specs if Path(spec.file) in gone and not _is_stale(spec)]
+    for spec in stale:
+        spec.mask = Mask.masked(f"{STALE_REASON}: {spec.file_path} no longer exists")
+    if stale:
+        db.put_specs(stale)
+        logger.info(f"[bold]Masked[/] {len(stale)} test(s) whose file no longer exists")
+    return [spec.id for spec in stale]
+
+
+def missing_files(files: set[Path]) -> set[Path]:
+    """The *files* that do not exist, looked for in parallel (a stat apiece is seconds on
+    a network filesystem for a large suite)."""
+    if len(files) < 64:
+        return {f for f in files if not f.exists()}
+    ordered = list(files)
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        exists = list(executor.map(os.path.exists, ordered, chunksize=256))
+    return {f for f, e in zip(ordered, exists) if not e}
+
+
+def _is_stale(spec: "JobSpec") -> bool:
+    return bool(spec.mask and (spec.mask.reason or "").startswith(STALE_REASON + ":"))

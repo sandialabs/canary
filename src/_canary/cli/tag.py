@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
-from ..util.string import tag_name
 from .base import CanarySubcommand
 from .select import GROUP
 from .select import add_selection_arguments
@@ -35,9 +34,18 @@ class Tag(CanarySubcommand):
 examples:
   canary tag                          list the tags and how many tests each has
   canary tag -k fast -k nightly fn    tag the tests with keywords fast and nightly 'fn'
-  canary run ^fn                      run the tests tagged 'fn'
-  canary tag -m fn fast-nightly       rename the tag 'fn' to 'fast-nightly'
-  canary tag -d fast-nightly          delete the tag (its tests stay in the workspace)
+  canary run fn                       run the tests tagged 'fn'
+  canary run fn or gpu                run the tests tagged 'fn' or 'gpu'
+  canary run fn and not gpu           run the tests tagged 'fn' but not 'gpu'
+  canary tag -m fn fast_nightly       rename the tag 'fn' to 'fast_nightly'
+  canary tag -d fast_nightly          delete the tag (its tests stay in the workspace)
+  canary tag -f -k fast fn            re-tag: 'fn' becomes the tests with keyword fast
+
+A tag is a fixed set of tests, as a git tag is a fixed commit: collecting again does not
+change it.  Re-tag with -f, or delete it and tag again.
+
+A tag name has letters, digits, '_' and '.'.  In a pathspec, a tag wins over a file or
+directory of the same name: write ./name for the path.
 """
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -47,11 +55,7 @@ examples:
         add_selection_arguments(parser)
         group = parser.get_group(GROUP)
         group.add_argument(
-            "--from",
-            dest="from_tag",
-            metavar="tag",
-            type=tag_name,
-            help=description(SelectOptions, "from_tag"),
+            "--from", dest="from_tag", metavar="tag", help=description(SelectOptions, "from_tag")
         )
         group.add_argument(
             "-r",
@@ -65,18 +69,17 @@ examples:
             "-d", "--delete", dest="delete_tag", action="store_true", help="Delete the tag"
         )
         group.add_argument(
-            "-m",
-            "--move",
-            dest="move_tag",
-            metavar="oldtag",
-            type=tag_name,
-            help="Rename oldtag to tag",
+            "-f",
+            "--force",
+            dest="force",
+            action="store_true",
+            help=description(SelectOptions, "force"),
+        )
+        group.add_argument(
+            "-m", "--move", dest="move_tag", metavar="oldtag", help="Rename oldtag to tag"
         )
         parser.add_argument(
-            "tag",
-            nargs="?",
-            type=tag_name,
-            help="Name the matching tests 'tag' (or '^tag') [default: list the tags]",
+            "tag", nargs="?", help="Name the matching tests 'tag' [default: list the tags]"
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
@@ -96,7 +99,7 @@ examples:
             if not specs:
                 logger.warning(f"No tests in the workspace match; '{args.tag}' was not created")
                 return 1
-            logger.info(f"To run these tests execute '[bold]canary run ^{args.tag}[/]'")
+            logger.info(f"To run these tests execute '[bold]canary run {args.tag}[/]'")
         return 0
 
 

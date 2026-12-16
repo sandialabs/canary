@@ -279,7 +279,8 @@ def get_specs(
     Args:
         db: The workspace database to query.
         strategy: Name of a registered rerun strategy (see :data:`STRATEGIES`).
-        tag: Optional workspace tag to restrict the query to a named selection.
+        tag: Optional tag, or tag expression (``nightly or aria and not long``), to restrict the
+            query to.
 
     Returns:
         Expanded rerun spec list; empty list if the strategy selects no roots.
@@ -288,7 +289,11 @@ def get_specs(
         ValueError: If *strategy* is not a registered strategy name.
     """
     rerun_strategy = get_strategy(strategy)
-    pspecs = db.get_partial_specs(tag=tag)
+    if tag is None or db.is_selection(tag):
+        pspecs = db.get_partial_specs(tag=tag)
+    else:
+        ids = db.tag_spec_ids(tag)
+        pspecs = [pspec for pspec in db.get_partial_specs() if pspec.id in ids]
     roots = {pspec.id for pspec in pspecs if rerun_strategy.selects_root(pspec)}
     if not roots:
         return []

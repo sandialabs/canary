@@ -253,10 +253,11 @@ Initialization
    implementations.  ``canary run``, ``find``, and every command taking a pathspec ask it
    about each positional item; ``workspace`` is the workspace in or above the working
    directory, or ``None``.  Each kind of item Canary knows is an implementation of its
-   own: selection tags (``^TAG``), view paths and session directories (``tryfirst``),
+   own: view paths and session directories (``tryfirst``),
    ``git@`` paths, and filesystem paths (``trylast``), so yours is asked
    before Canary scans the item.  The items nothing recognizes are then looked up in the
-   workspace as spec IDs (or bare tag names), in one go.  Raise ``ValueError`` for an item you recognize but cannot
+   workspace as spec IDs, in one go.  Tags and tag expressions (``nightly or aria``) are
+   claimed before the hook is asked: a tag wins over a path of the same name.  Raise ``ValueError`` for an item you recognize but cannot
    resolve: the message is reported with every other problem in the pathspec.  To read a
    list of tests in a format of your own, return a ``canary.ScanPathsRequest`` whose
    paths name the cases with ``file::case`` selectors; selection then runs those cases

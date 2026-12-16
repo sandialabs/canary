@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Canary's own ``canary_resolve_pathspec`` implementations, one for each kind of item.
 
-Tags (``^TAG``), view paths, and session directories are ``tryfirst``: the last two are
-existing paths, but scanned as one, the copies of test files in them would be other
-tests.  Filesystem paths are ``trylast``, so a plugin claims an item of its own before
-Canary scans it.  The items none recognizes are looked up as spec IDs (or bare tag
-names) by the caller, in one go.
+View paths and session directories are ``tryfirst``: they are existing paths, but
+scanned as one, the copies of test files in them would be other tests.  Filesystem paths
+are ``trylast``, so a plugin claims an item of its own before Canary scans it.  Tags and
+tag expressions (``nightly or aria``) were claimed before the hook is asked; the items
+none recognizes are looked up as spec IDs by the caller, in one go.
 
 Helpers are imported inside the implementations so that building the plugin manager
 does not import the application and generation layers.
@@ -30,25 +30,6 @@ def lock_file(item: str, workspace: "Workspace | None") -> "RequestNode | None":
     if item.endswith("testcases.lock") and os.path.isfile(item):
         raise ValueError(f"{item}: lock file scanning not implemented")
     return None
-
-
-@hookimpl(tryfirst=True, specname=_SPEC)
-def tag(item: str, workspace: "Workspace | None") -> "RequestNode | None":
-    """``^TAG``: the tests ``canary tag TAG`` named."""
-    from ..app.pathspec import TagRequest
-    from ..util.string import TAG_SIGIL
-
-    if not item.startswith(TAG_SIGIL):
-        return None
-    name = item[len(TAG_SIGIL) :]
-    if not name:
-        raise ValueError(f"{item}: name a selection tag after {TAG_SIGIL!r}")
-    if workspace is None:
-        raise ValueError(f"{item}: selection tags require an active workspace")
-    if not workspace.is_tag(name):
-        tags = ", ".join(workspace.db.tags) or "none"
-        raise ValueError(f"{item}: no selection is tagged {name!r} (tags: {tags})")
-    return TagRequest(value=name)
 
 
 @hookimpl(tryfirst=True, specname=_SPEC)

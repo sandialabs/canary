@@ -64,11 +64,11 @@ Tag tests
 ---------
 
 ``canary tag TAG`` names the workspace's tests that match its filters, so you can
-run them later with ``canary run ^TAG``:
+run them later with ``canary run TAG``:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary tag -k 'not timeout' quick", "cwd": "examples"}, {"args": "canary run ^quick", "returns": 10, "cwd": "examples"}]
+   :script: [{"args": "canary tag -k 'not timeout' quick", "cwd": "examples"}, {"args": "canary run quick", "returns": 10, "cwd": "examples"}]
 
 Explore interactively
 ---------------------

@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import yaml_helper as yaml
-from ..util.string import tag_name
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -33,7 +32,7 @@ class Info(CanarySubcommand):
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register ``-t/--tag`` and ``--json`` arguments."""
-        parser.add_argument("-t", "--tag", type=tag_name, help="Show information about this tag")
+        parser.add_argument("-t", "--tag", help="Show information about this tag")
         parser.add_argument(
             "--json",
             dest="output_json",

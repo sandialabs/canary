@@ -489,6 +489,11 @@ class WorkspaceDatabase:
             ).fetchall()
         return {id: (Path(root), Path(path)) for id, root, path in rows if root and path}
 
+    def spec_sources(self) -> list[tuple[str, Path, Path]]:
+        """``(id, file_root, file_path)`` of every stored spec, without loading them."""
+        rows = self.connection.execute("SELECT spec_id, file_root, file_path FROM specs_meta")
+        return [(id, Path(root), Path(path)) for id, root, path in rows if root and path]
+
     def spec_exec_paths(self) -> dict[str, tuple[str, Path]]:
         """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to its ID and source file."""
         rows = self.connection.execute("SELECT spec_id, exec_dir, source FROM specs_meta")
@@ -1090,6 +1095,41 @@ class WorkspaceDatabase:
             "SELECT tag, COUNT(*) FROM selections GROUP BY tag ORDER BY tag"
         ).fetchall()
         return {row[0]: row[1] for row in rows}
+
+    def tag_spec_ids(self, expression: str) -> set[str]:
+        """The IDs of the specs the tag, or tag expression, *expression* names.
+
+        ``nightly or aria and not long`` is the specs tagged nightly, and those tagged aria
+        but not long (``and`` binds tighter than ``or``, as in ``-k``).  ``not long`` is
+        every spec in the workspace not tagged long.
+
+        Raises:
+            NotASelection: If a name in *expression* is not a tag.
+        """
+        from ..core.expression import Expression
+        from ..core.expression import identifiers
+
+        names = [expression] if self.is_selection(expression) else identifiers(expression)
+        members: dict[str, set[str]] = {}
+        for tag in names:
+            if not self.is_selection(tag):
+                raise NotASelection(tag)
+            rows = self.connection.execute(
+                "SELECT spec_id FROM selections WHERE tag = ?", (tag,)
+            ).fetchall()
+            members[tag] = {row[0] for row in rows}
+        if len(names) == 1 and names[0] == expression:
+            return members[expression]
+        compiled = Expression.compile(expression)
+        if compiled.evaluate(lambda _: False):  # true of an untagged spec: ask every spec
+            candidates = {row[0] for row in self.connection.execute("SELECT spec_id FROM specs")}
+        else:
+            candidates = set().union(*members.values())
+        return {
+            spec_id
+            for spec_id in candidates
+            if compiled.evaluate(lambda tag: spec_id in members.get(tag, ()))
+        }
 
     def is_selection(self, tag: str) -> bool:
         """Return ``True`` if *tag* names an existing selection."""

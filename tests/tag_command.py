@@ -80,12 +80,12 @@ def test_tag_names_lists_renames_and_deletes(suite):
     canary_cmd("collect", "t")
     cp = canary_cmd("tag")
     assert "No tags" in cp.stdout + cp.stderr
-    canary_cmd("tag", "-k", "fast", "-p", "n>1", "fast-big")
-    canary_cmd("tag", "-k", "slow", "^slow")
-    assert tag_counts(suite) == {"fast-big": 2, "slow": 3}
-    assert canary_cmd("tag").stdout.split() == ["fast-big", "2", "slow", "3"]
-    canary_cmd("tag", "-m", "fast-big", "fb")
-    canary_cmd("run", "^fb")
+    canary_cmd("tag", "-k", "fast", "-p", "n>1", "fast_big")
+    canary_cmd("tag", "-k", "slow", "slow")
+    assert tag_counts(suite) == {"fast_big": 2, "slow": 3}
+    assert canary_cmd("tag").stdout.split() == ["fast_big", "2", "slow", "3"]
+    canary_cmd("tag", "-m", "fast_big", "fb")
+    canary_cmd("run", "fb")
     assert latest_session_ran(suite) == ["fast.n=2", "fast.n=3"]
     canary_cmd("tag", "-d", "fb")
     assert tag_counts(suite) == {"slow": 3}
@@ -115,3 +115,18 @@ def test_select_still_works_with_a_deprecation_warning(suite):
     cp = canary_cmd("select", "s", "-k", "slow", "t")
     assert "canary select is deprecated" in cp.stdout + cp.stderr
     assert tag_counts(suite) == {"s": 3}
+
+
+def test_a_tag_is_fixed_unless_forced(suite):
+    canary_cmd("collect", "t")
+    canary_cmd("tag", "-k", "slow", "s")
+
+    def families():
+        with canary.config.override():
+            return {spec.family for spec in Workspace.load(suite).db.load_specs_by_tagname("s")}
+
+    cp = canary_cmd("tag", "-k", "fast", "s", returns=3)
+    assert "--force" in cp.stdout + cp.stderr
+    assert families() == {"slow"}
+    canary_cmd("tag", "-f", "-k", "fast", "s")
+    assert families() == {"fast"}

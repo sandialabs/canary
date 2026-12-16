@@ -31,12 +31,14 @@ from typing import Literal
 from typing import Optional
 
 from .. import config
+from ..core.expression import ParseError
+from ..core.expression import identifiers
+from ..core.expression import is_compound
 from ..core.jobspec import short_id
 from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
 from ..util import logging
 from ..util.layout import IncompatibleWorkspaceError
-from ..util.string import TAG_SIGIL
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 
@@ -135,6 +137,13 @@ class RequestBuilder:
         if node.kind != self.kind:
             return
         if isinstance(node, TagRequest):
+            if self.tag is not None:
+                self.errors.append(
+                    f"Name one tag, or combine them: '{self.tag} or {node.value}' (either's "
+                    f"tests), '{self.tag} and not {node.value}' ({self.tag}'s, less "
+                    f"{node.value}'s)"
+                )
+                return
             self.tag = node.value
         elif isinstance(node, ScanPathsRequest):
             merge_scanpaths(self.scanpaths, node.value)
@@ -183,8 +192,16 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
     where = workspace.root if workspace else "no workspace"
     logger.trace(f"classifying {len(items)} pathspec item(s) against {where}")
     hook = config.pluginmanager.hook.canary_resolve_pathspec
+    # Tags win over paths of the same name (``./name`` still names the path); one lookup
+    # of the workspace's tags for the whole pathspec.
+    tags = set(workspace.db.tags) if workspace is not None and items else set()
+    if tags and _tag_expression(items, tags, builder):
+        return builder
     unresolved: list[str] = []
     for item in items:
+        if item in tags:
+            builder.add(TagRequest(value=item), f"tag {item}")
+            continue
         try:
             node = hook(item=item, workspace=workspace)
         except ValueError as e:
@@ -200,7 +217,7 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
             )
         else:
             unresolved.append(item)
-    _classify_tags_and_specs(unresolved, workspace, builder)
+    _classify_specs(unresolved, workspace, builder)
     logger.trace(f"pathspec classified as {builder.kind}")
     return builder
 
@@ -273,30 +290,43 @@ def session_path_request(path: Path, workspace: Workspace) -> SpecIdsRequest:
     return SpecIdsRequest(value=[row["id"] for row in rows])
 
 
-def _classify_tags_and_specs(
-    items: list[str], workspace: Workspace | None, builder: RequestBuilder
-) -> None:
-    """Resolve the items no ``canary_resolve_pathspec`` implementation recognized as spec
-    IDs, with one lookup however many items there are.
+def _tag_expression(items: list[str], tags: set[str], builder: RequestBuilder) -> bool:
+    """Is *items*, joined, an expression of *tags* (``nightly or aria and not long``)?
 
-    A bare tag name (without ``@``) still names its selection, with a deprecation warning.
+    If so it is added to *builder* as one tag request (or the tags it names that do not
+    exist are reported).  The words may come as separate items: ``canary run nightly or
+    aria`` needs no quotes.
     """
+    text = " ".join(items)
+    if not is_compound(text):
+        return False
+    try:
+        names = identifiers(text)
+    except ParseError as e:
+        if not any(word in tags for word in text.replace("(", " ").replace(")", " ").split()):
+            return False
+        builder.errors.append(f"{text}: {e}")
+        return True
+    if not any(name in tags for name in names):
+        return False  # not about tags: paths, say
+    if missing := [name for name in names if name not in tags]:
+        builder.errors.append(
+            f"{text}: no tag named {', '.join(missing)} (tags: {', '.join(sorted(tags))})"
+        )
+    else:
+        builder.add(TagRequest(value=text), f"tag expression {text}")
+    return True
+
+
+def _classify_specs(items: list[str], workspace: Workspace | None, builder: RequestBuilder) -> None:
+    """Resolve the items nothing recognized as spec IDs, with one lookup however many
+    there are."""
     if not items:
         return
     if workspace is None:
         builder.errors.append("Spec IDs require an active workspace")
         return
-    tags = set(workspace.db.tags)
-    possible_specs: list[str] = []
-    for item in items:
-        if item in tags:
-            logger.warning(
-                f"Naming the selection {item!r} without {TAG_SIGIL!r} is deprecated and will "
-                f"stop working; use: {TAG_SIGIL}{item}"
-            )
-            builder.add(TagRequest(value=item), f"tag {item}")
-        else:
-            possible_specs.append(item)
+    possible_specs = list(items)
     if not possible_specs:
         return
     builder.require_kind("specids", "specids")

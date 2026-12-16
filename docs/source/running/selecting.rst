@@ -9,7 +9,7 @@ Collecting and tagging tests
 
 ``canary collect`` adds the tests that match its filters to the workspace, and a bare
 ``canary run`` runs the workspace's tests that have not passed.  ``canary tag TAG`` names
-a subset of the workspace's tests, and ``canary run ^TAG`` runs that subset.
+a subset of the workspace's tests, and ``canary run TAG`` runs that subset.
 
 :Commands: :ref:`canary collect <canary-collect>`, :ref:`canary tag <canary-tag>`,
    :ref:`canary run <canary-run>`
@@ -41,6 +41,21 @@ collected.  ``canary run PATH`` with filters adds the tests it runs in the same 
 Start over in a new workspace (``canary init -w``, or another directory) for an
 unrelated set.
 
+A test whose file has been deleted is masked as stale (``stale: a.pyt no longer
+exists``) when a ``collect`` scans its directory, or when a ``run`` would run it.  It
+keeps its results and shows in ``canary status``, but never runs; if the file comes
+back, collecting it unmasks it.  A test whose file exists is never stale, though a
+``collect`` with other ``-o`` options may not generate it.
+
+To run just what one ``collect`` kept, name it with ``--tag``: the tag holds that
+collect's tests, replacing a tag of the same name, while the workspace keeps everything
+collected so far.
+
+.. code-block:: console
+
+   canary collect -k fast --tag fast ./tests
+   canary run fast
+
 Tag tests
 ---------
 
@@ -49,9 +64,12 @@ Tag tests
 .. code-block:: console
 
    canary collect ./tests
-   canary tag -k fast -k nightly fast-nightly
-   canary tag -p 'gpus>0' gpu-tests
-   canary run ^fast-nightly
+   canary tag -k fast -k nightly fast_nightly
+   canary tag -p 'gpus>0' gpu_tests
+   canary run fast_nightly
+
+A tag name has letters, digits, ``_`` and ``.``.  In a pathspec, a tag wins over a file
+or directory of the same name: write ``./name`` for the path.
 
 A bare ``canary tag`` lists the tags and the number of tests in each.  ``canary tag``
 never searches the file system: collect the tests first.
@@ -63,10 +81,32 @@ existing tag instead of the whole workspace:
 .. code-block:: console
 
    canary tag --from-root ./tests/unit unit
-   canary tag --from nightly -k fast nightly-fast
+   canary tag --from nightly -k fast nightly_fast
 
-Rename or delete a tag
-----------------------
+Combine tags
+------------
+
+``or``, ``and``, ``not`` and parentheses combine tags, as ``-k`` combines keywords:
+``A or B`` runs the tests tagged ``A`` or ``B``, ``A and B`` those tagged both, and ``A
+and not B`` those tagged ``A`` but not ``B``.  ``not A`` is every test in the workspace
+not tagged ``A``.  The words need no quotes; parentheses do.  Naming two tags without an
+operator is an error.
+
+.. code-block:: console
+
+   canary run nightly or aria               # the nightly tests and the aria tests
+   canary run nightly and not long          # the nightly tests that are not long
+   canary run '(nightly or aria) and not long'
+
+To keep a combination, tag the tests of one tag that match filters (``canary tag --from
+nightly -k 'not long' nightly_short``), or collect with ``--tag``.
+
+Re-tag, rename or delete a tag
+------------------------------
+
+A tag is a fixed set of tests, as a git tag names a fixed commit: collecting again adds
+tests to the workspace, not to its tags.  ``-f/--force`` re-tags: ``canary tag -f -k
+fast fast`` makes ``fast`` the tests with keyword ``fast`` now.
 
 Deleting a tag leaves its tests in the workspace.
 
@@ -78,6 +118,6 @@ Deleting a tag leaves its tests in the workspace.
 ``canary select``
 -----------------
 
-``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary collect PATH
-...`` followed by ``canary tag TAG``, and ``canary select TAG`` with no paths is
+``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary collect --tag
+TAG PATH ...``, and ``canary select TAG`` with no paths is
 ``canary tag TAG``.  It still works, with a warning.

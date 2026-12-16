@@ -149,52 +149,107 @@ def test_unclaimed_items_are_spec_ids_looked_up_together(lookups):
     assert calls == {"tags": 1, "find_specids": 1}
 
 
-def test_caret_tag_names_the_selection(lookups):
-    _, calls = lookups
-    builder = app.classify_pathspec(["^smoke"])
-    assert not builder.errors, builder.errors
-    assert builder.kind == "tag" and builder.tag == "smoke"
-    assert calls["find_specids"] == 0
-
-
-@pytest.mark.usefixtures("lookups")
-def test_caret_tag_names_a_tag_a_path_of_the_same_name_would_shadow():
-    builder = app.classify_pathspec(["^t"])
-    assert builder.kind == "tag" and builder.tag == "t"
-
-
-@pytest.mark.usefixtures("lookups")
-def test_caret_tag_that_is_not_a_selection_is_an_error():
-    builder = app.classify_pathspec(["^nope"])
-    [error] = builder.errors  # the tags listed include the one canary run made up
-    assert error.startswith("^nope: no selection is tagged 'nope' (tags: ") and "smoke" in error
-    assert app.classify_pathspec(["^"]).errors == ["^: name a selection tag after '^'"]
-
-
-def test_caret_tag_needs_a_workspace(suite):
-    builder = app.classify_pathspec(["^smoke"])
-    assert builder.errors == ["^smoke: selection tags require an active workspace"]
-
-
-def test_a_bare_tag_name_still_names_the_selection_with_a_warning(lookups, caplog):
+def test_a_tag_names_the_selection(lookups):
     _, calls = lookups
     builder = app.classify_pathspec(["smoke"])
+    assert not builder.errors, builder.errors
     assert builder.kind == "tag" and builder.tag == "smoke"
     assert calls == {"tags": 1, "find_specids": 0}
-    assert any("use: ^smoke" in r.getMessage() for r in caplog.records)
 
 
-def test_tag_options_accept_the_sigil():
-    from _canary.util.string import tag_name
+@pytest.fixture
+def three_tags(lookups):
+    """Tags a (the first two of three specs), b (the second) and c (the first)."""
+    ids, _ = lookups
+    with canary.config.override():
+        db = Workspace.load().db
+        specs = {spec.id: spec for spec in db.load_specs()}
+        ordered = [specs[i] for i in ids]
+        assert len(ordered) == 3
+        db.put_selection("a", ordered[0:2])
+        db.put_selection("b", ordered[1:2])
+        db.put_selection("c", ordered[0:1])
+    return ids
 
-    assert tag_name("^smoke") == "smoke"
-    assert tag_name("smoke") == "smoke"
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("b or c", {0, 1}),
+        ("a and b", {1}),
+        ("a and not b", {0}),
+        ("(b or c) and not (b and c)", {0, 1}),
+        ("c or b and c", {0}),  # and binds tighter
+        ("not a", {2}),  # every spec not tagged a
+    ],
+)
+def test_a_tag_expression_is_set_algebra_on_the_tags(three_tags, text, expected):
+    ids = three_tags
+    with canary.config.override():
+        found = Workspace.load().db.tag_spec_ids(text)
+    assert found == {ids[i] for i in expected}
+
+
+@pytest.mark.usefixtures("three_tags")
+def test_the_words_of_an_expression_need_no_quotes():
+    builder = app.classify_pathspec(["a", "or", "b"])
+    assert not builder.errors, builder.errors
+    assert builder.kind == "tag" and builder.tag == "a or b"
+    builder = app.classify_pathspec(["(a or b) and not c"])
+    assert builder.kind == "tag" and builder.tag == "(a or b) and not c"
+
+
+@pytest.mark.usefixtures("three_tags")
+def test_a_tag_expression_naming_a_missing_tag_is_an_error():
+    [error] = app.classify_pathspec(["a", "or", "nope"]).errors
+    assert error.startswith("a or nope: no tag named nope (tags: ")
+    [error] = app.classify_pathspec(["a", "or"]).errors
+    assert error.startswith("a or: ")
 
 
 @pytest.mark.usefixtures("lookups")
-def test_a_path_wins_over_a_tag_of_the_same_name(suite):
+def test_two_tags_are_an_error_naming_their_combinations():
+    builder = app.classify_pathspec(["smoke", "smoke"])
+    assert builder.errors == [
+        "Name one tag, or combine them: 'smoke or smoke' (either's tests), "
+        "'smoke and not smoke' (smoke's, less smoke's)"
+    ]
+
+
+def test_a_tag_named_before_the_operators_is_still_run_by_name(lookups):
+    with canary.config.override():
+        db = Workspace.load().db
+        db.put_selection("fast-nightly", db.load_specs())  # as canary select once allowed
+        builder = app.classify_pathspec(["fast-nightly"])
+        assert builder.kind == "tag" and builder.tag == "fast-nightly", builder.errors
+        assert db.tag_spec_ids("fast-nightly") == db.tag_spec_ids("smoke")
+        assert db.tag_spec_ids("fast-nightly and not smoke") == set()
+
+
+def test_tag_names_are_letters_digits_underscores_and_dots():
+    from _canary.util.string import check_tag_name
+
+    for name in ("smoke", "fast_nightly", "v1.2", "_x", "9a"):
+        assert check_tag_name(name) == name
+    for name in ("fast-nightly", "a+b", "^smoke", "a/b", ".x", "a b", "", "and", "or", "not"):
+        with pytest.raises(ValueError, match="cannot name a tag"):
+            check_tag_name(name)
+
+
+@pytest.mark.usefixtures("lookups")
+def test_a_tag_wins_over_a_path_of_the_same_name_and_dot_slash_names_the_path(suite):
     builder = app.classify_pathspec(["t"])
+    assert builder.kind == "tag" and builder.tag == "t"
+    builder = app.classify_pathspec(["./t"])
     assert builder.kind == "scanpaths" and builder.scanpaths == {str(suite / "t"): []}
+
+
+@pytest.mark.usefixtures("lookups")
+def test_a_path_some_of_whose_terms_are_tags_is_still_a_path(suite):
+    (suite / "smoke-dir").mkdir()
+    (suite / "smoke-dir" / "x.pyt").write_text("def test():\n    pass\n")
+    builder = app.classify_pathspec(["smoke-dir"])  # 'smoke' is a tag; 'dir' is not
+    assert builder.kind == "scanpaths", builder.errors
 
 
 def test_merged_scan_paths_stay_unique_and_shallowest_first():
@@ -210,15 +265,15 @@ def test_merged_scan_paths_stay_unique_and_shallowest_first():
     assert merged["/r"] == []
 
 
-def test_the_command_line_runs_a_selection_by_caret_tag(suite):
+def test_the_command_line_runs_a_selection_by_tag(suite):
     """Through argparse and canary's URL-decoding of arguments too, with a tag name that
     starts with hex digits (``%ba`` would be decoded; ``@`` read as an argument file)."""
     from _canary.testing import CanaryCommand
 
-    for args in (["init", "."], ["collect", "t"], ["select", "^basic", "-p", "a=3"]):
+    for args in (["init", "."], ["collect", "t"], ["tag", "-p", "a=3", "basic"]):
         cp = CanaryCommand(args[0])(*args[1:], check=False, capture_output=True, text=True)
         assert cp.returncode == 0, cp.stdout + cp.stderr
-    cp = CanaryCommand("run")("^basic", check=False, capture_output=True, text=True)
+    cp = CanaryCommand("run")("basic", check=False, capture_output=True, text=True)
     assert cp.returncode == 0, cp.stdout + cp.stderr
     with canary.config.override():
         workspace = Workspace.load(suite)

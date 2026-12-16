@@ -55,7 +55,7 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    ``from_tag``'s, or from all tests, filtered by ``from_root`` (paths, not with
    ``pathspec``), ``keywords``, ``owners`` (lists), ``parameter``, ``regex``:
    ``{"tag": T, "selected": N}``.  An existing ``tag``: ``409``; a missing ``from_tag``:
-   ``404``.  Run a selection with ``/canary/run`` and ``pathspec: ["^tag"]``.
+   ``404``.  Run a selection with ``/canary/run`` and ``pathspec: ["tag"]``.
 
 ``/canary/selection/delete``, ``/canary/selection/rename``
    Delete the selection ``tag``, or rename ``old`` to ``new``: ``{"deleted": T}``,

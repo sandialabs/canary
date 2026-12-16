@@ -150,11 +150,11 @@ def canary_resolve_pathspec(item: str, workspace: "Workspace | None") -> "Reques
     """Return the run request one pathspec item names, or ``None`` if not recognized.
 
     ``canary run`` (and every command taking a pathspec) asks this hook about each
-    positional item.  Canary's own implementations recognize selection tags (``^TAG``),
-    view paths, and session directories of *workspace* (``tryfirst``), ``git@`` paths,
-    and filesystem paths (``trylast``).  The items nothing recognizes are
-    looked up in the workspace as spec IDs (or bare tag names), together, after every
-    item is asked about.
+    positional item that is not a tag or tag expression (``nightly or aria``) of
+    *workspace*: tags win, before this hook is asked.  Canary's own implementations
+    recognize view paths and session directories of *workspace* (``tryfirst``), ``git@``
+    paths, and filesystem paths (``trylast``).  The items nothing recognizes are looked
+    up in the workspace as spec IDs, together, after every item is asked about.
 
     A plugin claims a file format of its own (a list of tests, say) by returning a
     ``canary.ScanPathsRequest({root: [path, ...]})``; a path may end in a ``file::case``

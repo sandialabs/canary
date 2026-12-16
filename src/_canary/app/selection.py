@@ -12,6 +12,7 @@ from typing import Any
 from ..engine.engine import Engine
 from ..persistence.database import NotASelection
 from ..util import logging
+from ..util.string import check_tag_name
 from ..workspace.workspace import Workspace
 from .collect import CollectOptions
 from .options import field
@@ -32,11 +33,14 @@ class SelectionExists(ValueError):
 class SelectOptions(CollectOptions):
     """The selection *tag*: specs collected from *pathspec*, or already in the workspace."""
 
-    tag: str = field(description="Name this selection 'tag'")
+    tag: str | None = field(default=None, description="Name this selection 'tag' (required)")
     from_tag: str | None = field(default=None, description="Select from this selection's tests")
     from_root: list[str] = field(
         default_factory=list,
         description="Restrict selection to tests whose source files are located under root",
+    )
+    force: bool = field(
+        default=False, description="Replace the tag if it exists (a tag is otherwise fixed)"
     )
 
     def __post_init__(self) -> None:
@@ -57,9 +61,13 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
         SelectionExists: If ``options.tag`` exists.
         ~_canary.persistence.database.NotASelection: If ``options.from_tag`` does not.
     """
+    tag = options.tag
+    if not tag:
+        raise ValueError("a selection needs a tag")
+    check_tag_name(tag)
     workspace = workspace or Workspace.load()
-    if workspace.is_tag(options.tag):
-        raise SelectionExists(f"selection {options.tag!r} already exists")
+    if workspace.is_tag(tag) and not options.force:
+        raise SelectionExists(f"tag {tag!r} exists: replace it with --force, or delete it first")
     request: dict[str, Any] = {"action": "create", **request_record(options)}
     scanpaths = None
     if options.pathspec or options.paths_file:
@@ -70,20 +78,18 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
         engine = Engine(workspace)
         filters = options.engine_filters()
         if scanpaths is not None:
-            logger.trace(f"tag {options.tag!r}: choosing among {len(scanpaths)} scanned root(s)")
+            logger.trace(f"tag {tag!r}: choosing among {len(scanpaths)} scanned root(s)")
             return engine.create_selection(
-                options.tag, scanpaths, options.on_options, options.parsing_policy, **filters
+                tag, scanpaths, options.on_options, options.parsing_policy, **filters
             )
         prefixes = [os.path.abspath(p) for p in options.from_root] or None
         if options.from_tag is None:
-            logger.trace(f"tag {options.tag!r}: choosing among all specs, prefixes={prefixes}")
-            return engine.select(options.tag, prefixes, **filters)
+            logger.trace(f"tag {tag!r}: choosing among all specs, prefixes={prefixes}")
+            return engine.select(tag, prefixes, **filters)
         if not workspace.is_tag(options.from_tag):
             raise NotASelection(options.from_tag)
-        logger.trace(
-            f"tag {options.tag!r}: choosing within tag {options.from_tag!r}, prefixes={prefixes}"
-        )
-        return engine.select_from_tag(options.tag, options.from_tag, prefixes, **filters)
+        logger.trace(f"tag {tag!r}: choosing within tag {options.from_tag!r}, prefixes={prefixes}")
+        return engine.select_from_tag(tag, options.from_tag, prefixes, **filters)
 
 
 def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
@@ -97,6 +103,7 @@ def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
 
 def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> None:
     """Rename the selection *old* to *new*, which must not exist."""
+    check_tag_name(new)
     workspace = workspace or Workspace.load()
     if not workspace.is_tag(old):
         raise NotASelection(old)

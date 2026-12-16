@@ -48,12 +48,12 @@ Running tests
 -------------
 
 A bare ``canary run`` runs the workspace's tests that have not passed.  The tests of a
-tag are run by ``canary run ^TAGNAME``.  To run the tests tagged "basic", execute:
+tag are run by ``canary run TAGNAME``.  To run the tests tagged "basic", execute:
 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
-   :script: [{"args": "canary run ^basic", "cwd": "examples"}]
+   :script: [{"args": "canary run basic", "cwd": "examples"}]
 
 
 Status

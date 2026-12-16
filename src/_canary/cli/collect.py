@@ -31,15 +31,24 @@ class Collect(CanarySubcommand):
     description = "Find tests and add the ones that match to the workspace"
     epilog = """\
 examples:
-  canary collect -k fast tests     add the tests under tests/ with keyword fast
-  canary run                       run the workspace's tests that have not passed
+  canary collect -k fast tests            add the tests under tests/ with keyword fast
+  canary run                              run the workspace's tests that have not passed
+  canary collect --tag fast -k fast tests also save them as the selection 'fast'
+  canary run fast                         run them
 """
 
     def setup_parser(self, parser: "Parser") -> None:
+        from ..app.collect import CollectOptions
+        from ..app.options import description
+        from .options import tag_name
+        from .select import GROUP
         from .select import add_selection_arguments
 
         add_collect_arguments(parser)
         add_selection_arguments(parser)
+        parser.get_group(GROUP).add_argument(
+            "--tag", dest="tag", type=tag_name, help=description(CollectOptions, "tag")
+        )
         parser.add_argument(
             "pathspec",
             nargs="*",

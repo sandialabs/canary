@@ -12,13 +12,13 @@ from typing import Any
 
 from ..plugins.hookspec import hookimpl
 from ..util.rich import bold
-from ..util.string import tag_name
 from ..util.time import time_in_seconds
 from ..workspace.view import ViewMode
 from ..workspace.view import ViewOnly
 from ..workspace.view import ViewWhen
 from .base import CanarySubcommand
 from .collect import add_collect_arguments
+from .options import tag_name
 from .select import GROUP as SELECTION
 from .select import add_selection_arguments
 
@@ -52,7 +52,7 @@ class Run(CanarySubcommand):
             action=PathspecAndScriptArgs,
             nargs=argparse.REMAINDER,
             metavar="pathspec [--] [user args...]",
-            help="Test file[s] or directories to search, a selection tag (^TAG), or test ids "
+            help="Test file[s] or directories to search, a tag or an expression of tags (TAG, 'TAG1 or TAG2 and not TAG3'), or test ids "
             "[default: the workspace's tests that have not passed]. "
             "See 'canary help --pathspec' for help on the path specification",
         )
@@ -224,7 +224,8 @@ canary run f.pyt::f.np=4.n=8           run only test case f.np=4.n=8 generated b
 canary run f.pyt::f.np=4               run the cases of family f that have np=4
 canary run root:sub/f.pyt::f.np=4      same, with root as the file_root
 canary run 7yral9i                     rerun test job with hash 7yral9i
-canary run ^smoke                      run the tests tagged smoke (canary tag ... smoke)
+canary run smoke                       run the tests tagged smoke (canary tag ... smoke)
+canary run smoke or gpu and not long   run the tests tagged smoke, and those tagged gpu but not long
 
   glob semantics:
 Wildcarded filesystem pathspecs use Python glob semantics (%(stars)s, %(qmark)s, %(brackets)s,
