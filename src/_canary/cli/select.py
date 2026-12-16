@@ -72,11 +72,11 @@ class Select(CanarySubcommand):
             "and tags tests, and 'canary tag [filters] TAG' tags the workspace's tests"
         )
         if args.delete_tag:
-            app.delete_selection(args.tag)
+            app.delete_selection(args.tag, command="select")
         elif args.move_tag:
-            app.rename_selection(args.move_tag, args.tag)
+            app.rename_selection(args.move_tag, args.tag, command="select")
         else:
-            app.select(from_namespace(app.SelectOptions, args))
+            app.select(from_namespace(app.SelectOptions, args), command="select")
             logger.info(f"To run this selection execute '[bold]canary run {args.tag}[/]'")
         return 0
 

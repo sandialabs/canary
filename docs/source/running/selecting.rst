@@ -71,7 +71,18 @@ Tag tests
 A tag name has letters, digits, ``_`` and ``.``.  In a pathspec, a tag wins over a file
 or directory of the same name: write ``./name`` for the path.
 
-A bare ``canary tag`` lists the tags and the number of tests in each.  ``canary tag``
+A bare ``canary tag`` lists the tags: the number of tests in each, when it was made, and
+the command that made it (or, for a tag made through the API or server, the filters it
+recorded):
+
+.. code-block:: console
+
+   $ canary tag
+   TAG           TESTS  CREATED           MADE BY
+   fast_nightly  12     2026-12-16 16:32  canary tag -k fast -k nightly fast_nightly
+   gpu_tests     4      2026-12-16 16:33  canary tag -p 'gpus>0' gpu_tests
+
+``canary info -t TAG`` shows a tag's tests.  ``canary tag``
 never searches the file system: collect the tests first.
 
 ``--from-root ROOT`` limits the choice to tests whose files are under ``ROOT``, when the

@@ -50,12 +50,15 @@ class SelectOptions(CollectOptions):
             raise ValueError("select from a pathspec, or with --from/--from-root, not both")
 
 
-def select(options: SelectOptions, workspace: Workspace | None = None) -> list["JobSpec"]:
+def select(
+    options: SelectOptions, workspace: Workspace | None = None, *, command: str = "tag"
+) -> list["JobSpec"]:
     """Save the specs *options* selects as the new selection ``options.tag``.
 
     The candidates are the specs collected from ``options.pathspec`` if given, else the
     specs of ``options.from_tag``, else every spec in the workspace.  ``from_root`` paths
-    are relative to the current directory or absolute.
+    are relative to the current directory or absolute.  *command* names the operation in
+    ``canary log``: ``tag``, or ``select`` for the deprecated command.
 
     Raises:
         SelectionExists: If ``options.tag`` exists.
@@ -74,7 +77,7 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
         scanpaths = request["scanpaths"] = resolve_scanpaths(options.pathspec, options.paths_file)
     if options.from_root:
         request["from_root"] = [os.path.abspath(p) for p in options.from_root]
-    with workspace.operation("select", request):
+    with workspace.operation(command, request):
         engine = Engine(workspace)
         filters = options.engine_filters()
         if scanpaths is not None:
@@ -92,16 +95,18 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
         return engine.select_from_tag(tag, options.from_tag, prefixes, **filters)
 
 
-def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
+def delete_selection(tag: str, workspace: Workspace | None = None, *, command: str = "tag") -> None:
     """Delete the selection *tag* (``NotASelection`` if there is none)."""
     workspace = workspace or Workspace.load()
     if not workspace.is_tag(tag):
         raise NotASelection(tag)
-    with workspace.operation("select", {"action": "delete", "tag": tag}):
+    with workspace.operation(command, {"action": "delete", "tag": tag}):
         workspace.db.delete_selection(tag)
 
 
-def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> None:
+def rename_selection(
+    old: str, new: str, workspace: Workspace | None = None, *, command: str = "tag"
+) -> None:
     """Rename the selection *old* to *new*, which must not exist."""
     check_tag_name(new)
     workspace = workspace or Workspace.load()
@@ -109,5 +114,5 @@ def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> 
         raise NotASelection(old)
     if workspace.is_tag(new):
         raise SelectionExists(f"selection {new!r} already exists")
-    with workspace.operation("select", {"action": "rename", "tag": old, "new": new}):
+    with workspace.operation(command, {"action": "rename", "tag": old, "new": new}):
         workspace.db.rename_selection(old, new)

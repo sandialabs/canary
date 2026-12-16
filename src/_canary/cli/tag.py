@@ -104,14 +104,50 @@ directory of the same name: write ./name for the path.
 
 
 def list_tags() -> int:
-    """Print each tag and the number of tests it names."""
+    """Print each tag, the number of tests it names, when it was made, and how."""
     from ..workspace.workspace import Workspace
 
-    counts = Workspace.load().db.tag_counts()
+    db = Workspace.load().db
+    counts = db.tag_counts()
     if not counts:
         logger.info("No tags (create one with 'canary tag [filters] NAME')")
         return 0
-    width = max(len(tag) for tag in counts)
+    ops = {op["op"]: op for op in db.get_operations()}
+    rows = [("TAG", "TESTS", "CREATED", "MADE BY")]
     for tag, count in counts.items():
-        print(f"{tag:<{width}}  {count}")
+        meta = db.get_selection_metadata(tag)
+        created = str(meta.get("created_on") or "")[:16].replace("T", " ")
+        rows.append((tag, str(count), created, made_by(meta, ops.get(meta.get("op")))))
+    widths = [max(len(row[i]) for row in rows) for i in range(3)]
+    for row in rows:
+        print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)) + "  " + row[3])
     return 0
+
+
+def made_by(meta: dict, op: dict | None = None) -> str:
+    """How a tag was made: the command line of *op*, the operation that made it (``canary
+    log``), or the filters *meta* records if *op* ran no canary command (the API, the server).
+    """
+    import shlex
+    import sys
+
+    argv = [arg.removeprefix(f"{sys.prefix}/bin/") for arg in (op or {}).get("argv") or []]
+    if argv[:1] == ["canary"] and op and op.get("command") in argv[1:]:
+        return shlex.join(argv)
+    words: list[str] = []
+    if meta.get("from_tag"):
+        words += ["--from", meta["from_tag"]]
+    for prefix in meta.get("prefixes") or []:
+        words += ["--from-root", prefix]
+    for option in meta.get("on_options") or []:
+        words += ["-o", option]
+    for expr in meta.get("keyword_exprs") or []:
+        words += ["-k", expr]
+    if meta.get("parameter_expr"):
+        words += ["-p", meta["parameter_expr"]]
+    for owner in meta.get("owners") or []:
+        words += ["--owner", owner]
+    if meta.get("regex"):
+        words += ["--regex", meta["regex"]]
+    words += list(meta.get("scanpaths") or {})
+    return shlex.join(words) if words else "(every test in the workspace)"

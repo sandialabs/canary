@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import json
+import shlex
 import shutil
 import sys
 from collections import Counter
@@ -306,7 +307,7 @@ def terminal_width() -> int | None:
 def format_command(argv: list[str], *workspace_dirs: str | None) -> str:
     """*argv* shortened for reading: this environment's ``bin/`` dropped and the workspace's
     directory, where it is now or was when the session ran, written ``<workspace>``."""
-    text = " ".join(arg.removeprefix(f"{sys.prefix}/bin/") for arg in argv) or "-"
+    text = shlex.join(arg.removeprefix(f"{sys.prefix}/bin/") for arg in argv) or "-"
     for where in sorted(filter(None, workspace_dirs), key=len, reverse=True):
         text = text.replace(where, "<workspace>")
     return text

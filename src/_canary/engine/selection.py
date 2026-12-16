@@ -77,6 +77,8 @@ class SpecSelector:
         self.db.put_selection(
             tag,
             specs,
+            **self._made_by(),
+            prefixes=prefixes,
             keyword_exprs=keyword_exprs,
             parameter_expr=parameter_expr,
             owners=owners,
@@ -158,6 +160,8 @@ class SpecSelector:
         self.db.put_selection(
             tag,
             specs,
+            **self._made_by(),
+            from_tag=source_tag,
             prefixes=prefixes,
             keyword_exprs=keyword_exprs,
             parameter_expr=parameter_expr,
@@ -197,10 +201,20 @@ class SpecSelector:
             extra_rules=[case_rule] if case_rule else None,
         )
 
+    def _made_by(self) -> dict[str, str]:
+        """``{"op": ...}``, the workspace operation (``canary log``) making a tag, if any:
+        its journal record holds the command line and working directory that made it."""
+        from ..util import layout
+        from ..workspace.workspace import current_operation
+
+        op = current_operation(self.root / layout.JOURNAL)
+        return {"op": op} if op else {}
+
     def save_selection(self, tag: str, specs: list["JobSpec"], **meta: object) -> None:
-        """Save *specs* as the selection *tag*, with *meta* (how they were chosen)."""
+        """Save *specs* as the selection *tag*, with *meta* (how they were chosen) and the
+        operation that chose them."""
         check_tag_name(tag)
-        self.db.put_selection(tag, specs, **meta)
+        self.db.put_selection(tag, specs, **self._made_by(), **meta)
         logger.info(f"[bold]Created[/] selection '[bold]{tag}[/]'")
 
     def apply_selection_rules(

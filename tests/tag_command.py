@@ -83,8 +83,12 @@ def test_tag_names_lists_renames_and_deletes(suite):
     canary_cmd("tag", "-k", "fast", "-p", "n>1", "fast_big")
     canary_cmd("tag", "-k", "slow", "slow")
     assert tag_counts(suite) == {"fast_big": 2, "slow": 3}
-    assert canary_cmd("tag").stdout.split() == ["fast_big", "2", "slow", "3"]
+    listing = canary_cmd("tag").stdout.splitlines()
+    assert listing[0].split() == ["TAG", "TESTS", "CREATED", "MADE", "BY"]
+    assert [line.split()[:2] for line in listing[1:]] == [["fast_big", "2"], ["slow", "3"]]
+    assert listing[1].endswith("canary tag -k fast -p 'n>1' fast_big")
     canary_cmd("tag", "-m", "fast_big", "fb")
+    assert canary_cmd("tag").stdout.splitlines()[1].endswith("-p 'n>1' fast_big")  # kept
     canary_cmd("run", "fb")
     assert latest_session_ran(suite) == ["fast.n=2", "fast.n=3"]
     canary_cmd("tag", "-d", "fb")
@@ -115,6 +119,29 @@ def test_select_still_works_with_a_deprecation_warning(suite):
     cp = canary_cmd("select", "s", "-k", "slow", "t")
     assert "canary select is deprecated" in cp.stdout + cp.stderr
     assert tag_counts(suite) == {"s": 3}
+    assert operations(suite)[-1] == ("select", ["canary", "select", "s", "-k", "slow", "t"])
+
+
+def operations(root):
+    with canary.config.override():
+        return [(op["command"], op["argv"]) for op in Workspace.load(root).db.get_operations()]
+
+
+def test_canary_log_journals_collect_and_every_tag_command(suite):
+    canary_cmd("collect", "--tag", "all", "t")
+    canary_cmd("tag", "-k", "fast or slow", "both")
+    canary_cmd("tag", "-m", "both", "either")
+    canary_cmd("tag", "-d", "either")
+    assert operations(suite) == [
+        ("collect", ["canary", "collect", "--tag", "all", "t"]),
+        ("tag", ["canary", "tag", "-k", "fast or slow", "both"]),
+        ("tag", ["canary", "tag", "-m", "both", "either"]),
+        ("tag", ["canary", "tag", "-d", "either"]),
+    ]
+    log = canary_cmd("log").stdout
+    assert "canary tag -k 'fast or slow' both" in log
+    listing = canary_cmd("tag").stdout.splitlines()
+    assert listing[1].endswith("canary collect --tag all t")
 
 
 def test_a_tag_is_fixed_unless_forced(suite):

@@ -1065,6 +1065,7 @@ class WorkspaceDatabase:
         """Rename selection *old* to *new* (updates both ``selections`` and ``selection_meta``)."""
         with self.transaction():
             self.connection.execute("UPDATE selections SET tag = ? WHERE tag = ?", (new, old))
+            self.connection.execute("UPDATE selection_meta SET tag = ? WHERE tag = ?", (new, old))
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return the metadata dict for selection *tag*.
@@ -1077,7 +1078,7 @@ class WorkspaceDatabase:
         text = self.connection.execute(
             "SELECT data FROM selection_meta WHERE tag = ? LIMIT 1", (tag,)
         ).fetchone()
-        meta = json.loads(text[0])
+        meta = json.loads(text[0]) if text and text[0] else {}  # renamed before meta moved
         meta["tag"] = tag
         return meta
 

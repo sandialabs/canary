@@ -32,6 +32,13 @@ Breaking changes:
 
 Other changes:
 
+- **`canary tag` lists how each tag was made**: its test count, when it was made, and
+  the command that made it (plugin filters such as `--product` included), or the filters
+  it recorded if it was made without one.  A tag also records `--from` and `--from-root`
+  now, and `canary tag -m` keeps a tag's record (it was lost).
+- **`canary log` names `canary tag` operations `tag`**; the deprecated `canary select`
+  is still `select`.  (Both were `select`.)  The COMMAND column quotes the command line
+  the way a shell would, so you can paste it back: `canary tag -k 'fast or slow' both`.
 - **A tree named through a link is one test root.**  Every generator now records its
   root with links resolved, as `.pyt` files already did: `canary run ./examples`, where
   `examples` links to `src/canary/examples`, listed both in `canary info` (the CTest
