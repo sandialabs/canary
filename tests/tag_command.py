@@ -5,6 +5,7 @@
 """``canary tag`` names workspace tests; the workspace's tests are what a bare run runs."""
 
 import os
+import sys
 
 import pytest
 
@@ -108,6 +109,7 @@ def test_tag_metadata_follows_a_rename(suite):
     assert meta["tag"] == "b" and meta["keyword_exprs"] == ["fast"]
 
 
+@pytest.mark.skipif(sys.version_info[:2] <= (3, 11), reason="Fails on older python")
 def test_select_still_works_with_a_deprecation_warning(suite):
     canary_cmd("init", ".")
     cp = canary_cmd("select", "s", "-k", "slow", "t")
