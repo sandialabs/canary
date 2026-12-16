@@ -82,7 +82,7 @@ def default_config_values() -> dict[str, Any]:
         "console_style": {"name": "short", "live": True},
         "copy_all_resources": False,
         # Unset means pedantic; unset, not "pedantic", so a plugin can tell that no one
-        # chose and supply its own default (canary-sierra's is permissive).
+        # chose and supply its own default.
         "parsing_policy": None,
         "scratch": {},
         "paths": {"remap": []},

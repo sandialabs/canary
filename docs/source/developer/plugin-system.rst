@@ -67,7 +67,9 @@ item: per generator, per spec or per job.
    canary_addcommand, canary_addoption    build the parser (main.main)
    canary_cmdline_parse, canary_cmdline_modifyargs
    canary_addconfig, canary_configure     configuration is ready
-   --- app.run -> Engine.collect ----------------------------------------
+   --- app.run -----------------------------------------------------------
+   canary_resolve_pathspec                each pathspec item; the rest are tags or spec IDs
+   --- Engine.collect ----------------------------------------------------
    canary_collectstart                    register generators (collector.add_generator)
      canary_generator / canary_testcase_generator
      canary_generatestart, canary_generate_modifyitems, canary_generate_report

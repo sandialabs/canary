@@ -36,7 +36,8 @@ class Find(CanarySubcommand):
     """Scan one or more paths for test generators, apply filters, and display or export the results.
 
     Output modes: default table, ``--paths`` (grouped by root), ``--files`` (unique file list),
-    ``--graph`` (dependency DAG), ``--keywords``, and ``--lock`` (JSON lock file).
+    ``--graph`` (dependency DAG), ``--keywords``, ``--lock`` (JSON lock file), and
+    ``--testpaths`` (a ``canary run -f`` file naming each spec found).
     """
 
     name = "find"
@@ -52,6 +53,16 @@ class Find(CanarySubcommand):
         add_group_argument(group, "graph", "Print DAG of test specs")
         add_group_argument(group, "lock", "Dump test specs to lock file")
         add_group_argument(group, "keywords", "Print keywords by root", False)
+        group.add_argument(
+            "--testpaths",
+            dest="testpaths_file",
+            nargs="?",
+            const="testpaths.json",
+            default=None,
+            metavar="FILE",
+            help="Write a testpaths file naming each test case found as path::name, to run "
+            "with canary run -f FILE [default FILE: testpaths.json]",
+        )
         add_collect_arguments(parser)
         add_selection_arguments(parser)
         parser.add_argument(
@@ -77,14 +88,27 @@ class Find(CanarySubcommand):
             pprint_graph(final)
         elif args.print_keywords:
             pprint_keywords(final)
+        elif getattr(args, "testpaths_file", None):
+            write_testpaths(final, args.testpaths_file)
         elif args.print_lock:
             file = Path(config.invocation_dir) / "testspecs.lock"
             states = [serialize(spec) for spec in final]
             file.write_text(json.dumps({"testspecs": states}, indent=2))
-            logger.info("test specs written to testspec.lock")
+            logger.info(f"test specs written to {file}")
         else:
             pprint(final)
         return 0
+
+
+def write_testpaths(specs: list["JobSpec"], file: str) -> None:
+    """Write a ``canary run -f`` file naming each of *specs* by a ``path::name`` selector."""
+    from ..generation.scanpaths import testpaths_document
+
+    path = Path(config.invocation_dir) / file
+    command = " ".join(["canary", *sys.argv[1:]]) if sys.argv else "canary find"
+    document = testpaths_document(specs, str(path.parent), f"Written by: {command}")
+    path.write_text(json.dumps(document, indent=2) + "\n")
+    logger.info(f"{len(specs)} test cases written to {path}; run them with: canary run -f {file}")
 
 
 def add_group_argument(group, name, help_string, add_short_arg=True):

@@ -673,6 +673,17 @@
           "agent_use": "Add final session metadata, archive outputs, notify external systems, or trigger follow-on automation."
         }
       },
+      "pathspec": {
+        "canary_resolve_pathspec": {
+          "purpose": "Name the run request of one pathspec item (a test-list file, say); canary's own item kinds (^TAG, view paths, session directories, git@, filesystem paths) are implementations of it, and the items none recognizes are looked up as spec IDs (or bare tag names) in one go.",
+          "firstresult": true,
+          "arguments": [
+            "item",
+            "workspace"
+          ],
+          "agent_use": "Accept a test-list file format: return canary.ScanPathsRequest(value={root: ['rel/file.ext::family.p=v', ...]}) for the item, None for items you do not recognize, or raise ValueError for one you recognize but cannot resolve."
+        }
+      },
       "generation": {
         "canary_collectstart": "Register job generator classes with the collector.",
         "canary_generate_modifyitems": "Inspect or mutate generated JobSpecs before they are stored or run.",
@@ -807,7 +818,7 @@
         "purpose": "Collect/select and execute jobs.",
         "typical": [
           "canary run PATH",
-          "canary run TAG",
+          "canary run ^TAG",
           "canary run JOBID",
           "canary run PATH -- ARGUMENTS_FOR_TEST_SCRIPT"
         ]

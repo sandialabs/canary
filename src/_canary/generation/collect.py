@@ -37,7 +37,6 @@ from ..core.jobspec import Mask
 from ..core.jobspec_ir import JobSpecIR
 from ..plugins.hookspec import hookimpl
 from ..util import logging
-from ..util.filesystem import working_dir
 from ..util.multiprocessing import starmap
 from .generator import AbstractTestGenerator
 from .generator import worker_init
@@ -45,7 +44,7 @@ from .scanpaths import split_case_selector
 
 logger = logging.get_logger(__name__)
 
-vc_prefixes = ("git@", "repo@")
+vc_prefixes = ("git@",)
 
 
 class Collector:
@@ -355,7 +354,7 @@ def _from_version_control(type: str, root: str, file_patterns: Iterable[str]) ->
     """Dispatch to the appropriate version control listing function.
 
     Args:
-        type: The VC type ('git' or 'repo').
+        type: The VC type ('git').
         root: The root of the repository.
         file_patterns: Patterns to match files.
 
@@ -365,10 +364,8 @@ def _from_version_control(type: str, root: str, file_patterns: Iterable[str]) ->
     """Find files in version control repository"""
     if type == "git":
         return git_ls(root, file_patterns)
-    elif type == "repo":
-        return repo_ls(root, file_patterns)
     else:
-        raise TypeError(f"Unknown vc type {type!r}, choose from git, repo")
+        raise TypeError(f"Unknown vc type {type!r}, choose from git")
 
 
 def git_ls(root: str, patterns: Iterable[str]) -> list[str]:
@@ -385,29 +382,6 @@ def git_ls(root: str, patterns: Iterable[str]) -> list[str]:
     args = ["git", "-C", root, "ls-files", "--recurse-submodules", "--", *gitified_patterns]
     cp = subprocess.run(args, capture_output=True, text=True)
     return [f.strip() for f in cp.stdout.split("\n") if f.split()]
-
-
-def repo_ls(root: str, patterns: Iterable[str]) -> list[str]:
-    """Lists files across all projects in a Google repo manifest.
-
-    Args:
-        root: Path to the repo root.
-        patterns: File patterns to match.
-
-    Returns:
-        A list of matching file paths across all projects.
-    """
-    files: list[str] = []
-    with working_dir(root):
-        cp = subprocess.run(["repo", "list"], capture_output=True, text=True)
-        paths = [line.split(":")[0].strip() for line in cp.stdout.splitlines()]
-        for p in paths:
-            proj_files = git_ls(p, patterns)
-            if p == ".":
-                files.extend(proj_files)
-            else:
-                files.extend([os.path.join(p, f) for f in proj_files])
-    return files
 
 
 def walk_tree(top: str, skip: Callable[[str], bool]) -> Iterator[tuple[str, list[str]]]:

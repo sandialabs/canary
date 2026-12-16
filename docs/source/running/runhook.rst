@@ -46,7 +46,7 @@ Name jobs by ID, by a path in the view, or by a selection tag:
 
    canary runhook canary_runtest_finish a1b2c3d
    canary runhook canary_runtest_finish TestResults/fail
-   canary runhook canary_runtest_finish smoke
+   canary runhook canary_runtest_finish ^smoke
 
 ``--session`` picks a session other than the latest, by name or prefix:
 

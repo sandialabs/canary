@@ -78,6 +78,7 @@ class CanaryPluginManager(pluggy.PluginManager):
         from ..history import hooks as history_hooks
         from ..resource_pool import hooks as rp_hooks
         from . import hooks
+        from . import pathspec
         from . import selection
         from . import user_execspace
 
@@ -94,6 +95,7 @@ class CanaryPluginManager(pluggy.PluginManager):
         self.register(selection, "builtin.select")
         self.register(user_execspace, "builtin.user_execspace")
         self.register(api, "builtin.api")
+        self.register(pathspec, "builtin.pathspec")
 
     def consider_plugin(self, name: str) -> None:
         assert isinstance(name, str), f"module name as text required, got {name!r}"

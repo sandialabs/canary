@@ -16,8 +16,15 @@ selector is kept on the relative path (``{root: ["sub/test.pyt::name"]}``);
 
 from __future__ import annotations
 
+import bisect
 import glob
 import os
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Iterable
+
+if TYPE_CHECKING:
+    from ..core.jobspec import JobSpec
 
 CASE_SEP = "::"
 
@@ -78,16 +85,29 @@ def is_glob_pattern(path: str) -> bool:
     return glob.has_magic(path)
 
 
+def _path_order(path: str) -> tuple[int, str]:
+    return (path.count(os.sep), path)
+
+
 def merge_scanpaths(dst: dict[str, list[str]], src: dict[str, list[str]]) -> None:
-    """Merge *src* into *dst* using Canary's root/subpath semantics."""
+    """Merge *src* into *dst* using Canary's root/subpath semantics.
+
+    A root's paths stay unique and sorted, shallowest first.  A path is inserted into the
+    sorted list rather than the list sorted again: a pathspec or testpaths file merges its
+    entries one at a time, and may hold thousands of them under one root.
+    """
     for root, paths in src.items():
         existing = dst.get(root)
         if existing == [] or paths == []:
             dst[root] = []
             continue
-        merged = set(existing or [])
-        merged.update(paths)
-        dst[root] = sorted(merged, key=lambda p: (len(p.split(os.sep)), p))
+        if existing is None:
+            dst[root] = sorted(set(paths), key=_path_order)
+            continue
+        for path in paths:
+            i = bisect.bisect_left(existing, _path_order(path), key=_path_order)
+            if i == len(existing) or existing[i] != path:
+                existing.insert(i, path)
 
 
 def scanpath_from_item(item: str) -> dict[str, list[str]] | None:
@@ -276,6 +296,30 @@ def read_testpaths_file(file: str) -> dict[str, list[str]]:
         noun = "problem" if len(problems) == 1 else "problems"
         raise TestPathsFileError(f"{file}: {len(problems)} {noun} in testpaths file:\n{listing}")
     return paths
+
+
+def testpaths_document(
+    specs: Iterable["JobSpec"], directory: str, description: str | None = None
+) -> dict[str, Any]:
+    """A ``testpaths`` document (``canary run -f``) naming each of *specs* by a
+    ``file::name`` selector, for a file written in *directory*.
+
+    A root under *directory* is written relative to it, as :func:`read_testpaths_file`
+    resolves it; any other root is absolute.
+    """
+    directory = os.path.abspath(directory)
+    by_root: dict[str, list[str]] = {}
+    for spec in specs:
+        entry = f"{spec.file_path}{CASE_SEP}{spec.name}"
+        by_root.setdefault(os.path.abspath(spec.file_root), []).append(entry)
+    testpaths = []
+    for root in sorted(by_root):
+        rel = os.path.relpath(root, directory)
+        shown = root if rel == os.pardir or rel.startswith(os.pardir + os.sep) else rel
+        testpaths.append({"root": shown, "paths": sorted(set(by_root[root]))})
+    document: dict[str, Any] = {"description": description} if description else {}
+    document["testpaths"] = testpaths
+    return document
 
 
 def _short_reason(error: ValueError, path: str) -> str:

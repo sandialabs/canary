@@ -7,8 +7,8 @@
 Saving selections
 =================
 
-``canary select TAG`` saves a set of jobs under a name.  ``canary run TAG`` runs the
-set again later, and other commands that take a pathspec accept the tag too.  Use it for
+``canary select TAG`` saves a set of jobs under a name.  ``canary run ^TAG`` runs the
+set again later, and other commands that take a pathspec accept ``^TAG`` too.  Use it for
 a filtered subset you run often, such as a smoke suite.
 
 :Commands: :ref:`canary select <canary-select>`, :ref:`canary run <canary-run>`
@@ -32,7 +32,7 @@ selection by name:
 
 .. code-block:: console
 
-   canary run smoke
+   canary run ^smoke
 
 The filters are those of :doc:`/running/finding-tests`: ``-k``, ``-p``, ``--owner``,
 ``--regex``, and ``-o``.

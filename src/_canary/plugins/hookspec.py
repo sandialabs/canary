@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from ..api.dispatch import EndpointRegistry
+    from ..app.pathspec import RequestNode
     from ..cli.argparsing import Parser
     from ..cli.base import CanarySubcommand
     from ..config.config import Config as CanaryConfig
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from ..generation.generator import AbstractTestGenerator
     from ..resource_pool.rpool import Outcome
     from ..workspace.session import Session
+    from ..workspace.workspace import Workspace
     from .pluginmanager import CanaryPluginManager
 
 
@@ -141,6 +143,37 @@ def canary_addendpoint(registry: "EndpointRegistry") -> None:
 @hookspec(firstresult=True)
 def canary_cmdline_parse(parser: "Parser", args: list[str]) -> argparse.Namespace:
     raise NotImplementedError
+
+
+@hookspec(firstresult=True)
+def canary_resolve_pathspec(item: str, workspace: "Workspace | None") -> "RequestNode | None":
+    """Return the run request one pathspec item names, or ``None`` if not recognized.
+
+    ``canary run`` (and every command taking a pathspec) asks this hook about each
+    positional item.  Canary's own implementations recognize selection tags (``^TAG``),
+    view paths, and session directories of *workspace* (``tryfirst``), ``git@`` paths,
+    and filesystem paths (``trylast``).  The items nothing recognizes are
+    looked up in the workspace as spec IDs (or bare tag names), together, after every
+    item is asked about.
+
+    A plugin claims a file format of its own (a list of tests, say) by returning a
+    ``canary.ScanPathsRequest({root: [path, ...]})``; a path may end in a ``file::case``
+    selector to name only some of a file's cases.  Every item of one pathspec must name
+    the same kind of request.
+
+    Args:
+        item: One pathspec item, as given.
+        workspace: The workspace in or above the working directory, or ``None``.
+
+    Returns:
+        A request (``ScanPathsRequest``, ``ViewPathsRequest``, ``SpecIdsRequest``, or
+        ``TagRequest``), or
+        ``None`` to leave the item to other implementations.
+
+    Raises:
+        ValueError: The item is recognized but does not resolve; the message is reported
+            with every other problem in the pathspec.
+    """
 
 
 @hookspec

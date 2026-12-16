@@ -31,8 +31,8 @@ from .dispatch import RequestError
 #: The measurement listing the files a job was given (``source`` is an absolute path).
 INPUTS = "inputs"
 
-#: The version-control forms of a scan root (``git@path``, ``repo@path``).
-VC_PREFIXES = ("git@", "repo@")
+#: The version-control form of a scan root (``git@path``).
+VC_PREFIXES = ("git@",)
 
 
 def allowed_roots(ctx: Context) -> list[tuple[str | None, str]]:

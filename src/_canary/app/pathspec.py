@@ -30,13 +30,13 @@ from typing import Any
 from typing import Literal
 from typing import Optional
 
+from .. import config
 from ..core.jobspec import short_id
-from ..generation.collect import vc_prefixes
 from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
-from ..generation.scanpaths import scanpath_from_item
 from ..util import logging
 from ..util.layout import IncompatibleWorkspaceError
+from ..util.string import TAG_SIGIL
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 
@@ -133,6 +133,22 @@ class RequestBuilder:
         elif self.kind != k:
             self.errors.append(f"Cannot mix {self.kind} with {what}")
 
+    def add(self, node: RequestNode, what: str) -> None:
+        """Merge the request *node* (from the pathspec item *what*) into this one."""
+        self.require_kind(node.kind, what)
+        if node.kind != self.kind:
+            return
+        if isinstance(node, TagRequest):
+            self.tag = node.value
+        elif isinstance(node, ScanPathsRequest):
+            merge_scanpaths(self.scanpaths, node.value)
+        elif isinstance(node, ViewPathsRequest):
+            self.viewpaths.extend(node.value)
+        elif isinstance(node, SpecIdsRequest):
+            self.specids.extend(node.value)
+        else:
+            raise TypeError(f"Unknown request type: {type(node).__name__}")
+
     def finalize(self) -> RequestNode | None:
         """Convert the accumulated state into an immutable :class:`RequestNode`, or ``None``."""
         if self.kind is None:
@@ -170,12 +186,25 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
     workspace = _load_workspace_or_none()
     where = workspace.root if workspace else "no workspace"
     logger.trace(f"classifying {len(items)} pathspec item(s) against {where}")
-    possible_specs: list[str] = []
-
+    hook = config.pluginmanager.hook.canary_resolve_pathspec
+    unresolved: list[str] = []
     for item in items:
-        _classify_item(item, workspace, builder, possible_specs)
-
-    _classify_possible_specs(possible_specs, workspace, builder)
+        try:
+            node = hook(item=item, workspace=workspace)
+        except ValueError as e:
+            builder.errors.append(str(e))
+            continue
+        if node is not None:
+            builder.add(node, f"{node.kind} {item}")
+        elif os.path.isabs(item):  # no tag or test id starts with a separator: a missing path
+            builder.errors.append(
+                f"{item}: no such file or directory (an absolute path names a file on the "
+                "machine running canary; through a server, give paths relative to the "
+                "workspace)"
+            )
+        else:
+            unresolved.append(item)
+    _classify_tags_and_specs(unresolved, workspace, builder)
     logger.trace(f"pathspec classified as {builder.kind}")
     return builder
 
@@ -216,76 +245,19 @@ def _load_workspace_or_none() -> Workspace | None:
         return None
 
 
-def _classify_item(
-    item: str, workspace: Workspace | None, builder: RequestBuilder, possible_specs: list[str]
-) -> None:
-    """Classify a single *item*, deferring unresolved ids to *possible_specs*.
-
-    The branch order is significant: lock files are rejected first; tags and
-    view paths (workspace-relative meanings) take precedence over on-disk paths;
-    the version-control and ``root:name`` forms come last before an item is
-    deferred as a possible spec id.
-    """
-    abspath = os.path.abspath(item)
-
-    if os.path.isfile(item) and item.endswith("testcases.lock"):
-        builder.errors.append(f"{item}: lock file scanning not implemented")
-        return
-
-    if workspace and workspace.is_tag(item):
-        builder.require_kind("tag", f"tag {item}")
-        builder.tag = item
-        return
-
-    if workspace and (rel_path := workspace.relative_to_view(abspath)):
-        builder.require_kind("viewpaths", f"viewpaths {abspath}")
-        p = rel_path if os.path.isfile(abspath) else rel_path.rstrip("/") + "/%"
-        builder.viewpaths.append(p)
-        return
-
-    if workspace and workspace.is_session_dir(abspath):
-        _classify_session_path(Path(abspath), workspace, builder)
-        return
-
-    if item.startswith(vc_prefixes):
-        path_part = item.partition("@")[2]
-        if not os.path.isdir(path_part):
-            builder.errors.append(f"{path_part}: no such directory")
-            return
-        builder.require_kind("scanpaths", f"scanpaths {abspath}")
-        builder.scanpaths.setdefault(item, [])
-        return
-
-    try:
-        if scanpaths := scanpath_from_item(item):
-            builder.require_kind("scanpaths", f"scanpaths {item}")
-            merge_scanpaths(builder.scanpaths, scanpaths)
-            return
-    except ValueError as e:
-        builder.errors.append(str(e))
-        return
-
-    if os.path.isabs(item):  # no test id starts with a separator: it is a missing path
-        builder.errors.append(
-            f"{item}: no such file or directory (an absolute path names a file on the "
-            "machine running canary; through a server, give paths relative to the workspace)"
-        )
-        return
-
-    possible_specs.append(item)
-
-
-def _classify_session_path(path: Path, workspace: Workspace, builder: RequestBuilder) -> None:
+def session_path_request(path: Path, workspace: Workspace) -> SpecIdsRequest:
     """Rerun the jobs that ran in *path*, a directory inside a session.
 
     A job directory holds a copy of the job's test file.  Scanned as an ordinary
     directory, that copy is a different test wanting the job's execution directory,
     so the path is mapped back to the jobs that ran there instead.
+
+    Raises:
+        ValueError: *path* is a session, not a job directory in it, or no job ran there.
     """
     rel = path.relative_to(workspace.sessions_dir)
     if not rel.parts:
-        builder.errors.append(f"{path}: name a job directory inside a session, or a job ID")
-        return
+        raise ValueError(f"{path}: name a job directory inside a session, or a job ID")
     session = rel.parts[0]
     session_root = workspace.sessions_dir / session
     rows = []
@@ -295,26 +267,41 @@ def _classify_session_path(path: Path, workspace: Workspace, builder: RequestBui
         if path.is_relative_to(job_dir) or job_dir.is_relative_to(path):
             rows.append(row)
     if not rows:
-        builder.errors.append(f"{path}: no job of session {session} ran in this directory")
-        return
-    builder.require_kind("specids", f"session directory {path}")
-    builder.specids.extend(row["id"] for row in rows)
+        raise ValueError(f"{path}: no job of session {session} ran in this directory")
     ids = " ".join(short_id(row["id"]) for row in rows[:5]) + (" ..." if len(rows) > 5 else "")
     if len(rows) == 1:
         what = f"{rows[0]['spec_name']} from its directory in session {session}"
     else:
         what = f"{len(rows)} jobs from their directories in session {session}"
     logger.warning(f"Rerunning {what}; to rerun by ID instead, use: canary run {ids}")
+    return SpecIdsRequest(value=[row["id"] for row in rows])
 
 
-def _classify_possible_specs(
-    possible_specs: list[str], workspace: Workspace | None, builder: RequestBuilder
+def _classify_tags_and_specs(
+    items: list[str], workspace: Workspace | None, builder: RequestBuilder
 ) -> None:
-    """Resolve deferred items as spec ids, recording invalid ones as errors."""
-    if not possible_specs:
+    """Resolve the items no ``canary_resolve_pathspec`` implementation recognized as spec
+    IDs, with one lookup however many items there are.
+
+    A bare tag name (without ``@``) still names its selection, with a deprecation warning.
+    """
+    if not items:
         return
     if workspace is None:
         builder.errors.append("Spec IDs require an active workspace")
+        return
+    tags = set(workspace.db.tags)
+    possible_specs: list[str] = []
+    for item in items:
+        if item in tags:
+            logger.warning(
+                f"Naming the selection {item!r} without {TAG_SIGIL!r} is deprecated and will "
+                f"stop working; use: {TAG_SIGIL}{item}"
+            )
+            builder.add(TagRequest(value=item), f"tag {item}")
+        else:
+            possible_specs.append(item)
+    if not possible_specs:
         return
     builder.require_kind("specids", "specids")
     found_ids = workspace.find_specids(possible_specs)

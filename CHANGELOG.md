@@ -1,5 +1,38 @@
 # Changelog
 
+## 26.12.16: selections named ^TAG, canary_resolve_pathspec, find --testpaths, faster pathspecs
+
+Breaking changes:
+
+- **A selection is named `^TAG` in a pathspec: `canary run ^smoke`.**  A bare tag name
+  still works, with a warning, but a path of the same name now wins over it: `canary run
+  smoke` scans the directory `smoke` when there is one.  `canary select`, `select --from`,
+  `select -m`, `run --tag`, and `info --tag` accept a tag name with or without `^`.
+- **`repo@ROOT` is no longer a pathspec item.**  `git@ROOT` is unchanged.
+
+Other changes:
+
+- **A plugin can say what a pathspec item names: `canary_resolve_pathspec(item,
+  workspace)`.**  `canary run`, `find` and every command taking a pathspec ask this
+  first-result hook about each positional item.  Each kind of item canary knows is an
+  implementation of it: `^TAG`, view paths and session directories first, then `git@`
+  paths, and filesystem paths last, so a plugin is asked before canary
+  scans the item.  The items nothing recognizes are looked up as spec IDs (or bare tag
+  names) in one go.
+  A plugin reading a list of tests in a format of its own returns a
+  `canary.ScanPathsRequest` of `file::case` selectors and gets selection's exact
+  matching, the upstream dependencies, and an error for a case that matches nothing.
+- **`canary find --testpaths [FILE]` writes the jobs it finds as a testpaths file.**  Each
+  job is named by a `path::name` test case selector under its root, so `canary run -f
+  FILE` runs exactly the jobs the filters found, and their dependencies.  The file is
+  `testpaths.json` by default, and its `description` records the `find` command line
+  (with any `-o` options the jobs were generated with).  `-l/--lock` is unchanged.
+- **A long pathspec, or testpaths file, is resolved faster.**  The workspace's tags are
+  read once, not once for each item, and a path is inserted into its root's sorted list
+  instead of the list being sorted again for each item.  1,000 file items took 12 to 17
+  s with the workspace on a network filesystem and now take under 1 s; 5,000 items on a
+  local disk take 0.1 s.
+
 ## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto, collect journaled, nested checkouts get distinct IDs, faster collection
 
 Breaking changes:

@@ -46,12 +46,12 @@ Running ``canary info`` now reports the addition of this tag:
 Running tests
 -------------
 
-A tagged selection is run by ``canary run TAGNAME``.  To run the previously tagged "basic" selection, execute:
+A tagged selection is run by ``canary run ^TAGNAME``.  To run the previously tagged "basic" selection, execute:
 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
-   :script: [{"args": "canary run basic", "cwd": "examples"}]
+   :script: [{"args": "canary run ^basic", "cwd": "examples"}]
 
 
 Status

@@ -44,6 +44,17 @@ Other output modes replace the job listing:
      - The keywords found, by root
    * - ``-l``, ``--lock``
      - Writes the jobs to ``testspecs.lock``
+   * - ``--testpaths [FILE]``
+     - Writes a testpaths file (see :doc:`/running/run`) naming each job found, to run with
+       ``canary run -f FILE`` (``testpaths.json`` by default)
+
+``--testpaths`` names each job by a ``path::name`` test case selector, so the file runs
+exactly the jobs the filters found, and their dependencies:
+
+.. code-block:: console
+
+   $ canary find --testpaths -k fast .
+   $ canary run -f testpaths.json
 
 For example, the dependency graph:
 

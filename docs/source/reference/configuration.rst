@@ -164,9 +164,8 @@ parsing_policy
 
 ``pedantic`` stops collection at a file that fails to parse; ``permissive`` keeps the file as
 a masked job whose reason is the error, shown in the collection report.  Unset means
-``pedantic``.  A plugin may set it when it is unset (canary-sierra sets ``permissive``), so a
-value in a configuration file wins over the plugin's, and ``-P/--parsing-policy`` wins over
-both for one command.
+``pedantic``.  A plugin may set it when it is unset, so a value in a configuration file
+wins over the plugin's, and ``-P/--parsing-policy`` wins over both for one command.
 
 .. _config-cache:
 

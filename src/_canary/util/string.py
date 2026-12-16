@@ -175,3 +175,12 @@ class SimpleTemplate:
             return missing
 
         return self.pattern.sub(repl, self.string)
+
+
+#: The prefix of a pathspec item naming a selection tag: ``canary run ^smoke``.
+TAG_SIGIL = "^"
+
+
+def tag_name(text: str) -> str:
+    """The tag *text* names, written either ``smoke`` or ``^smoke``."""
+    return text.removeprefix(TAG_SIGIL)

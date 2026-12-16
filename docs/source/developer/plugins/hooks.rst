@@ -65,6 +65,10 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - no
      -
      - Modify parsed args
+   * - ``canary_resolve_pathspec``
+     - yes
+     - per kind
+     - Name the request of one pathspec item (a test-list file, say)
    * - ``canary_query_subcommand``
      - no
      -
@@ -243,6 +247,30 @@ Initialization
 
 ``canary_finish(config)``
    Release resources after a session completes.
+
+``canary_resolve_pathspec(item, workspace)``
+   Return the run request one pathspec item names, or ``None`` to leave it to the other
+   implementations.  ``canary run``, ``find``, and every command taking a pathspec ask it
+   about each positional item; ``workspace`` is the workspace in or above the working
+   directory, or ``None``.  Each kind of item Canary knows is an implementation of its
+   own: selection tags (``^TAG``), view paths and session directories (``tryfirst``),
+   ``git@`` paths, and filesystem paths (``trylast``), so yours is asked
+   before Canary scans the item.  The items nothing recognizes are then looked up in the
+   workspace as spec IDs (or bare tag names), in one go.  Raise ``ValueError`` for an item you recognize but cannot
+   resolve: the message is reported with every other problem in the pathspec.  To read a
+   list of tests in a format of your own, return a ``canary.ScanPathsRequest`` whose
+   paths name the cases with ``file::case`` selectors; selection then runs those cases
+   and their dependencies, and stops on one that matches nothing:
+
+   .. code-block:: python
+
+      @canary.hookimpl
+      def canary_resolve_pathspec(item, workspace):
+          if not item.endswith(".cases"):
+              return None
+          root = os.path.dirname(os.path.abspath(item))
+          with open(item) as fh:
+              return canary.ScanPathsRequest(value={root: fh.read().split()})
 
 Session
 -------
