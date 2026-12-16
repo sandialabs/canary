@@ -12,6 +12,7 @@ import traceback
 import urllib.parse
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Sequence
 
 from . import config
 from .app import lifecycle
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         if command is None:
             parser.print_help()
             return -1
-        if args.canary_profile:
+        if args.canary_profile or args.sorted_profile:
             return invoke_profiled_command(command, args)
         return invoke_command(command, args)
 
@@ -132,8 +133,9 @@ def cmdline_parse(parser: "Parser", args: list[str]) -> argparse.Namespace:
 
 
 class Profiler:
-    def __init__(self, nlines: int = -1):
+    def __init__(self, nlines: int = -1, sort: Sequence[str] = ("cumulative",)):
         self.nlines = nlines
+        self.sort = tuple(sort)
         self.profiler: Any
         try:
             import pyinstrument  # ty: ignore[import-not-found]
@@ -160,8 +162,8 @@ class Profiler:
             import pstats
 
             self.profiler.disable()
-            stats = pstats.Stats(self.profiler)
-            stats.print_stats(self.nlines)
+            stats = pstats.Stats(self.profiler, stream=sys.stderr)
+            stats.sort_stats(*self.sort).print_stats(self.nlines)
 
 
 def invoke_profiled_command(command, args):
@@ -172,7 +174,8 @@ def invoke_profiled_command(command, args):
             raise ValueError("Invalid number for --lines: %s" % args.profiling_lines) from exc
         nlines = -1
 
-    with Profiler(nlines=nlines):
+    sort = [key.strip() for key in (args.sorted_profile or "cumulative").split(",") if key.strip()]
+    with Profiler(nlines=nlines, sort=sort):
         rc = invoke_command(command, args)
     return rc
 

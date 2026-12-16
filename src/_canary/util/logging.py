@@ -214,9 +214,12 @@ class ProgressMonitor:
         Args:
             status: Short status string to append (default ``"done"``).
         """
+        elapsed = time.monotonic() - self.start
         if not self.enabled:
+            # No line to rewrite: say how long it took where a diagnosis would look.
+            get_logger(self.logger_name).debug(f"{self.message}... {status} ({elapsed:.2f}s.)")
             return
-        x = {"end": "... %s (%.2fs.)\n" % (status, time.monotonic() - self.start), "rewind": True}
+        x = {"end": "... %s (%.2fs.)\n" % (status, elapsed), "rewind": True}
         get_logger(self.logger_name).log(self.levelno, self.message, extra=x)
 
 

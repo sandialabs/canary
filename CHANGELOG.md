@@ -51,6 +51,10 @@ Other changes:
   real imports, as is a file that imports inside a `try` or `with` at module level.  A
   suite of 1,763 files went from 5.9 s to 0.8 s cold.  `CANARY_PYT_STUB_IMPORTS=0` turns
   this off.  `importable("pkg.sub")` in a `.vvt` `skipif` no longer imports `pkg`.
+- **`--sorted-profile` profiles.**  It printed nothing; `--profile` printed unsorted.
+  Both now sort (by cumulative time unless `--sorted-profile` names keys) and print to
+  stderr.  When the console is not a terminal, how long each collection step took is
+  logged at debug level.
 - **Blocking a plugin no longer stops canary when another plugin adds options to its
   commands.**  With canary-sierra installed, `canary -p no:canary_hpc ...` (or
   `CANARY_PLUGINS=no:canary_hpc`) failed on every command with `Unknown subcommand hpc`,

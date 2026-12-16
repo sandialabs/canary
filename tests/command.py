@@ -6,6 +6,8 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -3019,3 +3021,13 @@ def test_query_failures_lists_jobs_that_passed_with_errors(tmp_path):
     (group,) = json.loads(out)
     assert group["outcomes"] == {"PASS_WITH_ERRORS": 1}
     assert "boom in my hook" in group["signature"]
+
+
+def test_sorted_profile_profiles_and_sorts_to_stderr(tmp_path):
+    with working_dir(tmp_path, create=True):
+        Path("a.pyt").write_text("import canary_pyt\n")
+        cmd = [sys.executable, "-m", "canary", "--sorted-profile", "tottime", "--lines", "3"]
+        cp = subprocess.run([*cmd, "find", "."], capture_output=True, text=True)
+        assert cp.returncode == 0, cp.stdout + cp.stderr
+        assert "Ordered by: internal time" in cp.stderr
+        assert "function calls" not in cp.stdout
