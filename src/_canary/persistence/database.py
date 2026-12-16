@@ -27,6 +27,7 @@ import collections
 import contextlib
 import dataclasses
 import datetime
+import hashlib
 import os
 import sqlite3
 from pathlib import Path
@@ -171,12 +172,7 @@ class WorkspaceDatabase:
             sql = "CREATE TABLE IF NOT EXISTS specs (spec_id TEXT PRIMARY KEY, data TEXT NOT NULL)"
             conn.execute(sql)
 
-            sql = """CREATE TABLE IF NOT EXISTS specs_meta (
-              spec_id TEXT PRIMARY KEY,
-              source TEXT NOT NULL,
-              view TEXT NOT NULL
-            )"""
-            conn.execute(sql)
+            conn.execute(SPECS_META_DDL)
 
             sql = "CREATE INDEX IF NOT EXISTS ix_spec_meta_src ON specs_meta (source)"
             conn.execute(sql)
@@ -318,64 +314,47 @@ class WorkspaceDatabase:
                 conn.execute("DROP TABLE IF EXISTS temp._ids")
 
     def put_specs(self, specs: list[JobSpec]) -> None:
-        """Upsert *specs* into the database, replacing any previous blobs.
+        """Store *specs*, writing only those that differ from what is stored.
 
-        Also updates ``specs_meta`` (source file path and view path) and
-        rebuilds the ``spec_deps`` edges for the given specs.
+        A spec's row in ``specs`` (its blob), ``specs_meta`` (the fields read without
+        loading it) and its ``spec_deps`` edges are rewritten when the digest of its blob
+        differs from the stored one.  Collecting an unchanged suite writes nothing, which
+        matters on network filesystems, where rewriting ~26k blobs took seconds.
 
         Args:
             specs: The specs to store.
         """
-
-        def process_one_spec(spec: JobSpec) -> tuple[str, str, str, str, list[str]]:
+        rows: dict[str, tuple[JobSpec, str, str]] = {}
+        for spec in specs:
             blob = json.dumps_min(spec)
-            view = spec.exec_dir / spec.file.name
-            source = spec.file
-            dep_ids = [dep.spec.id for dep in spec.dependencies]
-            return spec.id, blob, source.as_posix(), view.as_posix(), dep_ids
-
-        # Not a thread pool: serialisation holds the GIL, so threads only add overhead (3x).
-        data = [process_one_spec(spec) for spec in specs]
-
-        with self._temp_ids([row[0] for row in data]):
-            # 2. Bulk insert/update specs
-            self.connection.executemany(
-                """
-                INSERT INTO specs (spec_id, data)
-                VALUES (?, ?)
-                ON CONFLICT(spec_id) DO UPDATE SET data=excluded.data
-                """,
-                ((row[0], row[1]) for row in data),
+            digest = hashlib.blake2b(blob.encode(), digest_size=16).hexdigest()
+            rows[spec.id] = (spec, blob, digest)
+        with self._temp_ids(rows) as conn:
+            stored = dict(
+                conn.execute(
+                    "SELECT m.spec_id, m.digest FROM specs_meta m JOIN _ids i ON i.id = m.spec_id"
+                ).fetchall()
             )
-
-            self.connection.execute("DROP TABLE IF EXISTS temp._meta")
-            self.connection.execute("CREATE TEMP TABLE _meta(spec_id TEXT, source TEXT, view TEXT)")
-
-            self.connection.executemany(
-                """
-                INSERT INTO _meta(spec_id, source, view)
-                VALUES (?, ?, ?)
-                """,
-                ((row[0], row[2], row[3]) for row in data),
+            changed = [row for id, row in rows.items() if stored.get(id) != row[2]]
+            if not changed:
+                return
+            # An upsert, not INSERT OR REPLACE: replacing deletes the row first, and the
+            # cascade would drop the spec's selections and dependency edges.
+            conn.executemany(
+                "INSERT INTO specs (spec_id, data) VALUES (?, ?) "
+                "ON CONFLICT(spec_id) DO UPDATE SET data=excluded.data",
+                ((spec.id, blob) for spec, blob, _ in changed),
             )
-
-            self.connection.execute(
-                """
-                INSERT OR REPLACE INTO specs_meta(spec_id, source, view)
-                SELECT spec_id, source, view
-                FROM _meta
-                """
+            conn.executemany(
+                f"INSERT OR REPLACE INTO specs_meta ({', '.join(SPECS_META_COLUMNS)}) "  # nosec B608
+                f"VALUES ({', '.join('?' * len(SPECS_META_COLUMNS))})",
+                (_spec_meta_row(spec, digest) for spec, _, digest in changed),
             )
-            self.connection.execute("DROP TABLE _meta")
-
-            # 3. Bulk delete old dependencies for these specs
-            self.connection.execute("DELETE FROM spec_deps WHERE spec_id IN (SELECT id FROM _ids)")
-
-            # 4. Bulk insert new dependencies using generator (minimal memory)
-            if graph := [(row[0], dep_id) for row in data for dep_id in row[-1]]:
-                self.connection.executemany(
-                    "INSERT INTO spec_deps(spec_id, dep_id) VALUES (?, ?)", graph
-                )
+            conn.executemany(
+                "DELETE FROM spec_deps WHERE spec_id = ?", ((spec.id,) for spec, _, _ in changed)
+            )
+            if graph := [(s.id, dep.spec.id) for s, _, _ in changed for dep in s.dependencies]:
+                conn.executemany("INSERT INTO spec_deps(spec_id, dep_id) VALUES (?, ?)", graph)
 
     def resolve_spec_id(self, id: str) -> str | None:
         """Expand an id prefix to the id of the one collected spec, or failing that the one
@@ -469,7 +448,7 @@ class WorkspaceDatabase:
         load_ids = upstream.union(ids)
         with self._temp_ids(load_ids):
             rows = self.connection.execute(
-                "SELECT * FROM specs where spec_id IN (SELECT id FROM _ids)"
+                "SELECT s.spec_id, s.data FROM specs s JOIN _ids i ON i.id = s.spec_id"
             ).fetchall()
         specs = self._reconstruct_specs(rows)
         if include_upstreams:
@@ -498,56 +477,38 @@ class WorkspaceDatabase:
 
     def spec_roots(self) -> list[str]:
         """The distinct generator roots of the collected specs, sorted."""
-        sql = "SELECT DISTINCT json_extract(data, '$.file_root') FROM specs"
+        sql = "SELECT DISTINCT file_root FROM specs_meta"
         return sorted(row[0] for row in self.connection.execute(sql).fetchall() if row[0])
 
     def spec_files(self, ids: "Collection[str]") -> dict[str, tuple[Path, Path]]:
         """``(file_root, file_path)`` of the stored specs among *ids*, without loading them."""
         with self._temp_ids(ids) as conn:
             rows = conn.execute(
-                "SELECT spec_id, json_extract(data, '$.file_root'), json_extract(data, '$.file_path') "
-                "FROM specs WHERE spec_id IN (SELECT id FROM _ids)"
+                "SELECT m.spec_id, m.file_root, m.file_path "
+                "FROM specs_meta m JOIN _ids i ON i.id = m.spec_id"
             ).fetchall()
         return {id: (Path(root), Path(path)) for id, root, path in rows if root and path}
 
     def spec_exec_paths(self) -> dict[str, tuple[str, Path]]:
         """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to its ID and source file."""
-        from ..core.jobspec import options_dirname
-
-        rows = self.connection.execute(
-            "SELECT s.spec_id, json_extract(s.data, '$.exec_path'), "
-            "json_extract(s.data, '$.options'), m.source "
-            "FROM specs s JOIN specs_meta m ON m.spec_id = s.spec_id"
-        ).fetchall()
-        paths: dict[str, tuple[str, Path]] = {}
-        for id, exec_path, options, source in rows:
-            if not exec_path:
-                continue
-            if variant := options_dirname(json.loads(options) if options else None):
-                exec_path = str(Path(variant) / exec_path)
-            paths[exec_path] = (id, Path(source))
-        return paths
+        rows = self.connection.execute("SELECT spec_id, exec_dir, source FROM specs_meta")
+        return {exec_dir: (id, Path(source)) for id, exec_dir, source in rows if exec_dir}
 
     def spec_options(self, spec_ids: list[str] | None = None) -> dict[str, list[str]]:
         """The ``-o`` options of each stored spec that has any, by ID (of *spec_ids*, or all)."""
+        sql = "SELECT m.spec_id, m.options FROM specs_meta m"
         if spec_ids is None:
-            rows = self.connection.execute(
-                "SELECT spec_id, json_extract(data, '$.options') FROM specs "
-                "WHERE json_extract(data, '$.options') IS NOT NULL"
-            ).fetchall()
+            rows = self.connection.execute(sql + " WHERE m.options IS NOT NULL").fetchall()
         else:
-            with self._temp_ids(spec_ids):
-                rows = self.connection.execute(
-                    "SELECT spec_id, json_extract(data, '$.options') FROM specs "
-                    "WHERE json_extract(data, '$.options') IS NOT NULL "
-                    "AND spec_id IN (SELECT id FROM _ids)"
-                ).fetchall()
+            with self._temp_ids(spec_ids) as conn:
+                sql += " JOIN _ids i ON i.id = m.spec_id WHERE m.options IS NOT NULL"
+                rows = conn.execute(sql).fetchall()
         return {id: json.loads(options) for id, options in rows if options}
 
     def spec_stdout(self, spec_id: str) -> str | None:
         """The name of the file spec *spec_id* writes its output to, without loading it."""
         row = self.connection.execute(
-            "SELECT json_extract(data, '$.stdout') FROM specs WHERE spec_id = ?", (spec_id,)
+            "SELECT stdout FROM specs_meta WHERE spec_id = ?", (spec_id,)
         ).fetchone()
         return None if row is None else row[0]
 
@@ -1243,7 +1204,7 @@ class WorkspaceDatabase:
         params: list[str] = []
         join = ""
         if tag is not None:
-            join = "JOIN selections ss ON ss.spec_id = s.spec_id AND ss.tag = ?"
+            join = "JOIN selections ss ON ss.spec_id = sm.spec_id AND ss.tag = ?"
             params = [tag]
         self.catch_up()
         sql = f"""
@@ -1253,7 +1214,7 @@ class WorkspaceDatabase:
           FROM job_latest_results
         )
         SELECT
-          s.spec_id,
+          sm.spec_id,
           sm.source,
           sm.view,
           lr.timekeeper,
@@ -1261,12 +1222,10 @@ class WorkspaceDatabase:
           lr.status_outcome,
           lr.status_reason,
           lr.status_code,
-          json_extract(s.data, '$.assets')
-        FROM specs s
-        JOIN specs_meta sm
-          ON sm.spec_id = s.spec_id
+          sm.assets
+        FROM specs_meta sm
         LEFT JOIN latest_results lr
-          ON lr.spec_id = s.spec_id
+          ON lr.spec_id = sm.spec_id
         {join}
         """  # nosec B608
         rows = self.connection.execute(sql, params).fetchall()
@@ -1363,6 +1322,22 @@ class PartialSpec:
     resources: list[Path] = dataclasses.field(default_factory=list)
 
 
+def _spec_meta_row(spec: JobSpec, digest: str) -> tuple[Any, ...]:
+    """*spec*'s row of ``specs_meta``, in the order of :data:`SPECS_META_COLUMNS`."""
+    return (
+        spec.id,
+        digest,
+        spec.file_root.as_posix(),
+        spec.file_path.as_posix(),
+        spec.exec_dir.as_posix(),
+        json.dumps_min(spec.options) if spec.options else None,
+        spec.stdout,
+        json.dumps_min(spec.assets) if spec.assets else None,
+        spec.file.as_posix(),
+        (spec.exec_dir / spec.file.name).as_posix(),
+    )
+
+
 def _asset_sources(assets_json: str | None) -> list[Path]:
     """Return the ``src`` paths from a spec's serialized ``assets`` array."""
     if not assets_json:
@@ -1404,7 +1379,35 @@ class NotASelection(Exception):
 #: setup on open.  No database is migrated: a change to a table, index, view or trigger
 #: bumps this and the major version of ``util.layout``, whose check refuses the older
 #: workspace.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+
+#: The columns of ``specs_meta``: what is read of a stored spec without loading its blob.
+#: ``digest`` is that of the blob in ``specs``; ``options`` and ``assets`` are JSON.
+SPECS_META_COLUMNS = (
+    "spec_id",
+    "digest",
+    "file_root",
+    "file_path",
+    "exec_dir",
+    "options",
+    "stdout",
+    "assets",
+    "source",
+    "view",
+)
+
+SPECS_META_DDL = """CREATE TABLE IF NOT EXISTS specs_meta (
+  spec_id TEXT PRIMARY KEY,
+  digest TEXT NOT NULL,
+  file_root TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  exec_dir TEXT NOT NULL,
+  options TEXT,
+  stdout TEXT,
+  assets TEXT,
+  source TEXT NOT NULL,
+  view TEXT NOT NULL
+)"""
 
 SELECTIONS_DDL = """CREATE TABLE IF NOT EXISTS selections (
   tag TEXT,

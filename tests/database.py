@@ -667,3 +667,42 @@ def test_prefix_upper_bound_ends_the_range_of_the_ids_that_start_with_a_prefix(p
     ids = [prefix, prefix + "0", prefix + "f" * 64, prefix + "~"]
     assert all(prefix <= id < bound for id in ids)
     assert not prefix[:-1] + chr(ord(prefix[-1]) + 1) < bound
+
+
+def test_put_specs_rewrites_only_specs_whose_blob_changed(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
+):
+    specs = make_random_specs(tmp_path, count=6)
+    db.put_specs(specs)
+    db.put_selection("tag", specs)
+    rowids = dict(db.connection.execute("SELECT spec_id, rowid FROM specs").fetchall())
+
+    statements: list[str] = []
+    db.connection.set_trace_callback(statements.append)
+    db.put_specs(specs)
+    db.connection.set_trace_callback(None)
+    assert not [
+        s for s in statements if s.lstrip().upper().startswith(("INSERT INTO SPECS", "DELETE"))
+    ]
+
+    specs[0].keywords = [*specs[0].keywords, "changed_kw"]
+    db.put_specs(specs)
+    assert dict(db.connection.execute("SELECT spec_id, rowid FROM specs").fetchall()) == rowids
+    assert "changed_kw" in db.load_specs([specs[0].id])[0].keywords
+    # The upsert keeps the row, so its selection and the others' are untouched.
+    assert {s.id for s in db.load_specs_by_tagname("tag")} == {s.id for s in specs}
+
+
+def test_specs_meta_answers_spec_queries_without_the_blob(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
+):
+    specs = make_random_specs(tmp_path, count=5)
+    specs[1].options = ["dbg"]
+    db.put_specs(specs)
+    ids = [s.id for s in specs]
+    assert db.spec_files(ids[:2]) == {s.id: (s.file_root, s.file_path) for s in specs[:2]}
+    assert db.spec_exec_paths() == {str(s.exec_dir): (s.id, s.file) for s in specs}
+    assert db.spec_options() == {specs[1].id: ["dbg"]}
+    assert db.spec_options([specs[0].id]) == {}
+    assert db.spec_stdout(specs[2].id) == specs[2].stdout
+    assert db.spec_roots() == sorted({s.file_root.as_posix() for s in specs})

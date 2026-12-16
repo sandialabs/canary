@@ -514,7 +514,7 @@
           },
           "tables": {
             "specs": "(spec_id, data) \u2014 full serialised JobSpec blobs.",
-            "specs_meta": "(spec_id, source, view) \u2014 fast path lookup.",
+            "specs_meta": "(spec_id, digest, file_root, file_path, exec_dir, options, stdout, assets, source, view) \u2014 what is read of a stored spec without loading its blob; digest is that of the blob.",
             "spec_deps": "(spec_id, dep_id) \u2014 dependency edges.",
             "results": "(spec_id, spec_name, spec_fullname, file_root, file_path, session, workspace, job_state, status_category, status_outcome, status_reason, status_code, timekeeper, measurements)",
             "selections": "(tag, spec_id) \u2014 named tag sets.",

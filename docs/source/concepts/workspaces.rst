@@ -122,8 +122,9 @@ Key files and directories:
   The SQLite database storing persistent ``canary`` data: job specifications
   (``specs`` table), execution results (the ``results`` view, an index of the journal
   that ``canary`` rebuilds when it needs to), tagged selections (``selections`` table),
-  dependency relationships (``spec_deps`` table), and source-file/view mappings
-  (``specs_meta`` table).  Use ``canary`` commands to query or modify this data — do not
+  dependency relationships (``spec_deps`` table), and the fields of each stored spec that
+  are read without loading it, such as its file, directory and options (``specs_meta``
+  table).  Use ``canary`` commands to query or modify this data — do not
   edit the file directly.  ``canary reindex`` rebuilds the results from the journal, and
   ``canary verify`` checks the journal, the index and each session's seal.
 

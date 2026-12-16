@@ -23,14 +23,22 @@ Breaking changes:
   their earlier history no longer matches.  The search for an enclosing checkout stops
   below `$HOME` and at mount points, so a dotfiles checkout of `$HOME` does not change
   the IDs of checkouts inside it.
+- **The workspace layout is `4.0.0`.**  A workspace made by an earlier canary is refused
+  with a message saying so; start a new one (`canary run -w`).  The database keeps what
+  is read of a stored spec (its file, directory, options, output file and assets) in
+  `specs_meta`, so `canary run` no longer parses every stored spec to find them.
 
 Other changes:
 
 - **Collecting a large suite is about three times faster.**  `canary find` on a tree of
-  10,886 Sierra `.test` files (25,914 specs) on NFS took about 18.5 s and takes about 6 s.
-  Directories are listed by several threads, each file is read once instead of up to
-  three times, files are parsed in parallel, the cyclic garbage collector is paused while
-  specs are built, and a `-k` expression is compiled once instead of once per spec.
+  10,886 Sierra `.test` files (25,914 specs) on NFS took about 18.5 s and takes about 6 s;
+  the start of `canary run` there, with its workspace on NFS, took 18–27 s, more with
+  each run, and takes about 11 s.  Directories are listed by several threads, each file is
+  read once instead of up to three times, files are parsed in parallel, the cyclic
+  garbage collector is paused while specs are built, and a `-k` expression is compiled
+  once instead of once per spec.  `canary run` stores only the specs that changed since
+  the last collection, and looks up stored specs without one read of the database per
+  spec.
 - **`canary run` and `canary server start` say which workspace they use when it is
   above the current directory.**  `Using canary workspace at /path (run 'canary init .'
   to start a separate one here)` is printed when the nearest workspace is in a parent
