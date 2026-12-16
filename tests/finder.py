@@ -543,3 +543,22 @@ def test_walk_tree_prunes_skipped_dirs_skips_dangling_links_and_does_not_follow_
         "d": ["other.txt"],
     }
     assert list(collect.walk_tree(str(tmp_path / "a" / "skip_me"), skip)) == []
+
+
+def test_a_generator_resolves_the_links_in_its_root(tmp_path):
+    """A tree named through a link is one test root, whatever generator reads its files:
+    ``./examples -> src/canary/examples`` must not record both."""
+
+    class Plain(canary.AbstractTestGenerator):
+        file_patterns = ("*.plain",)
+
+        def lock(self, on_options=None):
+            return []
+
+    real = tmp_path / "src" / "examples"
+    real.mkdir(parents=True)
+    (real / "a.plain").write_text("")
+    (tmp_path / "examples").symlink_to(real)
+    gen = Plain(str(tmp_path / "examples"), "a.plain")
+    assert gen.root == str(real.resolve())
+    assert gen.file == real.resolve() / "a.plain"

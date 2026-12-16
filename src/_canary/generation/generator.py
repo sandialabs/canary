@@ -75,7 +75,9 @@ class AbstractSpecGenerator(ABC):
     def __init__(self, root: str, path: str | None = None) -> None:
         if path is None:
             root, path = os.path.split(root)
-        self.root = os.path.abspath(root)
+        # The root with its symlinks resolved, as every generator records it: a tree
+        # named through a link (./examples -> src/canary/examples) is one test root.
+        self.root = os.path.realpath(root)
         self.path = path
         self.file = Path(self.root).joinpath(self.path)
         if not self.file.exists():

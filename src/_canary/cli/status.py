@@ -213,7 +213,7 @@ class Status(CanarySubcommand):
             from ..app.failure_analysis import needs_triage
 
             if triage := [r for r in all_rows if needs_triage(r)]:
-                console.print("\n" + _build_failure_summary(triage))
+                console.print("\n" + _build_failure_summary(triage), highlight=False)
 
         if args.durations:
             console.print(format_durations(results, args.durations))
@@ -488,6 +488,8 @@ def _build_failure_summary(rows: list[dict]) -> str:
     failures`` reads the logs for more) and shows the job names in each group.  Includes
     hint lines for the next actions an analyst should take.
     """
+    from rich.markup import escape
+
     from ..app.failure_analysis import group_failures_by_reason
     from ..workspace.workspace import Workspace
 
@@ -503,12 +505,19 @@ def _build_failure_summary(rows: list[dict]) -> str:
         if count > 4:
             names += f", … (+{count - 4} more)"
         outcomes = ", ".join(f"{name}:{value}" for name, value in sorted(group["outcomes"].items()))
-        lines.append(f"  [red]{count}[/red] {group['signature_normalized']} [{outcomes}] {names}")
+        # Names, reasons and outcomes are text, not markup: "[FAIL:2]" or a "[...]" in an
+        # error message would otherwise be read as a style.
+        text = escape(f"{group['signature_normalized']} [{outcomes}] {names}")
+        lines.append(f"  [red]{count}[/red] {text}")
 
+    hints = [
+        ("Triage first:", "[bold]canary query failures[/bold]"),
+        ("To view a job's output:", "[bold]canary log[/bold] [dim]<ID>[/dim]"),
+        ("To rerun failures:", "[bold]canary run --only failed[/bold]"),
+    ]
+    width = max(len(label) for label, _ in hints)
     lines.append("")
-    lines.append("  Triage first:             [bold]canary query failures[/bold]")
-    lines.append("  To view a job's output:  [bold]canary log[/bold] [dim]<ID>[/dim]")
-    lines.append("  To rerun failures:       [bold]canary run --only failed[/bold]")
+    lines.extend(f"  {label:<{width}}  {command}" for label, command in hints)
     return "\n".join(lines)
 
 

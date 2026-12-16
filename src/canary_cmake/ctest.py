@@ -36,7 +36,7 @@ class CTestTestGenerator(AbstractTestGenerator):
     file_patterns = ("CTestTestfile.cmake",)
 
     def __init__(self, root: str, path: str | None = None) -> None:
-        super().__init__(os.path.abspath(root), path=path)
+        super().__init__(root, path=path)
         self.owners: list[str] = []
 
     def lock(self, on_options: list[str] | None = None) -> list[canary.JobSpec]:

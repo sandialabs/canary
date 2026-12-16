@@ -32,6 +32,12 @@ Breaking changes:
 
 Other changes:
 
+- **A tree named through a link is one test root.**  Every generator now records its
+  root with links resolved, as `.pyt` files already did: `canary run ./examples`, where
+  `examples` links to `src/canary/examples`, listed both in `canary info` (the CTest
+  tests kept the link).
+- **`canary status`'s failure summary shows names and reasons as text**, not colored as
+  if they were Python values or read as markup, and its hints line up.
 - **A test whose file is gone is masked as stale** (`stale: a.pyt no longer exists`)
   when a `collect` scans its directory or a `run` would run it, instead of erroring when
   its job starts.  It keeps its results and is shown, but never runs; collecting its
