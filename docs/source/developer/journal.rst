@@ -434,7 +434,7 @@ transaction writes its pages to the database and its rollback journal before com
 which on NFS made a reindex of 100,000 jobs take 68 s instead of 42 s.
 
 Deleting ``workspace.sqlite3`` rebuilds the index on the next command, but also loses the
-selections (``canary select``) and the collected specs, which are not journaled.
+tags (``canary tag``) and the collected specs, which are not journaled.
 
 ``journal_meta`` stores the projection version, ``PROJECTION_VERSION``.  The index is a
 cache, so when a table, a column or a rule changes, bump the version instead of writing a

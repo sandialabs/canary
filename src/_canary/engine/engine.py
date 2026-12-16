@@ -117,10 +117,16 @@ class Engine:
         scanpaths: dict[str, list[str]],
         on_options: list[str] | None = None,
         parsing_policy: Literal["pedantic", "permissive"] | None = None,
+        choose: Callable[[list["JobSpec"]], list["JobSpec"]] | None = None,
     ) -> list["JobSpec"]:
         """Collect specs from *scanpaths* into this workspace (see :func:`collect_specs`)."""
         return collect_specs(
-            self.workspace.root, self.workspace.db, scanpaths, on_options, parsing_policy
+            self.workspace.root,
+            self.workspace.db,
+            scanpaths,
+            on_options,
+            parsing_policy,
+            choose=choose,
         )
 
     @_in_use
@@ -180,11 +186,13 @@ class Engine:
         owners: list[str] | None = None,
         regex: str | None = None,
     ) -> list["JobSpec"]:
-        """Collects generators from paths and creates a tagged selection.
+        """Collect the specs in *scanpaths* that the filters keep, saved as *tag* if given.
+
+        Only the kept specs (and what they depend on) are stored in the workspace.
 
         Args:
-            tag: Tag name (randomly generated if None).
-            scanpaths: Paths to scan for generators.
+            tag: Name the selection this; no selection is saved if None.
+            scanpaths: Paths to scan for generators (``file::case`` selectors keep cases).
             on_options: Options to filter tests by.
             keyword_exprs: Filter by keywords.
             parameter_expr: Filter by parameters.
@@ -192,20 +200,33 @@ class Engine:
             regex: Filter by regex.
 
         Returns:
-            The created selection of JobSpecs.
+            The kept JobSpecs.
         """
-        specs = self.collect(scanpaths, on_options=on_options, parsing_policy=parsing_policy)
-        logger.trace(f"create_selection: {len(specs)} collected spec(s), tag={tag}")
-        return self.selector.create_selection(
-            tag,
-            specs,
-            scanpaths,
-            on_options=on_options,
-            keyword_exprs=keyword_exprs,
-            parameter_expr=parameter_expr,
-            owners=owners,
-            regex=regex,
-        )
+
+        def choose(resolved: list["JobSpec"]) -> list["JobSpec"]:
+            return self.selector.choose(
+                resolved,
+                scanpaths,
+                keyword_exprs=keyword_exprs,
+                parameter_expr=parameter_expr,
+                owners=owners,
+                regex=regex,
+            )
+
+        specs = self.collect(scanpaths, on_options, parsing_policy, choose=choose)
+        logger.trace(f"create_selection: kept {len(specs)} spec(s), tag={tag}")
+        if tag is not None:
+            self.selector.save_selection(
+                tag,
+                specs,
+                scanpaths=scanpaths,
+                on_options=on_options,
+                keyword_exprs=keyword_exprs,
+                parameter_expr=parameter_expr,
+                owners=owners,
+                regex=regex,
+            )
+        return specs
 
     @_in_use
     def apply_selection_rules(

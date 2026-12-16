@@ -13,6 +13,7 @@ if it decides or combines something; plain reads go straight to ``Workspace``.
 """
 
 from .collect import CollectOptions
+from .collect import SelectionFilters
 from .collect import collect
 from .find import FindOptions
 from .find import find
@@ -39,7 +40,6 @@ from .runhook import RunHookOptions
 from .runhook import run_finish_hook
 from .runhook import run_sessionfinish_hook
 from .selection import SelectionExists
-from .selection import SelectionFilters
 from .selection import SelectOptions
 from .selection import delete_selection
 from .selection import rename_selection

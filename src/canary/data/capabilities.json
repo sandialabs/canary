@@ -818,21 +818,24 @@
         "purpose": "Collect/select and execute jobs.",
         "typical": [
           "canary run PATH",
+          "canary run",
           "canary run ^TAG",
           "canary run JOBID",
           "canary run PATH -- ARGUMENTS_FOR_TEST_SCRIPT"
         ]
       },
       "collect": {
-        "purpose": "Find generators and cache generated specs in a workspace.",
+        "purpose": "Add the tests under paths that match the filters to the workspace (created if missing); a bare canary run then runs those that have not passed.",
         "typical": [
-          "canary collect PATH"
+          "canary collect PATH",
+          "canary collect -k EXPRESSION PATH"
         ]
       },
-      "select": {
-        "purpose": "Create, rename, delete, or derive tagged selections.",
+      "tag": {
+        "purpose": "Tag workspace tests that match filters (run with canary run ^TAG); bare canary tag lists tags; -m renames, -d deletes. Replaces the deprecated canary select.",
         "typical": [
-          "canary select TAG -k EXPRESSION"
+          "canary tag",
+          "canary tag -k EXPRESSION TAG"
         ]
       },
       "find": {

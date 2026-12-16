@@ -28,42 +28,8 @@ class SelectionExists(ValueError):
     """The selection to create, or to rename to, already exists."""
 
 
-@dataclass
-class SelectionFilters:
-    """Which specs a selection keeps: those matching every filter given."""
-
-    keywords: list[str] = field(
-        default_factory=list,
-        description="Restrict selection to tests matching expression. "
-        "For example: `-k 'key1 and not key2'`.  The keyword ``:all:`` matches all tests",
-    )
-    owners: list[str] = field(
-        default_factory=list, description="Restrict selection to tests owned by 'owner'"
-    )
-    parameter: str | None = field(
-        default=None,
-        description="Restrict selection to tests matching the parameter expression. "
-        "For example: '-p cpus=8' or '-p cpus<8'",
-    )
-    regex: str | None = field(
-        default=None,
-        description="Restrict selection to tests containing the regular expression regex in at "
-        "least 1 of its file assets.  regex is a python regular expression, see "
-        "https://docs.python.org/3/library/re.html",
-    )
-
-    def engine_filters(self) -> dict[str, Any]:
-        """The filters as the engine's selection methods take them."""
-        return dict(
-            keyword_exprs=self.keywords or None,
-            parameter_expr=self.parameter,
-            owners=self.owners or None,
-            regex=self.regex,
-        )
-
-
 @dataclass(kw_only=True)
-class SelectOptions(SelectionFilters, CollectOptions):
+class SelectOptions(CollectOptions):
     """The selection *tag*: specs collected from *pathspec*, or already in the workspace."""
 
     tag: str = field(description="Name this selection 'tag'")
@@ -113,7 +79,7 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
             logger.trace(f"tag {options.tag!r}: choosing among all specs, prefixes={prefixes}")
             return engine.select(options.tag, prefixes, **filters)
         if not workspace.is_tag(options.from_tag):
-            raise NotASelection(f"no selection {options.from_tag!r}")
+            raise NotASelection(options.from_tag)
         logger.trace(
             f"tag {options.tag!r}: choosing within tag {options.from_tag!r}, prefixes={prefixes}"
         )
@@ -124,7 +90,7 @@ def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
     """Delete the selection *tag* (``NotASelection`` if there is none)."""
     workspace = workspace or Workspace.load()
     if not workspace.is_tag(tag):
-        raise NotASelection(f"no selection {tag!r}")
+        raise NotASelection(tag)
     with workspace.operation("select", {"action": "delete", "tag": tag}):
         workspace.db.delete_selection(tag)
 
@@ -133,7 +99,7 @@ def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> 
     """Rename the selection *old* to *new*, which must not exist."""
     workspace = workspace or Workspace.load()
     if not workspace.is_tag(old):
-        raise NotASelection(f"no selection {old!r}")
+        raise NotASelection(old)
     if workspace.is_tag(new):
         raise SelectionExists(f"selection {new!r} already exists")
     with workspace.operation("select", {"action": "rename", "tag": old, "new": new}):

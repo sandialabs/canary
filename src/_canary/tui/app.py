@@ -228,7 +228,7 @@ class ExplorerModel:
         """
         from ..app.collect import CollectOptions
         from ..app.collect import collect
-        from ..app.run import open_workspace
+        from ..app.collect import open_workspace
 
         try:
             specs = collect(CollectOptions(pathspec=paths), open_workspace(os.getcwd()))

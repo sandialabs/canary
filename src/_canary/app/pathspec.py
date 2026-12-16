@@ -91,10 +91,6 @@ class SpecIdsRequest(RequestNode):
     value: SpecIdPayload = field(default_factory=list)
 
 
-#: The tag that selects every test; a run that names no tests runs it.
-ALL_TAG = ":all:"
-
-
 @dataclass(frozen=True, slots=True)
 class TagRequest(RequestNode):
     """Run request that re-runs tests belonging to a named tag."""

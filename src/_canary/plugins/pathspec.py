@@ -34,7 +34,7 @@ def lock_file(item: str, workspace: "Workspace | None") -> "RequestNode | None":
 
 @hookimpl(tryfirst=True, specname=_SPEC)
 def tag(item: str, workspace: "Workspace | None") -> "RequestNode | None":
-    """``^TAG``: the selection ``canary select TAG`` saved."""
+    """``^TAG``: the tests ``canary tag TAG`` named."""
     from ..app.pathspec import TagRequest
     from ..util.string import TAG_SIGIL
 

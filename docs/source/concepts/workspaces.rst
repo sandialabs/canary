@@ -31,26 +31,28 @@ The workspace can be inspected via ``canary info``:
    :before_script: [{"args": "canary init ."}]
    :script: [{"args": "canary info"}]
 
-At this point, the workspace is empty.  Tests are added to the workspace by collecting test case generators and creating a "selection":
+At this point, the workspace is empty.  ``canary collect`` adds tests to the workspace
+(and creates the workspace if there is none), and ``canary tag`` names a set of them:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}]
-   :script: [{"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
+   :script: [{"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
 
-Running ``canary info`` now reports the addition of this tag:
+Running ``canary info`` now reports the tests and the tag:
 
 .. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
    :script: [{"args": "canary info", "cwd": "examples"}]
 
 Running tests
 -------------
 
-A tagged selection is run by ``canary run ^TAGNAME``.  To run the previously tagged "basic" selection, execute:
+A bare ``canary run`` runs the workspace's tests that have not passed.  The tests of a
+tag are run by ``canary run ^TAGNAME``.  To run the tests tagged "basic", execute:
 
 
 .. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary select basic", "cwd": "examples"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
    :script: [{"args": "canary run ^basic", "cwd": "examples"}]
 
 

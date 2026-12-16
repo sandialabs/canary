@@ -52,7 +52,8 @@ class Run(CanarySubcommand):
             action=PathspecAndScriptArgs,
             nargs=argparse.REMAINDER,
             metavar="pathspec [--] [user args...]",
-            help="Test file[s] or directories to search, a selection tag (^TAG), or test ids. "
+            help="Test file[s] or directories to search, a selection tag (^TAG), or test ids "
+            "[default: the workspace's tests that have not passed]. "
             "See 'canary help --pathspec' for help on the path specification",
         )
 
@@ -223,7 +224,7 @@ canary run f.pyt::f.np=4.n=8           run only test case f.np=4.n=8 generated b
 canary run f.pyt::f.np=4               run the cases of family f that have np=4
 canary run root:sub/f.pyt::f.np=4      same, with root as the file_root
 canary run 7yral9i                     rerun test job with hash 7yral9i
-canary run ^smoke                      run the selection tagged smoke (canary select smoke ...)
+canary run ^smoke                      run the tests tagged smoke (canary tag ... smoke)
 
   glob semantics:
 Wildcarded filesystem pathspecs use Python glob semantics (%(stars)s, %(qmark)s, %(brackets)s,

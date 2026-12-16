@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 from ..core import rules
 from ..generation.scanpaths import case_selectors
 from ..util import logging
-from ..util.names import unique_random_name
 from . import selector as select
 
 if TYPE_CHECKING:
@@ -166,36 +165,29 @@ class SpecSelector:
         )
         return specs
 
-    def create_selection(
+    def choose(
         self,
-        tag: str | None,
         resolved: list["JobSpec"],
         scanpaths: dict[str, list[str]],
-        on_options: list[str] | None = None,
         keyword_exprs: list[str] | None = None,
         parameter_expr: str | None = None,
         owners: list[str] | None = None,
         regex: str | None = None,
     ) -> list["JobSpec"]:
-        """Filter specs collected from *scanpaths* and save them as a tagged selection.
+        """The specs collected from *scanpaths* that the filters keep.
 
         Args:
-            tag: Tag name (randomly generated if None).
             resolved: Specs collected from *scanpaths*.
             scanpaths: The scan paths (``file::case`` selectors become a case rule).
-            on_options: Options the specs were collected with (recorded in metadata).
             keyword_exprs: Filter by keywords.
             parameter_expr: Filter by parameters.
             owners: Filter by owners.
             regex: Filter by regex.
-
-        Returns:
-            The created selection of JobSpecs.
         """
         case_rule: rules.CaseRule | None = None
         if cases := case_selectors(scanpaths):
             case_rule = rules.CaseRule.from_specs(resolved, cases)
-        specs = self.select_from_specs(
+        return self.select_from_specs(
             resolved,
             keyword_exprs=keyword_exprs,
             parameter_expr=parameter_expr,
@@ -203,19 +195,11 @@ class SpecSelector:
             regex=regex,
             extra_rules=[case_rule] if case_rule else None,
         )
-        tag = tag or unique_random_name(self.db.tags)
-        self.db.put_selection(
-            tag,
-            specs,
-            scanpaths=scanpaths,
-            on_options=on_options,
-            keyword_exprs=keyword_exprs,
-            parameter_expr=parameter_expr,
-            owners=owners,
-            regex=regex,
-        )
+
+    def save_selection(self, tag: str, specs: list["JobSpec"], **meta: object) -> None:
+        """Save *specs* as the selection *tag*, with *meta* (how they were chosen)."""
+        self.db.put_selection(tag, specs, **meta)
         logger.info(f"[bold]Created[/] selection '[bold]{tag}[/]'")
-        return specs
 
     def apply_selection_rules(
         self,

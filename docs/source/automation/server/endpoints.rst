@@ -43,17 +43,19 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    ``CANARY_EXEC_PREFIX``, if set when it started, applies to every run.
 
 ``/canary/collect``
-   Find and generate the test cases under ``pathspec`` (filesystem paths, as for
-   ``canary collect``; required) with ``on_options`` and ``parsing_policy``.
-   ``data``: ``{"collected": N}``.  A path that does not exist: ``400``.
+   Add the test cases under ``pathspec`` (filesystem paths, as for ``canary collect``;
+   required) to the workspace, with ``on_options`` and ``parsing_policy``, keeping those
+   that match ``keywords``, ``owners`` (lists), ``parameter`` and ``regex``.
+   ``data``: ``{"collected": N}``, the number kept.  A path that does not exist: ``400``.
 
 ``/canary/select``
-   Create the selection ``tag`` (required), as ``canary select`` does: from the tests
+   Create the selection ``tag`` (required), as ``canary tag`` (or, with ``pathspec``,
+   ``canary collect`` then ``canary tag``) does: from the tests
    collected from ``pathspec`` (with ``on_options``, ``parsing_policy``), from
    ``from_tag``'s, or from all tests, filtered by ``from_root`` (paths, not with
    ``pathspec``), ``keywords``, ``owners`` (lists), ``parameter``, ``regex``:
    ``{"tag": T, "selected": N}``.  An existing ``tag``: ``409``; a missing ``from_tag``:
-   ``404``.  Run a selection with ``/canary/run`` and ``pathspec: [tag]``.
+   ``404``.  Run a selection with ``/canary/run`` and ``pathspec: ["^tag"]``.
 
 ``/canary/selection/delete``, ``/canary/selection/rename``
    Delete the selection ``tag``, or rename ``old`` to ``new``: ``{"deleted": T}``,

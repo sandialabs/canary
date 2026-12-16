@@ -25,17 +25,14 @@ from ..util.misc import paused_gc
 from ..util.rich import bold
 from ..util.string import pluralize
 from ..workspace.view import ViewSettings
-from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
-from ..workspace.workspace import note_enclosing_workspace
 from .collect import CollectOptions
+from .collect import open_workspace
 from .options import field
 from .options import request_record
-from .pathspec import ALL_TAG
 from .pathspec import RequestNode
 from .pathspec import TagRequest
 from .pathspec import resolve_pathspec
-from .selection import SelectionFilters
 
 logger = logging.get_logger(__name__)
 
@@ -49,16 +46,16 @@ the 'fast' keyword; common types are fast, long, default, and ctest."""
 
 
 @dataclass
-class RunOptions(SelectionFilters, CollectOptions):
+class RunOptions(CollectOptions):
     """What to run, and how.
 
     ``pathspec`` names the tests: paths to scan, a selection tag, spec ids, or paths in a
-    results view (every test if empty).
+    results view (the workspace's tests if empty).
     """
 
     tag: str | None = field(
         default=None,
-        description="Name the selection a pathspec of paths creates (random if not given)",
+        description="Also save the tests a pathspec of paths selects as the selection 'tag'",
     )
     only: StrategyType | None = field(
         default=None,
@@ -106,7 +103,7 @@ class RunOptions(SelectionFilters, CollectOptions):
     )
 
 
-def resolve_only(requested: str | None, kind: str) -> str:
+def resolve_only(requested: str | None, kind: str | None) -> str:
     """Return the effective rerun strategy for a request of *kind*.
 
     An explicit strategy always wins.  Otherwise re-running specific tests by ID
@@ -122,17 +119,6 @@ def resolve_only(requested: str | None, kind: str) -> str:
         )
         return "all"
     return "not_pass"
-
-
-def open_workspace(work_tree: str) -> Workspace:
-    """The workspace at or enclosing *work_tree*, or a new one at *work_tree*."""
-    try:
-        workspace = Workspace.load(start=work_tree)
-    except NotAWorkspaceError:
-        logger.trace(f"no workspace at or above {work_tree}; creating one")
-        return Workspace.create(path=work_tree)
-    note_enclosing_workspace(workspace.root, work_tree)
-    return workspace
 
 
 def wipe_workspace(work_tree: str) -> Workspace:
@@ -152,26 +138,34 @@ def wipe_workspace(work_tree: str) -> Workspace:
     return Workspace.create(path=work_tree)
 
 
-def resolve_request(options: RunOptions) -> RequestNode:
-    """The request *options*' pathspec names: every test if it names none."""
+def resolve_request(options: RunOptions) -> RequestNode | None:
+    """The request *options*' pathspec names: None (the workspace's tests) if none."""
     request = resolve_pathspec(options.pathspec, options.paths_file)
     if request is None or (isinstance(request, TagRequest) and not request.value):
-        request = TagRequest(value=ALL_TAG)
-        logger.trace("no pathspec; running every test")
+        logger.trace("no pathspec; running the workspace's tests")
+        return None
     return request
 
 
-def _resolve_specs(workspace: Workspace, request: RequestNode, options: RunOptions):
-    """Resolve a request into the spec set to run, applying selection filters."""
-    kind, value = request.kind, request.value
+def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: RunOptions):
+    """Resolve a request into the spec set to run, applying selection filters.
+
+    No request means every test in the workspace.
+    """
     filters = options.engine_filters()
+    if request is None:
+        logger.info("[bold]Running[/] tests in the workspace")
+        specs = rerun.get_specs(workspace.db)
+        Engine(workspace).apply_selection_rules(specs, **filters)
+        logger.trace(f"workspace request resolved to {len(specs)} spec(s)")
+        return specs
+    kind, value = request.kind, request.value
     if kind == "scanpaths":
         logger.trace(f"scanning {len(value)} root(s) for a new selection")
         return Engine(workspace).create_selection(
             options.tag, value, options.on_options, options.parsing_policy, **filters
         )
-
-    if kind == "specids":
+    elif kind == "specids":
         workspace.db.resolve_spec_ids(value)
         sids = [short_id(id) for id in value]
         if len(sids) > 3:
@@ -201,18 +195,19 @@ def run(options: RunOptions, *, command: str = "run") -> int:
     """
     apply_settings(options)
     request = resolve_request(options)
-    logger.trace(f"run: {request.kind} request, wipe={options.wipe}")
+    kind = None if request is None else request.kind
+    logger.trace(f"run: {kind or 'workspace'} request, wipe={options.wipe}")
     work_tree = os.getcwd()
     if options.wipe:
-        if request.kind != "scanpaths":
+        if kind != "scanpaths":
             raise ValueError("-w: the workspace is wiped only for a pathspec of paths to scan")
         workspace = wipe_workspace(work_tree)
     else:
         workspace = open_workspace(work_tree)
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
-    only = resolve_only(options.only, request.kind)
-    inplace = request.kind == "viewpaths"
+    only = resolve_only(options.only, kind)
+    inplace = kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     run_request = RunRequest(
         command=command,
@@ -222,7 +217,9 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         empty_ok=options.empty_ok,
         script_args=list(options.script_args),
     )
-    journaled = {**run_request.options, request.kind: request.value}
+    journaled = dict(run_request.options)
+    if request is not None:
+        journaled[request.kind] = request.value
     # Collecting a pathspec stores specs and a selection: part of the operation.
     with workspace.operation(command, journaled) as op:
         with paused_gc():

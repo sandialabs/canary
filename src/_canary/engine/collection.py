@@ -5,6 +5,7 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Callable
 from typing import Literal
 
 from ..core.jobspec import Mask
@@ -25,8 +26,12 @@ def collect_specs(
     scanpaths: dict[str, list[str]],
     on_options: list[str] | None = None,
     parsing_policy: Literal["pedantic", "permissive"] | None = None,
+    choose: Callable[[list["JobSpec"]], list["JobSpec"]] | None = None,
 ) -> list["JobSpec"]:
     """Find test generators in *scanpaths*, resolve their specs, and store them in *db*.
+
+    With *choose*, only the specs it returns are stored and returned: it is given every
+    spec resolved (a selection, whose kept specs include what they depend on).
 
     Args:
         root: Workspace root (generators resolve paths against it).
@@ -34,6 +39,7 @@ def collect_specs(
         scanpaths: Dictionary of root paths to scan.
         on_options: Options used to filter tests by option.
         parsing_policy: How to handle parsing errors.
+        choose: Which of the resolved specs to keep.
 
     Returns:
         A list of resolved JobSpecs.
@@ -69,6 +75,8 @@ def collect_specs(
         f"collect_specs: {len(generators)} generator(s) -> {len(resolved)} spec(s), "
         f"on_options={on_options} policy={parsing_policy}"
     )
+    if choose is not None:
+        resolved = choose(resolved)
     pm = logger.progress_monitor("[bold]Caching[/] test specs")
     db.put_specs([spec for spec in resolved if spec.id not in generator.borrowed])
     pm.done()

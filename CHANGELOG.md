@@ -1,8 +1,22 @@
 # Changelog
 
-## 26.12.16: selections named ^TAG, canary_resolve_pathspec, find --testpaths, faster pathspecs
+## 26.12.16: collect then run, canary tag, selections named ^TAG, canary_resolve_pathspec, find --testpaths, faster pathspecs
 
 Breaking changes:
+
+- **The workspace holds the tests you asked for, and a bare `canary run` runs them.**
+  `canary collect` and `canary run PATH` store only the tests their filters (`-k`, `-p`,
+  `--owner`, `--regex`) and `file::case` selectors keep, with the tests those depend on;
+  they used to store every test the files generate.  A bare `canary run` runs the
+  workspace's tests whose latest result is not a pass, as before, so `canary collect -k
+  fast tests; canary run` runs the fast tests under `tests` and a second bare `canary run`
+  reruns only the ones that did not pass.  Each `collect` adds to the workspace.  The
+  internal `:all:` tag a bare run used is gone, and `canary runhook` with no tests named
+  still replays the latest session.
+- **`canary run PATH` makes no tag unless you name one with `--tag`.**  It used to save
+  every run's tests under a random tag, which piled up in `canary info`.
+- **`canary collect` creates the workspace in the current directory when there is none**,
+  as `canary run` does.  It used to fail.
 
 - **A selection is named `^TAG` in a pathspec: `canary run ^smoke`.**  A bare tag name
   still works, with a warning, but a path of the same name now wins over it: `canary run
@@ -12,6 +26,16 @@ Breaking changes:
 
 Other changes:
 
+- **`canary tag` names the workspace's tests that match its filters**: `canary tag -k fast
+  -k nightly fast-nightly`, then `canary run ^fast-nightly`.  A bare `canary tag` lists
+  the tags and how many tests each has; `-m OLD NEW` renames a tag and `-d TAG` deletes
+  it (its tests stay).  `--from TAG` and `--from-root ROOT` narrow the choice.  It never
+  searches the file system: collect the tests first.
+- **`canary select` is deprecated**, with a warning, and no longer listed in `canary -h`: `canary select TAG PATH ...` is
+  `canary collect PATH ...` then `canary tag TAG`.  `/canary/collect` takes the filters
+  too.
+- **A missing tag's error names it once**: `No selection for tag 'x' found`, not
+  `No selection for tag "no selection 'x'" found`.
 - **A plugin can say what a pathspec item names: `canary_resolve_pathspec(item,
   workspace)`.**  `canary run`, `find` and every command taking a pathspec ask this
   first-result hook about each positional item.  Each kind of item canary knows is an

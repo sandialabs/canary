@@ -16,7 +16,6 @@ from ..util import logging
 from ..util.misc import paused_gc
 from .collect import CollectOptions
 from .pathspec import resolve_scanpaths
-from .selection import SelectionFilters
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
@@ -25,7 +24,7 @@ logger = logging.get_logger(__name__)
 
 
 @dataclass
-class FindOptions(SelectionFilters, CollectOptions):
+class FindOptions(CollectOptions):
     """Which test files to search (the current directory if neither paths nor a paths file
     is given), and which specs to keep."""
 

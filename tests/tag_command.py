@@ -1,0 +1,115 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+"""``canary tag`` names workspace tests; the workspace's tests are what a bare run runs."""
+
+import os
+
+import pytest
+
+import canary
+from _canary.testing import CanaryCommand
+from _canary.workspace.workspace import Workspace
+
+PYT = """\
+import sys
+import canary
+canary.directives.keywords("{keyword}")
+canary.directives.parameterize("n", [1, 2, 3])
+def test():
+    pass
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+
+@pytest.fixture
+def suite(tmp_path, monkeypatch):
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t" / "fast.pyt").write_text(PYT.format(keyword="fast"))
+    (tmp_path / "t" / "slow.pyt").write_text(PYT.format(keyword="slow"))
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def canary_cmd(*args, returns=0):
+    cp = CanaryCommand(args[0])(*args[1:], check=False, capture_output=True, text=True)
+    assert cp.returncode == returns, cp.stdout + cp.stderr
+    return cp
+
+
+def stored(root):
+    with canary.config.override():
+        return sorted(spec.name for spec in Workspace.load(root).db.load_specs())
+
+
+def latest_session_ran(root):
+    with canary.config.override():
+        workspace = Workspace.load(root)
+        session = sorted(os.listdir(root / ".canary" / "sessions"))[-1]
+        return sorted(row["spec_name"] for row in workspace.db.get_results_for_session(session))
+
+
+def tag_counts(root):
+    with canary.config.override():
+        return Workspace.load(root).db.tag_counts()
+
+
+def test_collect_then_a_bare_run_runs_what_was_collected(suite):
+    canary_cmd("collect", "-k", "fast", "-p", "n<3", "t")
+    assert stored(suite) == ["fast.n=1", "fast.n=2"]
+    canary_cmd("run")
+    assert latest_session_ran(suite) == ["fast.n=1", "fast.n=2"]
+    canary_cmd("collect", "t/slow.pyt::slow.n=3")
+    canary_cmd("run")  # what passed already does not run again
+    assert latest_session_ran(suite) == ["slow.n=3"]
+    assert tag_counts(suite) == {}
+
+
+def test_a_run_of_paths_keeps_only_what_it_selects_and_makes_no_tag(suite):
+    canary_cmd("run", "-k", "slow", "t")
+    assert stored(suite) == ["slow.n=1", "slow.n=2", "slow.n=3"]
+    assert tag_counts(suite) == {}
+    canary_cmd("run", "--tag", "f", "-k", "fast", "-p", "n=2", "t")
+    assert tag_counts(suite) == {"f": 1}
+
+
+def test_tag_names_lists_renames_and_deletes(suite):
+    canary_cmd("collect", "t")
+    cp = canary_cmd("tag")
+    assert "No tags" in cp.stdout + cp.stderr
+    canary_cmd("tag", "-k", "fast", "-p", "n>1", "fast-big")
+    canary_cmd("tag", "-k", "slow", "^slow")
+    assert tag_counts(suite) == {"fast-big": 2, "slow": 3}
+    assert canary_cmd("tag").stdout.split() == ["fast-big", "2", "slow", "3"]
+    canary_cmd("tag", "-m", "fast-big", "fb")
+    canary_cmd("run", "^fb")
+    assert latest_session_ran(suite) == ["fast.n=2", "fast.n=3"]
+    canary_cmd("tag", "-d", "fb")
+    assert tag_counts(suite) == {"slow": 3}
+    assert len(stored(suite)) == 6  # deleting a tag keeps its tests
+
+
+def test_tag_only_chooses_among_the_workspace_s_tests(suite):
+    canary_cmd("collect", "-k", "slow", "t")
+    canary_cmd("tag", "-k", "fast", "none", returns=1)
+    assert tag_counts(suite) == {}
+    cp = canary_cmd("tag", "-m", "nope", "other", returns=3)
+    assert "No selection for tag 'nope' found" in cp.stderr
+
+
+def test_tag_metadata_follows_a_rename(suite):
+    canary_cmd("collect", "t")
+    canary_cmd("tag", "-k", "fast", "a")
+    canary_cmd("tag", "-m", "a", "b")
+    with canary.config.override():
+        meta = Workspace.load(suite).db.get_selection_metadata("b")
+    assert meta["tag"] == "b" and meta["keyword_exprs"] == ["fast"]
+
+
+def test_select_still_works_with_a_deprecation_warning(suite):
+    canary_cmd("init", ".")
+    cp = canary_cmd("select", "s", "-k", "slow", "t")
+    assert "canary select is deprecated" in cp.stdout + cp.stderr
+    assert tag_counts(suite) == {"s": 3}

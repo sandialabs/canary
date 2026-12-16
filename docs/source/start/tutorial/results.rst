@@ -60,15 +60,15 @@ upstreams finds them in its new session directory all the same: each upstream fr
 an earlier session is linked in at its usual path, so a test that reads
 ``../NAME.p=1/out.txt`` works on a rerun as on the first run.
 
-Save a selection
-----------------
+Tag tests
+---------
 
-``canary select TAG`` saves a selection from the workspace's specs under a
-name you can run later:
+``canary tag TAG`` names the workspace's tests that match its filters, so you can
+run them later with ``canary run ^TAG``:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary select quick ./status -k 'not timeout'", "cwd": "examples"}, {"args": "canary run quick", "returns": 10, "cwd": "examples"}]
+   :script: [{"args": "canary tag -k 'not timeout' quick", "cwd": "examples"}, {"args": "canary run ^quick", "returns": 10, "cwd": "examples"}]
 
 Explore interactively
 ---------------------

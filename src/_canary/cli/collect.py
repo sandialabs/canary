@@ -20,14 +20,26 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Collect(CanarySubcommand):
-    """Scan paths for test generators, expand parametrized test cases, and store them in the workspace."""
+    """Scan paths for test generators and store the tests the filters keep in the workspace.
+
+    The workspace is created in the current directory if there is none.  A bare
+    ``canary run`` then runs the collected tests.
+    """
 
     name = "collect"
     group = "discovery"
-    description = "Find and generate test cases"
+    description = "Find tests and add the ones that match to the workspace"
+    epilog = """\
+examples:
+  canary collect -k fast tests     add the tests under tests/ with keyword fast
+  canary run                       run the workspace's tests that have not passed
+"""
 
     def setup_parser(self, parser: "Parser") -> None:
+        from .select import add_selection_arguments
+
         add_collect_arguments(parser)
+        add_selection_arguments(parser)
         parser.add_argument(
             "pathspec",
             nargs="*",

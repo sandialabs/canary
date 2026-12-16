@@ -611,7 +611,7 @@ def test_get_partial_specs_with_tag_filters_early(db: WorkspaceDatabase, make_ra
     critical_ids = {p.id for p in critical_partial}
     assert critical_ids == {s.id for s in critical_specs}
 
-    all_partial2 = db.get_partial_specs(tag=":all:")
+    all_partial2 = db.get_partial_specs(tag=None)
     assert len(all_partial2) == total_count
 
 

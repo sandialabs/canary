@@ -690,9 +690,7 @@ if __name__ == '__main__':
     ] * 2
 
 
-def test_runhook_finish_replays_latest_session_for_the_all_tag(tmp_path):
-    from _canary.app.pathspec import ALL_TAG
-    from _canary.app.pathspec import TagRequest
+def test_runhook_finish_replays_latest_session_when_no_tests_are_named(tmp_path):
     from _canary.app.runhook import RunHookOptions
     from _canary.app.runhook import _resolve_hook_jobs
 
@@ -711,7 +709,7 @@ if __name__ == '__main__':
         specs = Engine(workspace).collect({str(tmp_path): []})
         Engine(workspace).run(specs, only="all")
 
-        jobs = _resolve_hook_jobs(workspace, TagRequest(value=ALL_TAG), RunHookOptions())
+        jobs = _resolve_hook_jobs(workspace, None, RunHookOptions())
 
     assert [job.name for job in jobs] == ["case"]
 

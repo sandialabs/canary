@@ -22,10 +22,8 @@ from ..util import logging
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
 from .options import field
-from .pathspec import ALL_TAG
 from .pathspec import RequestNode
 from .pathspec import ScanPathsRequest
-from .pathspec import TagRequest
 from .pathspec import resolve_pathspec
 from .query_helpers import resolve_session_dir
 from .rebaseline import _jobs_from_result_rows
@@ -135,18 +133,18 @@ def _seal_and_pack(workspace: Workspace, sessions: set[str]) -> None:
             logger.warning("Failed to pack the journal of session %s", name, exc_info=True)
 
 
-def _request(items: list[str]) -> RequestNode:
-    """The stored jobs *items* names: spec ids, view paths or a tag (every job if none)."""
+def _request(items: list[str]) -> RequestNode | None:
+    """The stored jobs *items* names: spec ids, view paths or a tag (None if none)."""
     request = resolve_pathspec(items)
     if request is None:
-        return TagRequest(value=ALL_TAG)
+        return None
     if isinstance(request, ScanPathsRequest):
         raise ValueError("runhook does not accept scan path requests")
     return request
 
 
 def _resolve_hook_jobs(
-    workspace: Workspace, request: RequestNode, options: RunHookOptions
+    workspace: Workspace, request: RequestNode | None, options: RunHookOptions
 ) -> list[Any]:
     rows = _result_rows_for_request(workspace, request, session=options.session)
     jobs = _jobs_from_result_rows(workspace, rows)
@@ -169,13 +167,13 @@ def _resolve_hook_jobs(
 
 
 def _result_rows_for_request(
-    workspace: Workspace, request: RequestNode, *, session: str
+    workspace: Workspace, request: RequestNode | None, *, session: str
 ) -> list[dict[str, Any]]:
+    if request is None:
+        session_dir = resolve_session_dir(workspace, session)
+        return workspace.db.get_results_for_session(session_dir.name)
     if request.kind == "tag":
         tag = request.value
-        if tag == ALL_TAG:
-            session_dir = resolve_session_dir(workspace, session)
-            return workspace.db.get_results_for_session(session_dir.name)
         ids = [spec.id for spec in workspace.db.load_specs_by_tagname(tag)]
         result_map = workspace.db.get_results(ids)
         return [result_map[spec_id] for spec_id in ids if spec_id in result_map]

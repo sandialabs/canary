@@ -1029,8 +1029,7 @@ class WorkspaceDatabase:
     def put_selection(self, tag: str, specs: list["JobSpec"], **meta: Any) -> None:
         """Store a named selection (tag) mapping *tag* → spec IDs.
 
-        Replaces any existing selection with the same name.  The reserved tag
-        ``':all:'`` is rejected with ``ValueError``.
+        Replaces any existing selection with the same name.
 
         Args:
             tag: Selection name.
@@ -1038,8 +1037,6 @@ class WorkspaceDatabase:
             **meta: Additional metadata key/value pairs stored in
                 ``selection_meta``.
         """
-        if tag == ":all:":
-            raise ValueError("Tag name :all: is reserved")
         with self.transaction():
             self.connection.execute("DELETE FROM selections WHERE tag = ?", (tag,))
             self.connection.execute("DELETE FROM selection_meta WHERE tag = ?", (tag,))
@@ -1071,7 +1068,7 @@ class WorkspaceDatabase:
             NotASelection: If *tag* does not exist.
         """
         if not self.is_selection(tag):
-            raise NotASelection(f"{tag} is not a selection")
+            raise NotASelection(tag)
         text = self.connection.execute(
             "SELECT data FROM selection_meta WHERE tag = ? LIMIT 1", (tag,)
         ).fetchone()
@@ -1086,6 +1083,13 @@ class WorkspaceDatabase:
             "SELECT DISTINCT tag FROM selections ORDER BY tag"
         ).fetchall()
         return [row[0] for row in rows]
+
+    def tag_counts(self) -> dict[str, int]:
+        """The number of specs in each selection, by tag name (sorted)."""
+        rows = self.connection.execute(
+            "SELECT tag, COUNT(*) FROM selections GROUP BY tag ORDER BY tag"
+        ).fetchall()
+        return {row[0]: row[1] for row in rows}
 
     def is_selection(self, tag: str) -> bool:
         """Return ``True`` if *tag* names an existing selection."""
@@ -1196,10 +1200,7 @@ class WorkspaceDatabase:
 
         Args:
             tag: If given, restrict to specs that belong to this selection.
-                The special value ``':all:'`` is normalised to ``None``.
         """
-        if tag == ":all:":
-            tag = None
 
         params: list[str] = []
         join = ""
