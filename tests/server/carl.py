@@ -172,7 +172,8 @@ def test_max_time_stops_waiting_and_the_request_goes_on(root, carl):
         "1",
     )
     assert code == 28 and "timed out" in err
-    assert status(root, "slow3")["state"] in ("queued", "running")
+    # carl may give up before the server accepts the request: it goes on all the same
+    wait_for(lambda: status(root, "slow3").get("state") in ("queued", "running"))
     cancel(root, "slow3")
 
 
