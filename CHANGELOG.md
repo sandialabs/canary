@@ -41,6 +41,16 @@ Other changes:
   (`$CANARY_SLOW_FILE_SECONDS`) to parse and lock is logged with its generator type and
   both times.  A dangling symbolic link in a scanned tree is skipped (logged at debug
   level) instead of warned about.
+- **A `.pyt` file is scanned without importing the installed packages it imports.**  A
+  test file is executed to record its directives, so its top-level imports ran when it was
+  collected: on a network filesystem one cold `import scipy.interpolate` took 6.5 s, paid
+  again by each collection worker.  While a `.pyt` file is scanned, a package from
+  `site-packages` (or `dist-packages`) is an inert stand-in; stdlib, canary, and local
+  modules import for real.  A file that uses a stand-in's value (its truth, length,
+  items, text, or a comparison), or passes one to a directive, is scanned again with
+  real imports, as is a file that imports inside a `try` or `with` at module level.  A
+  suite of 1,763 files went from 5.9 s to 0.8 s cold.  `CANARY_PYT_STUB_IMPORTS=0` turns
+  this off.  `importable("pkg.sub")` in a `.vvt` `skipif` no longer imports `pkg`.
 - **Blocking a plugin no longer stops canary when another plugin adds options to its
   commands.**  With canary-sierra installed, `canary -p no:canary_hpc ...` (or
   `CANARY_PLUGINS=no:canary_hpc`) failed on every command with `Unknown subcommand hpc`,

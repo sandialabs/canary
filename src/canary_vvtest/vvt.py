@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import dataclasses
+import importlib.machinery
 import importlib.util
 import io
 import json
@@ -822,7 +823,31 @@ def p_FILTER_WARNINGS(arg: Directive) -> bool:
 
 
 def importable(module_name: str) -> bool:
-    return importlib.util.find_spec(module_name) is not None
+    """Can *module_name* be imported?  Answered without importing anything.
+
+    ``importlib.util.find_spec("pkg.sub")`` imports ``pkg`` to find ``sub``, so a
+    ``skipif: not importable("scipy.integrate")`` imported scipy into every collection
+    worker; on a cold network filesystem that took seconds.  Each level is instead looked
+    up in its parent's directories, or in the parent's ``__path__`` when it is already
+    imported.
+    """
+    parts = module_name.split(".")
+    try:
+        if module_name in sys.modules:
+            return True
+        # A top-level lookup imports nothing, and asks every finder (editable installs too).
+        spec = importlib.util.find_spec(parts[0])
+        for i in range(1, len(parts)):
+            if spec is None:
+                return False
+            parent = sys.modules.get(".".join(parts[:i]))
+            search = getattr(parent, "__path__", None) or spec.submodule_search_locations
+            if not search:
+                return False
+            spec = importlib.machinery.PathFinder.find_spec(".".join(parts[: i + 1]), search)
+        return spec is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def safe_eval(expression: str) -> Any:

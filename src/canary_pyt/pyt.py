@@ -1,6 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
+import ast
 import dataclasses
 import errno
 import glob
@@ -8,6 +9,7 @@ import inspect
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
@@ -1069,6 +1071,33 @@ class PYTLoader:
         self.file = file
 
     def parse(self) -> list[RecordedDirectiveCall]:
+        from . import stubimport
+
+        try:
+            with open(self.file) as fp:
+                tree = ast.parse(fp.read(), self.file.as_posix())
+            code = compile(tree, self.file.as_posix(), "exec")
+        except BaseException as e:
+            raise ParseError(f"Failed to parse {self.file}") from e
+        start = time.monotonic()
+        if stubimport.enabled() and not stubimport.guards_imports(tree):
+            try:
+                with stubimport.stubbed_imports():
+                    calls = self._execute(code)
+                    stubimport.check_no_stubs(calls)
+                self._log_slow(start, "with installed packages stubbed")
+                return calls
+            except (Exception, stubimport.StubUsed) as e:
+                cause: BaseException = e
+                while cause.__cause__ is not None:
+                    cause = cause.__cause__
+                why = f"{type(cause).__name__}: {cause}"
+                logger.debug(f"{self.file}: scanning again with real imports ({why})")
+        calls = self._execute(code)
+        self._log_slow(start, "")
+        return calls
+
+    def _execute(self, code: Any) -> list[RecordedDirectiveCall]:
         import canary
         import canary_pyt
 
@@ -1078,15 +1107,19 @@ class PYTLoader:
             with monkeypatch.context() as mp:
                 mp.setattr(canary_pyt, "directives", recorder)
                 mp.setattr(canary, "directives", recorder)  # backward compatible
-                with open(self.file) as fp:
-                    code = compile(fp.read(), self.file.as_posix(), "exec")
                 exec(code, {"__name__": "__load__", "__file__": self.file.as_posix()})  # nosec
         except BaseException as e:
             raise ParseError(f"Failed to parse {self.file}") from e
         finally:
             canary_pyt.set_file_scanning(False)
-
         return recorder.recorded_calls
+
+    def _log_slow(self, start: float, how: str) -> None:
+        if (elapsed := time.monotonic() - start) > 0.5:
+            logger.debug(
+                f"{self.file}: scanned in {elapsed:.1f}s {how}".rstrip()
+                + "; imports at the top of the file run when it is collected"
+            )
 
 
 def parse_dependencies(
