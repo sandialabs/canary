@@ -37,7 +37,6 @@ The following diagram illustrates the full lifecycle::
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import Callable
 from typing import Iterable
 
@@ -53,6 +52,7 @@ from ..plugins.hookspec import hookimpl
 from ..util import logging
 from ..util.multiprocessing import starmap
 from ..util.string import pluralize
+from .generator import worker_init
 
 if TYPE_CHECKING:
     from ..core.jobspec_ir import JobSpecIR
@@ -264,10 +264,6 @@ def generate_jobspecs_parallel(
         initargs=(config.snapshot(),),
     )
     return [spec for group in locked for spec in group]
-
-
-def worker_init(snapshot: dict[str, Any]):
-    config.load_snapshot(snapshot)
 
 
 def generate_jobspecs_serial(

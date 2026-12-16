@@ -432,3 +432,63 @@ def test_display_name_resolve_keeps_directory(tmpdir):
             assert spec.display_name(style=style, resolve=True).startswith("sub/")
     ansi = specs["param"].display_name(style="ansi", resolve=True)
     assert cstrip(ansi) == specs["param"].fullname == "sub/param.a=1.b=2"
+
+
+def test_collect_name_matcher_asks_types_that_override_matches():
+    class Globbed(canary.AbstractTestGenerator):
+        file_patterns = ("*.foo", "bar_*.txt")
+
+    class Custom(canary.AbstractTestGenerator):
+        @classmethod
+        def matches(cls, path):
+            return path if path.startswith("custom") else None
+
+    collector = collect.Collector()
+    collector.types = {Globbed, Custom}
+    matches = collector._name_matcher()
+    for name in ("x.foo", "bar_1.txt", "custom.anything"):
+        assert matches(name) and collector.matches(name)
+    for name in ("x.foo.bak", "bar.txt", "foo", "notcustom"):
+        assert not matches(name) and not collector.matches(name)
+
+
+def test_collect_many_files_instantiates_in_parallel_in_order(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        for i in range(1000):
+            with open(f"t{i:04d}.pyt", "w") as fh:
+                fh.write("import canary_pyt\ncanary_pyt.directives.keywords('k')\n")
+        with open("t0500.pyt", "w") as fh:
+            fh.write("import canary_pyt\ncanary_pyt.directives.no_such_directive(\n")
+        with config.override():
+            collector = collect.Collector()
+            collector.parsing_policy = "permissive"
+            collector.add_scanpath(".", [])
+            generators = collector.run()
+    assert [g.path for g in generators] == [f"t{i:04d}.pyt" for i in range(1000)]
+    failed = [g for g in generators if isinstance(g, collect.ParseFailureGenerator)]
+    assert [g.path for g in failed] == ["t0500.pyt"]
+
+
+def test_walk_tree_prunes_skipped_dirs_and_does_not_follow_dir_symlinks(tmp_path):
+    for d in ("a/b/c", "a/skip_me/x", "d"):
+        (tmp_path / d).mkdir(parents=True)
+    for f in ("top.pyt", "a/b/c/deep.pyt", "a/skip_me/x/hidden.pyt", "d/other.txt"):
+        (tmp_path / f).write_text("")
+    (tmp_path / "link").symlink_to(tmp_path / "a", target_is_directory=True)
+    (tmp_path / "dangling").symlink_to(tmp_path / "missing")
+
+    def skip(dirname):
+        return os.path.basename(dirname) == "skip_me"
+
+    walked = {
+        os.path.relpath(d, tmp_path): sorted(files)
+        for d, files in collect.walk_tree(str(tmp_path), skip)
+    }
+    assert walked == {
+        ".": ["dangling", "top.pyt"],
+        "a": [],
+        "a/b": [],
+        "a/b/c": ["deep.pyt"],
+        "d": ["other.txt"],
+    }
+    assert list(collect.walk_tree(str(tmp_path / "a" / "skip_me"), skip)) == []

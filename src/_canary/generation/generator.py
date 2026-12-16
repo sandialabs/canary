@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: MIT
 import errno
 import fnmatch
+import gc
 import hashlib
 import importlib
 import os
 from abc import ABC
 from abc import abstractmethod
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -79,13 +81,14 @@ class AbstractSpecGenerator(ABC):
         if not self.file.exists():
             raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), self.file)
         self.name = self.file.stem
-
-        sha = hashlib.sha256()
-        with open(self.file, "rb") as fh:
-            data = fh.read()
-            sha.update(data)
-        self.sha256: str = sha.hexdigest()
         self.id: str = hashlib.sha256(self.file.as_posix().encode("utf-8")).hexdigest()[:20]
+
+    @cached_property
+    def sha256(self) -> str:
+        """The sha256 of the file's contents."""
+        # Computed on demand: reading every file twice (here and in the subclass's parser)
+        # doubled collection time on network filesystems, where each open is a round trip.
+        return hashlib.sha256(self.file.read_bytes()).hexdigest()
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(file={self.file.as_posix()!r})"
@@ -170,3 +173,16 @@ class AbstractSpecGenerator(ABC):
 
 
 AbstractTestGenerator = AbstractSpecGenerator
+
+
+def worker_init(snapshot: dict[str, Any]) -> None:
+    """Initialize a process of a collection or generation pool.
+
+    The cyclic collector is off: a worker builds thousands of objects it keeps until it
+    sends them back and exits, so collections would only re-traverse them (as
+    :func:`~_canary.util.misc.paused_gc` avoids in the main process).
+    """
+    from .. import config
+
+    gc.disable()
+    config.load_snapshot(snapshot)

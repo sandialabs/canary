@@ -13,6 +13,7 @@ from ..engine.selector import Selector
 from ..generation.collect import Collector
 from ..generation.generate import Generator
 from ..util import logging
+from ..util.misc import paused_gc
 from .collect import CollectOptions
 from .pathspec import resolve_scanpaths
 from .selection import SelectionFilters
@@ -37,10 +38,11 @@ def find(options: FindOptions) -> list["JobSpec"]:
     scanpaths = resolve_scanpaths(options.pathspec or default, options.paths_file)
     logger.trace(f"find: {len(scanpaths)} root(s), specs not stored")
     collector.add_scanpaths(scanpaths)
-    generator = Generator(collector.run(), workspace=Path.cwd(), on_options=options.on_options)
-    specs = generator.run()
-    selector = Selector(specs, Path.cwd())
-    for rule in filter_rules(**options.engine_filters()):
-        selector.add_rule(rule)
-    selector.run()
+    with paused_gc():
+        generator = Generator(collector.run(), workspace=Path.cwd(), on_options=options.on_options)
+        specs = generator.run()
+        selector = Selector(specs, Path.cwd())
+        for rule in filter_rules(**options.engine_filters()):
+            selector.add_rule(rule)
+        selector.run()
     return sorted((spec for spec in specs if not spec.mask), key=lambda spec: spec.name)

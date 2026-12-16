@@ -253,8 +253,13 @@ def test_collector_reports_once_per_root_and_does_not_search_listed_files(tmp_pa
         return real(message, *args, **kwargs)
 
     monkeypatch.setattr(collect_mod.logger, "progress_monitor", spy)
-    monkeypatch.setattr(Collector, "matches", lambda self, name: name.endswith(".pyt"))
+    from canary import AbstractTestGenerator
+
+    class Pyt(AbstractTestGenerator):
+        file_patterns = ("*.pyt",)
+
     collector = Collector()
+    collector.add_generator(Pyt)
     collector.collect_from_root(str(tmp_path), ["a/single/file.pyt", "another/file.pyt", "dir"])
 
     assert sorted(collector.files[str(tmp_path)]) == sorted(

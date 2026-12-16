@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto, collect journaled, nested checkouts get distinct IDs
+## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto, collect journaled, nested checkouts get distinct IDs, faster collection
 
 Breaking changes:
 
@@ -26,6 +26,11 @@ Breaking changes:
 
 Other changes:
 
+- **Collecting a large suite is about three times faster.**  `canary find` on a tree of
+  10,886 Sierra `.test` files (25,914 specs) on NFS took about 18.5 s and takes about 6 s.
+  Directories are listed by several threads, each file is read once instead of up to
+  three times, files are parsed in parallel, the cyclic garbage collector is paused while
+  specs are built, and a `-k` expression is compiled once instead of once per spec.
 - **`canary run` and `canary server start` say which workspace they use when it is
   above the current directory.**  `Using canary workspace at /path (run 'canary init .'
   to start a separate one here)` is printed when the nearest workspace is in a parent

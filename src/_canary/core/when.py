@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import tokenize
+from functools import lru_cache
 from string import Template
 from typing import AbstractSet
 from typing import Any
@@ -172,7 +173,7 @@ class When:
         string = safe_substitute(self.platform_expr, **kwds)
         string = remove_surrounding_quotes(string)
         try:
-            expr = Expression.compile(string, allow_wildcards=True)
+            expr = _compile_keyword_expression(string)
         except (ParseError, SyntaxError, ValueError):
             fmt = "[bold]platforms={0}[/] evaluated to [bold red]False[/] for platforms={1}"
             input = ",".join(PlatformMatcher().own_platform_names)
@@ -194,7 +195,7 @@ class When:
         string = safe_substitute(self.testname_expr, **kwds)
         string = remove_surrounding_quotes(string)
         try:
-            expr = Expression.compile(string, allow_wildcards=True)
+            expr = _compile_keyword_expression(string)
         except (ParseError, SyntaxError, ValueError):
             fmt = "[bold]testname={0}[/] evaluated to [bold]False[/] for testname={1}"
             reason = fmt.format(string, testname_arg)
@@ -211,7 +212,7 @@ class When:
         string = safe_substitute(self.option_expr, **kwds)
         string = remove_surrounding_quotes(string)
         try:
-            expr = Expression.compile(string, allow_wildcards=True)
+            expr = _compile_keyword_expression(string)
         except (ParseError, SyntaxError, ValueError):
             fmt = "[bold]options={0}[/] evaluated to [bold red]False[/] for options={1}"
             reason = fmt.format(string, json.dumps(options_arg))
@@ -230,7 +231,7 @@ class When:
         string = safe_substitute(self.keyword_expr, **kwds)
         string = remove_surrounding_quotes(string)
         try:
-            expr = Expression.compile(string, allow_wildcards=True)
+            expr = _compile_keyword_expression(string)
         except (ParseError, SyntaxError, ValueError):
             fmt = "[bold]keywords={0}[/] evaluated to [bold red]False[/] for keywords={1}"
             reason = fmt.format(string, json.dumps(keywords_arg))
@@ -425,6 +426,13 @@ def remove_surrounding_quotes(arg: str) -> str:
     elif arg[:1] == '"' and arg[-1:] == '"':
         return remove_surrounding_quotes(arg[1:-1])
     return arg
+
+
+@lru_cache(maxsize=1024)
+def _compile_keyword_expression(string: str) -> Expression:
+    # Selection evaluates the same few expressions against every spec; compiling each time
+    # was most of selecting ~26k specs with ``-k``.
+    return Expression.compile(string, allow_wildcards=True)
 
 
 def when(

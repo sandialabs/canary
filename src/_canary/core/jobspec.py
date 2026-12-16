@@ -692,22 +692,24 @@ class _GlobalSpecCache:
             pass
 
         key = path.absolute()
-        h = hashlib.sha256()
-        h.update(key.read_bytes())
-        digest = h.digest()[:16]
         root = cls._compute_repo_root(key)
         rel = key.relative_to(root)
 
         with cls._lock:
             cls._repo_root[key] = str(root).encode()
             cls._rel_repo[key] = str(rel).encode()
-            cls._file_hash[key] = digest.hex().encode()
             return cls._key.setdefault(path, key)
 
     @classmethod
     def file_hash(cls, path: Path) -> bytes:
+        # Hashed on demand, not with the ID: only jobs that are recorded need it, and reading
+        # every collected file again was seconds of collection on network filesystems.
         key = cls.populate_cache(path)
-        return cls._file_hash[key]
+        if (digest := cls._file_hash.get(key)) is None:
+            digest = hashlib.sha256(key.read_bytes()).digest()[:16].hex().encode()
+            with cls._lock:
+                digest = cls._file_hash.setdefault(key, digest)
+        return digest
 
     @classmethod
     def content_hash(cls, path: Path) -> str:
