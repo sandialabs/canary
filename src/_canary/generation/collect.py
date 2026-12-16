@@ -6,8 +6,9 @@
 
 This module provides the infrastructure to scan various sources—including local filesystem paths
 and version control systems (Git and Google Repo)—to find files that match registered test
-generator patterns. Once discovered, each file is instantiated as an AbstractTestGenerator in this
-process (a worker pool costs more in startup and pickling than it saves).
+generator patterns. Once discovered, each file is instantiated as an AbstractTestGenerator, in a
+worker pool for large collections; when the caller gives ``lock_options`` the same workers also lock
+each generator, so generation does not need a second pool.
 
 Usage patterns:
     1. Programmatic usage: Use `find_generators_in_path(path)` for a simple way to retrieve all
@@ -21,6 +22,7 @@ import fnmatch
 import os
 import re
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -55,7 +57,11 @@ class Collector:
         self.files: dict[str, list[str]] = {}  # root: paths
         self.generators: list["AbstractTestGenerator"] = []
         self.types: set[Type["AbstractTestGenerator"]] = set()
-        self.parsing_policy: Literal["pedantic", "permissive"] = "pedantic"
+        # None defers to the ``parsing_policy`` configuration setting (pedantic if unset).
+        self.parsing_policy: Literal["pedantic", "permissive"] | None = None
+        # The ``-o`` options generation will lock with, if known.  The worker pool that
+        # instantiates generators then locks them too (see ``prelocked_specs``).
+        self.lock_options: list[str] | None = None
 
     def run(self) -> list["AbstractTestGenerator"]:
         """Executes the collection process.
@@ -81,28 +87,43 @@ class Collector:
         pm = logger.progress_monitor("[bold]Instantiating[/] generators from collected files")
         errors = 0
         self.generators.clear()
-        args = [
-            (self.types, root, p, self.parsing_policy)
-            for root, paths in self.files.items()
-            for p in paths
-        ]
+        policy = self.effective_parsing_policy()
+        args = [(self.types, root, p, policy) for root, paths in self.files.items() for p in paths]
         # Parsing is I/O- and CPU-bound per file; on a network filesystem the serial opens
         # alone took seconds for ~10k files.  The pool only pays off past ~1000 files.
         if config.get("debug") or len(args) < 1000:
             results = [generate_one(*arg) for arg in args]
+        elif self.lock_options is not None and can_prelock():
+            warm_spec_cache(self.files)
+            options = list(self.lock_options)
+            results = starmap(
+                generate_and_lock,
+                [(*arg, options) for arg in args],
+                initializer=worker_init,
+                initargs=(config.snapshot(),),
+                inherit=True,
+            )
         else:
             results = starmap(
-                generate_one, args, initializer=worker_init, initargs=(config.snapshot(),)
+                generate_one,
+                args,
+                initializer=worker_init,
+                initargs=(config.snapshot(),),
+                inherit=True,
             )
         for success, result in results:
             if not success:
                 errors += 1
             elif result is not None:
                 self.generators.append(result)
-        if errors and self.parsing_policy != "permissive":
+        if errors:
             raise ValueError("Stopping due to previous errors")
         pm.done()
         return
+
+    def effective_parsing_policy(self) -> Literal["pedantic", "permissive"]:
+        """The policy given to this collector, else the configuration's, else pedantic."""
+        return self.parsing_policy or config.get("parsing_policy") or "pedantic"
 
     def collect_from_root(self, root: str, paths: list[str]) -> None:
         """Collects generator files under one local root.
@@ -120,6 +141,8 @@ class Collector:
         cwd = Path.cwd()
         sp = root_path if not root_path.is_relative_to(cwd) else root_path.relative_to(cwd)
         pm = logger.progress_monitor(f"[bold]Collecting[/] generator files in {sp}")
+        # Every path found here was just listed or tested, so add_files need not stat it again
+        # (one round trip per file, serially, on a network filesystem).
         found: list[str] = []
         for full_path in [root_path / path for path in paths] or [root_path]:
             if full_path.is_file():
@@ -128,7 +151,7 @@ class Collector:
             elif full_path.is_dir():
                 found.extend(self._walk_for_generators(full_path, root))
         if found:
-            self.add_files(root, found)
+            self.add_files(root, found, check=False)
         pm.done()
 
     def _walk_for_generators(self, directory: Path, root: str) -> list[str]:
@@ -249,12 +272,13 @@ class Collector:
         """
         self.add_files(root, [path])
 
-    def add_files(self, root: str, paths: list[str]) -> None:
+    def add_files(self, root: str, paths: list[str], check: bool = True) -> None:
         """Adds multiple files to the collection.
 
         Args:
             root: The root directory.
             paths: A list of relative paths to the files.
+            check: Warn about and leave out paths that do not exist.
         """
         root = os.path.abspath(root)
         my_files: set[str] = set(self.files.get(root, []))
@@ -264,7 +288,7 @@ class Collector:
             relpath = os.path.relpath(path, root) if os.path.isabs(path) else path
             if relpath.startswith(".."):
                 raise ValueError(f"Subpath {relpath} must be child of {root}.")
-            if not os.path.exists(os.path.join(root, relpath)):
+            if check and not os.path.exists(os.path.join(root, relpath)):
                 logger.warning(f"{root}/{relpath}: path does not exist")
             else:
                 my_files.add(os.path.normpath(relpath))
@@ -416,6 +440,10 @@ def _list_dir(dirname: str) -> tuple[str, list[str], list[str]]:
                 except OSError:
                     is_dir = False
                 if not is_dir:
+                    # A dangling link is listed but is not a file; only links need the stat.
+                    if entry.is_symlink() and not os.path.exists(entry.path):
+                        logger.debug(f"{entry.path}: skipping dangling symbolic link")
+                        continue
                     files.append(entry.name)
                 elif not entry.is_symlink():
                     subdirs.append(entry.path)
@@ -432,6 +460,8 @@ def generate_one(
 ) -> tuple[bool, "AbstractTestGenerator | None"]:
     """Attempts to create a generator for the file *f* under *root*.
 
+    A parse failure is kept as a masked spec when *parsing_policy* is ``"permissive"``.
+
     Returns:
         A tuple of (success_boolean, generator_instance_or_none).
     """
@@ -440,12 +470,86 @@ def generate_one(
             if gen := type.factory(root=root, path=f):
                 return True, gen
         logger.error(f"{f}: no matching generator found")
-        return False, None
+        return parsing_policy == "permissive", None
     except Exception as exc:
-        logger.exception(f"Failed to parse test from {root}/{f}")
         if parsing_policy == "permissive":
+            # The masked job carries the reason into the collection report.
+            logger.debug(f"Failed to parse test from {root}/{f}", exc_info=True)
             return True, ParseFailureGenerator(root=root, path=f, error=_format_parse_error(exc))
+        logger.exception(f"Failed to parse test from {root}/{f}")
         return False, None
+
+
+def warm_spec_cache(files: dict[str, list[str]]) -> None:
+    """Find the ID anchor of each root (and its ancestors) before forking workers, so that
+    each worker inherits the climb instead of repeating it."""
+    from ..core.jobspec import _GlobalSpecCache
+
+    for root, paths in files.items():
+        if paths:
+            _GlobalSpecCache._compute_repo_root(Path(root, paths[0]))
+
+
+_PRELOCKED = "_canary_prelocked"
+
+
+def can_prelock() -> bool:
+    """Generators may be locked while they are collected only if no plugin can change them
+    in between, in ``canary_generatestart``."""
+    return not config.pluginmanager.hook.canary_generatestart.get_hookimpls()
+
+
+def generate_and_lock(
+    types: Iterable[Type["AbstractTestGenerator"]],
+    root: str,
+    f: str,
+    parsing_policy: Literal["pedantic", "permissive"],
+    on_options: list[str],
+) -> tuple[bool, "AbstractTestGenerator | None"]:
+    """:func:`generate_one`, and lock the generator with *on_options* in the same task.
+
+    The specs ride back on the generator (see :func:`prelocked_specs`).  A lock that raises
+    is left for generation to repeat, so its error is reported where it always was.
+    """
+    start = time.monotonic()
+    success, gen = generate_one(types, root, f, parsing_policy)
+    parsed = time.monotonic()
+    if gen is not None:
+        try:
+            specs = list(gen.lock(on_options=on_options))
+        except Exception:
+            logger.debug(f"{root}/{f}: lock failed, left for generation to repeat", exc_info=True)
+        else:
+            setattr(gen, _PRELOCKED, (tuple(on_options), specs))
+    _log_slow_file(root, f, gen, parsed - start, time.monotonic() - parsed)
+    return success, gen
+
+
+def _slow_file_seconds() -> float:
+    """A file taking longer than this to parse and lock is named in the debug log
+    (``$CANARY_SLOW_FILE_SECONDS``, default 0.5)."""
+    try:
+        return float(os.environ.get("CANARY_SLOW_FILE_SECONDS", 0.5))
+    except ValueError:
+        return 0.5
+
+
+def _log_slow_file(
+    root: str, f: str, gen: "AbstractTestGenerator | None", parse: float, lock: float
+) -> None:
+    if parse + lock > _slow_file_seconds():
+        kind = type(gen).__name__ if gen is not None else "no generator"
+        logger.debug(f"slow to collect: {root}/{f} ({kind}): parse {parse:.2f}s, lock {lock:.2f}s")
+
+
+def prelocked_specs(
+    gen: "AbstractTestGenerator", on_options: list[str]
+) -> list["JobSpecIR"] | None:
+    """Take the specs *gen* was locked with during collection, if locked with *on_options*."""
+    found = gen.__dict__.pop(_PRELOCKED, None)
+    if found is None or found[0] != tuple(on_options):
+        return None
+    return found[1]
 
 
 def _format_parse_error(exc: Exception) -> str:
@@ -469,7 +573,7 @@ class ParseFailureGenerator(AbstractTestGenerator):
 
     def lock(self, on_options: list[str] | None = None) -> list[JobSpecIR]:
         del on_options
-        reason = f"Failed to parse test from {self.file}: {self.error}"
+        reason = f"Failed to parse {self.path}: {self.error}"
         return [
             JobSpecIR(
                 file_root=Path(self.root),

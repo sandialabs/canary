@@ -62,7 +62,7 @@ def test_collect_permissive_keeps_invalid_import_file_as_masked_spec(tmp_path, m
     spec = specs[0]
     assert spec.family == "bad_import"
     assert spec.mask is not None
-    assert "Failed to parse test from" in (spec.mask.reason or "")
+    assert "Failed to parse bad_import.pyt" in (spec.mask.reason or "")
     assert "does_not_exist" in (spec.mask.reason or "")
     assert spec.attributes["parse_error"]
 

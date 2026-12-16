@@ -30,16 +30,32 @@ Breaking changes:
 
 Other changes:
 
+- **The parsing policy is also a configuration setting, `parsing_policy`.**  `pedantic`
+  (the behavior when it is unset) stops collection at a file that fails to parse;
+  `permissive` keeps the file as a masked job whose reason names the file and the error.
+  A plugin can supply it from `canary_configure` when it is unset, a configuration file
+  can set it, and `-P/--parsing-policy` still decides for one command.  Under `permissive`
+  a parse failure's traceback is logged at debug level only; the collection report shows
+  the reason.
+- **Collection names its slow files.**  With `-v`, a file that takes longer than 0.5 s
+  (`$CANARY_SLOW_FILE_SECONDS`) to parse and lock is logged with its generator type and
+  both times.  A dangling symbolic link in a scanned tree is skipped (logged at debug
+  level) instead of warned about.
 - **Blocking a plugin no longer stops canary when another plugin adds options to its
   commands.**  With canary-sierra installed, `canary -p no:canary_hpc ...` (or
   `CANARY_PLUGINS=no:canary_hpc`) failed on every command with `Unknown subcommand hpc`,
   because canary-sierra adds options to `hpc::run`.  Such an option is now left out of the
   commands that are not loaded.
 - **Collecting a large suite is about three times faster.**  `canary find` on a tree of
-  10,886 Sierra `.test` files (25,914 specs) on NFS took about 18.5 s and takes about 6 s;
+  10,886 Sierra `.test` files (25,914 specs) on NFS took about 18.5 s and takes about 5.5 s;
   the start of `canary run` there, with its workspace on NFS, took 18–27 s, more with
   each run, and takes about 11 s.  Directories are listed by several threads, each file is
-  read once instead of up to three times, files are parsed in parallel, the cyclic
+  read once instead of up to three times, files are parsed and locked in parallel by one
+  pool of workers (a generator is locked where it was parsed, so it is not sent back and
+  forth between pools; not when a plugin implements `canary_generatestart`), the workers
+  are forked from canary's process where that is safe (Linux, no other threads) instead
+  of each loading canary and its plugins again, a job ID's checkout anchor is found from
+  one listing per directory, walked files are not looked up a second time, the cyclic
   garbage collector is paused while specs are built, and a `-k` expression is compiled
   once instead of once per spec.  `canary run` stores only the specs that changed since
   the last collection, and looks up stored specs without one read of the database per

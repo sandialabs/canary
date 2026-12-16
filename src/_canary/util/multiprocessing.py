@@ -17,6 +17,7 @@ import multiprocessing.queues
 import multiprocessing.reduction
 import os
 import sys
+import threading
 import traceback
 from multiprocessing.process import BaseProcess
 from typing import Any
@@ -219,12 +220,12 @@ def raise_if_errors(*results, debug=False):
 
 
 @contextlib.contextmanager
-def pool(*args, **kwargs):
+def pool(*args, context: multiprocessing.context.BaseContext | None = None, **kwargs):
     """Context manager to start and terminate a pool of processes
 
     Arguments are forwarded to the multiprocessing.Pool.__init__ method.
     """
-    p = multiprocessing.Pool(*args, **kwargs)
+    p = (context or multiprocessing).Pool(*args, **kwargs)
     try:
         yield p
     finally:
@@ -284,6 +285,16 @@ def map(
     return results
 
 
+def fork_is_safe() -> bool:
+    """Can a worker be forked from this process?  Only on Linux, and only while this
+    process has no other threads (one could hold a lock the child would inherit held)."""
+    return (
+        sys.platform.startswith("linux")
+        and "fork" in multiprocessing.get_all_start_methods()
+        and threading.active_count() == 1
+    )
+
+
 def starmap(
     func: Callable,
     args: Sequence,
@@ -291,6 +302,7 @@ def starmap(
     debug: bool = False,
     initializer: Callable[..., Any] | None = None,
     initargs: Iterable[Any] = (),
+    inherit: bool = False,
 ) -> Any:
     """Map a func to the list of arguments, return the list of results.
 
@@ -300,6 +312,11 @@ def starmap(
       processes: maximum number of processes allowed
       debug: if False, raise an exception containing just the error messages from
         workers, if True an exception with complete stacktraces
+      initializer: run in each worker before its first task, to set up its state
+      inherit: fork the workers from this process when :func:`fork_is_safe`, so they
+        inherit its loaded modules and configuration; *initializer* is then not run.
+        A worker otherwise starts a new interpreter (``forkserver``), which costs
+        nearly a second per worker for canary and its plugins to load.
 
     Raises:
       RuntimeError: if any error occurred in the worker processes
@@ -309,10 +326,15 @@ def starmap(
     if len(args) < multiprocess_threshold or sys.platform == "win32":
         results = [task_wrapper(*arg) for arg in args]
     else:
+        context = None
+        if inherit and fork_is_safe():
+            context = multiprocessing.get_context("fork")
+            initializer, initargs = None, ()
         with pool(
             processes=num_processes(max_processes=processes),
             initializer=initializer,
             initargs=initargs,
+            context=context,
         ) as p:
             results = p.starmap(task_wrapper, args)
     raise_if_errors(*results, debug=debug)

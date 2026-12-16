@@ -38,9 +38,10 @@ class CollectOptions:
     on_options: list[str] = field(
         default_factory=list, description="Turn option(s) on, such as '-o dbg' or '-o intel'"
     )
-    parsing_policy: Literal["pedantic", "permissive"] = field(
-        default="pedantic",
-        description="If pedantic (default), stop if file parsing errors occur, else ignore them",
+    parsing_policy: Literal["pedantic", "permissive"] | None = field(
+        default=None,
+        description="If pedantic, stop if file parsing errors occur; if permissive, keep each "
+        "unparsable file as a masked job [default: the parsing_policy setting, else pedantic]",
     )
 
 

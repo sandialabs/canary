@@ -128,6 +128,7 @@ sections: dict[str, Section] = {
     "cache": Section(strict_object({"dir": {"type": ["string", "null"]}})),
     "console_style": Section(CONSOLE_STYLE, _console_style),
     "copy_all_resources": Section(BOOLEAN, boolean),
+    "parsing_policy": Section({"enum": ["pedantic", "permissive", None]}),
     "paths": Section(
         strict_object(
             {

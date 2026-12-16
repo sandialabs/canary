@@ -1960,7 +1960,7 @@ def test_run_permissive_masks_invalid_import_file(tmp_path):
         assert cp.returncode == 0, cp.stdout + cp.stderr
         output = cp.stdout + cp.stderr
         assert "Excluded" in output
-        assert "Failed to parse test from" in output
+        assert "Failed to parse bad_import.pyt" in output
         assert "does_not_exist" in output
 
 

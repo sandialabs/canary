@@ -7,6 +7,7 @@ import hashlib
 import itertools
 import os
 import re
+import stat
 import string
 import sys
 import threading
@@ -623,12 +624,14 @@ class _GlobalSpecCache:
     _dir_outer: dict[Path, Path | None] = {}
     """Maps a directory to its outermost anchor below the climb stops, if any"""
     _home: frozenset[Path] | None = None
+    _lstat: dict[Path, os.stat_result | None] = {}
+    _marked: dict[Path, bool] = {}
     _lock = threading.Lock()
 
     @classmethod
     def clear(cls) -> None:
         caches = (cls._key, cls._file_hash, cls._repo_root, cls._rel_repo, cls._dir_root)
-        for cache in (*caches, cls._dir_outer):
+        for cache in (*caches, cls._dir_outer, cls._lstat, cls._marked):
             cache.clear()
         cls._home = None
 
@@ -660,12 +663,55 @@ class _GlobalSpecCache:
             pass
         root: Path | None = None
         parent = d.parent
-        if parent != d and parent not in cls._home_dirs() and not os.path.ismount(d):
+        if parent != d and parent not in cls._home_dirs() and not cls._is_mount(d):
             root = cls._dir_outer_root(parent)
-        if root is None and any((d / marker).exists() for marker in ANCHOR_MARKERS):
+        if root is None and cls._has_marker(d):
             root = d
         cls._dir_outer[d] = root
         return root
+
+    @classmethod
+    def _has_marker(cls, d: Path) -> bool:
+        """Does *d* hold one of :data:`ANCHOR_MARKERS`?  From one listing of *d*, cached.
+
+        Testing each marker is a lookup apiece, and both climbs above test the same
+        directories; on a network filesystem each lookup is a round trip.
+        """
+        try:
+            return cls._marked[d]
+        except KeyError:
+            pass
+        try:
+            names = set(os.listdir(d))
+        except OSError:
+            names = set()
+        marked = cls._marked[d] = not names.isdisjoint(ANCHOR_MARKERS)
+        return marked
+
+    @classmethod
+    def _is_mount(cls, d: Path) -> bool:
+        """``os.path.ismount(d)``, from one cached ``lstat`` per directory.
+
+        ``ismount`` stats *d* and its parent, and the climb then stats that parent again as
+        the next *d*; on a network filesystem each stat is a round trip.
+        """
+        st, pst = cls._cached_lstat(d), cls._cached_lstat(d.parent)
+        if st is None or pst is None or stat.S_ISLNK(st.st_mode):
+            return False
+        return st.st_dev != pst.st_dev or st.st_ino == pst.st_ino
+
+    @classmethod
+    def _cached_lstat(cls, d: Path) -> os.stat_result | None:
+        try:
+            return cls._lstat[d]
+        except KeyError:
+            pass
+        try:
+            st: os.stat_result | None = os.lstat(d)
+        except OSError:
+            st = None
+        cls._lstat[d] = st
+        return st
 
     @classmethod
     def _dir_repo_root(cls, d: Path) -> Path:
@@ -677,7 +723,7 @@ class _GlobalSpecCache:
             return root
         if d.parent == d:
             root = d
-        elif any((d / marker).exists() for marker in ANCHOR_MARKERS):
+        elif cls._has_marker(d):
             root = d
         else:
             root = cls._dir_repo_root(d.parent)

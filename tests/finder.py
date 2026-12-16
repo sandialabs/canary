@@ -469,7 +469,58 @@ def test_collect_many_files_instantiates_in_parallel_in_order(tmpdir):
     assert [g.path for g in failed] == ["t0500.pyt"]
 
 
-def test_walk_tree_prunes_skipped_dirs_and_does_not_follow_dir_symlinks(tmp_path):
+def test_collection_given_lock_options_locks_in_the_same_pool(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        for i in range(1000):
+            with open(f"t{i:04d}.pyt", "w") as fh:
+                fh.write("import canary_pyt\ncanary_pyt.directives.parameterize('a', (1, 2))\n")
+        with config.override():
+            collector = collect.Collector()
+            collector.lock_options = []
+            collector.add_scanpath(".", [])
+            generators = collector.run()
+            assert all(collect._PRELOCKED in g.__dict__ for g in generators)
+            expected = [ir.id for g in generators for ir in g.lock([])]
+            # Locked with other options: not used, so generation locks it again.
+            assert collect.prelocked_specs(generators[0], ["dbg"]) is None
+            locked = generate.generate_jobspecs(generators, [])
+    assert len(expected) == 2000
+    assert [ir.id for ir in locked] == expected
+    assert not any(collect._PRELOCKED in g.__dict__ for g in generators)
+
+
+def test_parsing_policy_comes_from_the_collector_then_the_configuration(tmp_path):
+    with config.override():
+        collector = collect.Collector()
+        assert collector.effective_parsing_policy() == "pedantic"  # unset
+        config.set("parsing_policy", "permissive")
+        assert collector.effective_parsing_policy() == "permissive"
+        collector.parsing_policy = "pedantic"  # -P on the command line
+        assert collector.effective_parsing_policy() == "pedantic"
+    with config.override(), pytest.raises(Exception):
+        config.set("parsing_policy", "lenient")
+
+
+def test_parse_failure_is_masked_only_under_the_permissive_policy(tmp_path):
+    class Broken(canary.AbstractTestGenerator):
+        file_patterns = ("*.broken",)
+
+        def __init__(self, root, path=None):
+            raise ValueError("unparsable")
+
+        def lock(self, on_options=None):
+            return []
+
+    (tmp_path / "a.broken").write_text("")
+    ok, gen = collect.generate_one([Broken], str(tmp_path), "a.broken", "permissive")
+    assert ok and isinstance(gen, collect.ParseFailureGenerator)
+    assert gen.error == "unparsable"
+    assert collect.generate_one([Broken], str(tmp_path), "a.broken", "pedantic") == (False, None)
+
+
+def test_walk_tree_prunes_skipped_dirs_skips_dangling_links_and_does_not_follow_dir_symlinks(
+    tmp_path,
+):
     for d in ("a/b/c", "a/skip_me/x", "d"):
         (tmp_path / d).mkdir(parents=True)
     for f in ("top.pyt", "a/b/c/deep.pyt", "a/skip_me/x/hidden.pyt", "d/other.txt"):
@@ -485,7 +536,7 @@ def test_walk_tree_prunes_skipped_dirs_and_does_not_follow_dir_symlinks(tmp_path
         for d, files in collect.walk_tree(str(tmp_path), skip)
     }
     assert walked == {
-        ".": ["dangling", "top.pyt"],
+        ".": ["top.pyt"],  # the dangling link is not a file
         "a": [],
         "a/b": [],
         "a/b/c": ["deep.pyt"],

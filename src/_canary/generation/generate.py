@@ -52,6 +52,7 @@ from ..plugins.hookspec import hookimpl
 from ..util import logging
 from ..util.multiprocessing import starmap
 from ..util.string import pluralize
+from .collect import prelocked_specs
 from .generator import worker_init
 
 if TYPE_CHECKING:
@@ -225,7 +226,7 @@ def canary_generate_report(generator: Generator) -> None:
         n = len(excluded)
         logger.info("[bold]Excluded[/] %d test %s during generation" % (n, pluralize("spec", n)))
         table = Table(show_header=True, header_style="bold", box=rich.box.SIMPLE_HEAD)
-        table.add_column("Reason", no_wrap=True)
+        table.add_column("Reason", no_wrap=False)
         table.add_column("Count", justify="right")
         reasons: dict[str | None, list["JobSpec"]] = {}
         for spec in excluded:
@@ -247,29 +248,40 @@ def generate_from_one(
 def generate_jobspecs(
     generators: list["AbstractTestGenerator"], on_options: list[str]
 ) -> list["JobSpecIR | JobSpec"]:
+    """Lock *generators*, in order, reusing the specs collection already locked."""
+    prelocked = [prelocked_specs(g, on_options) for g in generators]
+    pending = [g for g, group in zip(generators, prelocked) if group is None]
     # Measured on 96 cores: the pool's startup outweighs the work below ~1000 generators.
-    if config.get("debug") or len(generators) < 1000:
-        return generate_jobspecs_serial(generators, on_options)
-    return generate_jobspecs_parallel(generators, on_options)
+    parallel = not config.get("debug") and len(pending) >= 1000
+    fill = iter(lock_each(pending, on_options, parallel) if pending else [])
+    specs: list["JobSpecIR | JobSpec"] = []
+    for group in prelocked:
+        specs.extend(next(fill) if group is None else group)
+    return specs
+
+
+def lock_each(
+    generators: list["AbstractTestGenerator"], on_options: list[str], parallel: bool
+) -> list[list["JobSpecIR | JobSpec"]]:
+    """The specs of each generator, in a worker pool if *parallel*."""
+    if not parallel:
+        return [generate_from_one(g, on_options) for g in generators]
+    return starmap(
+        generate_from_one,
+        [(g, on_options) for g in generators],
+        initializer=worker_init,
+        initargs=(config.snapshot(),),
+        inherit=True,
+    )
 
 
 def generate_jobspecs_parallel(
     generators: list["AbstractTestGenerator"], on_options: list[str]
 ) -> list["JobSpecIR | JobSpec"]:
-    # In testing
-    locked = starmap(
-        generate_from_one,
-        [(f, on_options) for f in generators],
-        initializer=worker_init,
-        initargs=(config.snapshot(),),
-    )
-    return [spec for group in locked for spec in group]
+    return [spec for group in lock_each(generators, on_options, True) for spec in group]
 
 
 def generate_jobspecs_serial(
     generators: list["AbstractTestGenerator"], on_options: list[str]
 ) -> list["JobSpecIR | JobSpec"]:
-    specs: list["JobSpecIR | JobSpec"] = []
-    for f in generators:
-        specs.extend(generate_from_one(f, on_options))
-    return specs
+    return [spec for group in lock_each(generators, on_options, False) for spec in group]

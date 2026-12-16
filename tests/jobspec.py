@@ -268,8 +268,6 @@ def test_build_spec_id_outer_anchor_stops_below_home(tmp_path, monkeypatch):
 
 
 def test_build_spec_id_outer_anchor_stops_at_mount_point(tmp_path, monkeypatch):
-    import os
-
     from _canary.core.jobspec import _GlobalSpecCache
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -278,10 +276,25 @@ def test_build_spec_id_outer_anchor_stops_at_mount_point(tmp_path, monkeypatch):
     (mnt / ".git").mkdir(parents=True)
     f = mnt / "test_x.py"
     f.write_text("# test")
-    real_ismount = os.path.ismount
-    monkeypatch.setattr(os.path, "ismount", lambda p: Path(p) == mnt or real_ismount(p))
+    real_is_mount = _GlobalSpecCache._is_mount
+    monkeypatch.setattr(
+        _GlobalSpecCache, "_is_mount", classmethod(lambda cls, d: d == mnt or real_is_mount(d))
+    )
     _GlobalSpecCache.clear()
     assert _GlobalSpecCache._compute_repo_root(f) == mnt
+
+
+def test_spec_cache_is_mount_agrees_with_ismount(tmp_path):
+    import os
+
+    from _canary.core.jobspec import _GlobalSpecCache
+
+    (tmp_path / "d").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "d", target_is_directory=True)
+    _GlobalSpecCache.clear()
+    dirs = [Path("/"), Path("/proc"), Path("/dev"), tmp_path, tmp_path / "d", tmp_path / "link"]
+    for d in dirs + [tmp_path / "missing"]:
+        assert _GlobalSpecCache._is_mount(d) == os.path.ismount(d), d
 
 
 def test_jobspec_options_change_id_only_when_non_empty(repo: Path):

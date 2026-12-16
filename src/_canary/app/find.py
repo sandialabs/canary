@@ -34,6 +34,7 @@ def find(options: FindOptions) -> list["JobSpec"]:
     """The specs *options* finds, by name: collected, generated and selected, not stored."""
     collector = Collector()
     collector.parsing_policy = options.parsing_policy
+    collector.lock_options = list(options.on_options)
     default = [] if options.paths_file else ["."]
     scanpaths = resolve_scanpaths(options.pathspec or default, options.paths_file)
     logger.trace(f"find: {len(scanpaths)} root(s), specs not stored")

@@ -63,6 +63,6 @@ def add_collect_arguments(parser: "Parser") -> None:
         "--parsing-policy",
         dest="parsing_policy",
         choices=("pedantic", "permissive"),
-        default="pedantic",
+        default=None,
         help=description(CollectOptions, "parsing_policy"),
     )

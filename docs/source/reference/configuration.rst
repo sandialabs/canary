@@ -153,6 +153,21 @@ copy_all_resources
 When true, resources a test would link are copied instead.  ``--copy-all-resources``
 sets it for one run.
 
+.. _config-parsing-policy:
+
+parsing_policy
+--------------
+
+.. code-block:: yaml
+
+   parsing_policy: pedantic  # (pedantic | permissive) what a file that fails to parse does
+
+``pedantic`` stops collection at a file that fails to parse; ``permissive`` keeps the file as
+a masked job whose reason is the error, shown in the collection report.  Unset means
+``pedantic``.  A plugin may set it when it is unset (canary-sierra sets ``permissive``), so a
+value in a configuration file wins over the plugin's, and ``-P/--parsing-policy`` wins over
+both for one command.
+
 .. _config-cache:
 
 cache

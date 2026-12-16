@@ -116,7 +116,7 @@ class Engine:
         self,
         scanpaths: dict[str, list[str]],
         on_options: list[str] | None = None,
-        parsing_policy: Literal["pedantic", "permissive"] = "pedantic",
+        parsing_policy: Literal["pedantic", "permissive"] | None = None,
     ) -> list["JobSpec"]:
         """Collect specs from *scanpaths* into this workspace (see :func:`collect_specs`)."""
         return collect_specs(
@@ -174,7 +174,7 @@ class Engine:
         tag: str | None,
         scanpaths: dict[str, list[str]],
         on_options: list[str] | None = None,
-        parsing_policy: Literal["pedantic", "permissive"] = "pedantic",
+        parsing_policy: Literal["pedantic", "permissive"] | None = None,
         keyword_exprs: list[str] | None = None,
         parameter_expr: str | None = None,
         owners: list[str] | None = None,

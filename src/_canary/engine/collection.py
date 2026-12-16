@@ -24,7 +24,7 @@ def collect_specs(
     db: "WorkspaceDatabase",
     scanpaths: dict[str, list[str]],
     on_options: list[str] | None = None,
-    parsing_policy: Literal["pedantic", "permissive"] = "pedantic",
+    parsing_policy: Literal["pedantic", "permissive"] | None = None,
 ) -> list["JobSpec"]:
     """Find test generators in *scanpaths*, resolve their specs, and store them in *db*.
 
@@ -41,6 +41,7 @@ def collect_specs(
     collector = Collector()
     collector.add_scanpaths(scanpaths)
     collector.parsing_policy = parsing_policy
+    collector.lock_options = list(on_options or [])
     generators = collector.run()
     scanned = {Path(g.file).resolve() for g in generators}
 
