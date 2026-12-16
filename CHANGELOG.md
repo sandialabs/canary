@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto, collect journaled
+## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto, collect journaled, nested checkouts get distinct IDs
 
 Breaking changes:
 
@@ -15,6 +15,14 @@ Breaking changes:
   5 s of finishing; before, the view was updated at every change of every job, which cost
   a few locks on the view per job and slowed runs of many short jobs.  `when: live` keeps
   the old behavior, and `when: always`, the old default, now means `live`.
+- **Job IDs anchor at the outermost enclosing checkout.**  A test in a checkout nested in
+  another (a `repo` workspace's project, a submodule) used to be anchored at the inner
+  checkout, so two files at the same checkout-relative path, such as
+  `eagle_rtest/eagle/x.test` and `goodyear_rtest/eagle_rtest/eagle/x.test`, got the same
+  ID and collection failed with `Duplicate test IDs`.  Such tests now get new IDs, and
+  their earlier history no longer matches.  The search for an enclosing checkout stops
+  below `$HOME` and at mount points, so a dotfiles checkout of `$HOME` does not change
+  the IDs of checkouts inside it.
 
 Other changes:
 

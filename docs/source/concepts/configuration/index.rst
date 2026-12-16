@@ -88,10 +88,16 @@ Spec ID anchoring
 
 ``canary`` generates a stable, content-independent ID for each job based on its family name,
 the test file's path relative to an *anchor* directory, and parameters.  The anchor is the
-nearest directory, from the test file upward, that is the root of a version-control checkout:
+outermost directory, from the test file upward, that is the root of a version-control checkout:
 one holding ``.git`` (Git), ``.hg`` (Mercurial), ``.jj`` (Jujutsu), ``.sl`` (Sapling),
 ``.bzr`` (Bazaar/Breezy), ``_darcs`` (Darcs), ``.pijul`` (Pijul), ``.fslckout`` or ``_FOSSIL_``
-(Fossil), or ``.repo`` (the Android ``repo`` tool).
+(Fossil), or ``.repo`` (the Android ``repo`` tool).  Anchoring at the outermost checkout keeps
+nested checkouts apart: a ``repo`` workspace whose project ``goodyear`` holds
+``eagle/x.test`` gets a different ID for it than for the workspace's own ``eagle/x.test``.
+
+The upward search for an enclosing checkout stops below ``$HOME`` and at mount points, so a
+checkout of the home directory itself (for dotfiles) does not anchor the checkouts inside it.
+If no checkout is found below those stops, the nearest one is used, even if it is ``$HOME``.
 
 The anchor depends only on where the file is, not on how a command names it, so the same checkout
 gives the same IDs on every machine.  If no anchor is found the filesystem root ``/`` is used,

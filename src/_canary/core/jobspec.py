@@ -5,6 +5,7 @@
 import dataclasses
 import hashlib
 import itertools
+import os
 import re
 import string
 import sys
@@ -618,21 +619,57 @@ class _GlobalSpecCache:
     _repo_root: dict[Path, bytes] = {}
     _rel_repo: dict[Path, bytes] = {}
     _dir_root: dict[Path, Path] = {}
-    """Maps a directory to its repo root"""
+    """Maps a directory to its nearest anchor"""
+    _dir_outer: dict[Path, Path | None] = {}
+    """Maps a directory to its outermost anchor below the climb stops, if any"""
+    _home: frozenset[Path] | None = None
     _lock = threading.Lock()
 
     @classmethod
     def clear(cls) -> None:
-        for cache in (cls._key, cls._file_hash, cls._repo_root, cls._rel_repo, cls._dir_root):
+        caches = (cls._key, cls._file_hash, cls._repo_root, cls._rel_repo, cls._dir_root)
+        for cache in (*caches, cls._dir_outer):
             cache.clear()
+        cls._home = None
 
     @classmethod
     def _compute_repo_root(cls, path: Path) -> Path:
-        return cls._dir_repo_root(path.parent)
+        d = path.parent
+        return cls._dir_outer_root(d) or cls._dir_repo_root(d)
+
+    @classmethod
+    def _home_dirs(cls) -> frozenset[Path]:
+        if cls._home is None:
+            home = os.environ.get("HOME")
+            cls._home = frozenset({Path(home), Path(home).resolve()}) if home else frozenset()
+        return cls._home
+
+    @classmethod
+    def _dir_outer_root(cls, d: Path) -> Path | None:
+        """Outermost of *d* and its ancestors holding one of :data:`ANCHOR_MARKERS`.
+
+        Checkouts nest (a ``repo`` workspace's projects, submodules, vendored trees), and two
+        nested checkouts can hold files at the same checkout-relative path; anchoring at the
+        outermost one keeps their IDs apart.  The climb stops below ``$HOME`` and at mount
+        points so that an unrelated checkout around the tree (a dotfiles ``.git`` in
+        ``$HOME``) does not become the anchor.  ``None`` if no marker is found below the stops.
+        """
+        try:
+            return cls._dir_outer[d]
+        except KeyError:
+            pass
+        root: Path | None = None
+        parent = d.parent
+        if parent != d and parent not in cls._home_dirs() and not os.path.ismount(d):
+            root = cls._dir_outer_root(parent)
+        if root is None and any((d / marker).exists() for marker in ANCHOR_MARKERS):
+            root = d
+        cls._dir_outer[d] = root
+        return root
 
     @classmethod
     def _dir_repo_root(cls, d: Path) -> Path:
-        """Nearest of *d* and its ancestors holding one of :data:`ANCHOR_MARKERS`.
+        """Nearest of *d* and its ancestors holding one of :data:`ANCHOR_MARKERS`, or ``/``.
 
         Cached per directory: every file in a tree would otherwise stat its way up to ``/``.
         """

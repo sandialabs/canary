@@ -213,10 +213,11 @@ def test_build_spec_id_anchors_at_marker(tmp_path, marker):
     )
 
 
-def test_build_spec_id_anchors_at_nearest_marker(tmp_path):
-    """A checkout nested in another anchors at the inner one."""
+def test_build_spec_id_anchors_at_outermost_marker(tmp_path, monkeypatch):
+    """A checkout nested in another anchors at the outer one."""
     from _canary.core.jobspec import _GlobalSpecCache
 
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / ".git").mkdir()
     inner = tmp_path / "vendor" / "lib"
     inner.mkdir(parents=True)
@@ -224,7 +225,63 @@ def test_build_spec_id_anchors_at_nearest_marker(tmp_path):
     f = inner / "test_x.py"
     f.write_text("# test")
     _GlobalSpecCache.clear()
-    assert _GlobalSpecCache._compute_repo_root(f) == inner
+    assert _GlobalSpecCache._compute_repo_root(f) == tmp_path
+
+
+def test_build_spec_id_nested_checkouts_with_same_relative_path_differ(tmp_path, monkeypatch):
+    """A ``repo`` workspace whose nested project holds an overlay at the outer project's path."""
+    from _canary.core.jobspec import _GlobalSpecCache
+    from _canary.core.jobspec import build_spec_id
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    ws = tmp_path / "tests"
+    (ws / ".repo").mkdir(parents=True)
+    (ws / ".git").mkdir()
+    (ws / "nested" / ".git").mkdir(parents=True)
+    outer = ws / "suite" / "test_x.py"
+    overlay = ws / "nested" / "suite" / "test_x.py"
+    for f in (outer, overlay):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("# test")
+    _GlobalSpecCache.clear()
+    assert build_spec_id("fam", outer) != build_spec_id("fam", overlay)
+
+
+def test_build_spec_id_outer_anchor_stops_below_home(tmp_path, monkeypatch):
+    """A checkout of ``$HOME`` itself (dotfiles) does not anchor checkouts inside it."""
+    from _canary.core.jobspec import _GlobalSpecCache
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    (home / ".git").mkdir(parents=True)
+    repo = home / "src" / "proj"
+    (repo / ".git").mkdir(parents=True)
+    f = repo / "test_x.py"
+    f.write_text("# test")
+    bare = home / "scratch" / "test_y.py"
+    bare.parent.mkdir()
+    bare.write_text("# test")
+    _GlobalSpecCache.clear()
+    assert _GlobalSpecCache._compute_repo_root(f) == repo
+    # With no checkout below $HOME, the nearest anchor is still used, even $HOME itself.
+    assert _GlobalSpecCache._compute_repo_root(bare) == home
+
+
+def test_build_spec_id_outer_anchor_stops_at_mount_point(tmp_path, monkeypatch):
+    import os
+
+    from _canary.core.jobspec import _GlobalSpecCache
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / ".git").mkdir()
+    mnt = tmp_path / "mnt"
+    (mnt / ".git").mkdir(parents=True)
+    f = mnt / "test_x.py"
+    f.write_text("# test")
+    real_ismount = os.path.ismount
+    monkeypatch.setattr(os.path, "ismount", lambda p: Path(p) == mnt or real_ismount(p))
+    _GlobalSpecCache.clear()
+    assert _GlobalSpecCache._compute_repo_root(f) == mnt
 
 
 def test_jobspec_options_change_id_only_when_non_empty(repo: Path):
