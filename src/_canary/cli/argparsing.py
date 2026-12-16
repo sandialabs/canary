@@ -16,9 +16,12 @@ from typing import Any
 from typing import Sequence
 
 from .. import version
+from ..util import logging
 from ..util.collections import merge
 from ..util.rich import colorize
 from ..util.term import terminal_size
+
+logger = logging.get_logger(__name__)
 
 if TYPE_CHECKING:
     from .base import CanarySubcommand
@@ -291,8 +294,13 @@ class Parser(argparse.ArgumentParser):
             if isinstance(commands, str):
                 commands = [commands]
             for command in set(commands):
-                p = self.get_subparser(command)
-                parsers.append(p)
+                try:
+                    parsers.append(self.get_subparser(command))
+                except KeyError:
+                    # The command comes from a plugin that is not loaded (blocked with
+                    # ``-p no:NAME``, say ``hpc::run`` without canary_hpc): the option has
+                    # nothing to apply to there, which is no reason to stop canary.
+                    logger.debug(f"{args[0]}: not added to {command!r}, which is not loaded")
         else:
             parsers = [self]
         group_name = kwargs.pop("group", "plugin options")

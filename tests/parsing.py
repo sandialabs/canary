@@ -422,6 +422,17 @@ def test_get_nested_subparser_raises_on_unknown_subcommand():
         parser.get_subparser("report::nope")
 
 
+def test_plugin_option_for_a_command_that_is_not_loaded_goes_only_where_it_can():
+    """A plugin adding an option to another plugin's command (``hpc::run``) must not stop
+    canary when that plugin is blocked."""
+    parser = _make_parser_tree()
+    parser.add_plugin_argument(
+        "--flag", action="store_true", command=["report::cdash::create", "hpc::run"]
+    )
+    leaf = parser.get_subparser("report::cdash::create")
+    assert any("--flag" in a.option_strings for a in leaf._actions)
+
+
 def test_main_help_groups_commands_alphabetically():
     from _canary.cli.base import CanarySubcommand
 

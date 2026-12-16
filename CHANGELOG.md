@@ -30,6 +30,11 @@ Breaking changes:
 
 Other changes:
 
+- **Blocking a plugin no longer stops canary when another plugin adds options to its
+  commands.**  With canary-sierra installed, `canary -p no:canary_hpc ...` (or
+  `CANARY_PLUGINS=no:canary_hpc`) failed on every command with `Unknown subcommand hpc`,
+  because canary-sierra adds options to `hpc::run`.  Such an option is now left out of the
+  commands that are not loaded.
 - **Collecting a large suite is about three times faster.**  `canary find` on a tree of
   10,886 Sierra `.test` files (25,914 specs) on NFS took about 18.5 s and takes about 6 s;
   the start of `canary run` there, with its workspace on NFS, took 18–27 s, more with
