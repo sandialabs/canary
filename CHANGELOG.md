@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto
+## 26.12.15: run names the workspace it reuses, canaryconf.py imports stay in their directory, faster runs of many small jobs, view when=auto, collect journaled
 
 Breaking changes:
 
@@ -33,6 +33,13 @@ Other changes:
 - **Experimental: `CANARY_EXECUTOR=forkserver` runs each job in one process forked from a
   fork server** (Linux and macOS), with no long-lived workers: about 58% less memory with
   many concurrent jobs.  It is not the default; see the executor's developer page.
+- **`canary collect` is journaled, and `run`, `collect` and `select` journal what they were
+  asked to do.**  `collect` was the one command that changed the workspace without an
+  operation in the journal.  The `op.begin` of a `run`, `collect` or `select` now holds a
+  `request`: its options, the paths it scans resolved, and for `select` whether it created,
+  renamed or deleted a selection, so an operation can later be done again from the journal.
+  `canary run PATH` now collects inside its operation, so a run whose collection fails is
+  recorded as a failed run.
 
 ## 26.12.12: rerunning a job from its directory
 

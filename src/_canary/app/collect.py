@@ -12,6 +12,7 @@ from ..engine.engine import Engine
 from ..util import logging
 from ..workspace.workspace import Workspace
 from .options import field
+from .options import request_record
 from .pathspec import resolve_scanpaths
 
 if TYPE_CHECKING:
@@ -48,4 +49,8 @@ def collect(options: CollectOptions, workspace: Workspace | None = None) -> list
     scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
     workspace = workspace or Workspace.load()
     logger.trace(f"collect: {len(scanpaths)} root(s) into {workspace.root}")
-    return Engine(workspace).collect(scanpaths, options.on_options, options.parsing_policy)
+    request = {**request_record(options), "scanpaths": scanpaths}
+    with workspace.operation("collect", request) as op:
+        specs = Engine(workspace).collect(scanpaths, options.on_options, options.parsing_policy)
+        op["specs"] = len(specs)
+    return specs

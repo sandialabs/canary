@@ -347,3 +347,51 @@ def test_a_session_no_operation_prepared_is_listed_on_its_own(tmp_path):
     (entry,) = operation_history(workspace)
     assert (entry["op"], entry["state"]) == (None, "finished")
     assert [s["name"] for s in entry["sessions"]] == [session.name]
+
+
+def test_collect_journals_what_it_was_asked_to_collect(tmp_path):
+    from _canary import app
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "a.pyt").write_text(PASSING)
+    with working_dir(tmp_path), canary.config.override():
+        workspace = Workspace.create(tmp_path)
+        app.collect(app.CollectOptions(pathspec=["tests"], on_options=["dbg"]), workspace)
+        (op,) = workspace.db.get_operations()
+    assert (op["command"], op["state"], op["returncode"], op["specs"]) == (
+        "collect",
+        "finished",
+        0,
+        1,
+    )
+    assert op["request"]["on_options"] == ["dbg"]
+    assert op["request"]["scanpaths"] == {str(tmp_path / "tests"): []}
+    assert op["environment"]["cwd"] == str(tmp_path)
+
+
+def test_select_journals_which_change_it_made(tmp_path):
+    from _canary import app
+
+    workspace, _ = make_workspace(tmp_path, "a")
+    with working_dir(tmp_path), canary.config.override():
+        app.select(app.SelectOptions(tag="mine", from_root=["."]), workspace)
+        app.rename_selection("mine", "ours", workspace)
+        app.delete_selection("ours", workspace)
+        create, rename, delete = workspace.db.get_operations()
+    assert (create["request"]["action"], create["request"]["tag"]) == ("create", "mine")
+    assert create["request"]["from_root"] == [str(tmp_path)]
+    assert rename["request"] == {"action": "rename", "tag": "mine", "new": "ours"}
+    assert delete["request"] == {"action": "delete", "tag": "ours"}
+
+
+def test_run_collects_its_pathspec_within_its_operation(tmp_path):
+    from _canary import app
+
+    (tmp_path / "bad.pyt").write_text("this is not python\n")
+    with working_dir(tmp_path), canary.config.override():
+        workspace = Workspace.create(tmp_path)
+        with pytest.raises(Exception):
+            app.run(app.RunOptions(pathspec=["."]))
+        (op,) = workspace.db.get_operations()
+    assert (op["command"], op["state"], op["returncode"]) == ("run", "finished", 1)
+    assert op["request"]["scanpaths"] == {str(tmp_path): []}

@@ -82,7 +82,7 @@ ran.
 Operations
 ----------
 
-A command that changes the workspace (``run``, ``rebaseline``, ``annotate``,
+A command that changes the workspace (``run``, ``collect``, ``rebaseline``, ``annotate``,
 ``select``, ``reindex``, ``runhook``) is an operation
 (:meth:`~_canary.workspace.workspace.Workspace.operation`).  It writes ``op.begin`` when it
 starts and ``op.end`` when it ends, in a shard of its own named for when it started and its
@@ -92,6 +92,14 @@ other files only, so a canary killed after its session is still found by the clo
 operation is opened in the application function the command calls, so a run made through
 the API is one too.  Inside an operation of the same workspace, a block that would open
 another is part of the first.
+
+``op.begin`` holds the command line, the host environment (with the working directory) and,
+for ``run``, ``collect`` and ``select``, the ``request``: the options the command was given,
+with the paths it scans resolved (``scanpaths``, ``from_root``), and for ``select`` the
+``action`` (``create``, ``rename`` or ``delete``).  These are what would be needed to do the
+operation again.  ``run`` collects its pathspec inside its operation, so the specs and the
+selection it stores belong to it.  ``op.end`` repeats the begin and adds the outcome, and for
+``collect`` the number of ``specs`` it stored.
 
 A session prepared in an operation names it as ``op`` in its ``session.created``.  A session
 a batch launched names its parent job instead, so every session leads back to an

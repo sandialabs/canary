@@ -211,8 +211,6 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         workspace = open_workspace(work_tree)
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
-    with paused_gc():
-        specs = _resolve_specs(workspace, request, options)
     only = resolve_only(options.only, request.kind)
     inplace = request.kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
@@ -224,7 +222,11 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         empty_ok=options.empty_ok,
         script_args=list(options.script_args),
     )
-    with workspace.operation(command) as op:
+    journaled = {**run_request.options, request.kind: request.value}
+    # Collecting a pathspec stores specs and a selection: part of the operation.
+    with workspace.operation(command, journaled) as op:
+        with paused_gc():
+            specs = _resolve_specs(workspace, request, options)
         session = Engine(workspace).run(
             specs, inplace=inplace, only=only, view_t=options.view, request=run_request
         )

@@ -490,9 +490,13 @@ class Workspace:
         return self
 
     @contextlib.contextmanager
-    def operation(self, command: str) -> Generator[dict[str, Any], None, None]:
+    def operation(
+        self, command: str, request: dict[str, Any] | None = None
+    ) -> Generator[dict[str, Any], None, None]:
         """Journal the block as an operation of *command*: an ``op.begin`` record now and an
-        ``op.end`` when the block ends, with what the block sets in the dict it is given:
+        ``op.end`` when the block ends.  The begin holds *request*, what the command was asked
+        to do with relative paths resolved, so that an operation interrupted before it ended
+        can still be done again.  The end adds what the block sets in the dict it is given:
         the ``returncode`` (0 by default, or 1 and the error if it raised) and, for one that
         acts on jobs without a session of its own, the number of ``jobs``.  A session prepared in
         the block names the operation as its ``op``.  Within another operation of this
@@ -520,6 +524,8 @@ class Workspace:
             "argv": command_line(),
             "environment": host_environment(),
         }
+        if request is not None:
+            begin["request"] = request
         record = jobrecords.op_record(jobrecords.OP_BEGIN, op, **begin)
         jobjournal.append(jobjournal.writer(self.journal_dir), [record])
         outcome: dict[str, Any] = {"returncode": 0, "error": None}

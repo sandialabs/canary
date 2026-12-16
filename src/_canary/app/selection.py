@@ -15,6 +15,7 @@ from ..util import logging
 from ..workspace.workspace import Workspace
 from .collect import CollectOptions
 from .options import field
+from .options import request_record
 from .pathspec import resolve_scanpaths
 
 if TYPE_CHECKING:
@@ -93,11 +94,16 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
     workspace = workspace or Workspace.load()
     if workspace.is_tag(options.tag):
         raise SelectionExists(f"selection {options.tag!r} already exists")
-    with workspace.operation("select"):
+    request: dict[str, Any] = {"action": "create", **request_record(options)}
+    scanpaths = None
+    if options.pathspec or options.paths_file:
+        scanpaths = request["scanpaths"] = resolve_scanpaths(options.pathspec, options.paths_file)
+    if options.from_root:
+        request["from_root"] = [os.path.abspath(p) for p in options.from_root]
+    with workspace.operation("select", request):
         engine = Engine(workspace)
         filters = options.engine_filters()
-        if options.pathspec or options.paths_file:
-            scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
+        if scanpaths is not None:
             logger.trace(f"tag {options.tag!r}: choosing among {len(scanpaths)} scanned root(s)")
             return engine.create_selection(
                 options.tag, scanpaths, options.on_options, options.parsing_policy, **filters
@@ -119,7 +125,7 @@ def delete_selection(tag: str, workspace: Workspace | None = None) -> None:
     workspace = workspace or Workspace.load()
     if not workspace.is_tag(tag):
         raise NotASelection(f"no selection {tag!r}")
-    with workspace.operation("select"):
+    with workspace.operation("select", {"action": "delete", "tag": tag}):
         workspace.db.delete_selection(tag)
 
 
@@ -130,5 +136,5 @@ def rename_selection(old: str, new: str, workspace: Workspace | None = None) -> 
         raise NotASelection(f"no selection {old!r}")
     if workspace.is_tag(new):
         raise SelectionExists(f"selection {new!r} already exists")
-    with workspace.operation("select"):
+    with workspace.operation("select", {"action": "rename", "tag": old, "new": new}):
         workspace.db.rename_selection(old, new)
