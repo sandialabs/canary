@@ -78,7 +78,7 @@ generates:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary describe execute_and_analyze/execute_and_analyze.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary describe aggregate/parameter_study.pyt", "cwd": "examples"}]
 
 .. _usage-filter:
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 26.12.17: examples grouped by topic, with topic keywords
+
+Other changes:
+
+- **The packaged examples are grouped by topic, and each topic's tests carry its
+  keyword**, so `canary run -k dependencies ./examples` runs one topic.  The examples
+  page of the manual lists the directories and keywords.  Directories that
+  `canary fetch examples` writes were renamed: `depends_on/` is `dependencies/`,
+  `xstatus/` is `expected_status/`, `vvt/` is `vvtest/`, and `execute_and_analyze/` and
+  `analyze_only/` are `aggregate/parameter_study.pyt` and
+  `aggregate/multi_parameter.pyt`.  `random_space/` and `centered_space/` moved into
+  `parameterize/`, the single-directive files at the top level into `pyt_file/`,
+  `artifact.pyt` into `copy_and_link/`, `exclusive.pyt` into `resources/`, and
+  `plugin/` is `plugins/`.  The plugin and `canaryconf.py` examples that only the manual
+  had are now in `plugins/` and `canaryconf/study/`.  `timeoutx/` is gone;
+  `status/timeout.pyt` shows the same timeout.
+
 ## 26.12.16: collect then run, canary tag, tag expressions, canary_resolve_pathspec, find --testpaths, faster pathspecs
 
 Breaking changes:

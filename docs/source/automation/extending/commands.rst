@@ -11,7 +11,7 @@ A plugin adds a ``canary`` subcommand by subclassing ``canary.CanarySubcommand``
 registering an instance from the ``canary_addcommand`` hook.  This command lists the
 slowest jobs of the latest results:
 
-.. literalinclude:: /automation/extending/examples/slowest.py
+.. literalinclude:: /examples/plugins/slowest.py
    :language: python
    :caption: slowest.py
    :lines: 5-
@@ -22,8 +22,8 @@ latest result of each job.  The command appears in ``canary --help`` once the pl
 loaded, and has its own ``--help``:
 
 .. doc-run::
-   :before_script: [{"args": "cp -R ${doc_source_dir}/examples ."}, {"args": "canary run examples/study"}]
-   :script: [{"args": "canary -p examples/slowest.py slowest -h"}, {"args": "canary -p examples/slowest.py slowest -n 3"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run examples/canaryconf/study"}]
+   :script: [{"args": "canary -p examples/plugins/slowest.py slowest -h"}, {"args": "canary -p examples/plugins/slowest.py slowest -n 3"}]
 
 Because a command has to exist before Canary parses the command line, load its plugin
 with ``-p``, ``canaryhooks.py``, ``CANARY_PLUGINS``, or an entry point; see

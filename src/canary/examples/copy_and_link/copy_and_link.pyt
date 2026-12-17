@@ -6,6 +6,7 @@ import os
 
 import canary_pyt
 
+canary_pyt.directives.keywords("files")
 canary_pyt.directives.copy("copy.txt")
 canary_pyt.directives.link("link.txt")
 canary_pyt.directives.copy("${NAME}.*.txt")

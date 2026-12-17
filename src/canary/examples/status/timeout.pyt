@@ -7,7 +7,7 @@ import time
 
 import canary_pyt
 
-canary_pyt.directives.keywords("fast")
+canary_pyt.directives.keywords("fast", "status")
 canary_pyt.directives.timeout(2.0)
 
 

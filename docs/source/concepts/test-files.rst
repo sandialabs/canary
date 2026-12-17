@@ -63,7 +63,8 @@ Test files define one or more :ref:`jobs <basics-job>`.  In the simplest case, a
 
 .. literalinclude:: /examples/parameterize/parameterize1.pyt
     :language: python
-    :lines: 7-9
+    :start-at: import canary
+    :end-at: parameterize("a", (1, 4))
 
 would expand into two test instances, one with the parameter ``a=1`` and one with ``a=4`` as shown.
 
@@ -74,7 +75,7 @@ Each job would execute in its own directory and the test script should query for
 
 .. literalinclude:: /examples/parameterize/parameterize1.pyt
     :language: python
-    :lines: 11-13
+    :pyobject: test
 
 When multiple ``parameterize`` directives are used in a test file, Canary expands them by taking the Cartesian product of all parameter values—each unique combination becomes a separate ``Job``.
 

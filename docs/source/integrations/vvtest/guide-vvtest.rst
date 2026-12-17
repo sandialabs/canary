@@ -22,13 +22,13 @@ Running a suite
 Canary ships a small vvtest suite with its examples.  ``include.vvt`` pulls its directives
 from a shared file, and ``test_exec_dir.vvt`` is parameterized over ``np`` and ``x``:
 
-.. literalinclude:: /examples/vvt/test_exec_dir.vvt
+.. literalinclude:: /examples/vvtest/test_exec_dir.vvt
    :language: python
    :lines: 5-
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./vvt", "cwd": "examples"}]
+   :script: [{"args": "canary run ./vvtest", "cwd": "examples"}]
 
 Everything else in ``canary run`` works on ``.vvt`` jobs as it does on ``.pyt`` jobs: ``-k``
 selects by keyword, ``-o`` turns on options, and ``-r`` and ``--workers`` control resources.

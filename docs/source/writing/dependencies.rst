@@ -30,13 +30,13 @@ Name the job to run first:
 
 At run time the dependency's instance is in the job's ``dependencies`` list:
 
-.. literalinclude:: /examples/depends_on/basic/depends_on_a.pyt
+.. literalinclude:: /examples/dependencies/basic/depends_on_a.pyt
    :language: python
    :lines: 5-
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./depends_on/basic", "cwd": "examples"}]
+   :script: [{"args": "canary run ./dependencies/basic", "cwd": "examples"}]
 
 Naming the dependencies
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -68,7 +68,7 @@ Here ``use.size=small`` depends on ``setup.size=small``, and ``use.size=large`` 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary find -k 'not kitchen_sink' -g ./depends_on/multi", "cwd": "examples"}]
+   :script: [{"args": "canary find -k 'not kitchen_sink' -g ./dependencies/multi", "cwd": "examples"}]
 
 Outcomes and counts
 ~~~~~~~~~~~~~~~~~~~
@@ -100,7 +100,7 @@ so a job that depends on a diffing job is blocked unless it asks for ``always`` 
 
 This example runs a recovery job only when ``willfail`` fails:
 
-.. literalinclude:: /examples/depends_on/result/depends_on_willfail.pyt
+.. literalinclude:: /examples/dependencies/result/depends_on_willfail.pyt
    :language: python
    :lines: 5-
 
@@ -109,7 +109,7 @@ job passes:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./depends_on/result", "returns": 8, "cwd": "examples"}]
+   :script: [{"args": "canary run ./dependencies/result", "returns": 8, "cwd": "examples"}]
 
 ``expects`` is how many jobs the pattern must match: ``"+"`` for one or more (the
 default), ``"?"`` for at most one, ``"*"`` for any number including none, or an

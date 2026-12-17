@@ -90,11 +90,11 @@ of each included directive, with ``and``.  A missing file, or an include cycle, 
 Example
 ~~~~~~~
 
-.. literalinclude:: /examples/vvt/include.vvt
+.. literalinclude:: /examples/vvtest/include.vvt
    :language: python
    :lines: 5-
 
-.. literalinclude:: /examples/vvt/common_directives.vvtinc
+.. literalinclude:: /examples/vvtest/common_directives.vvtinc
    :language: python
 
 .. _vvtest-directive-name:

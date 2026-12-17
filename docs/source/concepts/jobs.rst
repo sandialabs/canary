@@ -17,7 +17,8 @@ A job is a concrete instantiation of a :ref:`test file <basics-testfile>` with a
 
 .. literalinclude:: /examples/parameterize/parameterize1.pyt
     :language: python
-    :lines: 7-9
+    :start-at: import canary
+    :end-at: parameterize("a", (1, 4))
 
 would expand into two test instances with names
 
@@ -31,7 +32,7 @@ During a test session, ``canary`` creates a :ref:`unique test execution director
 
 .. literalinclude:: /examples/parameterize/parameterize1.pyt
     :language: python
-    :lines: 11-13
+    :pyobject: test
 
 The job object defines the following attributes and methods:
 

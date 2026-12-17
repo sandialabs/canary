@@ -39,12 +39,12 @@ Expecting a diff
 
 For example, the following test is expected to :ref:`diff <stat-diffed>`:
 
-.. literalinclude:: /examples/xstatus/xdiff.pyt
+.. literalinclude:: /examples/expected_status/xdiff.pyt
     :language: python
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./xstatus/xdiff.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary run ./expected_status/xdiff.pyt", "cwd": "examples"}]
 
 The status is :ref:`stat-xdiff`, which counts as a successful outcome.
 
@@ -57,12 +57,12 @@ non-zero gets the status :ref:`stat-xfail`, which is also a success.
 If a job marked to :ref:`diff <stat-diffed>` or :ref:`fail <stat-failed>` does not,
 the job is considered a failure.  There is no separate "unexpected pass" status:
 
-.. literalinclude:: /examples/xstatus/xfail-fail.pyt
+.. literalinclude:: /examples/expected_status/xfail-fail.pyt
     :language: python
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./xstatus/xfail-fail.pyt", "returns": 8, "cwd": "examples"}]
+   :script: [{"args": "canary run ./expected_status/xfail-fail.pyt", "returns": 8, "cwd": "examples"}]
 
 Specifying a nonzero exit code
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -71,12 +71,12 @@ If you expect a particular exit code, use ``canary_pyt.directives.xfail(code=N)`
 Any other exit code, including ``0``, is then a failure.  Without ``code``, any
 non-zero exit code is expected.
 
-.. literalinclude:: /examples/xstatus/xfail-code.pyt
+.. literalinclude:: /examples/expected_status/xfail-code.pyt
     :language: python
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./xstatus/xfail-code.pyt", "returns": 0, "cwd": "examples"}]
+   :script: [{"args": "canary run ./expected_status/xfail-code.pyt", "returns": 0, "cwd": "examples"}]
 
 Expecting a result in some runs only
 ------------------------------------

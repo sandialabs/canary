@@ -56,14 +56,14 @@ Example
 
 This generator reads YAML files such as ``test_hello.yaml``:
 
-.. literalinclude:: /static/test_hello.yaml
+.. literalinclude:: /examples/plugins/test_hello.yaml
    :language: yaml
    :caption: test_hello.yaml
 
 It takes the cartesian product of ``parameters`` and creates a job for each
 combination, substituting ``${name}`` in ``script``:
 
-.. literalinclude:: /static/yaml_generator.py
+.. literalinclude:: /examples/plugins/yaml_generator.py
    :language: python
    :caption: yaml_generator.py
    :lines: 5-
@@ -71,7 +71,7 @@ combination, substituting ``${name}`` in ``script``:
 Load it with ``-p`` and run the file:
 
 .. doc-run::
-   :before_script: [{"args": "cp ${doc_source_dir}/../../static/yaml_generator.py ${doc_source_dir}/../../static/test_hello.yaml ."}]
+   :before_script: [{"args": "cp ${doc_source_dir}/../../examples/plugins/yaml_generator.py ${doc_source_dir}/../../examples/plugins/test_hello.yaml ."}]
    :script: [{"args": "PYTHONPATH=. canary -p yaml_generator describe test_hello.yaml"}, {"args": "PYTHONPATH=. canary -p yaml_generator run ."}]
 
 If Canary finds no jobs in your files, check first that the plugin is loaded:

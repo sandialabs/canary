@@ -101,7 +101,7 @@ The type is modeled on the capability of the same name in `Dakota
 along each dimension independently, ``num_steps`` times in each direction, so the
 study has :math:`1 + 2\sum{n}` points.
 
-.. literalinclude:: /examples/centered_space/centered_space.pyt
+.. literalinclude:: /examples/parameterize/centered_space.pyt
     :language: python
 
 This example has two parameters with two steps each, so :math:`1 + 2(2 + 2) = 9` jobs,
@@ -109,7 +109,7 @@ plus the aggregate job that the file asks for:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary describe ./centered_space/centered_space.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary describe ./parameterize/centered_space.pyt", "cwd": "examples"}]
 
 .. _random-parameter-space:
 
@@ -121,14 +121,14 @@ The random parameter space draws random values.  ``names`` is as above, and
 ``10``) are drawn for the ``i``\ th parameter.  The draw is repeatable: ``random_seed``
 defaults to ``1234.0``, so the same file generates the same jobs each time.
 
-.. literalinclude:: /examples/random_space/random_space.pyt
+.. literalinclude:: /examples/parameterize/random_space.pyt
     :language: python
 
 generates four jobs, with ``a`` drawn from ``0:5`` and ``b`` from ``6:10``:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary describe ./random_space/random_space.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary describe ./parameterize/random_space.pyt", "cwd": "examples"}]
 
 Combining multiple parameter sets
 ---------------------------------

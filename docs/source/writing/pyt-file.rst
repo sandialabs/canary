@@ -245,7 +245,18 @@ Decorate a top-level function with ``@canary_pyt.directives.setup`` to run it in
 job's process just before the body, and with ``@canary_pyt.directives.teardown`` to
 run it after the body whatever its result.  Each receives the running job.  A file
 has at most one of each, and a job whose setup function raises is marked broken
-without running its body.
+without running its body.  Both run in the job's workspace.  Here setup writes the
+input the body reads, and teardown records the body's answer as a measurement:
+
+.. literalinclude:: /examples/pyt_file/setup_teardown.pyt
+    :language: python
+    :lines: 5-
+
+After the run, the job's workspace holds both files and the answer is saved with the job:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./pyt_file/setup_teardown.pyt", "cwd": "examples"}]
+   :script: [{"args": "ls $(canary location setup_teardown_example)", "cwd": "examples"}, {"args": "canary query job setup_teardown_example measurements.answer", "cwd": "examples"}]
 
 For setup that several jobs share, make the setup a job and have the others depend on
 it (see :doc:`/writing/dependencies`).

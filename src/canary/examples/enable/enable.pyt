@@ -6,6 +6,7 @@ import sys
 
 import canary_pyt
 
+canary_pyt.directives.keywords("conditional")
 canary_pyt.directives.enable(when="options=enable")
 
 

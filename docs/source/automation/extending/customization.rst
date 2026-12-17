@@ -48,11 +48,11 @@ finds the file from each job's location, so there is nothing to load, and the ho
 only for jobs in that directory and below.  The job here writes ``result.txt``, and the hook
 turns it into a measurement:
 
-.. literalinclude:: /automation/extending/examples/study/solve.pyt
+.. literalinclude:: /examples/canaryconf/study/solve.pyt
    :language: python
    :lines: 5-
 
-.. literalinclude:: /automation/extending/examples/study/canaryconf.py
+.. literalinclude:: /examples/canaryconf/study/canaryconf.py
    :language: python
    :caption: canaryconf.py
    :lines: 5-
@@ -61,8 +61,8 @@ turns it into a measurement:
 on a job that already has the measurement.
 
 .. doc-run::
-   :before_script: [{"args": "cp -R ${doc_source_dir}/examples ."}]
-   :script: [{"args": "canary run examples/study"}, {"args": "canary query job solve measurements.max_stress"}]
+   :before_script: [{"args": "cp -R $examples ."}]
+   :script: [{"args": "canary run examples/canaryconf/study"}, {"args": "canary query job solve measurements.max_stress"}]
 
 ``canaryconf.py`` files can be nested, and their scoping and import rules are in
 :doc:`/writing/canaryconf`.  Hooks that run before jobs exist, such as the ones that add
@@ -90,7 +90,7 @@ different option, a parameter filter.  To load a module on every run without typ
 This hook counts the jobs that recorded ``max_stress`` and stores the count on the
 session:
 
-.. literalinclude:: /automation/extending/examples/summary.py
+.. literalinclude:: /examples/plugins/summary.py
    :language: python
    :lines: 5-
 
@@ -129,8 +129,8 @@ While you write a ``canary_runtest_finish`` or ``canary_sessionfinish`` hook, re
 on the results you already have instead of rerunning the jobs:
 
 .. doc-run::
-   :before_script: [{"args": "cp -R ${doc_source_dir}/examples ."}, {"args": "canary run examples/study"}]
-   :script: [{"args": "canary -p examples/summary.py runhook canary_sessionfinish"}, {"args": "canary query session latest measurements.jobs_with_max_stress"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run examples/canaryconf/study"}]
+   :script: [{"args": "canary -p examples/plugins/summary.py runhook canary_sessionfinish"}, {"args": "canary query session latest measurements.jobs_with_max_stress"}]
 
 See :doc:`/running/runhook` for selecting which jobs to replay.  What a hook logs while
 jobs run goes to the JSON log, which ``canary log --events`` prints.

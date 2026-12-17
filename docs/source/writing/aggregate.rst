@@ -26,7 +26,7 @@ An example
 
 This file parameterizes ``a`` over three values and asks for the aggregate job:
 
-.. literalinclude:: /examples/execute_and_analyze/execute_and_analyze.pyt
+.. literalinclude:: /examples/aggregate/parameter_study.pyt
     :language: python
     :lines: 5-
 
@@ -34,14 +34,14 @@ The aggregate job has the file's name and depends on the three parameterized job
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary describe execute_and_analyze/execute_and_analyze.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary describe aggregate/parameter_study.pyt", "cwd": "examples"}]
 
 When the file runs, Canary runs the three ``a=`` jobs first and the aggregate job
 after them:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./execute_and_analyze", "cwd": "examples"}]
+   :script: [{"args": "canary run ./aggregate/parameter_study.pyt", "cwd": "examples"}]
 
 If any parameterized job does not pass, the aggregate job is not run.  It gets the
 status ``blocked`` (see :doc:`/writing/dependencies`).  The file must define at least
@@ -64,15 +64,15 @@ kind of job it is.  The aggregate job's instance is a ``canary.TestMultiInstance
 and the parameterized jobs' instances are ordinary ``canary.TestInstance`` objects.
 Branch on the type, and keep the work of each kind in its own function:
 
-.. literalinclude:: /examples/execute_and_analyze/execute_and_analyze.pyt
+.. literalinclude:: /examples/aggregate/parameter_study.pyt
     :language: python
-    :pyobject: run_parameterized_case
+    :pyobject: run_case
 
-.. literalinclude:: /examples/execute_and_analyze/execute_and_analyze.pyt
+.. literalinclude:: /examples/aggregate/parameter_study.pyt
     :language: python
-    :pyobject: analyze_composite_base_case
+    :pyobject: aggregate_results
 
-.. literalinclude:: /examples/execute_and_analyze/execute_and_analyze.pyt
+.. literalinclude:: /examples/aggregate/parameter_study.pyt
     :language: python
     :pyobject: main
 
@@ -93,16 +93,18 @@ The parameters of each dependency are available from the dependency itself:
 or, all together, from the aggregate job's own ``parameters``, which hold one list
 for each parameter name.  Consider this file:
 
-.. literalinclude:: /examples/analyze_only/analyze_only.pyt
+.. literalinclude:: /examples/aggregate/multi_parameter.pyt
     :language: python
-    :lines: 12-14
+    :start-at: canary_pyt.directives.aggregate()
+    :end-at: parameterize("a,b"
 
 The values of ``cpus``, ``a``, and ``b`` for every dependency are then one
 attribute away:
 
-.. literalinclude:: /examples/analyze_only/analyze_only.pyt
+.. literalinclude:: /examples/aggregate/multi_parameter.pyt
     :language: python
-    :lines: 40-42
+    :start-at: assert sorted(case.parameters.cpus)
+    :end-at: assert sorted(case.parameters.b)
 
 The lists are in the order of ``dependencies``:
 ``self.dependencies[i].parameters.a == self.parameters.a[i]``.
@@ -110,9 +112,10 @@ The lists are in the order of ``dependencies``:
 Index ``parameters`` with a tuple of names for the table of those parameters, with one
 tuple of values for each dependency:
 
-.. literalinclude:: /examples/analyze_only/analyze_only.pyt
+.. literalinclude:: /examples/aggregate/multi_parameter.pyt
     :language: python
-    :lines: 43-45
+    :start-at: assert sorted(case.parameters[("cpus", "a", "b")])
+    :end-before: for i, dep in enumerate
 
 Options
 -------
@@ -130,8 +133,8 @@ parameterized jobs, which may be expensive.  Name the aggregate job's results
 directory in the workspace view:
 
 .. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./execute_and_analyze", "cwd": "examples"}]
-   :script: [{"args": "canary run ./TestResults/execute_and_analyze", "cwd": "examples"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./aggregate/parameter_study.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary run ./TestResults/parameter_study", "cwd": "examples"}]
 
 Or give its ID, which ``canary status`` and ``canary query`` list: ``canary run JOB_ID``.
 Running ``canary run .`` from inside the job's directory works too, but prints a

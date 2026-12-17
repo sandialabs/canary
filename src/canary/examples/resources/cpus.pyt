@@ -6,6 +6,7 @@ import sys
 
 import canary_pyt
 
+canary_pyt.directives.keywords("resources")
 canary_pyt.directives.cpus(4)
 
 

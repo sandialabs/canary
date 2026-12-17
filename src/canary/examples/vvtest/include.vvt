@@ -1,0 +1,12 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+#VVT: keywords : vvtest
+#VVT: include : common_directives.vvtinc
+
+def test():
+    pass
+
+if __name__ == "__main__":
+    test()

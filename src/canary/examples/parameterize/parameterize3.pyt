@@ -7,6 +7,7 @@ import sys
 import canary
 import canary_pyt
 
+canary_pyt.directives.keywords("parameterize")
 canary_pyt.directives.parameterize("a", (1, 4))
 canary_pyt.directives.parameterize("b", (1.0e5, 1.0e6, 1.0e7))
 

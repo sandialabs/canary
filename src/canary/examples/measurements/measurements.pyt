@@ -8,7 +8,7 @@ import sys
 import canary
 import canary_pyt
 
-canary_pyt.directives.keywords("fast")
+canary_pyt.directives.keywords("fast", "measurements")
 
 
 def test():

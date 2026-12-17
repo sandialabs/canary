@@ -39,14 +39,16 @@ is one ``(a, b)`` pair:
 
 .. literalinclude:: /examples/parameterize/parameterize2.pyt
    :language: python
-   :lines: 10
+   :start-at: parameterize("a,b"
+   :end-at: parameterize("a,b"
 
 Separate ``parameterize`` calls combine as a Cartesian product. Two values of
 ``a`` times three of ``b`` give six specs:
 
 .. literalinclude:: /examples/parameterize/parameterize3.pyt
    :language: python
-   :lines: 10-11
+   :start-at: parameterize("a"
+   :end-at: parameterize("b"
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
@@ -62,7 +64,8 @@ the same way. :doc:`/start/tutorial/resources` covers the pool.
 
 .. literalinclude:: /examples/parameterize/parameterize4.pyt
    :language: python
-   :lines: 10-11
+   :start-at: parameterize("a,b"
+   :end-at: parameterize("cpus"
 
 Select jobs by parameter
 ------------------------

@@ -30,7 +30,7 @@ the block exits; the job's ``testcase.lock`` shows them once the run ends:
 
 .. literalinclude:: /examples/measurements/measurements.pyt
    :language: python
-   :lines: 14-23
+   :pyobject: test
 
 Canary keeps what you added whether the job passed, failed, or timed out.  If the job is
 killed inside the ``with`` block, the values from that block are lost.

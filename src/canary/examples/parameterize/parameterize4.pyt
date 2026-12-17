@@ -7,6 +7,7 @@ import sys
 import canary
 import canary_pyt
 
+canary_pyt.directives.keywords("parameterize")
 canary_pyt.directives.parameterize("a,b", [(1, 1e5), (2, 1e6), (3, 1e7)])
 canary_pyt.directives.parameterize("cpus", (4, 8))
 

@@ -111,7 +111,7 @@ where ``<root>`` is a parent directory of the tests and ``<path_i>`` are files, 
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary tree --exclude-results .", "cwd": "examples"}]
 
-To run only ``centered_space/centered_space.pyt`` and ``parameterize/parameterize2.pyt``, write the following to ``tests.json``
+To run only ``parameterize/centered_space.pyt`` and ``parameterize/parameterize2.pyt``, write the following to ``tests.json``
 
 .. literalinclude:: /examples/tests.json
     :language: json

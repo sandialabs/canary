@@ -14,7 +14,7 @@ work this way. This chapter adds a YAML format in under 100 lines.
 The test file
 -------------
 
-.. literalinclude:: /static/test_hello.yaml
+.. literalinclude:: /examples/plugins/test_hello.yaml
    :language: yaml
    :caption: test_hello.yaml
 
@@ -24,7 +24,7 @@ value of ``a`` gives one job spec, with ``${a}`` substituted into the script.
 The plugin
 ----------
 
-.. literalinclude:: /static/yaml_generator.py
+.. literalinclude:: /examples/plugins/yaml_generator.py
    :language: python
    :caption: yaml_generator.py
    :lines: 5-
@@ -47,7 +47,7 @@ Load the plugin with ``-p MODULE``. It must be importable, so this example
 puts its directory on ``PYTHONPATH``:
 
 .. doc-run::
-   :before_script: [{"args": "cp ${doc_source_dir}/../../static/yaml_generator.py ${doc_source_dir}/../../static/test_hello.yaml ."}]
+   :before_script: [{"args": "cp ${doc_source_dir}/../../examples/plugins/yaml_generator.py ${doc_source_dir}/../../examples/plugins/test_hello.yaml ."}]
    :script: [{"args": "PYTHONPATH=. canary -p yaml_generator describe test_hello.yaml"}, {"args": "PYTHONPATH=. canary -p yaml_generator run ."}]
 
 To load a plugin without ``-p``, install it as a package with a ``canary``

@@ -19,46 +19,69 @@ their commands from there, so you can repeat anything the manual shows.  Run the
 whole set with ``canary run ./examples``; some of the examples are meant to fail or
 diff, to show those statuses.
 
+Each directory's tests carry a topic keyword, so one topic runs on its own, for example
+``canary run -k dependencies ./examples``.
+
 .. list-table::
    :header-rows: 1
-   :widths: 30 70
+   :widths: 22 18 60
 
-   * - Directory or file
+   * - Directory
+     - Keyword
      - Shows
    * - ``basic/``
+     - ``basic``
      - The smallest tests, and a test that runs a helper program.
        See :doc:`/start/tutorial/first-test`.
-   * - ``parameterize/``, ``centered_space/``, ``random_space/``
+   * - ``pyt_file/``
+     - ``directives``
+     - Single directives, one file each: attributes, owners, test names, setup and
+       teardown, ``skipif``.  See :doc:`/writing/pyt-file`.
+   * - ``parameterize/``
+     - ``parameterize``
      - Parameter sweeps and generated parameter spaces.  See :doc:`/writing/parameterize`.
-   * - ``depends_on/``
+   * - ``dependencies/``
+     - ``dependencies``
      - Jobs that depend on other jobs.  See :doc:`/writing/dependencies`.
-   * - ``execute_and_analyze/``, ``analyze_only/``
-     - A sweep followed by an analysis job over all of its results.
+   * - ``aggregate/``
+     - ``aggregate``
+     - A sweep followed by an aggregate job over all of its results.
        See :doc:`/writing/aggregate`.
    * - ``copy_and_link/``
-     - Copying and linking input files into the job directory.
+     - ``files``
+     - Copying and linking input files into the job directory, and saving artifacts.
        See :doc:`/writing/copy-and-link`.
-   * - ``enable/``, ``skipif.pyt``
-     - Enabling, disabling, and skipping tests.  See :doc:`/writing/enable`.
-   * - ``xstatus/``, ``status/``
-     - Tests expected to fail or diff, and every status a job can end in.
-       See :doc:`/writing/expected-status` and :doc:`/concepts/status`.
+   * - ``enable/``
+     - ``conditional``
+     - A test enabled only by a command line option.  See :doc:`/writing/enable`.
+   * - ``status/``
+     - ``status``
+     - Every status a job can end in.  See :doc:`/concepts/status`.
+   * - ``expected_status/``
+     - ``expected_status``
+     - Tests expected to fail or diff.  See :doc:`/writing/expected-status`.
    * - ``rebaseline/``
+     - ``baseline``
      - Updating baseline files from a run.  See :doc:`/writing/rebaseline`.
-   * - ``resources/``, ``exclusive.pyt``
+   * - ``resources/``
+     - ``resources``
      - Requesting CPUs and GPUs, and running a job alone.
        See :doc:`/concepts/resources`.
-   * - ``timeoutx/``
-     - Per-test timeouts and timeout multipliers.
    * - ``measurements/``
+     - ``measurements``
      - Recording measurements from a job and querying them.
        See :doc:`/results/measurements`.
+   * - ``canaryconf/``
+     - ``canaryconf``
+     - A study whose measurements come from a ``canaryconf.py`` hook.
+       See :doc:`/automation/extending/customization`.
    * - ``ctest/``
+     - ``ctest``
      - A CTest suite run by Canary.  See :doc:`/integrations/cmake/index`.
-   * - ``vvt/``
+   * - ``vvtest/``
+     - ``vvtest``
      - ``.vvt`` tests.  See :doc:`/integrations/vvtest/index`.
-   * - ``plugin/``
-     - A project ``canaryconf.py`` plugin.  See :doc:`/automation/extending/index`.
-   * - ``setup_teardown.pyt``, ``testname.pyt``, ``owners.pyt``, ``attributes.pyt``,
-       ``artifact.pyt``
-     - Single directives, one file each.  See :doc:`/reference/directives/index`.
+   * - ``plugins/``
+     -
+     - Plugins loaded with ``canary -p``: commands, a report, a session hook, and a
+       test generator.  See :doc:`/automation/extending/index`.

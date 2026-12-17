@@ -510,8 +510,11 @@ def ruff(*args: str, **kwargs: Any) -> subprocess.CompletedProcess:
     return cp
 
 
-def ruff_check(*paths: str, **kwargs) -> subprocess.CompletedProcess:
+def ruff_check(*paths: str, **kwargs) -> subprocess.CompletedProcess | None:
     """Run ``ruff check --fix`` twice (second pass selects S324) on *paths*."""
+    if not paths:
+        # ruff given no paths checks the current directory, which is the whole repository.
+        return None
     ruff("check", "--fix", *paths, **kwargs)
     return ruff("check", "--fix", "--select", "S324", *paths, **kwargs)
 

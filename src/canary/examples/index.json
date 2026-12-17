@@ -1,33 +1,36 @@
 {
   "index": {
-    "alpha": {
+    "aggregate/multi_parameter": {
       "outcome": "SUCCESS"
     },
-    "analyze_only/analyze_only": {
+    "aggregate/multi_parameter.a=1.b=2.cpus=1": {
       "outcome": "SUCCESS"
     },
-    "analyze_only/analyze_only.a=1.b=2.cpus=1": {
+    "aggregate/multi_parameter.a=1.b=2.cpus=2": {
       "outcome": "SUCCESS"
     },
-    "analyze_only/analyze_only.a=1.b=2.cpus=2": {
+    "aggregate/multi_parameter.a=2.b=3.cpus=1": {
       "outcome": "SUCCESS"
     },
-    "analyze_only/analyze_only.a=2.b=3.cpus=1": {
+    "aggregate/multi_parameter.a=2.b=3.cpus=2": {
       "outcome": "SUCCESS"
     },
-    "analyze_only/analyze_only.a=2.b=3.cpus=2": {
+    "aggregate/multi_parameter.a=4.b=5.cpus=1": {
       "outcome": "SUCCESS"
     },
-    "analyze_only/analyze_only.a=4.b=5.cpus=1": {
+    "aggregate/multi_parameter.a=4.b=5.cpus=2": {
       "outcome": "SUCCESS"
     },
-    "analyze_only/analyze_only.a=4.b=5.cpus=2": {
+    "aggregate/parameter_study": {
       "outcome": "SUCCESS"
     },
-    "artifact": {
+    "aggregate/parameter_study.a=1": {
       "outcome": "SUCCESS"
     },
-    "attributes": {
+    "aggregate/parameter_study.a=2": {
+      "outcome": "SUCCESS"
+    },
+    "aggregate/parameter_study.a=3": {
       "outcome": "SUCCESS"
     },
     "basic/first/first": {
@@ -36,37 +39,10 @@
     "basic/second/second": {
       "outcome": "SUCCESS"
     },
-    "beta": {
+    "canaryconf/study/solve": {
       "outcome": "SUCCESS"
     },
-    "centered_space/centered_space": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=-10.b=0": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=-5.b=0": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=0.b=-1": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=0.b=-2": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=0.b=0": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=0.b=1": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=0.b=2": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=10.b=0": {
-      "outcome": "SUCCESS"
-    },
-    "centered_space/centered_space.a=5.b=0": {
+    "copy_and_link/artifact": {
       "outcome": "SUCCESS"
     },
     "copy_and_link/copy_and_link": {
@@ -75,73 +51,100 @@
     "ctest/ctest_test": {
       "outcome": "SUCCESS"
     },
-    "depends_on/basic/a": {
+    "dependencies/basic/a": {
       "outcome": "SUCCESS"
     },
-    "depends_on/basic/depends_on_a": {
+    "dependencies/basic/depends_on_a": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/blt": {
+    "dependencies/multi/blt": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/green_eggs_and_ham": {
+    "dependencies/multi/green_eggs_and_ham": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/ingredients.type=bacon": {
+    "dependencies/multi/ingredients.type=bacon": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/ingredients.type=eggs": {
+    "dependencies/multi/ingredients.type=eggs": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/ingredients.type=ham": {
+    "dependencies/multi/ingredients.type=ham": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/ingredients.type=lettuce": {
+    "dependencies/multi/ingredients.type=lettuce": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/ingredients.type=tomato": {
+    "dependencies/multi/ingredients.type=tomato": {
       "outcome": "SUCCESS"
     },
-    "depends_on/multi/kitchen_sink": {
+    "dependencies/multi/kitchen_sink": {
       "outcome": "SUCCESS"
     },
-    "depends_on/parameter/breakfast.dish=eggs": {
+    "dependencies/parameter/breakfast.dish=eggs": {
       "outcome": "SUCCESS"
     },
-    "depends_on/parameter/breakfast.dish=ham": {
+    "dependencies/parameter/breakfast.dish=ham": {
       "outcome": "SUCCESS"
     },
-    "depends_on/parameter/breakfast.dish=spam": {
+    "dependencies/parameter/breakfast.dish=spam": {
       "outcome": "SUCCESS"
     },
-    "depends_on/parameter/lunch": {
+    "dependencies/parameter/lunch": {
       "outcome": "SUCCESS"
     },
-    "depends_on/result/depends_on_willfail": {
+    "dependencies/result/depends_on_willfail": {
       "outcome": "SUCCESS"
     },
-    "depends_on/result/willfail": {
+    "dependencies/result/willfail": {
       "outcome": "FAILED"
     },
-    "exclusive": {
-      "outcome": "SUCCESS"
+    "expected_status/xdiff": {
+      "outcome": "XDIFF"
     },
-    "execute_and_analyze/execute_and_analyze": {
-      "outcome": "SUCCESS"
+    "expected_status/xdiff-fail": {
+      "outcome": "FAILED"
     },
-    "execute_and_analyze/execute_and_analyze.a=1": {
-      "outcome": "SUCCESS"
+    "expected_status/xfail": {
+      "outcome": "XFAIL"
     },
-    "execute_and_analyze/execute_and_analyze.a=2": {
-      "outcome": "SUCCESS"
+    "expected_status/xfail-code": {
+      "outcome": "XFAIL"
     },
-    "execute_and_analyze/execute_and_analyze.a=3": {
-      "outcome": "SUCCESS"
+    "expected_status/xfail-fail": {
+      "outcome": "FAILED"
     },
     "measurements/measurements": {
       "outcome": "SUCCESS"
     },
-    "owners": {
+    "parameterize/centered_space": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=-10.b=0": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=-5.b=0": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=0.b=-1": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=0.b=-2": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=0.b=0": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=0.b=1": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=0.b=2": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=10.b=0": {
+      "outcome": "SUCCESS"
+    },
+    "parameterize/centered_space.a=5.b=0": {
       "outcome": "SUCCESS"
     },
     "parameterize/parameterize1.a=1": {
@@ -192,16 +195,31 @@
     "parameterize/parameterize4.a=3.b=1e+07.cpus=8": {
       "outcome": "SUCCESS"
     },
-    "random_space/random_space.a=0.0374574.b=8.68625": {
+    "parameterize/random_space.a=0.0374574.b=8.68625": {
       "outcome": "SUCCESS"
     },
-    "random_space/random_space.a=2.20366.b=8.32891": {
+    "parameterize/random_space.a=2.20366.b=8.32891": {
       "outcome": "SUCCESS"
     },
-    "random_space/random_space.a=4.55488.b=6.33575": {
+    "parameterize/random_space.a=4.55488.b=6.33575": {
       "outcome": "SUCCESS"
     },
-    "random_space/random_space.a=4.83227.b=9.75708": {
+    "parameterize/random_space.a=4.83227.b=9.75708": {
+      "outcome": "SUCCESS"
+    },
+    "pyt_file/alpha": {
+      "outcome": "SUCCESS"
+    },
+    "pyt_file/attributes": {
+      "outcome": "SUCCESS"
+    },
+    "pyt_file/beta": {
+      "outcome": "SUCCESS"
+    },
+    "pyt_file/owners": {
+      "outcome": "SUCCESS"
+    },
+    "pyt_file/setup_teardown_example": {
       "outcome": "SUCCESS"
     },
     "rebaseline/rebaseline": {
@@ -210,7 +228,7 @@
     "resources/cpus": {
       "outcome": "SUCCESS"
     },
-    "setup_teardown_example": {
+    "resources/exclusive": {
       "outcome": "SUCCESS"
     },
     "status/diff": {
@@ -228,38 +246,20 @@
     "status/timeout": {
       "outcome": "TIMEOUT"
     },
-    "timeoutx/timeout": {
-      "outcome": "TIMEOUT"
-    },
-    "vvt/include": {
+    "vvtest/include": {
       "outcome": "SUCCESS"
     },
-    "vvt/test_exec_dir.np=3.x=1.234e6": {
+    "vvtest/test_exec_dir.np=3.x=1.234e6": {
       "outcome": "SUCCESS"
     },
-    "vvt/test_exec_dir.np=4.x=1.234e7": {
+    "vvtest/test_exec_dir.np=4.x=1.234e7": {
       "outcome": "SUCCESS"
     },
-    "vvt/test_exec_dir.np=5.x=1.234e8": {
+    "vvtest/test_exec_dir.np=5.x=1.234e8": {
       "outcome": "SUCCESS"
     },
-    "vvt/test_exec_dir.np=6.x=1.23423476498e-2": {
+    "vvtest/test_exec_dir.np=6.x=1.23423476498e-2": {
       "outcome": "SUCCESS"
-    },
-    "xstatus/xdiff": {
-      "outcome": "XDIFF"
-    },
-    "xstatus/xdiff-fail": {
-      "outcome": "FAILED"
-    },
-    "xstatus/xfail": {
-      "outcome": "XFAIL"
-    },
-    "xstatus/xfail-code": {
-      "outcome": "XFAIL"
-    },
-    "xstatus/xfail-fail": {
-      "outcome": "FAILED"
     }
   }
 }

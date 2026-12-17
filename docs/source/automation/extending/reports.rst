@@ -16,7 +16,7 @@ session that just ran, switched on by a ``canary run`` option.
 
 This plugin writes a CSV report both ways:
 
-.. literalinclude:: /automation/extending/examples/csv_report.py
+.. literalinclude:: /examples/plugins/csv_report.py
    :language: python
    :caption: csv_report.py
    :lines: 5-
@@ -24,8 +24,8 @@ This plugin writes a CSV report both ways:
 Run the command on existing results, or ask ``canary run`` for the report:
 
 .. doc-run::
-   :before_script: [{"args": "cp -R ${doc_source_dir}/examples ."}, {"args": "canary -p examples/csv_report.py run --csv examples/study"}]
-   :script: [{"args": "cat canary.csv"}, {"args": "canary -p examples/csv_report.py csv -o report.csv"}, {"args": "cat report.csv"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary -p examples/plugins/csv_report.py run --csv examples/canaryconf/study"}]
+   :script: [{"args": "cat canary.csv"}, {"args": "canary -p examples/plugins/csv_report.py csv -o report.csv"}, {"args": "cat report.csv"}]
 
 Each job has ``name``, ``status``, ``timekeeper.total()`` (seconds), ``measurements.data``
 (a dict of name to value), and ``spec.artifacts``.

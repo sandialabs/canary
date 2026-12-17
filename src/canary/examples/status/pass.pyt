@@ -6,7 +6,7 @@ import sys
 
 import canary_pyt
 
-canary_pyt.directives.keywords("fast")
+canary_pyt.directives.keywords("fast", "status")
 
 
 def test():
