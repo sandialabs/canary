@@ -209,14 +209,6 @@ def test_dependency_cycle_reports_names_not_raw_ids(tmpdir):
             generate.resolve([a, b])
 
 
-@pytest.fixture(params=["parallel", "serial"])
-def resolution(request, monkeypatch):
-    if request.param == "serial":
-        monkeypatch.setenv("CANARY_SERIAL_SPEC_RESOLUTION", "1")
-    else:
-        monkeypatch.delenv("CANARY_SERIAL_SPEC_RESOLUTION", raising=False)
-
-
 def _base_and_down(*selectors: "ir.DependencySelector") -> list["ir.JobSpecIR"]:
     Path("base.pyt").touch()
     Path("down.pyt").touch()
@@ -240,9 +232,7 @@ def _base_and_down(*selectors: "ir.DependencySelector") -> list["ir.JobSpecIR"]:
     ],
     ids=["glob-and-name", "repeated", "star-and-always"],
 )
-def test_selectors_matching_the_same_upstream_give_one_dependency(
-    tmpdir, resolution, selectors, when
-):
+def test_selectors_matching_the_same_upstream_give_one_dependency(tmpdir, selectors, when):
     with working_dir(tmpdir.strpath, create=True):
         drafts = _base_and_down(*(ir.DependencySelector(pattern=p, when=w) for p, w in selectors))
         base, down = generate.resolve(drafts)
@@ -250,7 +240,7 @@ def test_selectors_matching_the_same_upstream_give_one_dependency(
     assert [d.when for d in down.dependencies] == [when]
 
 
-def test_selectors_that_disagree_on_when_are_an_error(tmpdir, resolution):
+def test_selectors_that_disagree_on_when_are_an_error(tmpdir):
     from _canary.core.resolve_dependency import UnresolvedDependenciesErrors
 
     with working_dir(tmpdir.strpath, create=True):
@@ -303,3 +293,49 @@ def test_generate_specs(tmpdir):
             "on_success",
             "on_success",
         ]
+
+
+GLOBS = [
+    "fam1*",
+    "*a=2",
+    "*.a=1",
+    "fam?.a=1",
+    "fam[12]",
+    "fam[!1].a=*",
+    "*m[23]",
+    "*[ab]=1",
+    "sub/*",
+    "*/fam3.a=0",
+    "f*m*a=?",
+    "*",
+    "*a=[0-1]",
+    "fam1 *.a=2",
+    "nothing*",
+]
+
+
+@pytest.mark.parametrize("pattern", GLOBS)
+def test_a_glob_selects_what_it_matches_one_by_one(tmpdir, pattern):
+    with working_dir(tmpdir.strpath, create=True):
+        Path("sub").mkdir()
+        upstreams = []
+        for n in range(1, 4):
+            path = Path(f"fam{n}.pyt") if n < 3 else Path(f"sub/fam{n}.pyt")
+            path.touch()
+            for a in range(3):
+                upstreams.append(
+                    ir.JobSpecIR(
+                        file_root=Path("."), file_path=path, family=f"fam{n}", parameters={"a": a}
+                    )
+                )
+        Path("down.pyt").touch()
+        selector = ir.DependencySelector(pattern=pattern, expects="*")
+        down = ir.JobSpecIR(
+            file_root=Path("."), file_path=Path("down.pyt"), family="down", dependencies=[selector]
+        )
+        resolved = {
+            spec.family + str(spec.parameters): spec
+            for spec in generate.resolve([*upstreams, down])
+        }
+    expected = sorted(u.id for u in upstreams if selector.matches(u))
+    assert sorted(_dep_ids(resolved["down{}"])) == expected

@@ -29,6 +29,12 @@ Breaking changes:
 
 Other changes:
 
+- **Resolving dependency globs is hundreds of times faster.**  Each glob was tried on
+  every spec, rebuilding the spec's names and splitting the pattern each time: a suite of
+  5,000 specs, a fifth with glob dependencies, spent 231 s resolving and spends 0.15 s.
+  The names are indexed once, and a glob is tried only on the names that start with its
+  literal prefix or end with its literal suffix.  Resolution no longer runs in a thread
+  pool, so the specs come out in the same order every time.
 - **`--sorted-profile` sorts with cProfile even when pyinstrument is installed.**  It used
   pyinstrument, which ignored the sort keys and printed to stdout.
 - **A job changed after its run keeps the change on macOS.**  Its submission time lost

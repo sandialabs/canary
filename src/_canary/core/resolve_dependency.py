@@ -10,17 +10,17 @@ The entry point is :func:`resolve`, which accepts a mixed list of already-resolv
 patterns against the full collection, and returns a fully resolved list of
 ``JobSpec`` objects in topological order.
 
-Internally, :class:`DependencyResolver` uses either serial or parallel pattern
-matching (controlled by the ``CANARY_SERIAL_SPEC_RESOLUTION`` environment
-variable) and then finalises each IR spec via
-:meth:`~_canary.core.jobspec_ir.JobSpecIR.finalize` in topological order.
+Internally, :class:`DependencyResolver` matches the patterns against prebuilt indexes and
+then finalises each IR spec via :meth:`~_canary.core.jobspec_ir.JobSpecIR.finalize` in
+topological order.
 """
 
-import os
+import bisect
+import fnmatch
+import functools
+import re
 import shlex
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import as_completed
 from dataclasses import dataclass
 from graphlib import CycleError
 from graphlib import TopologicalSorter
@@ -29,6 +29,7 @@ from typing import Sequence
 
 from .jobspec import JobSpec
 from .jobspec_ir import JobSpecIR
+from .jobspec_ir import match_keys
 
 if TYPE_CHECKING:
     from .jobspec_ir import DependencySelector
@@ -46,12 +47,62 @@ class ResolveContext:
         non_unique_idx: Mapping of name/family/file_path → list of spec IDs
             (used when a pattern matches by name rather than ID).
         spec_map: Mapping of spec ID → spec object for O(1) retrieval.
+        owners: Mapping of each name a pattern is matched against
+            (:func:`~_canary.core.jobspec_ir.match_keys`) → positions in
+            ``matchable_specs`` of the specs having it.
+        keys: The keys of ``owners``, sorted, so that a glob's literal prefix
+            narrows the names it is tried on.
+        rkeys: The keys of ``owners`` reversed, sorted, for a glob's literal suffix.
     """
 
     matchable_specs: list["JobSpecIR | JobSpec"]
     unique_name_idx: dict[str, str]
     non_unique_idx: dict[str, list[str]]
     spec_map: dict[str, "JobSpecIR | JobSpec"]
+    owners: dict[str, list[int]]
+    keys: list[str]
+    rkeys: list[str]
+
+
+_GLOB_START = re.compile(r"[*?[]")
+_GLOB_END = re.compile(r"[*?[\]]")
+
+
+@functools.lru_cache(maxsize=4096)
+def _compile_glob(pattern: str) -> "re.Pattern[str]":
+    return re.compile(fnmatch.translate(pattern))
+
+
+def _leading_literal(text: str, special: "re.Pattern[str]") -> str:
+    found = special.search(text)
+    return text if found is None else text[: found.start()]
+
+
+def _glob_positions(pattern: str, ctx: ResolveContext) -> set[int]:
+    """Positions in ``ctx.matchable_specs`` of the specs with a name *pattern* matches.
+
+    Only the names starting with the glob's literal prefix, or ending with its literal
+    suffix, whichever is longer, are tried.  The suffix ends at a ``]`` too: read from
+    the right, a ``]`` may close a character class.
+    """
+    prefix = _leading_literal(pattern, _GLOB_START)
+    if prefix == pattern:
+        return set(ctx.owners.get(pattern, ()))
+    rsuffix = _leading_literal(pattern[::-1], _GLOB_END)
+    keys, literal, flip = (ctx.keys, prefix, False)
+    if len(rsuffix) > len(prefix):
+        keys, literal, flip = (ctx.rkeys, rsuffix, True)
+    match = _compile_glob(pattern).match
+    found: set[int] = set()
+    for i in range(bisect.bisect_left(keys, literal), len(keys)):
+        key = keys[i]
+        if not key.startswith(literal):
+            break
+        if flip:
+            key = key[::-1]
+        if match(key):
+            found.update(ctx.owners[key])
+    return found
 
 
 def _find_matching_specs(
@@ -82,6 +133,9 @@ def _find_matching_specs(
             [f"{source}: invalid dependency pattern {dp.pattern!r}: {exc}"]
         ) from exc
 
+    # Everything the whole selector matches (see DependencySelector.matches), in
+    # encounter order: tried for each pattern no name matches exactly.
+    fallback: list["JobSpecIR | JobSpec"] | None = None
     for pattern in patterns:
         matched_this_pattern: bool = False
         # Check exact matches first before resorting to glob matching
@@ -100,13 +154,16 @@ def _find_matching_specs(
                 matched_this_pattern = True
 
         if not matched_this_pattern:
-            # Glob pattern - check all matchable specs (ir AND resolved)
-            for spec in ctx.matchable_specs:
+            if fallback is None:
+                found = set(ctx.owners.get(dp.pattern, ()))
+                for p in patterns:
+                    found |= _glob_positions(p, ctx)
+                fallback = [ctx.matchable_specs[i] for i in sorted(found)]
+            for spec in fallback:
                 if spec.id == source_spec.id or spec.id in matches:
                     continue
-                if dp.matches(spec):
-                    matches.add(spec.id)
-                    matched_specs.append(spec)
+                matches.add(spec.id)
+                matched_specs.append(spec)
 
     return matched_specs
 
@@ -150,10 +207,10 @@ def _condition(when: str) -> str:
     return "always" if when == "*" else when
 
 
-def _resolve_dependencies_serial(
+def _resolve_dependencies(
     specs_to_resolve: list["JobSpecIR"], ctx: ResolveContext
 ) -> tuple[dict[str, list[str]], dict[str, list[tuple[int, list[str]]]], list[str]]:
-    """Resolve dependency patterns for *specs_to_resolve* sequentially.
+    """Resolve dependency patterns for *specs_to_resolve*.
 
     Args:
         specs_to_resolve: IR specs whose dependencies need resolution.
@@ -180,39 +237,6 @@ def _resolve_dependencies_serial(
         errors.extend(errs)
         edges_by_id[spec.id] = flat
         groups_by_id[spec.id] = groups
-
-    return edges_by_id, groups_by_id, errors
-
-
-def _resolve_dependencies_parallel(
-    specs_to_resolve: list["JobSpecIR"], ctx: ResolveContext
-) -> tuple[dict[str, list[str]], dict[str, list[tuple[int, list[str]]]], list[str]]:
-    """Resolve dependency patterns for *specs_to_resolve* using a thread pool.
-
-    Parallelises :func:`_find_matching_specs` calls across
-    ``min(cpu_count, len(specs_to_resolve))`` threads.  Safe because the
-    context is read-only during resolution.
-
-    Returns the same three-tuple as :func:`_resolve_dependencies_serial`.
-    """
-    if not specs_to_resolve:
-        return {}, {}, []
-
-    def work(spec: "JobSpecIR") -> tuple[str, list[str], list[tuple[int, list[str]]], list[str]]:
-        return spec.id, *_resolve_spec(spec, ctx)
-
-    num_workers = min(os.cpu_count() or 4, len(specs_to_resolve))
-    edges_by_id: dict[str, list[str]] = {}
-    groups_by_id: dict[str, list[tuple[int, list[str]]]] = {}
-    errors: list[str] = []
-
-    with ThreadPoolExecutor(max_workers=num_workers) as executor:
-        futures = [executor.submit(work, spec) for spec in specs_to_resolve]
-        for fut in as_completed(futures):
-            spec_id, flat, groups, errs = fut.result()
-            edges_by_id[spec_id] = flat
-            groups_by_id[spec_id] = groups
-            errors.extend(errs)
 
     return edges_by_id, groups_by_id, errors
 
@@ -255,26 +279,33 @@ class DependencyResolver:
             non_unique_idx[str(spec.file_path)].append(spec.id)
 
         matchable_specs = ir_specs + resolved_specs
-        return ResolveContext(matchable_specs, unique_name_idx, non_unique_idx, spec_map)
+        owners: dict[str, list[int]] = defaultdict(list)
+        for i, spec in enumerate(matchable_specs):
+            for key in match_keys(spec):
+                owners[key].append(i)
+        return ResolveContext(
+            matchable_specs,
+            unique_name_idx,
+            non_unique_idx,
+            spec_map,
+            dict(owners),
+            sorted(owners),
+            sorted(key[::-1] for key in owners),
+        )
 
     def resolve(
         self, ir_specs: list["JobSpecIR"]
     ) -> tuple[dict[str, list[str]], dict[str, list[tuple[int, list[str]]]], list[str]]:
         """Resolve dependency patterns for *ir_specs*.
 
-        Selects serial or parallel resolution based on the
-        ``CANARY_SERIAL_SPEC_RESOLUTION`` environment variable.
-
         Args:
             ir_specs: The IR specs to resolve (must be a subset of the specs
                 passed to the constructor).
 
         Returns:
-            The same three-tuple as :func:`_resolve_dependencies_serial`.
+            The same three-tuple as :func:`_resolve_dependencies`.
         """
-        if os.getenv("CANARY_SERIAL_SPEC_RESOLUTION"):
-            return _resolve_dependencies_serial(ir_specs, self.ctx)
-        return _resolve_dependencies_parallel(ir_specs, self.ctx)
+        return _resolve_dependencies(ir_specs, self.ctx)
 
 
 def resolve(specs: Sequence["JobSpecIR | JobSpec"]) -> list["JobSpec"]:

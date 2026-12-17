@@ -47,6 +47,19 @@ FileResourceT = dict[Literal["copy", "link", "none"], list[tuple[str, str | None
 logger = logging.get_logger(__name__)
 
 
+def match_keys(spec: Any) -> set[str]:
+    """The names a dependency pattern is matched against: *spec*'s name, family, full and
+    display names, and file path."""
+    return {
+        spec.name,
+        spec.family,
+        spec.fullname,
+        spec.display_name(),
+        spec.display_name(resolve=True),
+        str(spec.file_path),
+    }
+
+
 @dataclass
 class DependencySelector:
     """String representation of test dependencies
@@ -98,21 +111,11 @@ class DependencySelector:
             spec: Any object with ``name``, ``family``, ``fullname``,
                 ``display_name()``, and ``file_path`` attributes.
         """
-        choices = {
-            spec.name,
-            spec.family,
-            spec.fullname,
-            spec.display_name(),
-            spec.display_name(resolve=True),
-            str(spec.file_path),
-        }
+        choices = match_keys(spec)
         if self.pattern in choices:
             return True
-        for choice in choices:
-            for pat in shlex.split(self.pattern):
-                if fnmatch.fnmatchcase(choice, pat):
-                    return True
-        return False
+        patterns = shlex.split(self.pattern)
+        return any(fnmatch.fnmatchcase(choice, pat) for choice in choices for pat in patterns)
 
     def labels_for(self, spec: Any) -> list[str]:
         """The labels an edge to *spec*, which this selector matched, is given.
