@@ -353,51 +353,104 @@ def test_get_results_uses_latest_inserted_row_not_lexicographic_session(db: Work
 
 
 # -----------------------------------------------------------------------------
-# Foreign-key enforcement
-#
-# Foreign keys are only enforced when the connection sets ``PRAGMA
-# foreign_keys=ON`` *and* the schema declares the constraints correctly.  These
-# tests exercise the schema contract directly because that is the layer that
-# regressed: a misspelled pragma plus a malformed constraint previously left
-# these cascades silently disabled.
+# Specs and tags are folded from the journal
 # -----------------------------------------------------------------------------
 
 
-def test_deleting_spec_cascades_to_dependency_edges(db: WorkspaceDatabase):
-    conn = db.connection
-    conn.execute("INSERT INTO specs (spec_id, data) VALUES ('parent', '{}')")
-    conn.execute("INSERT INTO specs (spec_id, data) VALUES ('dep', '{}')")
-    conn.execute("INSERT INTO spec_deps (spec_id, dep_id) VALUES ('parent', 'dep')")
-
-    conn.execute("DELETE FROM specs WHERE spec_id = 'parent'")
-
-    remaining = conn.execute("SELECT spec_id, dep_id FROM spec_deps").fetchall()
-    assert remaining == []
+def _spec_tables(db: WorkspaceDatabase) -> dict[str, list[tuple]]:
+    tables = ("specs", "specs_meta", "spec_deps", "selections", "tags")
+    return {t: sorted(db.connection.execute(f"SELECT * FROM {t}").fetchall()) for t in tables}
 
 
-def test_deleting_depended_upon_spec_is_rejected(db: WorkspaceDatabase):
-    import sqlite3
+def test_deleted_database_is_rebuilt_from_the_journal(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
+):
+    specs = make_random_specs(tmp_path, count=8)
+    db.put_specs(specs)
+    specs[0].keywords = [*specs[0].keywords, "changed_kw"]
+    db.put_specs(specs)
+    db.put_selection("smoke", specs[:3], owners=["me"])
+    db.put_selection("all", specs)
+    db.put_selection("gone", specs[:1])
+    db.rename_selection("smoke", "quick")
+    db.delete_selection("gone")
+    before = _spec_tables(db)
+    db.close()
+    for path in db.path.parent.glob(db.path.name + "*"):
+        path.unlink()
 
-    conn = db.connection
-    conn.execute("INSERT INTO specs (spec_id, data) VALUES ('parent', '{}')")
-    conn.execute("INSERT INTO specs (spec_id, data) VALUES ('dep', '{}')")
-    conn.execute("INSERT INTO spec_deps (spec_id, dep_id) VALUES ('parent', 'dep')")
-
-    # 'dep' is referenced by the edge's dep_id (RESTRICT), so removing it while
-    # a dependent edge exists would leave a dangling reference.
-    with pytest.raises(sqlite3.IntegrityError):
-        conn.execute("DELETE FROM specs WHERE spec_id = 'dep'")
+    rebuilt = WorkspaceDatabase.create(db.root)
+    rebuilt.reindex()
+    assert _spec_tables(rebuilt) == before
+    assert rebuilt.tags == ["all", "quick"]
+    assert rebuilt.get_selection_metadata("quick")["owners"] == ["me"]
+    assert "changed_kw" in rebuilt.load_specs([specs[0].id])[0].keywords
+    rebuilt.close()
 
 
-def test_deleting_spec_cascades_to_selection(db: WorkspaceDatabase):
-    conn = db.connection
-    conn.execute("INSERT INTO specs (spec_id, data) VALUES ('s1', '{}')")
-    conn.execute("INSERT INTO selections (tag, spec_id) VALUES ('smoke', 's1')")
+def test_spec_deps_follow_the_latest_spec(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
+):
+    from _canary.core.jobspec import SpecDependency
 
-    conn.execute("DELETE FROM specs WHERE spec_id = 's1'")
+    specs = make_random_specs(tmp_path, count=6)
+    spec, upstream = specs[0], specs[-1]
+    spec.dependencies = [SpecDependency(spec=upstream)]
+    db.put_specs(specs)
+    expected = {(s.id, d.spec.id) for s in specs for d in s.dependencies}
+    assert (spec.id, upstream.id) in expected
+    assert set(db.get_edges()) == expected
+    spec.dependencies = []
+    db.put_specs(specs)
+    assert set(db.get_edges()) == {e for e in expected if e[0] != spec.id}
 
-    remaining = conn.execute("SELECT tag, spec_id FROM selections").fetchall()
-    assert remaining == []
+
+def test_selections_hold_only_a_tags_latest_members(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
+):
+    specs = make_random_specs(tmp_path, count=4)
+    db.put_specs(specs)
+    db.put_selection("t", specs)
+    db.put_selection("t", specs[:1])
+    assert db.tag_counts() == {"t": 1}
+    assert {s.id for s in db.load_specs_by_tagname("t")} == {specs[0].id}
+    db.put_selection("empty", [])
+    assert db.is_selection("empty") and db.tag_counts()["empty"] == 0
+    db.delete_selection("t")
+    assert not db.is_selection("t")
+    rows = db.connection.execute("SELECT tag FROM selections").fetchall()
+    assert rows == []
+
+
+def test_specs_are_written_through_without_rereading_the_journal(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path, monkeypatch
+):
+    from _canary.util import journal
+
+    specs = make_random_specs(tmp_path, count=4)
+    db.put_specs(specs[:2])
+    reads: list[Path] = []
+    real = journal.read_segment
+    monkeypatch.setattr(journal, "read_segment", lambda p, o=0: reads.append(p) or real(p, o))
+    db.put_specs(specs)
+    assert reads == []
+    assert db.count_specs() == len(specs)
+
+
+def test_a_store_the_journal_refuses_fails_and_changes_nothing(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path, monkeypatch
+):
+    from _canary.util.journal import JournalWriter
+
+    specs = make_random_specs(tmp_path, count=3)
+
+    def refuse(self, records, *, sync=True):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(JournalWriter, "extend", refuse)
+    with pytest.raises(OSError, match="disk full"):
+        db.put_specs(specs)
+    assert db.count_specs() == 0
 
 
 # -----------------------------------------------------------------------------

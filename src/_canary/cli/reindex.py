@@ -25,7 +25,7 @@ def canary_addcommand(parser: "Parser") -> None:
 class Reindex(CanarySubcommand):
     name = "reindex"
     group = "workspace"
-    description = "Rebuild the workspace's index of job state from its journal"
+    description = "Rebuild the workspace's database from its journal"
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(

@@ -1,9 +1,19 @@
 # Changelog
 
-## 26.12.17: canary install-skills, examples grouped by topic, analysis with hooks in the tutorial
+## 26.12.17: canary install-skills, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
 
 Breaking changes:
 
+- **The whole workspace database is rebuilt from the journal.**  Collected specs and
+  tags were written only to `workspace.sqlite3`, so `canary reindex` after the file was
+  lost or damaged brought back results, sessions and operations but no tests and no
+  tags.  `canary collect`, `canary run PATH` and `canary tag` now journal what they store
+  (a `spec` record per changed spec, a `tag` record per tag created, replaced, renamed or
+  deleted), and `canary reindex` rebuilds every table, even after the file is deleted.
+  The workspace layout is 5.0.0: a workspace made by an earlier canary is refused; start
+  a new one with `canary run -w`.
+  `selection_meta` is gone from `canary query db`: the new `tags`
+  table holds each tag's members and how it was made.
 - **`canary install-skills` replaces `canary agent bootstrap`, and the guidance for
   agents other than Claude goes in `AGENTS.md`.**  `--claude`, `--opencode` and
   `--generic` (the default) choose the layouts, and `--all` writes all three.  Each
@@ -19,6 +29,14 @@ Breaking changes:
 
 Other changes:
 
+- **`canary tag -f NAME` that matches no tests leaves the tag `NAME` as it was.**  It
+  deleted the tag and then said it was not created; it now warns that the tag was left
+  unchanged and that `canary tag -d NAME` removes it.
+- **Storing specs and tags is faster.**  A first `canary collect` of 27k specs on a slow
+  filesystem spent 13 s writing the database and spends about 1 s; tagging is up to
+  twice as fast, and `canary status` reads faster.  A write transaction no longer spills
+  SQLite's 2 MiB page cache to the file before it commits, a new database has 16 KiB
+  pages, and records written together go to the journal in one write.
 - **New examples for documented features**, each run by the page that describes it:
   - `resources/gpus.pyt`, in "Running jobs on GPUs", runs against a declared pool
     (`canary -r gpus=4 run -o gpus`) and records the GPUs it was given.

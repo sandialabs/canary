@@ -14,8 +14,11 @@ the workspace root.  It stores four main collections:
   index of the journal (:mod:`~_canary.persistence.journal_index`).
 * **selections** — named tag → spec_id membership sets (used for ``canary tag``).
 
-Results are not written here: every process appends to the journal and readers catch
-the index up before they read.
+Nothing is written here but through the journal: specs and tags are journaled as ``spec``
+and ``tag`` records and written through to the index, and every other process appends to
+the journal and readers catch the index up before they read.  So every table is folded
+from the journal, or kept from those tables by triggers, and ``canary reindex`` rebuilds
+the whole database.
 
 :class:`PartialSpec` is a lightweight projection of the spec + latest-result
 data returned by :meth:`WorkspaceDatabase.get_partial_specs`.  It is used by
@@ -33,10 +36,12 @@ import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Callable
 from typing import Collection
 from typing import Generator
 
 from ..core import jobjournal
+from ..core import jobrecords
 from ..core import jobspec
 from ..core.job import JobPhase
 from ..core.job import JobState
@@ -169,63 +174,6 @@ class WorkspaceDatabase:
             self._ready = True
             return
         with self.transaction(immediate=True):
-            sql = "CREATE TABLE IF NOT EXISTS specs (spec_id TEXT PRIMARY KEY, data TEXT NOT NULL)"
-            conn.execute(sql)
-
-            conn.execute(SPECS_META_DDL)
-
-            sql = "CREATE INDEX IF NOT EXISTS ix_spec_meta_src ON specs_meta (source)"
-            conn.execute(sql)
-
-            sql = "CREATE INDEX IF NOT EXISTS ix_spec_meta_view ON specs_meta (view)"
-            conn.execute(sql)
-
-            sql = """CREATE TABLE IF NOT EXISTS spec_deps (
-              spec_id TEXT NOT NULL,
-              dep_id TEXT NOT NULL,
-              PRIMARY KEY (spec_id, dep_id),
-              FOREIGN KEY (spec_id) REFERENCES specs(spec_id) ON DELETE CASCADE,
-              FOREIGN KEY (dep_id)  REFERENCES specs(spec_id)
-            )"""
-            conn.execute(sql)
-
-            sql = "CREATE INDEX IF NOT EXISTS ix_spec_deps_spec_id ON spec_deps (spec_id)"
-            conn.execute(sql)
-
-            sql = "CREATE INDEX IF NOT EXISTS ix_spec_deps_dep_id ON spec_deps (dep_id)"
-            conn.execute(sql)
-
-            conn.execute(SELECTIONS_DDL)
-
-            sql = """CREATE TABLE IF NOT EXISTS selection_meta (
-              tag TEXT PRIMARY KEY,
-              data TEXT
-            )"""
-            conn.execute(sql)
-
-            conn.execute(
-                """
-                CREATE TRIGGER IF NOT EXISTS trg_selection_meta_delete
-                AFTER DELETE ON selections
-                WHEN NOT EXISTS (
-                  SELECT 1 FROM selections WHERE tag = OLD.tag
-                )
-                BEGIN
-                  DELETE FROM selection_meta WHERE tag = OLD.tag;
-                END;
-                """
-            )
-
-            conn.execute(
-                """
-                CREATE TRIGGER IF NOT EXISTS trg_selection_meta_rename
-                AFTER UPDATE ON selections
-                BEGIN
-                  UPDATE selection_meta SET tag = NEW.tag WHERE tag = OLD.tag;
-                END;
-                """
-            )
-
             from .journal_index import ensure_schema
 
             ensure_schema(conn)
@@ -259,15 +207,20 @@ class WorkspaceDatabase:
         if conn.in_transaction:
             yield conn
             return
-        conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+        default = conn.execute("PRAGMA cache_size").fetchone()[0]
+        conn.execute(f"PRAGMA cache_size = -{WRITE_CACHE_KIB}")
         try:
-            yield conn
-        except BaseException:
-            if conn.in_transaction:
-                conn.rollback()
-            raise
-        else:
-            conn.commit()
+            conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+            try:
+                yield conn
+            except BaseException:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
+            else:
+                conn.commit()
+        finally:
+            conn.execute(f"PRAGMA cache_size = {default}")
 
     def catch_up(self) -> None:
         """Apply what the journal holds that the index does not yet, before reading results.
@@ -314,16 +267,17 @@ class WorkspaceDatabase:
                 conn.execute("DROP TABLE IF EXISTS temp._ids")
 
     def put_specs(self, specs: list[JobSpec]) -> None:
-        """Store *specs*, writing only those that differ from what is stored.
+        """Store *specs*, journaling those whose blob differs from the stored one.
 
-        A spec's row in ``specs`` (its blob), ``specs_meta`` (the fields read without
-        loading it) and its ``spec_deps`` edges are rewritten when the digest of its blob
-        differs from the stored one.  Collecting an unchanged suite writes nothing, which
-        matters on network filesystems, where rewriting ~26k blobs took seconds.
+        Collecting an unchanged suite writes nothing, which matters on network filesystems,
+        where writing ~26k blobs took seconds.  Each changed spec is a ``spec`` record in the
+        journal of the current operation, written through to ``specs`` and ``specs_meta``
+        (whose triggers keep ``spec_deps``).
 
         Args:
             specs: The specs to store.
         """
+        self.catch_up()
         rows: dict[str, tuple[JobSpec, str, str]] = {}
         for spec in specs:
             blob = json.dumps_min(spec)
@@ -335,26 +289,33 @@ class WorkspaceDatabase:
                     "SELECT m.spec_id, m.digest FROM specs_meta m JOIN _ids i ON i.id = m.spec_id"
                 ).fetchall()
             )
-            changed = [row for id, row in rows.items() if stored.get(id) != row[2]]
-            if not changed:
-                return
-            # An upsert, not INSERT OR REPLACE: replacing deletes the row first, and the
-            # cascade would drop the spec's selections and dependency edges.
-            conn.executemany(
-                "INSERT INTO specs (spec_id, data) VALUES (?, ?) "
-                "ON CONFLICT(spec_id) DO UPDATE SET data=excluded.data",
-                ((spec.id, blob) for spec, blob, _ in changed),
+        changed = [row for id, row in rows.items() if stored.get(id) != row[2]]
+        if changed:
+            self._journal(lambda op: [_spec_record(op, *row) for row in changed])
+
+    def _journal(self, make: Callable[[str], list[dict[str, Any]]]) -> None:
+        """Journal the records *make* gives for the current operation, or for an operation
+        of their own outside one, and write them through to the index.  Raises if they
+        cannot be journaled: a change only the index held would be lost by a reindex."""
+        from ..util import journal
+        from .journal_index import JournalIndex
+
+        op = jobjournal.current_operation(self.journal_dir)
+        own = op is None
+        if own:
+            now = datetime.datetime.now().isoformat(timespec="microseconds")
+            op = f"{now.replace(':', '-')}{journal.OP_SEP}store"
+        records = make(op)
+        out = jobjournal.writer(self.journal_dir)
+        assert out is not None  # given a directory
+        (span,) = jobjournal.extend(out, records)
+        try:
+            JournalIndex(self.path, self.journal_dir, conn=self.connection).write_through(
+                span, records
             )
-            conn.executemany(
-                f"INSERT OR REPLACE INTO specs_meta ({', '.join(SPECS_META_COLUMNS)}) "  # nosec B608
-                f"VALUES ({', '.join('?' * len(SPECS_META_COLUMNS))})",
-                (_spec_meta_row(spec, digest) for spec, _, digest in changed),
-            )
-            conn.executemany(
-                "DELETE FROM spec_deps WHERE spec_id = ?", ((spec.id,) for spec, _, _ in changed)
-            )
-            if graph := [(s.id, dep.spec.id) for s, _, _ in changed for dep in s.dependencies]:
-                conn.executemany("INSERT INTO spec_deps(spec_id, dep_id) VALUES (?, ?)", graph)
+        finally:
+            if own:
+                jobjournal.close(op)
 
     def resolve_spec_id(self, id: str) -> str | None:
         """Expand an id prefix to the id of the one collected spec, or failing that the one
@@ -1032,68 +993,64 @@ class WorkspaceDatabase:
         return d
 
     def put_selection(self, tag: str, specs: list["JobSpec"], **meta: Any) -> None:
-        """Store a named selection (tag) mapping *tag* → spec IDs.
-
-        Replaces any existing selection with the same name.
+        """Store the tag *tag* as *specs*, replacing any tag of that name.
 
         Args:
             tag: Selection name.
             specs: Specs to include in the selection.
-            **meta: Additional metadata key/value pairs stored in
-                ``selection_meta``.
+            **meta: How the specs were chosen, returned by :meth:`get_selection_metadata`.
         """
-        with self.transaction():
-            self.connection.execute("DELETE FROM selections WHERE tag = ?", (tag,))
-            self.connection.execute("DELETE FROM selection_meta WHERE tag = ?", (tag,))
-            self.connection.executemany(
-                """
-                INSERT INTO selections (tag, spec_id)
-                VALUES (?, ?)
-                """,
-                ((tag, spec.id) for spec in specs),
-            )
-            meta["created_on"] = datetime.datetime.now().isoformat()
-            self.connection.execute(
-                """
-                INSERT INTO selection_meta (tag, data)
-                VALUES (?, ?)
-                """,
-                (tag, json.dumps_min(meta, sort_keys=True)),
-            )
+        members = [spec.id for spec in specs]
+        meta = jobjournal.plain(meta)
+        self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
 
     def rename_selection(self, old: str, new: str) -> None:
-        """Rename selection *old* to *new* (updates both ``selections`` and ``selection_meta``)."""
-        with self.transaction():
-            self.connection.execute("UPDATE selections SET tag = ? WHERE tag = ?", (new, old))
-            self.connection.execute("UPDATE selection_meta SET tag = ? WHERE tag = ?", (new, old))
+        """Rename the tag *old* to *new*: delete *old* and give *new* its members and record."""
+        row = self._tag_row(old)
+        if row is None:
+            raise NotASelection(old)
+        members, meta = json.loads(row[0]), json.loads(row[1])
+        self._journal(
+            lambda op: [
+                jobrecords.tag_record(op, old, None),
+                jobrecords.tag_record(op, new, members, meta),
+            ]
+        )
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
-        """Return the metadata dict for selection *tag*.
+        """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
 
         Raises:
             NotASelection: If *tag* does not exist.
         """
-        if not self.is_selection(tag):
-            raise NotASelection(tag)
-        text = self.connection.execute(
-            "SELECT data FROM selection_meta WHERE tag = ? LIMIT 1", (tag,)
+        row = self.connection.execute(
+            "SELECT payload, t FROM tags WHERE tag = ? AND members IS NOT NULL", (tag,)
         ).fetchone()
-        meta = json.loads(text[0]) if text and text[0] else {}  # renamed before meta moved
+        if row is None:
+            raise NotASelection(tag)
+        meta = json.loads(row[0])
+        meta["created_on"] = datetime.datetime.fromtimestamp(row[1]).isoformat()
         meta["tag"] = tag
         return meta
+
+    def _tag_row(self, tag: str) -> tuple[str, str] | None:
+        return self.connection.execute(
+            "SELECT members, payload FROM tags WHERE tag = ? AND members IS NOT NULL", (tag,)
+        ).fetchone()
 
     @property
     def tags(self) -> list[str]:
         """List of all selection tag names, sorted alphabetically."""
         rows = self.connection.execute(
-            "SELECT DISTINCT tag FROM selections ORDER BY tag"
+            "SELECT tag FROM tags WHERE members IS NOT NULL ORDER BY tag"
         ).fetchall()
         return [row[0] for row in rows]
 
     def tag_counts(self) -> dict[str, int]:
         """The number of specs in each selection, by tag name (sorted)."""
         rows = self.connection.execute(
-            "SELECT tag, COUNT(*) FROM selections GROUP BY tag ORDER BY tag"
+            "SELECT tag, json_array_length(members) FROM tags WHERE members IS NOT NULL "
+            "ORDER BY tag"
         ).fetchall()
         return {row[0]: row[1] for row in rows}
 
@@ -1134,17 +1091,15 @@ class WorkspaceDatabase:
 
     def is_selection(self, tag: str) -> bool:
         """Return ``True`` if *tag* names an existing selection."""
-        cur = self.connection.execute("SELECT 1 FROM selections WHERE tag = ? LIMIT 1", (tag,))
-        return cur.fetchone() is not None
+        return self._tag_row(tag) is not None
 
     def delete_selection(self, tag: str) -> bool:
-        """Delete the selection *tag* from the database.
+        """Delete the tag *tag*.
 
         Returns:
             Always ``True`` (the deletion is unconditional).
         """
-        with self.transaction():
-            self.connection.execute("DELETE FROM selections WHERE tag = ?", (tag,))
+        self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
         return True
 
     def reindex(self) -> "CatchUp":
@@ -1364,19 +1319,22 @@ class PartialSpec:
     resources: list[Path] = dataclasses.field(default_factory=list)
 
 
-def _spec_meta_row(spec: JobSpec, digest: str) -> tuple[Any, ...]:
-    """*spec*'s row of ``specs_meta``, in the order of :data:`SPECS_META_COLUMNS`."""
-    return (
+def _spec_record(op: str, spec: JobSpec, blob: str, digest: str) -> dict[str, Any]:
+    """The ``spec`` record of *spec*, whose blob is *blob* and its digest *digest*."""
+    return jobrecords.spec_record(
+        op,
         spec.id,
-        digest,
-        spec.file_root.as_posix(),
-        spec.file_path.as_posix(),
-        spec.exec_dir.as_posix(),
-        json.dumps_min(spec.options) if spec.options else None,
-        spec.stdout,
-        json.dumps_min(spec.assets) if spec.assets else None,
-        spec.file.as_posix(),
-        (spec.exec_dir / spec.file.name).as_posix(),
+        blob,
+        [dep.spec.id for dep in spec.dependencies],
+        digest=digest,
+        file_root=spec.file_root.as_posix(),
+        file_path=spec.file_path.as_posix(),
+        exec_dir=spec.exec_dir.as_posix(),
+        options=json.dumps_min(spec.options) if spec.options else None,
+        stdout=spec.stdout,
+        assets=json.dumps_min(spec.assets) if spec.assets else None,
+        source=spec.file.as_posix(),
+        view=(spec.exec_dir / spec.file.name).as_posix(),
     )
 
 
@@ -1421,42 +1379,7 @@ class NotASelection(Exception):
 #: setup on open.  No database is migrated: a change to a table, index, view or trigger
 #: bumps this and the major version of ``util.layout``, whose check refuses the older
 #: workspace.
-SCHEMA_VERSION = 4
-
-#: The columns of ``specs_meta``: what is read of a stored spec without loading its blob.
-#: ``digest`` is that of the blob in ``specs``; ``options`` and ``assets`` are JSON.
-SPECS_META_COLUMNS = (
-    "spec_id",
-    "digest",
-    "file_root",
-    "file_path",
-    "exec_dir",
-    "options",
-    "stdout",
-    "assets",
-    "source",
-    "view",
-)
-
-SPECS_META_DDL = """CREATE TABLE IF NOT EXISTS specs_meta (
-  spec_id TEXT PRIMARY KEY,
-  digest TEXT NOT NULL,
-  file_root TEXT NOT NULL,
-  file_path TEXT NOT NULL,
-  exec_dir TEXT NOT NULL,
-  options TEXT,
-  stdout TEXT,
-  assets TEXT,
-  source TEXT NOT NULL,
-  view TEXT NOT NULL
-)"""
-
-SELECTIONS_DDL = """CREATE TABLE IF NOT EXISTS selections (
-  tag TEXT,
-  spec_id TEXT,
-  PRIMARY KEY (tag, spec_id),
-  FOREIGN KEY (spec_id) REFERENCES specs(spec_id) ON DELETE CASCADE
-)"""
+SCHEMA_VERSION = 5
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (
@@ -1581,6 +1504,15 @@ def _journal_mode_for(path: Path) -> str:
     return "WAL"
 
 
+#: The page size of a new database.  Each page is a write of its own, a round trip on a
+#: network filesystem, and a large suite's specs fill tens of thousands of 4 KiB pages.
+PAGE_SIZE = 16384
+#: The page cache of a write transaction, in KiB.  SQLite's default (2 MiB) spills dirty
+#: pages to the file before the commit, a small write each.  It only grows as pages are
+#: touched, and is given back when the transaction ends.
+WRITE_CACHE_KIB = 512 * 1024
+
+
 def _configure_connection(conn: sqlite3.Connection) -> None:
     """Apply durability/integrity pragmas to a freshly opened connection.
 
@@ -1591,6 +1523,9 @@ def _configure_connection(conn: sqlite3.Connection) -> None:
     ``synchronous=NORMAL`` (WAL) / ``FULL`` (rollback journal).
     """
     path = Path(conn.execute("PRAGMA database_list").fetchone()[2] or ".")
+    # Before the journal mode, which writes the header of a new file and so fixes its page
+    # size; a no-op on an existing database.
+    conn.execute(f"PRAGMA page_size = {PAGE_SIZE}")
     requested = _journal_mode_for(path)
     try:
         mode = str(conn.execute(f"PRAGMA journal_mode={requested};").fetchone()[0]).upper()

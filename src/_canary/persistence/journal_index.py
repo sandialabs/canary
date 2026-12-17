@@ -40,13 +40,14 @@ from ..core import jobrecords
 from ..core.jobrecords import Table
 from ..util import journal
 from ..util import logging
+from .database import WRITE_CACHE_KIB
 from .database import _configure_connection
 
 logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 16
+PROJECTION_VERSION = 17
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -74,6 +75,34 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_runs_meta ON job_runs (spec_id, session, attempt) "
     "WHERE meta = 1",
 )
+
+#: Tables kept from fold tables by triggers rather than folded: a spec's dependency edges
+#: from ``specs_meta.deps`` and a tag's members from ``tags.members``.  A tag replaced or
+#: deleted leaves no rows of its old members behind.
+_DERIVED_DDL = (
+    """CREATE TABLE IF NOT EXISTS spec_deps (
+  spec_id TEXT NOT NULL, dep_id TEXT NOT NULL, PRIMARY KEY (spec_id, dep_id)) WITHOUT ROWID""",
+    "CREATE INDEX IF NOT EXISTS ix_spec_deps_dep_id ON spec_deps (dep_id)",
+    """CREATE TABLE IF NOT EXISTS selections (
+  tag TEXT NOT NULL, spec_id TEXT NOT NULL, PRIMARY KEY (tag, spec_id)) WITHOUT ROWID""",
+    "CREATE INDEX IF NOT EXISTS ix_specs_meta_source ON specs_meta (source)",
+    "CREATE INDEX IF NOT EXISTS ix_specs_meta_view ON specs_meta (view)",
+    *(
+        f"CREATE TRIGGER IF NOT EXISTS trg_spec_deps_{event} AFTER {event} ON specs_meta BEGIN "
+        "DELETE FROM spec_deps WHERE spec_id = NEW.spec_id; "  # nosec B608
+        "INSERT OR IGNORE INTO spec_deps (spec_id, dep_id) "
+        "SELECT NEW.spec_id, value FROM json_each(NEW.deps); END"
+        for event in ("INSERT", "UPDATE")
+    ),
+    *(
+        f"CREATE TRIGGER IF NOT EXISTS trg_selections_{event} AFTER {event} ON tags BEGIN "
+        "DELETE FROM selections WHERE tag = NEW.tag; "  # nosec B608
+        "INSERT OR IGNORE INTO selections (tag, spec_id) "
+        "SELECT NEW.tag, value FROM json_each(NEW.members) WHERE NEW.members IS NOT NULL; END"
+        for event in ("INSERT", "UPDATE")
+    ),
+)
+_DERIVED_TABLES = ("spec_deps", "selections")
 
 #: The rows of ``results``, by the same column names, from the index.
 RESULTS_SELECT = """SELECT
@@ -130,8 +159,6 @@ _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, valu
 _MONTHS = "months"
 _SET_META = """INSERT INTO journal_meta (key, value) VALUES (?, ?)
 ON CONFLICT (key) DO UPDATE SET value = excluded.value"""
-#: The page cache of a connection that writes the index, in KiB.
-_CACHE_KIB = 512 * 1024
 #: How much older than the server's clock a month's mtime must be to be recorded: more than
 #: a tick of the clock that sets mtimes, so that no later change leaves the mtime as it was.
 RACY_NS = 1_000_000_000
@@ -163,7 +190,8 @@ def table_ddl(table: Table) -> str:
         f"{c} {_column_type(c)}{' NOT NULL' if c in required else ''}" for c in table.columns
     ]
     columns.append(f"PRIMARY KEY ({', '.join(table.key)})")
-    return f"CREATE TABLE IF NOT EXISTS {table.name} (\n  {', '.join(columns)}) WITHOUT ROWID"
+    suffix = "" if table.rowid else " WITHOUT ROWID"
+    return f"CREATE TABLE IF NOT EXISTS {table.name} (\n  {', '.join(columns)}){suffix}"
 
 
 def upsert_sql(table: Table) -> str:
@@ -230,15 +258,15 @@ def _create_schema(conn: sqlite3.Connection, *, drop: bool) -> None:
     if drop:
         conn.execute("DROP VIEW IF EXISTS job_latest_results")
         conn.execute("DROP VIEW IF EXISTS job_results")
-        for table in jobrecords.TABLES:
-            conn.execute(f"DROP TABLE IF EXISTS {table.name}")
+        for name in (*(table.name for table in jobrecords.TABLES), *_DERIVED_TABLES):
+            conn.execute(f"DROP TABLE IF EXISTS {name}")
         conn.execute("DROP TABLE IF EXISTS journal_watermarks")
     conn.execute(_META_DDL)
     if drop:
         conn.execute("DELETE FROM journal_meta WHERE key = ?", (_MONTHS,))
     for table in jobrecords.TABLES:
         conn.execute(table_ddl(table))
-    for ddl in _SECONDARY_INDEXES:
+    for ddl in (*_SECONDARY_INDEXES, *_DERIVED_DDL):
         conn.execute(ddl)
     conn.execute(_WATERMARKS_DDL)
     conn.execute(_RESULTS_VIEW_DDL)
@@ -291,7 +319,7 @@ class JournalIndex:
             # A transaction whose dirty pages outgrow the cache (2 MiB by default) writes
             # them to the file and its rollback journal before it commits, which on NFS made
             # a reindex 1.6 times slower.  The cache only grows as pages are touched.
-            conn.execute(f"PRAGMA cache_size = -{_CACHE_KIB}")
+            conn.execute(f"PRAGMA cache_size = -{WRITE_CACHE_KIB}")
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 yield conn
@@ -309,6 +337,37 @@ class JournalIndex:
         with self._transaction() as conn:
             result.rebuilt = ensure_schema(conn)
             self._apply(conn, result)
+        self._report(result)
+        return result
+
+    def write_through(self, span: journal.Span, records: list[dict[str, Any]]) -> CatchUp:
+        """Apply *records*, which this process has just written at *span*, without reading
+        them back: a collect of a large suite writes tens of megabytes.
+
+        Done only if nothing in the file before *span* is unapplied, so that moving its
+        watermark past *span* skips no other record; otherwise this is a catch-up.  A reader
+        that applied *span* first changes nothing: upserts are idempotent.
+        """
+        result = CatchUp()
+        key = journal.key(journal.INFLIGHT, span.path)
+        with self._transaction() as conn:
+            result.rebuilt = ensure_schema(conn)
+            row = conn.execute(
+                "SELECT offset FROM journal_watermarks WHERE segment = ?", (key,)
+            ).fetchone()
+            offset = row[0] if row else 0
+            if result.rebuilt or offset not in (span.start, span.end):
+                self._apply(conn, result)
+            elif offset == span.start:
+                fold = jobrecords.Fold()
+                for record in records:
+                    result.records += fold.add(record)
+                result.invalid.extend(fold.invalid)
+                for table in jobrecords.TABLES:
+                    if rows := list(fold.tables[table.name].values()):
+                        conn.executemany(UPSERTS[table.name], rows)
+                conn.execute(_MARK_SQL, (key, span.end, 0))
+                result.segments = 1
         self._report(result)
         return result
 

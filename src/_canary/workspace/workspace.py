@@ -24,7 +24,6 @@ Example:
 """
 
 import contextlib
-import contextvars
 import datetime
 import fnmatch
 import functools
@@ -42,6 +41,7 @@ from .. import config
 from .. import version
 from ..config import config as config_mod
 from ..core.job import Job
+from ..core.jobjournal import OPERATION as _operation
 from ..persistence.database import WorkspaceDatabase
 from ..util import json_helper as json
 from ..util import layout
@@ -69,18 +69,6 @@ logger = logging.get_logger(__name__)
 workspace_log = "canary.log"
 workspace_tombstone_re = re.compile(r"^\.canary\.\d+\.\d+$")
 view_tombstone_re = re.compile(r"^\.canary\.view\..+\.\d+\.\d+$")
-
-#: The operation this code runs in: its journal, its id and the outcome it will record.
-_operation: contextvars.ContextVar[tuple[Path, str, dict[str, Any]] | None] = (
-    contextvars.ContextVar("op", default=None)
-)
-
-
-def current_operation(journal_dir: Path) -> str | None:
-    """The operation of the workspace whose journal is *journal_dir* that this code runs in
-    (:meth:`Workspace.operation`), if any."""
-    current = _operation.get()
-    return current[1] if current is not None and current[0] == journal_dir else None
 
 
 def _display_path(path: str | Path) -> str:

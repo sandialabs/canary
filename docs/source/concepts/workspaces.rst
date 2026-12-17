@@ -117,18 +117,19 @@ Key files and directories:
   ``canary run -w``.  ``canary rm`` removes a workspace of any version.
 
 ``var/lib/journal/``
-  The record of every job's state, measurements and records, one file per process that
-  wrote them.  It is the workspace's history: the database's results are folded from it.
+  The record of every collected spec, tag, job state, measurement and record, one file per
+  process that wrote them.  It is the workspace's history: the whole database is folded
+  from it.
 
 ``var/lib/workspace.sqlite3``
-  The SQLite database storing persistent ``canary`` data: job specifications
-  (``specs`` table), execution results (the ``results`` view, an index of the journal
-  that ``canary`` rebuilds when it needs to), tagged selections (``selections`` table),
-  dependency relationships (``spec_deps`` table), and the fields of each stored spec that
-  are read without loading it, such as its file, directory and options (``specs_meta``
-  table).  Use ``canary`` commands to query or modify this data — do not
-  edit the file directly.  ``canary reindex`` rebuilds the results from the journal, and
-  ``canary verify`` checks the journal, the index and each session's seal.
+  The SQLite database, an index of the journal: job specifications (``specs`` table),
+  execution results (the ``results`` view), tags (``tags``, and their members in
+  ``selections``), dependency relationships (``spec_deps`` table), and the fields of each
+  stored spec that are read without loading it, such as its file, directory and options
+  (``specs_meta`` table).  Use ``canary`` commands to query or modify this data — do not
+  edit the file directly.  ``canary reindex`` rebuilds the whole database from the
+  journal, even after the file is deleted, and ``canary verify`` checks the journal, the
+  index and each session's seal.
 
 ``var/cache/``
   Per-job timing history files used for adaptive scheduling and runtime estimation

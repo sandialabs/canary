@@ -60,8 +60,12 @@ SESSION_STATE = "session.state"
 SESSION_SEAL = "session.seal"
 OP_BEGIN = "op.begin"
 OP_END = "op.end"
+SPEC = "spec"
+TAG = "tag"
 KINDS = frozenset(
     (
+        SPEC,
+        TAG,
         DEFINITION,
         JOB_CREATED,
         JOB_STATE,
@@ -114,6 +118,9 @@ class Table:
     key: tuple[str, ...]
     rule: str
     version: tuple[str, ...] = ()
+    #: Whether the table keeps SQLite's rowid: rows of kilobytes, as a spec's blob, are
+    #: slow in a ``WITHOUT ROWID`` table.
+    rowid: bool = False
 
     def key_of(self, row: tuple) -> tuple:
         return tuple(row[self.columns.index(c)] for c in self.key)
@@ -231,6 +238,43 @@ OPERATIONS = Table(
     rule="max",
     version=("rank", "t", "rid"),
 )
+#: The columns of ``specs_meta`` that a ``spec`` record carries, read without loading the
+#: blob; ``options`` and ``assets`` are JSON.
+SPEC_FIELDS = (
+    "digest",
+    "file_root",
+    "file_path",
+    "exec_dir",
+    "options",
+    "stdout",
+    "assets",
+    "source",
+    "view",
+)
+# The blob is the last column: ``WorkspaceDatabase`` reads it as a row's last field.
+SPECS = Table(
+    "specs",
+    ("spec_id", "t", "rid", "data"),
+    key=("spec_id",),
+    rule="max",
+    version=("t", "rid"),
+    rowid=True,
+)
+SPECS_META = Table(
+    "specs_meta",
+    ("spec_id", "t", "rid", *SPEC_FIELDS, "deps"),
+    key=("spec_id",),
+    rule="max",
+    version=("t", "rid"),
+)
+#: A tag's members (a JSON array of spec ids, ``NULL`` once deleted) and how it was made.
+TAGS = Table(
+    "tags",
+    ("tag", "t", "rid", "members", "payload"),
+    key=("tag",),
+    rule="max",
+    version=("t", "rid"),
+)
 _MEASUREMENT_ORDER = tuple(MEASUREMENTS.columns.index(c) for c in ("replace", "t", "rid"))
 TABLES: tuple[Table, ...] = (
     DEFINITIONS,
@@ -244,6 +288,9 @@ TABLES: tuple[Table, ...] = (
     SESSION_LATEST,
     SESSION_SEALS,
     OPERATIONS,
+    SPECS,
+    SPECS_META,
+    TAGS,
 )
 
 
@@ -410,6 +457,29 @@ def op_record(kind: str, op: str, **payload: Any) -> dict[str, Any]:
     return make_record(kind, payload, op=op)
 
 
+def spec_record(op: str, spec_id: str, data: str, deps: list[str], **fields: Any) -> dict:
+    """A ``spec`` record: the spec *spec_id* as stored, its blob *data* (text, so that the
+    row folded from the record is the text written), the ids of its dependencies and the
+    :data:`SPEC_FIELDS`."""
+    unknown = set(fields) ^ set(SPEC_FIELDS)
+    if unknown:
+        raise TypeError(f"a spec record needs exactly the fields {SPEC_FIELDS}: {unknown}")
+    return make_record(SPEC, {"id": spec_id, "data": data, "deps": deps, **fields}, op=op)
+
+
+def tag_record(
+    op: str, tag: str, members: list[str] | None, meta: dict[str, Any] | None = None
+) -> dict:
+    """A ``tag`` record: *tag* is now *members*, sorted, and *meta* says how they were
+    chosen; ``None`` deletes the tag."""
+    payload = {
+        "tag": tag,
+        "members": None if members is None else sorted(members),
+        "meta": meta or {},
+    }
+    return make_record(TAG, payload, op=op)
+
+
 def unknown_label(record: dict[str, Any]) -> str:
     kind, v, payload = record.get("kind"), record.get("v"), record.get("payload")
     if v == RECORD_VERSION and kind in KINDS and isinstance(payload, dict):
@@ -490,6 +560,10 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         return [(SESSION_SEALS, (session, t, rid, value))]
     if kind in (OP_BEGIN, OP_END):
         return [(OPERATIONS, _op_row(record, rid, t, payload))]
+    if kind == SPEC:
+        return _spec_rows(record, rid, t, payload)
+    if kind == TAG:
+        return [(TAGS, _tag_row(record, rid, t, payload))]
 
     job, session, attempt = record.get("job"), record.get("session"), record.get("attempt")
     if not (isinstance(job, str) and bool(job)):
@@ -615,6 +689,29 @@ def _session_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple
         dumps(payload),
     )
     return [(SESSION_LATEST, row)]
+
+
+def _spec_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple[Table, tuple]]:
+    spec_id, data, deps = payload.get("id"), payload.get("data"), payload.get("deps")
+    if not (isinstance(spec_id, str) and spec_id and isinstance(data, str)):
+        raise _invalid(record, "a spec needs an id and its data as text")
+    if not (isinstance(deps, list) and all(isinstance(d, str) for d in deps)):
+        raise _invalid(record, "deps must be a list of spec ids")
+    fields = [_optional_text(record, payload, name) for name in SPEC_FIELDS]
+    return [(SPECS, (spec_id, t, rid, data)), (SPECS_META, (spec_id, t, rid, *fields, dumps(deps)))]
+
+
+def _tag_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
+    tag, members, meta = payload.get("tag"), payload.get("members"), payload.get("meta", {})
+    if not (isinstance(tag, str) and tag):
+        raise _invalid(record, "tag must be non-empty text")
+    if not (
+        members is None or isinstance(members, list) and all(isinstance(m, str) for m in members)
+    ):
+        raise _invalid(record, "members must be a list of spec ids or null")
+    if not isinstance(meta, dict):
+        raise _invalid(record, "meta must be an object")
+    return (tag, t, rid, None if members is None else dumps(members), dumps(meta))
 
 
 def _op_row(record: dict, rid: str, t: float, payload: dict) -> tuple:

@@ -84,6 +84,7 @@ directory of the same name: write ./name for the path.
 
     def execute(self, args: "argparse.Namespace") -> int:
         from .. import app
+        from ..workspace.workspace import Workspace
         from .options import from_namespace
 
         if args.tag is None:
@@ -95,9 +96,16 @@ directory of the same name: write ./name for the path.
         elif args.move_tag:
             app.rename_selection(args.move_tag, args.tag)
         else:
+            existed = Workspace.load().is_tag(args.tag)
             specs = app.select(from_namespace(app.SelectOptions, args))
             if not specs:
-                logger.warning(f"No tests in the workspace match; '{args.tag}' was not created")
+                if existed:
+                    logger.warning(
+                        f"No tests in the workspace match; '{args.tag}' was left unchanged "
+                        f"(remove it with 'canary tag -d {args.tag}')"
+                    )
+                else:
+                    logger.warning(f"No tests in the workspace match; '{args.tag}' was not created")
                 return 1
             logger.info(f"To run these tests execute '[bold]canary run {args.tag}[/]'")
         return 0

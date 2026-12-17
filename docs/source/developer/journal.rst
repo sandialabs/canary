@@ -7,8 +7,10 @@
 The journal and its index
 =========================
 
-The journal is an append-only record of what happened to each job.  Its index is a set of
-SQLite tables folded from it, which can always be rebuilt from the journal.  Canary reads job
+The journal is an append-only record of what happened to each job, and of the specs and
+tags the workspace stores.  Its index is the whole database: SQLite tables folded from the
+journal, and tables kept from those by triggers, so deleting ``workspace.sqlite3`` and
+running ``canary reindex`` gives back the same workspace.  Canary reads job
 state from the index (see `Readers`_); ``results`` is a view of it.  Runs still write
 ``testcase.lock`` beside the journal, and a process that waits on a running job folds the
 job's files in ``inflight/``, or reads the lock once they are gone (``Job.refresh()``).
@@ -97,11 +99,40 @@ another is part of the first.
 for ``run``, ``collect`` and ``tag`` (or ``select``), the ``request``: the options the
 command was given, with the paths it scans resolved (``scanpaths``, ``from_root``), and for
 ``tag`` the ``action`` (``create``, ``rename`` or ``delete``).  Options a plugin adds are in
-the command line only.  These are what would be needed to do the operation again.  A tag
-names the operation that made it (``op`` in its selection record), and a bare ``canary tag``
-shows that operation's command line.  ``run`` collects its pathspec inside its operation, so the specs and the
-selection it stores belong to it.  ``op.end`` repeats the begin and adds the outcome, and for
-``collect`` the number of ``specs`` it stored.
+the command line only.  The request says why the workspace changed, not what changed:
+doing it again would not give the same specs, which depend on the files on disk, the
+plugins and what was stored before.  What changed is in the ``spec`` and ``tag`` records
+the operation writes (below).  A tag names the operation that made it (``op`` in its
+record), and a bare ``canary tag`` shows that operation's command line.  ``run`` collects
+its pathspec inside its operation, so the specs and the tag it stores belong to it.
+``op.end`` repeats the begin and adds the outcome, and for ``collect`` the number of
+``specs`` it stored.
+
+Specs and tags
+--------------
+
+``WorkspaceDatabase.put_specs`` journals a ``spec`` record for each spec whose blob's digest
+differs from the stored one, so collecting an unchanged suite writes nothing.  A spec is
+never deleted: one whose file is gone is masked, which is a new record.  ``put_selection``,
+``rename_selection`` and ``delete_selection`` journal ``tag`` records; a rename is the old
+name deleted and the new one given its members and its ``meta``.  A tag may have no specs;
+``canary tag`` stores none when nothing matches.  The records go in the file of the current operation, or outside one (the
+database used directly) in a shard of their own, ``<time>@store``, closed at once.
+
+A collect of a large suite writes tens of thousands of records, so they are written with
+one ``write()`` (``JournalWriter.extend``): one per record took seconds on a network
+filesystem.  They are then written through to the index
+(:meth:`~_canary.persistence.journal_index.JournalIndex.write_through`): folded from the
+records in memory and upserted, and the watermark of the file moved past them, in one
+transaction, without reading them back.  That is done only when the watermark stands where
+the records start, so that moving it skips nothing; otherwise the index catches up.  A store
+the journal refuses raises, and the operation fails: a change only the index held would be
+lost by the next reindex.
+
+A write transaction raises SQLite's page cache to 512 MiB, given back when it ends: the
+default 2 MiB spills dirty pages to the file before the commit, a small write each, and a
+database is created with 16 KiB pages for the same reason.  On a slow filesystem storing
+27k specs took 12.6 s with the defaults and 1.3 s with both.
 
 A session prepared in an operation names it as ``op`` in its ``session.created``.  A session
 a batch launched names its parent job instead, so every session leads back to an
@@ -288,6 +319,14 @@ defines the kinds and a function that builds each:
      - ``command``, ``argv``, ``environment``, ``started_on``; an end adds
        ``finished_on``, ``returncode`` and ``error``.  The envelope has ``op`` in place of
        ``session``, and the writer files the record under it.
+   * - ``spec``
+     - A stored spec: ``id``, ``data`` (its blob as text), ``deps`` (the ids it depends
+       on) and the fields read without the blob (``digest``, ``file_root``,
+       ``file_path``, ``exec_dir``, ``options``, ``stdout``, ``assets``, ``source``,
+       ``view``).  Filed under the operation that stored it (``op``).
+   * - ``tag``
+     - ``tag``, ``members`` (its spec ids, sorted, or ``null`` once deleted) and ``meta``
+       (how they were chosen, with the ``op`` that chose them).  Filed under ``op``.
 
 A reader skips records of another ``v`` or of a kind it does not know, and reports them.
 
@@ -313,6 +352,12 @@ key, the table's rule decides which is kept, looking only at the two rows:
    wrongly taken for dead still ends as itself.
 ``max`` (``session_seals``)
    The latest seal (by ``t``, then id) is the session's.
+``max`` (``specs``, ``specs_meta``, ``tags``)
+   The latest record of a spec or a tag (by ``t``, then id) is the one kept.  ``spec_deps``
+   is kept from ``specs_meta.deps`` and ``selections`` from ``tags.members`` by triggers,
+   so a spec's old edges and a tag's old members leave no rows behind.  Two hosts with
+   skewed clocks storing one tag at once could resolve the wrong way; tagging one name from
+   two machines at the same moment is not a workflow canary supports.
 ``max`` (``operations``)
    The version is ``(rank, t, id)``, where ``op.end`` has rank 1 and ``op.begin`` 0: an end
    outranks the begin whatever the clocks.  An end repeats the begin's payload, so the

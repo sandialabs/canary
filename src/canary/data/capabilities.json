@@ -61,7 +61,7 @@
           },
           {
             "name": "persistence",
-            "description": "An append-only journal holds job and session state; the SQLite index is folded from it and rebuilt by canary reindex, and testcase.lock and session.lock are rendered from it. Artifacts and logs are the jobs' own files."
+            "description": "An append-only journal holds collected specs, tags, and job and session state; the whole SQLite database is folded from it and rebuilt by canary reindex, and testcase.lock and session.lock are rendered from it. Artifacts and logs are the jobs' own files."
           }
         ],
         "important_distinction": "Canary core does not parse every supported job-definition format. Generators own input formats; Canary core owns execution of Jobs."
@@ -513,12 +513,12 @@
             "SELECT ...": "Execute a read-only SQL SELECT and return JSON rows."
           },
           "tables": {
-            "specs": "(spec_id, data) \u2014 full serialised JobSpec blobs.",
-            "specs_meta": "(spec_id, digest, file_root, file_path, exec_dir, options, stdout, assets, source, view) \u2014 what is read of a stored spec without loading its blob; digest is that of the blob.",
-            "spec_deps": "(spec_id, dep_id) \u2014 dependency edges.",
+            "specs": "(spec_id, t, rid, data) \u2014 full serialised JobSpec blobs, folded from the journal's spec records.",
+            "specs_meta": "(spec_id, t, rid, digest, file_root, file_path, exec_dir, options, stdout, assets, source, view, deps) \u2014 what is read of a stored spec without loading its blob; digest is that of the blob, deps a JSON array of dependency ids.",
+            "spec_deps": "(spec_id, dep_id) \u2014 dependency edges, kept from specs_meta.deps.",
             "results": "(spec_id, spec_name, spec_fullname, file_root, file_path, session, workspace, job_state, status_category, status_outcome, status_reason, status_code, timekeeper, measurements)",
-            "selections": "(tag, spec_id) \u2014 named tag sets.",
-            "selection_meta": "(tag, data) \u2014 tag creation metadata."
+            "selections": "(tag, spec_id) \u2014 named tag sets, kept from tags.members.",
+            "tags": "(tag, t, rid, members, payload) \u2014 each tag's latest record: members a JSON array of spec ids (NULL once deleted), payload how it was made; t is when."
           },
           "examples": [
             "canary query db stats",

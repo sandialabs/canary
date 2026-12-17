@@ -98,8 +98,16 @@ def test_tag_names_lists_renames_and_deletes(suite):
 
 def test_tag_only_chooses_among_the_workspace_s_tests(suite):
     canary_cmd("collect", "-k", "slow", "t")
-    canary_cmd("tag", "-k", "fast", "none", returns=1)
+    cp = canary_cmd("tag", "-k", "fast", "none", returns=1)
+    assert "'none' was not created" in cp.stderr + cp.stdout
     assert tag_counts(suite) == {}
+    canary_cmd("tag", "slow")
+    cp = canary_cmd("tag", "-f", "-k", "fast", "slow", returns=1)
+    assert (
+        "'slow' was left unchanged (remove it with 'canary tag -d slow')" in cp.stderr + cp.stdout
+    )
+    assert tag_counts(suite) == {"slow": 3}
+    canary_cmd("tag", "-d", "slow")
     cp = canary_cmd("tag", "-m", "nope", "other", returns=3)
     assert "No selection for tag 'nope' found" in cp.stderr
 

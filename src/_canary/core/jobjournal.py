@@ -21,6 +21,7 @@ Writing the journal never fails a job: an error is logged and the job goes on.
 
 import atexit
 import contextlib
+import contextvars
 import hashlib
 import json as rawjson
 import os
@@ -49,6 +50,19 @@ if TYPE_CHECKING:
 logger = logging.get_logger(__name__)
 
 JOURNAL_ENV = "CANARY_JOURNAL"
+
+#: The workspace operation this code runs in (``Workspace.operation``): its journal, its
+#: name and the outcome it will record.
+OPERATION: contextvars.ContextVar[tuple[Path, str, dict[str, Any]] | None] = contextvars.ContextVar(
+    "op", default=None
+)
+
+
+def current_operation(journal_dir: Path) -> str | None:
+    """The operation of the workspace whose journal is *journal_dir* that this code runs in,
+    if any."""
+    current = OPERATION.get()
+    return current[1] if current is not None and current[0] == journal_dir else None
 
 
 _authority: int | None = None
@@ -318,11 +332,17 @@ def append(out: JournalWriter | None, records: list[dict[str, Any]]) -> None:
         with _lock:
             if out is None:
                 return
-            for record in records:
-                out.append(record)
+            out.extend(records, sync=False)
             out.sync()
     except Exception:
         logger.warning("Failed to write %d record(s) to the journal", len(records), exc_info=True)
+
+
+def extend(out: JournalWriter, records: list[dict[str, Any]]) -> list[journal.Span]:
+    """Append *records* with *out*, synced, and return where they went; unlike
+    :func:`append`, an error is raised."""
+    with _lock:
+        return out.extend(records)
 
 
 def reconciled_state(

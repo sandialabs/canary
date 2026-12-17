@@ -74,6 +74,8 @@ class SpecSelector:
             owners=owners,
             regex=regex,
         )
+        if not specs:
+            return specs
         self.db.put_selection(
             tag,
             specs,
@@ -157,6 +159,8 @@ class SpecSelector:
             owners=owners,
             regex=regex,
         )
+        if not specs:
+            return specs
         self.db.put_selection(
             tag,
             specs,
@@ -204,8 +208,8 @@ class SpecSelector:
     def _made_by(self) -> dict[str, str]:
         """``{"op": ...}``, the workspace operation (``canary log``) making a tag, if any:
         its journal record holds the command line and working directory that made it."""
+        from ..core.jobjournal import current_operation
         from ..util import layout
-        from ..workspace.workspace import current_operation
 
         op = current_operation(self.root / layout.JOURNAL)
         return {"op": op} if op else {}

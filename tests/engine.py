@@ -14,13 +14,13 @@ from _canary.core import jobjournal
 from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import Job
 from _canary.core.job import JobPhase
+from _canary.core.jobjournal import current_operation
 from _canary.core.jobspec import JobSpec
 from _canary.engine.engine import Engine
 from _canary.util import journal
 from _canary.util.filesystem import working_dir
 from _canary.workspace.session import Session
 from _canary.workspace.workspace import Workspace
-from _canary.workspace.workspace import current_operation
 
 PASSING = """\
 import sys

@@ -32,6 +32,7 @@ from ..core import jobjournal
 from ..core import rules
 from ..core.job import JOB_ID_ENV
 from ..core.job import Job
+from ..core.jobjournal import current_operation
 from ..execution.context import ExecutionContext
 from ..execution.runtest import Runner
 from ..execution.runtest import canary_runtests
@@ -45,7 +46,6 @@ from ..workspace.session import Session
 from ..workspace.session import new_session_name
 from ..workspace.view import ViewManager
 from ..workspace.view import ViewSettings
-from ..workspace.workspace import current_operation
 from . import rerun
 from . import selector as select
 from .collection import collect_specs
@@ -215,7 +215,7 @@ class Engine:
 
         specs = self.collect(scanpaths, on_options, parsing_policy, choose=choose)
         logger.trace(f"create_selection: kept {len(specs)} spec(s), tag={tag}")
-        if tag is not None:
+        if tag is not None and specs:
             self.selector.save_selection(
                 tag,
                 specs,

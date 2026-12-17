@@ -139,6 +139,14 @@ def key(state: str, path: Path) -> str:
     return f"{session}/{name}"
 
 
+class Span(NamedTuple):
+    """Where a write put its records: bytes ``start`` to ``end`` of the file at ``path``."""
+
+    path: Path
+    start: int
+    end: int
+
+
 @dataclasses.dataclass
 class _Open:
     fd: int
@@ -187,12 +195,35 @@ class JournalWriter:
             raise ValueError(f"a journal record needs a session or an op, not {session!r}")
         entry = self._open(session)
         record = {**record, "w": entry.path.name[: -len(SUFFIX)]}
-        view = memoryview((dumps(record) + "\n").encode("utf-8"))
+        self._write(entry, (dumps(record) + "\n").encode("utf-8"), 1, sync)
+
+    def extend(self, records: list[dict[str, Any]], *, sync: bool = True) -> list[Span]:
+        """Append *records*, with one ``write()`` per file: a write is a round trip to the
+        server on a network filesystem, and tens of thousands of them took seconds.
+        Returns where each file's records went, in the order of their first record."""
+        lines: dict[str, list[str]] = {}
+        for record in records:
+            session = record.get("session") or record.get("op")
+            if not valid_session(session):
+                raise ValueError(f"a journal record needs a session or an op, not {session!r}")
+            writer = self._open(session).path.name[: -len(SUFFIX)]
+            lines.setdefault(session, []).append(dumps({**record, "w": writer}))
+        spans = []
+        for session, text in lines.items():
+            entry = self._files[session]
+            data = ("\n".join(text) + "\n").encode("utf-8")
+            start = os.lseek(entry.fd, 0, os.SEEK_END)
+            self._write(entry, data, len(text), sync)
+            spans.append(Span(entry.path, start, start + len(data)))
+        return spans
+
+    def _write(self, entry: _Open, data: bytes, count: int, sync: bool) -> None:
+        view = memoryview(data)
         while view:
             # A short write is possible only on errors such as a full disk; the rest of
             # the line still follows it, since no other process writes this file.
             view = view[os.write(entry.fd, view) :]
-        entry.unsynced += 1
+        entry.unsynced += count
         if sync or entry.unsynced >= self.fsync_every:
             os.fsync(entry.fd)
             entry.unsynced = 0
