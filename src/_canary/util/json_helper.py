@@ -9,6 +9,7 @@ objects), ``object_hook`` for deserialization, and higher-level helpers
 ``safesave``/``safeload`` for atomic file I/O and race-condition resilience.
 """
 
+import functools
 import importlib
 import json
 import json.decoder
@@ -71,6 +72,7 @@ _RENAMED_TYPES = {
 }
 
 
+@functools.cache
 def _load_class(class_spec: str) -> Any:
     """Import and return a class given a ``module::QualName`` specifier."""
     class_spec = _RENAMED_TYPES.get(class_spec, class_spec)

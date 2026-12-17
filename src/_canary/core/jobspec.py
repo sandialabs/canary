@@ -236,16 +236,17 @@ def validate_parameters(parameters: dict[str, Any], *, family: str | None = None
 
 def validate_relative_path(what: str, path: "Path | str", *, family: str | None = None) -> Path:
     """Ensure *path* is a relative path that stays within its parent directory."""
-    p = Path(path)
+    p = path if isinstance(path, Path) else Path(path)
     where = f" (test {family!r})" if family else ""
     text = str(path)
     if p.is_absolute() or text.startswith(("/", "\\")) or (len(text) > 1 and text[1] == ":"):
         raise UnsafeParameterError(f"Invalid {what} {text!r}{where}: must be a relative path")
-    if ".." in p.parts or ".." in Path(text.replace("\\", "/")).parts:
+    parts = p.parts
+    if ".." in parts or ("\\" in text and ".." in Path(text.replace("\\", "/")).parts):
         raise UnsafeParameterError(f"Invalid {what} {text!r}{where}: '..' is not allowed")
     if _UNSAFE_CHARS.search(text.replace("/", "")):
         raise UnsafeParameterError(f"Invalid {what} {text!r}{where}: contains control characters")
-    if p.parts in ((), (".",)):
+    if parts in ((), (".",)):
         raise UnsafeParameterError(f"Invalid {what} {text!r}{where}: must not be empty")
     return p
 
