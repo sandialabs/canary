@@ -108,6 +108,9 @@
     "dependencies/result/willfail": {
       "outcome": "FAILED"
     },
+    "environment/source": {
+      "outcome": "SUCCESS"
+    },
     "expected_status/xdiff": {
       "outcome": "XDIFF"
     },
@@ -122,6 +125,9 @@
     },
     "expected_status/xfail-fail": {
       "outcome": "FAILED"
+    },
+    "measurements/annotate": {
+      "outcome": "SUCCESS"
     },
     "measurements/measurements": {
       "outcome": "SUCCESS"

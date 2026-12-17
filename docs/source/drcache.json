@@ -180,6 +180,12 @@
       "schema": 2,
       "transcript": "$ canary status\n\u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510\n\u2502 ID       \u2502 Name     \u2502 Status           \u2502 Duration \u2502 Details                                                          \u2502\n\u251c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2524\n\u2502 03d69c9  \u2502 pass     \u2502 PASS (SUCCESS)   \u2502 0.61     \u2502                                                                  \u2502\n\u2502 e15344c  \u2502 skip     \u2502 NOTRUN (SKIPPED) \u2502 0.69     \u2502 This test is intentionally skipped by raising canary.TestSkipped \u2502\n\u2502 f3116cf  \u2502 diff     \u2502 FAIL (DIFFED)    \u2502 0.69     \u2502 This test intentionally diffs                                    \u2502\n\u2502 81bc238  \u2502 fail     \u2502 FAIL (FAILED)    \u2502 0.69     \u2502 This test fails by raising canary.TestFailed                     \u2502\n\u2502 36dc544  \u2502 timeout  \u2502 FAIL (TIMEOUT)   \u2502 2.09     \u2502 Test exceeded timeout of 2.0 s                                   \u2502\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n5 jobs: 1 passed, 1 failed, 1 diffed, 1 timeout, 1 skipped"
     },
+    "6251462b0212935e73d4108f7c801a52a4e86e45e9d320175475b857ceca88e9": {
+      "docname": "running/gpus",
+      "execution_model": "temp-shell-json-v3",
+      "schema": 2,
+      "transcript": "$ canary query job gpus.gpus=1 measurements.gpu_ids\n[\n  \"2\"\n]\n\n$ canary query job gpus.gpus=2 measurements.gpu_ids\n[\n  \"0\",\n  \"1\"\n]"
+    },
     "6322c014f4dfba4e5939aa2835c5fe2efc80a849240b4cf0a9f6fcc4fddb49f0": {
       "docname": "running/run",
       "execution_model": "temp-shell-json-v3",
@@ -209,6 +215,12 @@
       "execution_model": "temp-shell-json-v3",
       "schema": 2,
       "transcript": "$ canary describe parameterize/parameterize1.pyt\n--- parameterize1 ------------\nFile: /home/user/examples/parameterize/parameterize1.pyt\nKeywords: parameterize\n2 test specs using on_options=:\n\u251c\u2500\u2500 parameterize1.a=1\n\u2514\u2500\u2500 parameterize1.a=4"
+    },
+    "7295ec50b5b767f1470eb2ed59a4c5574b7f570c34c9aba62cd39014990df374": {
+      "docname": "concepts/resources",
+      "execution_model": "temp-shell-json-v3",
+      "schema": 2,
+      "transcript": "$ canary query job nodes measurements.cpus\n8"
     },
     "72cd6305f87aa557f58a3de475204fe6f4a70a631428d2291f89b00286e01a41": {
       "docname": "writing/parameterize",
@@ -539,6 +551,12 @@
       "execution_model": "temp-shell-json-v3",
       "schema": 2,
       "transcript": "$ canary tree ./TestResults/\nTestResults\n\u2514\u2500\u2500 first\n    \u251c\u2500\u2500 canary-out.txt\n    \u251c\u2500\u2500 env.json\n    \u251c\u2500\u2500 first.pyt\n    \u2514\u2500\u2500 testcase.lock"
+    },
+    "ed49526a94d8ca295404d2c2aa0543e85fbfedc56aeb87dd23a93126e562753e": {
+      "docname": "results/measurements",
+      "execution_model": "temp-shell-json-v3",
+      "schema": 2,
+      "transcript": "$ canary query job annotate measurements.max_stress\n412.5\n\n$ canary query job annotate records\n[\n  {\n    \"id\": \"4b09d419098941139daf91031b583a51\",\n    \"author\": \"user\",\n    \"date\": \"2026-12-17T10:30:32-07:00\",\n    \"kind\": \"software\",\n    \"record\": {\n      \"name\": \"my_fe_solver\",\n      \"version\": \"2026.2\"\n    }\n  },\n  {\n    \"id\": \"81ddb0ee25254dbeab02a68d99cd7085\",\n    \"author\": \"solver-wrapper\",\n    \"date\": \"2026-12-17T10:30:35-07:00\",\n    \"kind\": \"note\",\n    \"record\": {\n      \"text\": \"converged in 17 iterations\"\n    }\n  }\n]"
     },
     "f0350304fef3e37131e179142d4cbfdbd0a2d49d64c5a04de1af5517ffc9bf94": {
       "docname": "running/finding-tests",

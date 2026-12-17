@@ -231,6 +231,15 @@ job's name.  Canary schedules jobs against the resource pool described in
 :doc:`/concepts/resources`, and the job reads what it was given from
 ``instance.cpu_ids`` and ``instance.gpu_ids``.
 
+A job that runs an MPI program starts it with as many ranks as it was given CPUs.
+Canary does not wrap the program in ``mpiexec``; the test does, and finds the
+launcher itself.  This test is skipped where MPI is not installed, and is off unless
+the run turns it on with ``-o mpi``:
+
+.. literalinclude:: /examples/resources/mpi.pyt
+   :language: python
+   :lines: 5-
+
 :func:`~canary_pyt.directives.exclusive` keeps a job from running alongside any
 other job.
 

@@ -82,6 +82,17 @@ that job's run from any directory the job has moved to.
    canary annotate -r note text="refined mesh at fillet" --author Claude
    canary annotate -r file '{"path": "out.exo", "bytes": 1024}'
 
+For example, this wrapper records the solver's version, two of its results and a note:
+
+.. literalinclude:: /examples/measurements/annotate.sh
+   :language: sh
+
+A ``.pyt`` file runs it as a job.  After the run, the values are saved with the job:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./measurements/annotate.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary query job annotate measurements.max_stress", "cwd": "examples"}, {"args": "canary query job annotate records", "cwd": "examples"}]
+
 ``-m NAME=VALUE`` adds a measurement.  The value is parsed as JSON and kept as a string
 if it is not JSON.  ``-r KIND`` adds a record, with fields given as ``KEY=VALUE`` (always
 strings, so ``version=2026.10`` stays ``"2026.10"``) or as one JSON object when you need

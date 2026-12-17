@@ -83,6 +83,22 @@ job's directory, where the test runs, so copy or link the file there or give the
 path.  A script that takes longer than ``CANARY_RCFILE_TIMEOUT`` seconds (default
 ``300``) fails the job.
 
+An example
+----------
+
+This setup script exports the variables a solver needs:
+
+.. literalinclude:: /examples/environment/setup-env.sh
+   :language: sh
+
+The test sources it with the directive, so the variables are set when its body starts,
+and again for one block with ``canary.shell.source``, which restores the environment
+afterwards:
+
+.. literalinclude:: /examples/environment/source.pyt
+   :language: python
+   :lines: 5-
+
 When the environment applies
 ----------------------------
 

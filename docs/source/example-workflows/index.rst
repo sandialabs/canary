@@ -65,8 +65,13 @@ Each directory's tests carry a topic keyword, so one topic runs on its own, for 
      - Updating baseline files from a run.  See :doc:`/writing/rebaseline`.
    * - ``resources/``
      - ``resources``
-     - Requesting CPUs and GPUs, and running a job alone.
-       See :doc:`/concepts/resources`.
+     - Requesting CPUs, GPUs and nodes, running an MPI program, and running a job
+       alone.  The GPU, node and MPI tests are off unless turned on with ``-o gpus``,
+       ``-o nodes`` or ``-o mpi``.  See :doc:`/concepts/resources` and
+       :doc:`/running/gpus`.
+   * - ``environment/``
+     - ``environment``
+     - Sourcing a setup script for a job.  See :doc:`/writing/environment`.
    * - ``measurements/``
      - ``measurements``
      - Recording measurements from a job and querying them.
@@ -75,6 +80,10 @@ Each directory's tests carry a topic keyword, so one topic runs on its own, for 
      - ``canaryconf``
      - A study whose measurements come from a ``canaryconf.py`` hook.
        See :doc:`/automation/extending/customization`.
+   * - ``analysis/``
+     - ``analysis``
+     - An analysis study: records, measurements and a conclusion from hooks in a
+       ``canaryconf.py``.  See :doc:`/start/tutorial/analysis`.
    * - ``ctest/``
      - ``ctest``
      - A CTest suite run by Canary.  See :doc:`/integrations/cmake/index`.
@@ -83,5 +92,5 @@ Each directory's tests carry a topic keyword, so one topic runs on its own, for 
      - ``.vvt`` tests.  See :doc:`/integrations/vvtest/index`.
    * - ``plugins/``
      -
-     - Plugins loaded with ``canary -p``: commands, a report, a session hook, and a
-       test generator.  See :doc:`/automation/extending/index`.
+     - Plugins loaded with ``canary -p``: commands, a report, a session hook, CDash
+       labels, and a test generator.  See :doc:`/automation/extending/index`.

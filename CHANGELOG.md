@@ -19,6 +19,19 @@ Breaking changes:
 
 Other changes:
 
+- **New examples for documented features**, each run by the page that describes it:
+  - `resources/gpus.pyt`, in "Running jobs on GPUs", runs against a declared pool
+    (`canary -r gpus=4 run -o gpus`) and records the GPUs it was given.
+  - `resources/nodes.pyt` (`-r nodes=2 run -o nodes`) records the CPUs a two-node job
+    gets.
+  - `resources/mpi.pyt` (`run -o mpi`) starts one MPI rank per CPU, and is skipped where
+    neither `mpiexec` nor `mpirun` is on `PATH`.
+  - `environment/source.pyt` sources a setup script with the `source` directive and
+    with `canary.shell.source`.
+  - `measurements/annotate.pyt` runs a shell wrapper that records a measurement, a
+    `software` record and a note with `canary annotate`.
+  - The GPU, node and MPI tests are off unless their `-o` option is given, so a plain
+    `canary run ./examples` skips them.
 - **The tutorial teaches analysis with hooks instead of writing a generator.**  Its
   last chapter, "Analyzing results with hooks", runs `examples/analysis`.  Its
   `canaryconf.py` records the problem and its provenance in `canary_runteststart`,

@@ -98,6 +98,18 @@ A job asks for one CPU unless its ``cpus`` parameter says otherwise. A
 ``nodes`` parameter asks for that many whole nodes, and the job's other
 resource counts are then per node.
 
+A job that asks for whole nodes is given every CPU on them.  This test asks for two
+nodes and records how many CPUs it got; it is off unless the run turns it on with
+``-o nodes``:
+
+.. literalinclude:: /examples/resources/nodes.pyt
+   :language: python
+   :pyobject: test
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary -r nodes=2 -r cpus=4 run -o nodes ./resources/nodes.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary query job nodes measurements.cpus", "cwd": "examples"}]
+
 A parameter that does not name a resource type in the pool is an ordinary
 parameter. To make ``fpgas`` a resource, so that jobs asking for them do not
 run on a machine without any, declare it, with a count of 0 if need be:

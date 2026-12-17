@@ -51,6 +51,17 @@ This is enough to schedule GPU jobs.  The jobs see ``CANARY_GPU_IDS``, the IDs o
 GPUs they were given, but Canary does not set the vendor variables, because it does
 not know which vendor's GPUs they are.
 
+This test asks for one GPU and then two, checks that ``CANARY_GPU_IDS`` names the GPUs
+it was given, and records them.  It is off unless the run turns it on with ``-o gpus``:
+
+.. literalinclude:: /examples/resources/gpus.pyt
+   :language: python
+   :lines: 5-
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary -r gpus=4 run -o gpus ./resources/gpus.pyt", "cwd": "examples"}]
+   :script: [{"args": "canary query job gpus.gpus=1 measurements.gpu_ids", "cwd": "examples"}, {"args": "canary query job gpus.gpus=2 measurements.gpu_ids", "cwd": "examples"}]
+
 Discovering GPUs
 ----------------
 
