@@ -484,6 +484,26 @@ def test_schema_reports_table_definitions(db: WorkspaceDatabase):
     assert schema["specs"].strip().upper().startswith("CREATE TABLE")
 
 
+def test_a_result_read_back_names_the_attempt_it_was_saved_as(db: WorkspaceDatabase, make_session):
+    import json
+
+    from _canary.core.job import attempt_of
+
+    session = make_session(db.path.parent, count=1)
+    job = session.jobs[0]
+    job.timekeeper._submitted = 1797543161.282468
+    db.put_specs([job.spec])
+    db.put_results(job)
+    db.catch_up()
+    (text,) = db.connection.execute(
+        "SELECT timekeeper FROM job_results WHERE spec_id = ?", (job.id,)
+    ).fetchone()
+    assert json.loads(text)["_submitted"] == 1797543161.282468
+    assert '"_submitted":1797543161.282468,' in text
+    row = db.get_results([job.id])[job.id]
+    assert attempt_of(row["timekeeper"]._submitted) == attempt_of(job.timekeeper._submitted)
+
+
 def test_results_for_session_filters_by_session(db: WorkspaceDatabase, make_session):
     session = make_session(db.path.parent)
     for job in session.jobs:

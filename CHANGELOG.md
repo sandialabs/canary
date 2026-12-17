@@ -29,6 +29,8 @@ Breaking changes:
 
 Other changes:
 
+- **A job changed after its run keeps the change on macOS.**  Its submission time lost
+  microseconds when read back, so the change could be filed under an older run and lost.
 - **`canary tag -f NAME` that matches no tests leaves the tag `NAME` as it was.**  It
   deleted the tag and then said it was not created; it now warns that the tag was left
   unchanged and that `canary tag -d NAME` removes it.

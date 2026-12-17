@@ -47,7 +47,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 17
+PROJECTION_VERSION = 18
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -104,7 +104,9 @@ _DERIVED_DDL = (
 )
 _DERIVED_TABLES = ("spec_deps", "selections")
 
-#: The rows of ``results``, by the same column names, from the index.
+#: The rows of ``results``, by the same column names, from the index.  Times are printed to
+#: the microsecond: some SQLite builds render a REAL in JSON with 15 digits, which changes
+#: the attempt (``attempt_of``) of a job read back.
 RESULTS_SELECT = """SELECT
   l.spec_id AS spec_id,
   json_extract(r.payload, '$.name') AS spec_name,
@@ -119,9 +121,12 @@ RESULTS_SELECT = """SELECT
   COALESCE(l.reason, '') AS status_reason,
   l.exit_code AS status_code,
   json_object(
-    '_submitted', COALESCE(l.submitted, -1.0), '_staged', COALESCE(l.staged, -1.0),
-    '_started', COALESCE(l.started, -1.0), '_stopped', COALESCE(l.stopped, -1.0),
-    '_finished', COALESCE(l.finished, -1.0), '__type__', '_canary.core.timekeeper::Timekeeper'
+    '_submitted', json(printf('%.6f', COALESCE(l.submitted, -1.0))),
+    '_staged', json(printf('%.6f', COALESCE(l.staged, -1.0))),
+    '_started', json(printf('%.6f', COALESCE(l.started, -1.0))),
+    '_stopped', json(printf('%.6f', COALESCE(l.stopped, -1.0))),
+    '_finished', json(printf('%.6f', COALESCE(l.finished, -1.0))),
+    '__type__', '_canary.core.timekeeper::Timekeeper'
   ) AS timekeeper,
   json_set((SELECT json_group_object(m.name, json(m.value)) FROM (
      SELECT name, value FROM job_measurements
