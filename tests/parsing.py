@@ -237,40 +237,25 @@ def test_query_shortcut_args_parse_without_subcommands():
     assert args.session_shortcut == ["latest", "measurements"]
 
 
-def test_agent_bootstrap_args_parse():
+def test_install_skills_args_parse():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["agent", "bootstrap"])
-    assert args.command == "agent"
-    assert args.agent_command == "bootstrap"
-    assert args.target == "generic"
-    assert args.brief is False
-    assert args.force is False
-    assert args.append is False
-
-    args = parser.parse_args(["agent", "bootstrap", "opencode", "--brief", "--force"])
-    assert args.command == "agent"
-    assert args.agent_command == "bootstrap"
-    assert args.target == "opencode"
-    assert args.brief is True
-    assert args.force is True
-
-    args = parser.parse_args(["agent", "bootstrap", "claude", "--append"])
-    assert args.command == "agent"
-    assert args.agent_command == "bootstrap"
-    assert args.target == "claude"
-    assert args.append is True
+    assert parser.parse_args(["install-skills"]).targets is None
+    args = parser.parse_args(["install-skills", "--claude", "--generic"])
+    assert args.targets == ["claude", "generic"]
+    assert parser.parse_args(["install-skills", "--all"]).targets == [
+        "claude",
+        "opencode",
+        "generic",
+    ]
 
 
-def test_server_start_skills_args_parse():
+def test_server_start_has_no_skills_flags():
     parser = make_cli_parser()
 
     args = parser.parse_args(["server", "start"])
-    assert args.skills == []
+    assert not hasattr(args, "skills")
     assert args.accept_single_user is False
-
-    args = parser.parse_args(["server", "start", "--claude", "--skills", "opencode", "--generic"])
-    assert args.skills == ["claude", "opencode", "generic"]
 
 
 def test_runhook_canary_runtest_finish_args_parse():

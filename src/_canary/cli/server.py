@@ -12,7 +12,6 @@
 
 import argparse
 import os
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
@@ -32,8 +31,6 @@ class ServerCommand(CanarySubcommand):
     description = "Run and manage this workspace's request server"
 
     def setup_parser(self, parser: "Parser") -> None:
-        from ..agent import TARGETS as BOOTSTRAP_TARGETS
-
         sub = parser.add_subparsers(dest="server_cmd", metavar="", title="subcommands")
         p = sub.add_parser(
             "start", help="Run the server for this workspace (blocks; background it with the shell)"
@@ -51,24 +48,6 @@ class ServerCommand(CanarySubcommand):
             action="store_true",
             help="Remove the workspace here (if any) and start with a fresh one",
         )
-        p.add_argument(
-            "--skills",
-            dest="skills",
-            action="append",
-            choices=BOOTSTRAP_TARGETS,
-            default=[],
-            metavar="TARGET",
-            help="Install the agent bootstrap files for TARGET (one of %(choices)s) beside the "
-            "workspace, as 'canary agent bootstrap TARGET --force' does (repeatable)",
-        )
-        for target in BOOTSTRAP_TARGETS:
-            p.add_argument(
-                f"--{target}",
-                dest="skills",
-                action="append_const",
-                const=target,
-                help=f"Same as --skills {target}",
-            )
         sub.add_parser("stop", help="Stop the server (interrupts the running request)")
 
     def execute(self, args: argparse.Namespace) -> int:
@@ -79,8 +58,6 @@ class ServerCommand(CanarySubcommand):
                 logger.warning(SINGLE_USER_WARNING)
                 return 1
             root = server.workspace_root(os.getcwd(), wipe=args.wipe)
-            for target in dict.fromkeys(args.skills):
-                _install_agent_files(target, root.parent)
             server.Server(root).run()
             return 0
         if args.server_cmd == "stop":
@@ -150,17 +127,3 @@ def canary_skills() -> dict | None:
     from ..util.query_data import load_query_data
 
     return load_query_data("canary.data", "server-skills.json")
-
-
-def _install_agent_files(target: str, where: Path) -> None:
-    """Write *target*'s agent bootstrap files in *where*, overwriting managed files.
-
-    ``--force`` is implied, except for an existing ``CLAUDE.md``: its Canary block is
-    refreshed (``--append``) rather than the whole file replaced.
-    """
-    from ..agent import write_agent_bootstrap
-    from ..util.filesystem import working_dir
-
-    with working_dir(where):
-        write_agent_bootstrap(target, force=True, append=True)
-    logger.info(f"[bold]Installed[/] {target} agent bootstrap files in {where}")

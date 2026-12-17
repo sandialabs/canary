@@ -7,47 +7,42 @@
 Working with coding agents
 ==========================
 
-``canary agent bootstrap`` writes guidance files that tell a coding agent how to use
-Canary in a project: what Canary is, which commands to start with, and the skills
-installed with it.  The agent reads them from the project instead of guessing at
-Canary's behavior or opening files under ``.canary`` by hand.
+``canary install-skills`` writes guidance that tells a coding agent how to use Canary in
+a project: what Canary is, which commands to start with, and the skills installed with
+it.  The agent reads it from the project instead of guessing at Canary's behavior or
+opening files under ``.canary`` by hand.
 
-:Commands: :ref:`canary agent <canary-agent>`, :ref:`canary learn <canary-learn>`, :ref:`canary query <canary-query>`
+:Commands: :ref:`canary install-skills <canary-install-skills>`, :ref:`canary learn <canary-learn>`, :ref:`canary query <canary-query>`
 :See also: :doc:`/automation/learn`, :doc:`/automation/server/index`
 
-Write the guidance files
-------------------------
+Install the skills
+------------------
 
-Run the command in the project's top-level directory:
+Run the command in the project's top-level directory, with one flag for each agent the
+project uses:
 
 .. code-block:: console
 
-   canary agent bootstrap [TARGET]
+   canary install-skills [--claude] [--opencode] [--generic] [--all]
 
-``TARGET`` names the layout to write.  It is one of ``generic`` (the default),
-``claude``, or ``opencode``.
+``--claude``
+   Writes one ``SKILL.md`` per skill under ``.claude/skills/`` and the Canary section of
+   ``CLAUDE.md``.
 
-``generic``
-   Writes ``.agent/canary/INDEX.md``, ``.agent/canary/BOOTSTRAP.md``, and one file per
-   skill in ``.agent/canary/skills/``.  Any agent that can read files can use them.
+``--opencode``
+   Writes one ``SKILL.md`` per skill under ``.opencode/skills/`` and the Canary section
+   of ``AGENTS.md``.
 
-``claude``
-   Writes a ``CLAUDE.md`` and one ``SKILL.md`` per skill under ``.claude/skills/``.
+``--generic`` (the default)
+   Writes one ``SKILL.md`` per skill under ``.agents/skills/`` and the Canary section of
+   ``AGENTS.md``, which tells the agent where the skills are.  Any agent that reads
+   ``AGENTS.md`` can use them.
 
-``opencode``
-   Writes the ``generic`` files and one ``SKILL.md`` per skill under
-   ``.opencode/skills/``.
-
-Running the command again refreshes the files Canary wrote earlier, so run it after
-upgrading Canary to bring the guidance up to date.  Canary refuses to replace a file
-that has the name of one of its files but not its contents (for example a ``CLAUDE.md``
-you wrote yourself); ``--force`` replaces it anyway.  With the ``claude`` target,
-``--append`` adds the Canary section to an existing ``CLAUDE.md``, or refreshes it, and
-leaves the rest of the file alone.
-
-Add ``--brief`` to write only the short entry file (``BOOTSTRAP.md`` for ``generic``,
-``CLAUDE.md`` for ``claude``) and no skill files.  The agent can still read the skills
-on demand with ``canary learn skills``.
+``--all`` writes all three.  The Canary section sits between ``<!-- BEGIN CANARY
+GUIDANCE -->`` and ``<!-- END CANARY GUIDANCE -->`` comments.  Canary replaces only that
+section, or appends it to a file that has none, and leaves the rest of ``CLAUDE.md`` or
+``AGENTS.md`` alone.  The skill files are Canary's and are rewritten every time.  Run the
+command again after upgrading Canary to bring the guidance up to date.
 
 What the agent is told
 ----------------------
@@ -81,4 +76,4 @@ See also
 
 * :doc:`/automation/learn` for reading capabilities and skills.
 * :doc:`/results/query` for the query commands the guidance steers agents toward.
-* :ref:`canary agent <canary-agent>` for the command reference.
+* :ref:`canary install-skills <canary-install-skills>` for the command reference.

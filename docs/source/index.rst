@@ -105,7 +105,7 @@ Why Canary
    .. grid-item-card:: Ready for agents
 
       Every command has structured output, and a workspace can serve requests
-      from other programs. Use ``canary agent bootstrap`` to set up coding
+      from other programs. Use ``canary install-skills`` to set up coding
       agents to work with Canary.
 
 Find your way

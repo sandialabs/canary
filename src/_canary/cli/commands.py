@@ -12,7 +12,6 @@ here.  It lives in ``dev/__init__.py`` at the repository root and is loaded
 automatically by the plugin manager when running from an editable checkout.
 """
 
-from . import agent
 from . import annotate
 from . import archive
 from . import collect
@@ -25,6 +24,7 @@ from . import find
 from . import help
 from . import info
 from . import init
+from . import install_skills
 from . import learn
 from . import location
 from . import log
@@ -45,7 +45,6 @@ from . import verify
 from . import view
 
 plugins = [
-    agent,
     annotate,
     archive,
     collect,
@@ -58,6 +57,7 @@ plugins = [
     help,
     info,
     init,
+    install_skills,
     learn,
     location,
     log,

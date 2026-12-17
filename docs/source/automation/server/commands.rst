@@ -8,7 +8,7 @@ Commands and configuration
 ``canary server`` has two commands, both for the operator.  Callers never run canary:
 they use the files described in :doc:`/automation/server/requests`.
 
-``canary server start --accept-single-user [-w] [--skills TARGET ...]``
+``canary server start --accept-single-user [-w]``
    ``--accept-single-user`` acknowledges that the server is a beta capability for
    single-user use (:doc:`/automation/server/security`); without it the command prints a warning
    and exits ``1`` before touching the workspace.  Serves the workspace found from the current directory, creating one here if there is
@@ -24,13 +24,9 @@ they use the files described in :doc:`/automation/server/requests`.
    same workspace is refused.  At start it installs ``.canary/share/carl``, the curl-like
    client callers can run with only ``sh`` (see :doc:`/automation/server/agents`).
 
-   ``--skills TARGET`` (repeatable; ``generic``, ``opencode`` or ``claude``, or the
-   shorthands ``--generic``, ``--opencode`` and ``--claude``) also installs that target's
-   agent bootstrap files (see :doc:`/automation/agents`) in the directory holding
-   ``.canary``, so agents working there find the ``canary-server`` skill:
-   ``canary server start --accept-single-user --claude --opencode``.  Canary's managed files are overwritten,
-   as ``canary agent bootstrap --force`` does, except an existing ``CLAUDE.md``, whose
-   Canary block is refreshed (``--append``) and the rest kept.
+   To have agents working there find the ``canary-server`` skill, run
+   ``canary install-skills`` in the directory holding ``.canary`` (see
+   :doc:`/automation/agents`).
 
 ``canary server stop``
    Asks the server to stop, from any machine that sees the workspace, and waits for it.

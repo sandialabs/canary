@@ -1,5 +1,4 @@
-<!-- BEGIN CANARY GUIDANCE -->
-# Canary Guidance for Claude Code
+# @@TITLE@@
 
 This repository uses Canary as its workflow and execution layer.
 
@@ -48,9 +47,9 @@ This repository uses Canary as its workflow and execution layer.
 - Use `canary query --skills . --list` to enumerate the installed skill set in this environment.
 - Without canary installed (a workspace request server, `.canary/share/carl`), get the same data from the server: `carl GET file://$WS/canary/learn/capabilities -d '{"topic": "TOPIC"}'` and `.../canary/learn/skills -d '{"topic": "SKILL"}'` (add `"list_keys": true` for `--list`). The `canary-server` skill maps the other commands to routes.
 
-## Installed Claude Code skills
+## Installed skills
 
-Canary skills are installed under `.claude/skills/<skill-name>/SKILL.md`.
+@@SKILLS_LOCATION@@
 Start with these core skills when the task matches:
 @@CORE_BOOTSTRAP_SKILLS@@
 
@@ -68,4 +67,3 @@ Full local skill map:
 ## Development work
 
 - When you start changing code or resources that tests exercise, create a `<topic>_testpaths.json` pathspec file (`canary help --pathfile`) listing the new, changed, and affected existing tests across every test root, verify it with `canary find -f FILE --files`, keep it current, and tell the user to run it with `canary run -f FILE`. See `canary-dev-testpaths`.
-<!-- END CANARY GUIDANCE -->

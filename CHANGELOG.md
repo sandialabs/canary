@@ -1,6 +1,21 @@
 # Changelog
 
-## 26.12.17: examples grouped by topic, with topic keywords; analysis with hooks in the tutorial
+## 26.12.17: canary install-skills, examples grouped by topic, analysis with hooks in the tutorial
+
+Breaking changes:
+
+- **`canary install-skills` replaces `canary agent bootstrap`, and the guidance for
+  agents other than Claude goes in `AGENTS.md`.**  `--claude`, `--opencode` and
+  `--generic` (the default) choose the layouts, and `--all` writes all three.  Each
+  writes one `SKILL.md` per skill (`.claude/skills/`, `.opencode/skills/`,
+  `.agents/skills/`) and refreshes the Canary section of `CLAUDE.md` or `AGENTS.md`,
+  between `<!-- BEGIN CANARY GUIDANCE -->` and `<!-- END CANARY GUIDANCE -->`, leaving
+  the rest of the file alone.  `.agent/canary/` (`BOOTSTRAP.md`, `INDEX.md`, `skills/`)
+  is no longer written; delete it.  `--brief`, `--force` and `--append` are gone: the
+  section is always refreshed in place and the skill files always rewritten.
+- **`canary server start` no longer installs skills**: `--skills`, `--claude`,
+  `--opencode` and `--generic` are gone.  Run `canary install-skills` beside the
+  workspace instead.
 
 Other changes:
 
@@ -18,8 +33,8 @@ Other changes:
   job.**  `canary-workflows-results` has a checklist (job, problem records, provenance,
   analysis in a hook tried with `canary runhook`) and a provenance section: code
   versions, loaded modules, compiler, MPI, machine, `-p canary_git`, and the saved
-  environment.  `canary agent bootstrap` writes the same advice into CLAUDE.md and
-  BOOTSTRAP.md.
+  environment.  `canary install-skills` writes the same advice into `CLAUDE.md`
+  and `AGENTS.md`.
 - **The packaged examples are grouped by topic, and each topic's tests carry its
   keyword**, so `canary run -k dependencies ./examples` runs one topic.  The examples
   page of the manual lists the directories and keywords.  Directories that
