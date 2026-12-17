@@ -70,9 +70,12 @@ across machines, checkout directories, and virtual environments.
 from __future__ import annotations
 
 import dataclasses
+import getpass
 import hashlib
 import json
 import os
+import re
+import socket
 import subprocess
 import tempfile
 from pathlib import Path
@@ -87,7 +90,7 @@ from sphinx.util import logging as sphinx_logging
 __version__ = "1.0"
 
 CACHE_SCHEMA = 2
-EXECUTION_MODEL = "temp-shell-json-v2"
+EXECUTION_MODEL = "temp-shell-json-v3"
 CACHE_FILENAME = "drcache.json"
 
 logger = sphinx_logging.getLogger("sphinxext.docrun")
@@ -357,6 +360,21 @@ def _resolve_cwd(temp_root: Path, cwd: str | None) -> Path:
     return resolved
 
 
+_LS_LONG_LINE = re.compile(r"^([-bcdlps][-rwxsStT]{9}[.+@]?\s+\d+\s+)\S+(\s+)\S+", re.MULTILINE)
+
+
+def _normalize_output(output: str, temp_root: Path) -> str:
+    """Replace machine-specific text so cached output does not depend on who built the docs."""
+    for root in sorted({str(temp_root.resolve()), str(temp_root)}, key=len, reverse=True):
+        output = output.replace(root, "/home/user")
+    output = _LS_LONG_LINE.sub(r"\1user\2group", output)
+    for name, replacement in ((getpass.getuser(), "user"), (socket.gethostname(), "host")):
+        # Very short names would also match ordinary words in the output.
+        if len(name) >= 3:
+            output = re.sub(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", replacement, output)
+    return output
+
+
 def _run_one(spec: CommandSpec, *, temp_root: Path) -> CommandResult:
     """Run one command using shell=True."""
     try:
@@ -373,7 +391,10 @@ def _run_one(spec: CommandSpec, *, temp_root: Path) -> CommandResult:
         return CommandResult(spec=spec, output="", returncode=None, error=repr(exc))
 
     return CommandResult(
-        spec=spec, output=completed.stdout or "", returncode=completed.returncode, error=None
+        spec=spec,
+        output=_normalize_output(completed.stdout or "", temp_root),
+        returncode=completed.returncode,
+        error=None,
     )
 
 
