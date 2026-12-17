@@ -29,6 +29,8 @@ Breaking changes:
 
 Other changes:
 
+- **`--sorted-profile` sorts with cProfile even when pyinstrument is installed.**  It used
+  pyinstrument, which ignored the sort keys and printed to stdout.
 - **A job changed after its run keeps the change on macOS.**  Its submission time lost
   microseconds when read back, so the change could be filed under an older run and lost.
 - **`canary tag -f NAME` that matches no tests leaves the tag `NAME` as it was.**  It

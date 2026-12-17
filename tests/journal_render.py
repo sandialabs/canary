@@ -6,6 +6,7 @@
 
 import json
 import shutil
+import subprocess
 
 import pytest
 
@@ -120,7 +121,16 @@ if __name__ == "__main__":
 """
 
 
-@pytest.mark.skipif(shutil.which("mpirun") is None, reason="needs mpirun")
+def _open_mpi() -> bool:
+    if shutil.which("mpirun") is None:
+        return False
+    cp = subprocess.run(["mpirun", "--version"], capture_output=True, text=True)
+    return "Open MPI" in cp.stdout + cp.stderr
+
+
+@pytest.mark.skipif(
+    not _open_mpi(), reason="needs Open MPI (--oversubscribe, OMPI_COMM_WORLD_RANK)"
+)
 def test_every_rank_of_an_mpi_job_adding_records_is_kept(tmp_path):
     (tmp_path / "rank.py").write_text(RANK)
     (tmp_path / "mpi.pyt").write_text(MPI_JOB)

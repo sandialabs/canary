@@ -133,16 +133,23 @@ def cmdline_parse(parser: "Parser", args: list[str]) -> argparse.Namespace:
 
 
 class Profiler:
-    def __init__(self, nlines: int = -1, sort: Sequence[str] = ("cumulative",)):
+    """pyinstrument if it is installed, else cProfile; with *cprofile*, always cProfile,
+    whose statistics the *sort* keys order."""
+
+    def __init__(
+        self, nlines: int = -1, sort: Sequence[str] = ("cumulative",), cprofile: bool = False
+    ):
         self.nlines = nlines
         self.sort = tuple(sort)
         self.profiler: Any
         try:
             import pyinstrument  # ty: ignore[import-not-found]
-
+        except ImportError:
+            pyinstrument = None
+        if pyinstrument is not None and not cprofile:
             self.profiler = pyinstrument.Profiler()  # type: ignore
             self.type = 1
-        except ImportError:
+        else:
             import cProfile
 
             self.profiler = cProfile.Profile()  # type: ignore
@@ -175,7 +182,7 @@ def invoke_profiled_command(command, args):
         nlines = -1
 
     sort = [key.strip() for key in (args.sorted_profile or "cumulative").split(",") if key.strip()]
-    with Profiler(nlines=nlines, sort=sort):
+    with Profiler(nlines=nlines, sort=sort, cprofile=bool(args.sorted_profile)):
         rc = invoke_command(command, args)
     return rc
 
