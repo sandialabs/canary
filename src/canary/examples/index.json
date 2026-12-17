@@ -33,6 +33,15 @@
     "aggregate/parameter_study.a=3": {
       "outcome": "SUCCESS"
     },
+    "analysis/rod.n=10": {
+      "outcome": "SUCCESS"
+    },
+    "analysis/rod.n=20": {
+      "outcome": "SUCCESS"
+    },
+    "analysis/rod.n=40": {
+      "outcome": "SUCCESS"
+    },
     "basic/first/first": {
       "outcome": "SUCCESS"
     },

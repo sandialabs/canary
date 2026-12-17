@@ -41,6 +41,31 @@ second logs a warning and is kept only in the job's journal, so pass ``replace=T
 measurements itself (see below), so give yours specific names: ``solve_time``, not
 ``duration``.
 
+Record from a hook
+------------------
+
+Most of what a study records does not need the job's code at all: what the job is for,
+the software it ran, the numbers read from its output files.  Record those from hooks
+in a ``canaryconf.py`` beside the jobs, so the job file stays thin and every job in
+the study is described and measured the same way.  Hooks receive the
+:class:`canary.Job` and call its ``add_record`` and ``add_measurement`` directly:
+
+.. literalinclude:: /examples/analysis/canaryconf.py
+   :language: python
+   :pyobject: canary_runtest_finish
+
+* ``canary_runteststart`` runs before the job: record the ``description``,
+  ``requirement``, ``software``, and ``configuration`` there.
+* ``canary_runtest_finish`` runs after the job, whether or not it passed, in the job's
+  directory: read its output, record measurements, and add a ``note`` with the verdict.
+  Check that the output exists first; a job that failed early may not have written it.
+* ``canary_sessionfinish`` runs once after every job.  ``session.add_measurement``
+  records a value that combines several jobs, such as an observed convergence order.
+
+Pass ``replace=True`` to ``add_measurement`` in a hook, so that ``canary runhook``
+(:doc:`/running/runhook`) can replay the hook on saved results and update the value.
+:doc:`/start/tutorial/analysis` walks through a complete study.
+
 Record from a shell script
 --------------------------
 
@@ -104,14 +129,25 @@ Canary stamps each record with an ``id``, the ``date``, and the ``author``:
 The ``author`` is a person, an agent, a Canary feature such as the git provenance
 record (:doc:`/results/provenance`), or the job itself.  ``kind`` groups records.  The
 common kinds are ``description``, ``note``, ``software``, ``file``, ``dependency``,
-``run``, and ``measurement``; you can use others.  A job's records are only ever
-appended to.
+``run``, and ``measurement``, and a study adds ``requirement`` (the criterion a job is
+judged against) and ``configuration`` (its inputs and settings); you can use others.  A
+job's records are only ever appended to.
 
 Give each job a ``description`` record that says what it checks and why, and a ``note``
 with its result in words, with a verdict or headline numbers, so the results explain
 themselves to whoever reads them later.  To write these for every job in a study
 without repeating the code in each file, record them from a ``canaryconf.py`` (see
 :doc:`/writing/canaryconf`).
+
+Record what a result depends on, too, so a run can be traced and repeated: a
+``software`` record for each code that matters, with its version and where it came from
+(the module that provided it, its path, the commit and dirty state of a source build),
+and the loaded modules, compilers, and machine in a ``configuration`` record.  A run of
+``alegra`` 18 with three modules loaded should say so in its records, not leave it to
+be rebuilt from logs.  ``-p canary_git`` adds the commit of each job's file
+(:doc:`/results/provenance`), and every job also keeps a raw snapshot of its
+environment, ``canary query job JOB_ID env``, but neither replaces records that name
+what the result depends on.
 
 Canary adds a ``dependency`` record for each upstream job when a job starts.  It says
 which run of the upstream the job used, as the session that produced that result, which

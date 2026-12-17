@@ -9,9 +9,7 @@ Adding a test-file format
 
 Canary reads no test format itself.  A *generator* recognizes files by name and turns
 each into job specs, and ``.pyt`` files, VVTest files, and CTest files each have one.  To
-let Canary run tests defined in your own files, write a generator.  The tutorial builds
-one step by step in :doc:`/start/tutorial/extending`; this page is the reference for
-what it has to provide.
+let Canary run tests defined in your own files, write a generator.
 
 A generator is a subclass of ``canary.AbstractTestGenerator`` with these members:
 
@@ -68,10 +66,22 @@ combination, substituting ``${name}`` in ``script``:
    :caption: yaml_generator.py
    :lines: 5-
 
-Load it with ``-p`` and run the file:
+It has three parts:
+
+* ``canary_collectstart`` is a hook.  Canary calls it when collection starts, and the
+  plugin registers its generator with the collector.
+* ``file_patterns`` tells the collector which files the generator wants, here
+  ``test_*.yaml``.
+* ``lock()`` reads one file and returns its :class:`canary.JobSpec` objects.  Each spec
+  carries the job's ``family`` (name), ``keywords``, ``parameters`` and the ``command``
+  to run.  ``describe()`` is optional and backs ``canary describe``.
+
+Load it with ``-p``.  The module must be importable, so this example puts its directory
+on ``PYTHONPATH``.  To load a plugin without ``-p``, install it as a package with a
+``canary`` entry point, as Canary's own plugins are.
 
 .. doc-run::
-   :before_script: [{"args": "cp ${doc_source_dir}/../../examples/plugins/yaml_generator.py ${doc_source_dir}/../../examples/plugins/test_hello.yaml ."}]
+   :before_script: [{"args": "cp $examples/plugins/yaml_generator.py $examples/plugins/test_hello.yaml ."}]
    :script: [{"args": "PYTHONPATH=. canary -p yaml_generator describe test_hello.yaml"}, {"args": "PYTHONPATH=. canary -p yaml_generator run ."}]
 
 If Canary finds no jobs in your files, check first that the plugin is loaded:
@@ -83,6 +93,5 @@ path, still works.  New generators should use ``canary_collectstart``.
 See also
 --------
 
-* :doc:`/start/tutorial/extending` for building this generator step by step.
 * :doc:`/developer/plugins/generators` for the generator interface in detail.
 * :doc:`/concepts/jobs` for what a job is.

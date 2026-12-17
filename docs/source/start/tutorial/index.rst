@@ -8,7 +8,7 @@ Tutorial
 ========
 
 This tutorial walks through Canary from a first test to running under a batch
-scheduler and writing a plugin. Each chapter builds on the previous one and
+scheduler and analyzing results with hooks. Each chapter builds on the previous one and
 uses the runnable examples that ship with Canary. The :doc:`/user-guide` covers each
 topic in more depth, and the :doc:`/reference/index` lists every command and
 directive.
@@ -46,7 +46,7 @@ Chapters
    /start/tutorial/results
    /start/tutorial/resources
    /start/tutorial/hpc
-   /start/tutorial/extending
+   /start/tutorial/analysis
 
 Where to go next
 ----------------

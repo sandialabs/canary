@@ -1,9 +1,25 @@
 # Changelog
 
-## 26.12.17: examples grouped by topic, with topic keywords
+## 26.12.17: examples grouped by topic, with topic keywords; analysis with hooks in the tutorial
 
 Other changes:
 
+- **The tutorial teaches analysis with hooks instead of writing a generator.**  Its
+  last chapter, "Analyzing results with hooks", runs `examples/analysis`.  Its
+  `canaryconf.py` records the problem and its provenance in `canary_runteststart`,
+  measures and judges each job in `canary_runtest_finish`, computes a convergence order
+  in `canary_sessionfinish`, and replays a changed tolerance with
+  `canary runhook canary_runtest_finish`.  The generator chapter is gone; the
+  "Adding a test-file format" page still shows one.
+- **The CDash hooks are documented in the CDash user pages**, with
+  `examples/plugins/cdash_report.py`, which sets labels, a subproject, and a verdict
+  measurement.  The `canary-cdash-reporting` skill lists them.
+- **The skills send scientific and exploratory analysis, one-off or not, to a Canary
+  job.**  `canary-workflows-results` has a checklist (job, problem records, provenance,
+  analysis in a hook tried with `canary runhook`) and a provenance section: code
+  versions, loaded modules, compiler, MPI, machine, `-p canary_git`, and the saved
+  environment.  `canary agent bootstrap` writes the same advice into CLAUDE.md and
+  BOOTSTRAP.md.
 - **The packaged examples are grouped by topic, and each topic's tests carry its
   keyword**, so `canary run -k dependencies ./examples` runs one topic.  The examples
   page of the manual lists the directories and keywords.  Directories that

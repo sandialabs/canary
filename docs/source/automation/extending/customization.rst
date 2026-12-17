@@ -31,9 +31,17 @@ The hooks
    raises, the job keeps its outcome (a passing job becomes ``PASS_WITH_ERRORS``) and
    the error is added to its reason.
 
+``canary_sessionstart(session)``
+   Called once, in the process that runs the session, before any job starts.  Use it to
+   check what every job needs, such as a solver on ``PATH``, and fail early.  Jobs run in
+   other processes, so per-job records belong in ``canary_runteststart``.
+
 ``canary_sessionfinish(session)``
    Called once, in the process that ran the session, after every job has finished.  Use
    it to aggregate across jobs.
+
+:doc:`/start/tutorial/analysis` uses these hooks for a small study: records before each
+job, measurements and a verdict after it, and a result across jobs at the end.
 
 ``case`` is a :class:`canary.Job` and ``session`` a :class:`canary.Session <_canary.workspace.session.Session>`.  Both have
 ``add_measurement(name, value)``.  A job keeps the first value of a name in a run;

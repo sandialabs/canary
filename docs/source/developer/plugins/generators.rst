@@ -9,7 +9,7 @@ Generators
 
 A generator turns one kind of job-definition file into job specs, so Canary runs jobs
 without knowing the file format.  ``.pyt``, ``.vvt``, and CTest support are generators.
-:doc:`/automation/extending/generators` and :doc:`/start/tutorial/extending` show one
+:doc:`/automation/extending/generators` shows one
 being written; this page is the interface.
 
 The base class

@@ -88,9 +88,58 @@ CMake and Canary has the compiler's vendor and version in its configuration (see
 :doc:`/integrations/cmake/cmake-module`), the compiler's name and version are recorded
 too.
 
+.. _cdash-hooks:
+
 Customizing a report
 --------------------
 
-Projects that need other test names, labels, subproject assignments, extra measurements,
-or attached files can change them with hooks.  They are described in
-:doc:`/developer/cdash-internals`.
+Projects change test names, labels, subprojects, measurements, and attached files with
+hooks, which ``canary cdash create`` calls while it writes each test.  ``case`` is the
+:class:`canary.Job`.
+
+.. list-table::
+   :widths: 35 20 45
+   :header-rows: 1
+
+   * - Hook
+     - Kind
+     - Meaning
+   * - ``canary_cdash_name(case) -> str | None``
+     - first result
+     - The test's name.  The default is the job's family, followed by ``[param=value,...]``
+       for a parameterized job.
+   * - ``canary_cdash_labels(case) -> list[str] | None``
+     - first result
+     - The test's labels.  The default, which runs last, returns the job's keywords, so an
+       implementation that returns a list **replaces** the keywords.
+   * - ``canary_cdash_subproject_label(case) -> str | None``
+     - first result
+     - A subproject for the test.  The label is added to the test's labels and to the
+       report's subprojects.
+   * - ``canary_cdash_labels_for_subproject() -> list[str] | None``
+     - all results
+     - Labels to declare as subprojects, in addition to ``-L`` and
+       ``--subproject-labels``.  Each implementation returns a flat list of labels.
+   * - ``canary_cdash_artifacts(case) -> list[str] | None``
+     - all results
+     - Files to attach to the test.  Paths that exist, absolute or relative to the job's
+       directory, are collected into one ``artifacts`` tar archive attached to the test;
+       others are dropped.
+   * - ``canary_cdash_named_measurements(case) -> dict[str, Any] | None``
+     - all results
+     - Extra named measurements, merged into one mapping; names are title-cased.
+
+Every measurement a job recorded is already posted.  This plugin labels each test with
+its family, puts the analysis jobs (:doc:`/start/tutorial/analysis`) under an
+``Analysis`` subproject, and posts each job's latest verdict:
+
+.. literalinclude:: /examples/plugins/cdash_report.py
+   :language: python
+   :lines: 5-
+
+Load the plugin before the subcommand, because the hooks run during ``create``.  The
+same hooks work in a ``canaryconf.py``, where they apply to the jobs in its directory.
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run examples/analysis"}]
+   :script: [{"args": "canary -p examples/plugins/cdash_report.py cdash create --build docs --site host -d cdash"}, {"args": "grep -hoE '<Subproject name=[^ >]*|<Label>[^<]*</Label>' cdash/Test-0.xml | sort | uniq -c"}, {"args": "grep -hA1 'name=.Verdict.' cdash/Test-0.xml | grep -oE '<Value>[^<]*</Value>'"}]

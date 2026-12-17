@@ -89,3 +89,8 @@ sphinx-build.log
 # Agent plans, notes, virtual environments, scratch tests
 local/
 CLAUDE.md
+
+# Local agent environments and tooling
+.agent/
+.git-connect/
+.opencode/

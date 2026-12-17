@@ -15,68 +15,8 @@ implementing them in a plugin; see :doc:`/developer/plugin-system` for how plugi
 loaded.  The user-visible behavior is described in
 :doc:`/integrations/cdash/report-contents`.
 
-Load the plugin before the subcommand, because the hooks run during ``create``:
-
-.. code-block:: console
-
-   canary -p my_cdash_plugin cdash create --build BUILD
-
-Hooks
------
-
-The hook specifications are in ``canary_cdash.CDashHooks``.  ``case`` is a
-``canary.Job``.
-
-.. list-table::
-   :widths: 35 20 45
-   :header-rows: 1
-
-   * - Hook
-     - Kind
-     - Meaning
-   * - ``canary_cdash_name(case) -> str | None``
-     - first result
-     - The test's name.  The default is the job's family, followed by ``[param=value,...]``
-       for a parameterized job.
-   * - ``canary_cdash_labels(case) -> list[str] | None``
-     - first result
-     - The test's labels.  The default, which runs last, returns the job's keywords, so an
-       implementation that returns a list **replaces** the keywords.
-   * - ``canary_cdash_subproject_label(case) -> str | None``
-     - first result
-     - A subproject for the test.  The label is added to the test's labels and to the
-       report's subprojects.
-   * - ``canary_cdash_labels_for_subproject() -> list[str] | None``
-     - all results
-     - Labels to declare as subprojects, in addition to ``-L`` and
-       ``--subproject-labels``.  Each implementation returns a flat list of labels.
-   * - ``canary_cdash_artifacts(case) -> list[str] | None``
-     - all results
-     - Files to attach to the test.  Paths that exist, absolute or relative to the job's
-       directory, are collected into one ``artifacts`` tar archive attached to the test;
-       others are dropped.
-   * - ``canary_cdash_named_measurements(case) -> dict[str, Any] | None``
-     - all results
-     - Extra named measurements, merged into one mapping; names are title-cased.
-
-For example, a plugin that attaches a log from failing jobs and puts jobs under a
-subproject by name:
-
-.. code-block:: python
-
-   import canary
-
-
-   @canary.hookimpl
-   def canary_cdash_artifacts(case):
-       if case.status.is_failure():
-           return ["debug.log"]
-
-
-   @canary.hookimpl
-   def canary_cdash_subproject_label(case):
-       if case.spec.family.startswith("unit_"):
-           return "UnitTests"
+The hooks a project implements to change a report, and an example, are in
+:ref:`cdash-hooks`.  Their specifications are in ``canary_cdash.CDashHooks``.
 
 Report generation
 -----------------
