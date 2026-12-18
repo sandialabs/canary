@@ -39,6 +39,7 @@ from ..plugins.hookspec import hookimpl
 from ..util import logging
 from ..util.multiprocessing import starmap
 from .generator import AbstractTestGenerator
+from .generator import forget_real_roots
 from .generator import worker_init
 from .scanpaths import split_case_selector
 
@@ -68,6 +69,7 @@ class Collector:
         Returns:
             A list of instantiated test generators.
         """
+        forget_real_roots()
         config.pluginmanager.hook.canary_collectstart(collector=self)
         for root, paths in self.scanpaths.items():
             if root.startswith(vc_prefixes):

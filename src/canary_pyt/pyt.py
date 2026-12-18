@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 import ast
 import dataclasses
-import errno
 import glob
 import inspect
 import os
@@ -31,6 +30,7 @@ from _canary.core.jobspec_ir import DependencySelector
 from _canary.core.jobspec_ir import JobSpecIR
 from _canary.core.status import Outcome
 from _canary.core.when import collect_options
+from _canary.generation.generator import real_root
 from _canary.third_party.monkeypatch import monkeypatch
 from _canary.util import logging
 from _canary.util import reducer
@@ -155,11 +155,10 @@ class PYTModel:
     def __init__(self, root: str, path: str | None = None) -> None:
         if path is None:
             root, path = os.path.split(root)
-        self.root = Path(root).resolve()
+        self.root = Path(real_root(root))
         self.path = Path(path)
+        # The generator has checked that the file exists; the parser opens it next.
         self.file = Path(self.root).joinpath(self.path)
-        if not self.file.exists():
-            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), self.file)
         self.name = self.file.stem
 
         self.id: Field[IDSpec, IDSpec | None] = Field.make(reducer.LAST)

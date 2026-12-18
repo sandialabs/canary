@@ -35,6 +35,10 @@ Other changes:
   The names are indexed once, and a glob is tried only on the names that start with its
   literal prefix or end with its literal suffix.  Resolution no longer runs in a thread
   pool, so the specs come out in the same order every time.
+- **Collecting test files is faster on network filesystems.**  Each file resolved the
+  symlinks of its test root twice and checked that it existed twice before opening it;
+  the root is now resolved once.  A first `canary find` of 9,000 `.pyt` files on a
+  FUSE mount takes 9.2 s instead of 13.5 s.
 - **`--sorted-profile` sorts with cProfile even when pyinstrument is installed.**  It used
   pyinstrument, which ignored the sort keys and printed to stdout.
 - **A job changed after its run keeps the change on macOS.**  Its submission time lost

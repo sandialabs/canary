@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 import errno
 import fnmatch
+import functools
 import gc
 import hashlib
 import importlib
@@ -35,6 +36,23 @@ logger = get_logger(__name__)
 
 def flatten_unique(xss: list[list[str]]) -> list[str]:
     return unique(reducer.concat(xss))
+
+
+def real_root(root: str) -> str:
+    """*root* made absolute with its symlinks resolved, as a generator records it."""
+    return _realpath(os.path.abspath(root))
+
+
+@functools.lru_cache(maxsize=1024)
+def _realpath(path: str) -> str:
+    # Every file under a root resolves the same root: on a network filesystem the
+    # lstat of each of its components, per file, was a third of collection time.
+    return os.path.realpath(path)
+
+
+def forget_real_roots() -> None:
+    """Resolve each root anew: a long-lived process may see a root's link retargeted."""
+    _realpath.cache_clear()
 
 
 class AbstractSpecGenerator(ABC):
@@ -77,7 +95,7 @@ class AbstractSpecGenerator(ABC):
             root, path = os.path.split(root)
         # The root with its symlinks resolved, as every generator records it: a tree
         # named through a link (./examples -> src/canary/examples) is one test root.
-        self.root = os.path.realpath(root)
+        self.root = real_root(root)
         self.path = path
         self.file = Path(self.root).joinpath(self.path)
         if not self.file.exists():
