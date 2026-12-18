@@ -522,3 +522,32 @@ def test_gpu_bound_batch_upper_bound_accounts_for_gpus(tmp_path, monkeypatch):
     )
     assert batch.runtime_upper_bound is not None
     assert batch.runtime_upper_bound >= 480.0  # previously 90 s
+
+
+def test_multi_node_batch_upper_bound_covers_per_node_placement(tmp_path, monkeypatch):
+    """40 x 10 s 2-CPU jobs on 4 x 3 CPUs run one per node, so they need 100 s.
+
+    Pooling the 12 CPUs would fit six at once, for an 83 s bound."""
+    import _canary.core.execspace
+    import _canary.core.job
+    import _canary.core.jobspec
+
+    monkeypatch.setattr(batching, "estimate_runtime", lambda job, store=None: 10.0)
+    ws = _canary.core.execspace.ExecutionSpace(tmp_path, Path("session"))
+    jobs = []
+    for i in range(40):
+        spec = _canary.core.jobspec.JobSpec(
+            file_root=tmp_path,
+            file_path=tmp_path / "c.pyt",
+            family="c",
+            id=_job_id(f"c.{i}"),
+            parameters={"i": i, "cpus": 2},
+            timeout=600.0,
+        )
+        jobs.append(_canary.core.job.Job(spec=spec, workspace=ws))
+    spec = batching_spec(layout="flat", nodes="any", count=1)
+    (batch,) = batching.batch_jobs(
+        jobs=jobs, width=12, spec=spec, resource_capacity={"cpus": 12}, node_count=4
+    )
+    assert batch.runtime_upper_bound is not None
+    assert batch.runtime_upper_bound >= 100.0

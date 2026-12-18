@@ -434,13 +434,24 @@ def simulate_makespan(
     width: int,
     workers: int | None = None,
     resource_capacity: dict[str, int] | None = None,
+    node_count: int | None = None,
 ) -> float:
     """Simulate a simple resource-aware list scheduler and return its makespan.
 
     Tasks are started greedily in priority order whenever CPU width, the
     optional worker cap, and -- if ``resource_capacity`` is given -- every
-    other requested resource type (e.g. GPUs) are available.  Resource
-    requests are aggregated across a task's node demands.
+    other requested resource type (e.g. GPUs) are available.  A task that does
+    not fit is passed over for the next one that does, as the in-batch queue
+    does.
+
+    With ``node_count`` greater than one, ``width`` and ``resource_capacity`` are
+    batch totals spread evenly over that many nodes, and each of a task's node
+    demands must fit on its own node, placed as the resource pool places them:
+    largest first, each on the node with the most capacity left over.  Free
+    CPUs or GPUs on different nodes cannot be combined, so this can take longer
+    than the single-node simulation.  If some task cannot be placed on the
+    nodes at all, or ``node_count`` is not greater than one, the batch is one
+    pool, and a task's requests are aggregated across its node demands.
 
     The ready list is kept sorted by insertion (``bisect``) and each scheduling
     pass is a single linear scan, so the cost is roughly
@@ -453,6 +464,9 @@ def simulate_makespan(
     if workers is not None and workers <= 0:
         raise ValueError(f"workers={workers!r} must be > 0")
 
+    if node_count is not None and node_count <= 0:
+        raise ValueError(f"node_count={node_count!r} must be > 0")
+
     if not tasks:
         return 0.0
 
@@ -460,14 +474,21 @@ def simulate_makespan(
 
     task_by_id = {task.id: task for task in tasks}
     task_ids = set(task_by_id)
-    capacity, requests = _build_resource_requests(tasks, resource_capacity)
+    pool: _PooledCapacity | _NodeCapacity | None = None
+    if node_count is not None and node_count > 1:
+        try:
+            pool = _NodeCapacity(tasks, width=width, nodes=node_count, capacity=resource_capacity)
+        except _Unplaceable:
+            # Capacity that was inferred rather than read per node can be too small
+            # for a job once split over the nodes; simulate it as one pool instead.
+            pool = None
+    if pool is None:
+        pool = _PooledCapacity(tasks, width=width, capacity=resource_capacity)
     successors, indegree = _build_task_graph(tasks, task_ids)
     keys = {tid: _simulate_ready_key(task_by_id[tid]) for tid in task_by_id}
     ready = _initial_ready_queue(indegree, keys)
 
     now = 0.0
-    available_width = width
-    available = dict(capacity)
     running_workers = 0
     max_workers = workers if workers is not None else len(tasks)
 
@@ -478,15 +499,13 @@ def simulate_makespan(
 
     while completed < len(tasks):
         if ready and running_workers < max_workers:
-            ready, available_width, available, running_workers, sequence = _start_ready_tasks(
+            ready, running_workers, sequence = _start_ready_tasks(
                 ready=ready,
                 now=now,
                 max_workers=max_workers,
                 running_workers=running_workers,
-                available_width=available_width,
-                available=available,
+                pool=pool,
                 task_by_id=task_by_id,
-                requests=requests,
                 running=running,
                 sequence=sequence,
             )
@@ -503,13 +522,10 @@ def simulate_makespan(
         next_finish = running[0][0]
         now = max(now, next_finish)
 
-        available_width, available, running_workers, completed_delta = _finish_completed_tasks(
+        running_workers, completed_delta = _finish_completed_tasks(
             now=now,
             running=running,
-            task_by_id=task_by_id,
-            requests=requests,
-            available_width=available_width,
-            available=available,
+            pool=pool,
             running_workers=running_workers,
             successors=successors,
             indegree=indegree,
@@ -519,6 +535,133 @@ def simulate_makespan(
         completed += completed_delta
 
     return now
+
+
+class _PooledCapacity:
+    def __init__(
+        self, tasks: Sequence[ScheduleTask], *, width: int, capacity: dict[str, int] | None
+    ) -> None:
+        self.width = width
+        self.available, self.requests = _build_resource_requests(tasks, capacity)
+        self.widths = {task.id: task.width for task in tasks}
+
+    def take(self, task_id: str) -> bool:
+        if self.widths[task_id] > self.width:
+            return False
+        requests = self.requests[task_id]
+        if any(n > self.available[rtype] for rtype, n in requests.items()):
+            return False
+        self.width -= self.widths[task_id]
+        for rtype, n in requests.items():
+            self.available[rtype] -= n
+        return True
+
+    def release(self, task_id: str) -> None:
+        self.width += self.widths[task_id]
+        for rtype, n in self.requests[task_id].items():
+            self.available[rtype] += n
+
+
+class _Unplaceable(Exception):
+    """A task's node requests do not fit on the batch's nodes even when all are free."""
+
+
+class _NodeCapacity:
+    """CPUs and other resources held per node, as the in-batch resource pool holds them."""
+
+    def __init__(
+        self,
+        tasks: Sequence[ScheduleTask],
+        *,
+        width: int,
+        nodes: int,
+        capacity: dict[str, int] | None,
+    ) -> None:
+        totals = {"cpus": int(width)}
+        for rtype, count in (capacity or {}).items():
+            if rtype not in ("cpu", "cpus"):
+                totals[rtype] = int(count)
+        self.free: list[dict[str, int]] = [{} for _ in range(nodes)]
+        for rtype, total in totals.items():
+            for node, count in zip(self.free, _split_evenly(total, nodes)):
+                node[rtype] = count
+        self.requests = {
+            task.id: self._node_requests(task, width=width, totals=totals) for task in tasks
+        }
+        self.cpus_needed = {
+            tid: sum(r.get("cpus", 0) for r in requests) for tid, requests in self.requests.items()
+        }
+        self.cpus_free = int(width)
+        self.placements: dict[str, list[tuple[int, dict[str, int]]]] = {}
+
+    def _node_requests(
+        self, task: ScheduleTask, *, width: int, totals: dict[str, int]
+    ) -> list[dict[str, int]]:
+        nodes = len(self.free)
+        if task.width >= width:
+            # As wide as the batch (e.g. exclusive): nothing else can run beside it.
+            return [dict(node) for node in self.free]
+        requests: list[dict[str, int]] = []
+        for demand in task.demands:
+            request: dict[str, int] = {}
+            for amount in demand.resources:
+                rtype = "cpus" if amount.type == "cpu" else amount.type
+                if rtype in totals:
+                    request[rtype] = request.get(rtype, 0) + int(amount.slots)
+            requests.append(request)
+        if not any(request.get("cpus") for request in requests):
+            # No per-node CPU demands: spread the width over as few nodes as hold it.
+            per_node = max(node["cpus"] for node in self.free)
+            k = min(nodes, max(len(requests), math.ceil(task.width / per_node)))
+            requests += [{} for _ in range(k - len(requests))]
+            for request, cpus in zip(requests, _split_evenly(task.width, k)):
+                request["cpus"] = cpus
+        requests.sort(key=lambda request: sum(request.values()), reverse=True)
+        if len(requests) > nodes or self._place(requests) is None:
+            raise _Unplaceable(task.id)
+        return requests
+
+    def _place(self, requests: list[dict[str, int]]) -> list[tuple[int, dict[str, int]]] | None:
+        used: set[int] = set()
+        placement: list[tuple[int, dict[str, int]]] = []
+        for request in requests:
+            best, best_score = -1, -1.0
+            for i, node in enumerate(self.free):
+                if i in used or any(n > node[rtype] for rtype, n in request.items()):
+                    continue
+                score = sum((node[rtype] - n) ** 2 for rtype, n in request.items())
+                if score > best_score:
+                    best, best_score = i, score
+            if best < 0:
+                return None
+            used.add(best)
+            placement.append((best, request))
+        return placement
+
+    def take(self, task_id: str) -> bool:
+        # Cheap rejection while the batch is saturated, before trying each node.
+        if self.cpus_needed[task_id] > self.cpus_free:
+            return False
+        placement = self._place(self.requests[task_id])
+        if placement is None:
+            return False
+        for i, request in placement:
+            for rtype, n in request.items():
+                self.free[i][rtype] -= n
+        self.cpus_free -= self.cpus_needed[task_id]
+        self.placements[task_id] = placement
+        return True
+
+    def release(self, task_id: str) -> None:
+        for i, request in self.placements.pop(task_id):
+            for rtype, n in request.items():
+                self.free[i][rtype] += n
+        self.cpus_free += self.cpus_needed[task_id]
+
+
+def _split_evenly(total: int, parts: int) -> list[int]:
+    q, r = divmod(int(total), parts)
+    return [q + 1 if i < r else q for i in range(parts)]
 
 
 def _build_resource_requests(
@@ -579,75 +722,45 @@ def _initial_ready_queue(
     return sorted((keys[tid], tid) for tid, degree in indegree.items() if degree == 0)
 
 
-def _task_fits(
-    task: ScheduleTask,
-    *,
-    available_width: int,
-    available: dict[str, int],
-    requests: dict[str, dict[str, int]],
-) -> bool:
-    if task.width > available_width:
-        return False
-    for rtype, n in requests[task.id].items():
-        if n > available[rtype]:
-            return False
-    return True
-
-
 def _start_ready_tasks(
     *,
     ready: list[tuple[tuple[float, float, int, tuple[int, ...]], str]],
     now: float,
     max_workers: int,
     running_workers: int,
-    available_width: int,
-    available: dict[str, int],
+    pool: "_PooledCapacity | _NodeCapacity",
     task_by_id: dict[str, ScheduleTask],
-    requests: dict[str, dict[str, int]],
     running: list[tuple[float, int, str]],
     sequence: int,
-) -> tuple[
-    list[tuple[tuple[float, float, int, tuple[int, ...]], str]], int, dict[str, int], int, int
-]:
+) -> tuple[list[tuple[tuple[float, float, int, tuple[int, ...]], str]], int, int]:
     keep: list[tuple[tuple[float, float, int, tuple[int, ...]], str]] = []
     for entry in ready:
-        task = task_by_id[entry[1]]
-        if running_workers < max_workers and _task_fits(
-            task, available_width=available_width, available=available, requests=requests
-        ):
-            available_width -= task.width
-            for rtype, n in requests[task.id].items():
-                available[rtype] -= n
+        task_id = entry[1]
+        if running_workers < max_workers and pool.take(task_id):
             running_workers += 1
-            heapq.heappush(running, (now + float(task.duration), sequence, task.id))
+            finish = now + float(task_by_id[task_id].duration)
+            heapq.heappush(running, (finish, sequence, task_id))
             sequence += 1
         else:
             keep.append(entry)
-    return keep, available_width, available, running_workers, sequence
+    return keep, running_workers, sequence
 
 
 def _finish_completed_tasks(
     *,
     now: float,
     running: list[tuple[float, int, str]],
-    task_by_id: dict[str, ScheduleTask],
-    requests: dict[str, dict[str, int]],
-    available_width: int,
-    available: dict[str, int],
+    pool: "_PooledCapacity | _NodeCapacity",
     running_workers: int,
     successors: dict[str, list[str]],
     indegree: dict[str, int],
     ready: list[tuple[tuple[float, float, int, tuple[int, ...]], str]],
     keys: dict[str, tuple[float, float, int, tuple[int, ...]]],
-) -> tuple[int, dict[str, int], int, int]:
+) -> tuple[int, int]:
     completed = 0
     while running and running[0][0] <= now:
         _, _, task_id = heapq.heappop(running)
-        task = task_by_id[task_id]
-
-        available_width += task.width
-        for rtype, n in requests[task_id].items():
-            available[rtype] += n
+        pool.release(task_id)
         running_workers -= 1
         completed += 1
 
@@ -656,7 +769,7 @@ def _finish_completed_tasks(
             if indegree[child_id] == 0:
                 bisect.insort(ready, (keys[child_id], child_id))
 
-    return available_width, available, running_workers, completed
+    return running_workers, completed
 
 
 def _neg_str(text: str) -> tuple[int, ...]:

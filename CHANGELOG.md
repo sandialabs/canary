@@ -29,6 +29,14 @@ Breaking changes:
 
 Other changes:
 
+- **An HPC batch that spans several nodes asks for enough time.**  The wall limit
+  counted a batch's CPUs and GPUs as one pool, but a job runs on its own nodes and
+  cannot use CPUs left free on others, so jobs that do not divide a node evenly could
+  need more time than requested: forty 10 s, 9-CPU jobs on 4 nodes of 16 CPUs need
+  100 s, one per node, and the batch asked for 93 s.  The batch is now simulated node
+  by node, placing jobs as the resource pool inside the batch does.  Batches on one
+  node, including all `nodes=same` batches of single-node jobs, ask for the same time
+  as before.  The unused `canary_hpc.binpack` module is gone.
 - **`parameterize(type=...)` takes a string: `"list"` (the default), `"centered"` or
   `"random"`.**  The `canary_pyt.enums` module is gone.  `canary.list_parameter_space`,
   `canary.centered_parameter_space`, `canary.random_parameter_space`, `canary.enums`

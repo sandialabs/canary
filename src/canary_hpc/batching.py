@@ -528,11 +528,14 @@ def batch_jobs(
             scheduled_batch.tasks, width=width, workers=workers, resource_capacity=resource_capacity
         )
         if len(scheduled_batch.tasks) <= _EXACT_SIMULATION_LIMIT:
+            # Per node, as the in-batch pool places jobs: free CPUs (or GPUs)
+            # on different nodes cannot be combined, which the bound ignores.
             simulated = simulate_makespan(
                 scheduled_batch.tasks,
                 width=width,
                 workers=workers,
                 resource_capacity=resource_capacity,
+                node_count=node_count,
             )
             upper_bound = max(upper_bound, simulated)
         batchspec = BatchSpec(

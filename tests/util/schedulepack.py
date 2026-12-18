@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import dataclasses
 import random
 
 import pytest
@@ -1210,3 +1211,101 @@ def test_simulation_scales_subquadratically():
     simulate_makespan(tasks, width=64)
     # Previously ~25 s for 6000 tasks (re-sort + restart after every start).
     assert time.perf_counter() - start < 10.0
+
+
+# --- Per-node simulation (node_count > 1) ---------------------------------
+
+
+def _node_task(
+    id: str, *, cpus: int, nodes: int = 1, gpus: int = 0, duration: float = 10.0
+) -> ScheduleTask:
+    """A task spread over *nodes* nodes the way Job.required_resources splits it."""
+    demands = []
+    for n in range(nodes):
+        c = cpus // nodes + (1 if n < cpus % nodes else 0)
+        g = gpus // nodes + (1 if n < gpus % nodes else 0)
+        res = [ResourceAmount("cpus", c)] + ([ResourceAmount("gpus", g)] if g else [])
+        demands.append(NodeDemand(resources=tuple(res)))
+    return ScheduleTask(id=id, width=cpus, duration=duration, demands=tuple(demands))
+
+
+def test_simulation_does_not_combine_cpus_across_nodes():
+    """Only one 9-CPU job fits on a 16-CPU node, though 64 pooled CPUs hold seven."""
+    from _canary.util.schedulepack import makespan_upper_bound
+
+    tasks = [_node_task(f"t{i}", cpus=9) for i in range(40)]
+    assert simulate_makespan(tasks, width=64) == pytest.approx(60.0)
+    assert simulate_makespan(tasks, width=64, node_count=4) == pytest.approx(100.0)
+    # The pooled bound alone (74.3 s) falls short of what the batch needs.
+    assert makespan_upper_bound(tasks, width=64) < 100.0
+
+
+def test_simulation_does_not_combine_gpus_across_nodes():
+    tasks = [_node_task(f"t{i}", cpus=1, gpus=3) for i in range(40)]
+    cap = {"cpus": 64, "gpus": 16}
+    assert simulate_makespan(tasks, width=64, node_count=4, resource_capacity=cap) == (
+        pytest.approx(100.0)
+    )
+
+
+def test_simulation_places_multi_node_task_on_distinct_nodes():
+    """A 2-node job taking 6 of 8 CPUs on each node leaves no node for a 4-CPU job."""
+    wide = _node_task("wide", cpus=12, nodes=2)
+    small = _node_task("small", cpus=4)
+    assert simulate_makespan([wide, small], width=16) == pytest.approx(10.0)
+    assert simulate_makespan([wide, small], width=16, node_count=2) == pytest.approx(20.0)
+
+
+def test_simulation_full_width_task_runs_alone_on_all_nodes():
+    full = ScheduleTask(id="x", width=16, duration=10.0, demands=_node_task("d", cpus=1).demands)
+    small = [_node_task(f"s{i}", cpus=1) for i in range(4)]
+    assert simulate_makespan([full, *small], width=16, node_count=2) == pytest.approx(20.0)
+
+
+def test_simulation_spreads_scalar_task_over_fewest_nodes():
+    """Without node demands, a 12-CPU task on 2 x 8 CPUs takes 6 on each node."""
+    tasks = [ScheduleTask(id="a", width=12), ScheduleTask(id="b", width=3)]
+    assert simulate_makespan(tasks, width=16, node_count=2) == pytest.approx(2.0)
+
+
+def test_simulation_falls_back_to_pool_when_task_cannot_be_placed_per_node():
+    """Inferred capacity (4 GPUs) split over 2 nodes cannot hold a 1-node 4-GPU job."""
+    tasks = [_node_task(f"t{i}", cpus=1, gpus=4) for i in range(3)]
+    cap = {"cpus": 16, "gpus": 4}
+    pooled = simulate_makespan(tasks, width=16, resource_capacity=cap)
+    assert simulate_makespan(tasks, width=16, resource_capacity=cap, node_count=2) == pooled
+
+
+def test_simulation_rejects_bad_node_count():
+    with pytest.raises(ValueError, match="node_count"):
+        simulate_makespan([ScheduleTask(id="a")], width=4, node_count=0)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_single_node_simulation_matches_pooled(seed: int) -> None:
+    rng = random.Random(seed)
+    width = rng.choice([4, 16, 36])
+    tasks = [
+        _node_task(f"t{i}", cpus=rng.randint(1, width), duration=float(rng.randint(1, 50)))
+        for i in range(rng.randint(1, 40))
+    ]
+    pooled = simulate_makespan(tasks, width=width)
+    assert simulate_makespan(tasks, width=width, node_count=1) == pooled
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_per_node_simulation_at_least_lower_bound(seed: int) -> None:
+    rng = random.Random(seed)
+    nodes = rng.choice([2, 3, 4])
+    per_node = rng.choice([4, 8, 16])
+    width = nodes * per_node
+    tasks = []
+    for i in range(rng.randint(1, 40)):
+        k = rng.randint(1, nodes)
+        deps = (f"t{rng.randrange(i)}",) if i and rng.random() < 0.2 else ()
+        task = _node_task(
+            f"t{i}", cpus=rng.randint(k, k * per_node), nodes=k, duration=rng.randint(1, 50)
+        )
+        tasks.append(dataclasses.replace(task, dependencies=deps))
+    sim = simulate_makespan(tasks, width=width, node_count=nodes)
+    assert sim >= cheap_makespan(tasks, width=width) - 1e-9
