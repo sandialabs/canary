@@ -258,7 +258,6 @@ def make_api_docs(prefix: str):
         "canary_hpc",
         os.path.join(canary, "../canary_hpc"),
         skip_dirs=["tests"],
-        exclude_members={"canary_hpc.binpack": ["used", "down", "right"]},
         no_index_modules=["canary_hpc.batchspec"],
     )
 
