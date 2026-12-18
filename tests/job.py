@@ -283,6 +283,53 @@ def test_job_frees_the_whole_allocation_for_a_lease_to_be_checked_in(spec: JobSp
     assert job.free_resources() == lease
 
 
+def _instances(node: str, *ids: str) -> list[dict]:
+    return [{"node": node, "id": id, "slots": 1} for id in ids]
+
+
+def test_single_node_job_sees_comma_separated_ids(spec: JobSpec, space):
+    job = Job(spec=spec, workspace=space)
+    job.variables["MY_CPUS"] = "%(cpu_ids)s on %(node_ids)s"
+    job.assign_resources({"resources": {"cpus": _instances("n0", "0", "1"), "gpus": []}})
+    assert job.variables["CANARY_CPU_IDS"] == "0,1"
+    assert job.variables["CANARY_GPU_IDS"] == ""
+    assert job.variables["CANARY_NODE_IDS"] == "n0"
+    assert job.variables["MY_CPUS"] == "0,1 on n0"
+    assert job.node_ids == ["n0"]
+    assert job.cpu_ids == ["0", "1"]
+
+
+def test_multi_node_job_sees_its_ids_grouped_by_node(spec: JobSpec, space):
+    job = Job(spec=spec, workspace=space)
+    cpus = _instances("n0", "0", "1") + _instances("n1", "0", "1")
+    gpus = _instances("n0", "0") + _instances("n1", "3")
+    job.assign_resources({"resources": {"cpus": cpus, "gpus": gpus}})
+    assert job.variables["CANARY_NODE_IDS"] == "n0,n1"
+    assert job.variables["CANARY_CPU_IDS"] == "0,1:0,1"
+    assert job.variables["CANARY_GPU_IDS"] == "0:3"
+    assert job.node_ids == ["n0", "n1"]
+    assert job.cpu_ids == ["0", "1", "0", "1"]
+    assert job.resources_by_node == {
+        "n0": {"cpus": ["0", "1"], "gpus": ["0"]},
+        "n1": {"cpus": ["0", "1"], "gpus": ["3"]},
+    }
+
+
+def test_multi_node_ids_keep_a_place_for_a_node_without_the_type(spec: JobSpec, space):
+    job = Job(spec=spec, workspace=space)
+    cpus = _instances("n0", "0") + _instances("n1", "0")
+    job.assign_resources({"resources": {"cpus": cpus, "gpus": _instances("n1", "0")}})
+    assert job.variables["CANARY_GPU_IDS"] == ":0"
+
+
+def test_instances_without_a_node_set_no_node_ids(spec: JobSpec, space):
+    job = Job(spec=spec, workspace=space)
+    job.assign_resources({"resources": {"cpus": [{"id": "0"}, {"id": "1"}]}})
+    assert job.variables["CANARY_CPU_IDS"] == "0,1"
+    assert "CANARY_NODE_IDS" not in job.variables
+    assert job.node_ids == []
+
+
 def test_job_mask_override(spec: JobSpec, space):
     assert bool(spec.mask) is False
     job = Job(spec=spec, workspace=space)

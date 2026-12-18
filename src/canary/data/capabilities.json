@@ -228,9 +228,12 @@
         "pattern": "CANARY_<RESOURCE_SINGULAR>_IDS",
         "examples": [
           "CANARY_CPU_IDS",
-          "CANARY_GPU_IDS"
+          "CANARY_GPU_IDS",
+          "CANARY_NODE_IDS"
         ],
-        "template_expansion": "Existing job variables may use %(cpu_ids)s or %(gpu_ids)s placeholders that are expanded after resource assignment."
+        "format": "IDs are comma-separated; a multi-node job's are grouped by node with colons (0,1:0,1) in the order of CANARY_NODE_IDS. Node and resource IDs are pool labels, not host or hardware numbering.",
+        "instance": "TestInstance.node_ids and TestInstance.resources_by_node[node][type] give the same grouping in Python.",
+        "template_expansion": "Existing job variables may use %(cpu_ids)s, %(gpu_ids)s or %(node_ids)s placeholders that are expanded after resource assignment."
       },
       "commands": {
         "show_pool": "canary config show resource_pool",

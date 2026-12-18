@@ -45,7 +45,12 @@ Attributes
 ``keywords``
    The job's keywords.
 ``cpu_ids``, ``gpu_ids``, ``cpus``, ``gpus``
-   The IDs of the CPUs and GPUs assigned to the job, and their counts.
+   The IDs of the CPUs and GPUs assigned to the job, and their counts.  For a job on
+   several nodes the IDs of all its nodes are in one list, so the same ID can appear
+   more than once.
+``node_ids``, ``resources_by_node``
+   The IDs of the job's nodes, in allocation order, and the IDs it was given on each:
+   ``self.resources_by_node[node]["cpus"]``.  See :ref:`resource-env-vars`.
 ``timeout``
    The job's timeout in seconds.
 ``working_directory``

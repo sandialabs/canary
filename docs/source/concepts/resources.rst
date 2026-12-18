@@ -98,9 +98,10 @@ A job asks for one CPU unless its ``cpus`` parameter says otherwise. A
 ``nodes`` parameter asks for that many whole nodes, and the job's other
 resource counts are then per node.
 
-A job that asks for whole nodes is given every CPU on them.  This test asks for two
-nodes and records how many CPUs it got; it is off unless the run turns it on with
-``-o nodes``:
+A job that asks for whole nodes is given every CPU on them.  ``instance.node_ids``
+lists the nodes, and ``instance.resources_by_node`` the IDs given on each (see
+:ref:`resource-env-vars`).  This test asks for two nodes, checks the IDs and records how
+many CPUs it got on each; it is off unless the run turns it on with ``-o nodes``:
 
 .. literalinclude:: /examples/resources/nodes.pyt
    :language: python
@@ -108,7 +109,7 @@ nodes and records how many CPUs it got; it is off unless the run turns it on wit
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary -r nodes=2 -r cpus=4 run -o nodes ./resources/nodes.pyt", "cwd": "examples"}]
-   :script: [{"args": "canary query job nodes measurements.cpus", "cwd": "examples"}]
+   :script: [{"args": "canary query job nodes measurements.cpus_per_node", "cwd": "examples"}]
 
 A parameter that does not name a resource type in the pool is an ordinary
 parameter. To make ``fpgas`` a resource, so that jobs asking for them do not
@@ -159,17 +160,25 @@ A machine with 4 CPUs and 2 GPUs that can each hold two jobs:
     }
   }
 
+.. _resource-env-vars:
+
 Environment variables
 ---------------------
 
 Canary tells each job which instances it was given, through one environment
-variable per resource type:
+variable per resource type, and which nodes they are on:
 
-* ``CANARY_<TYPE>_IDS``: comma-separated :ref:`IDs <id-map>` of the instances
-  of resource type ``TYPE`` assigned to the job.
+* ``CANARY_<TYPE>_IDS``: the :ref:`IDs <id-map>` of the instances of resource
+  type ``TYPE`` assigned to the job, comma-separated.  A job on several nodes gets
+  them node by node, separated by colons.
+* ``CANARY_NODE_IDS``: comma-separated IDs of the job's nodes, in the order the
+  ``CANARY_<TYPE>_IDS`` list them.
 
-For example, a job given CPUs 10 to 13 and GPUs 0 to 3 sees
-``CANARY_CPU_IDS=10,11,12,13`` and ``CANARY_GPU_IDS=0,1,2,3``.
+For example, a job given CPUs 10 to 13 and GPUs 0 to 3 on one node sees
+``CANARY_CPU_IDS=10,11,12,13`` and ``CANARY_GPU_IDS=0,1,2,3``.  A job given CPUs 0
+and 1 on each of two nodes sees ``CANARY_NODE_IDS=n0,n1`` and
+``CANARY_CPU_IDS=0,1:0,1``.  A node that gave none of a type keeps its place, as in
+``CANARY_GPU_IDS=:0``.
 
 The session environment can refer to the IDs with ``%(<type>_ids)s``
 placeholders. If the session defines ``CUDA_VISIBLE_DEVICES="%(gpu_ids)s"``,
@@ -180,7 +189,11 @@ vendor's visible-devices variables itself; see :doc:`/running/gpus`.
 
 Resource IDs are the ``id`` strings of the pool. They are local to their node.
 For a probed pool they are Canary's numbering ``0..N-1``, which need not match
-the hardware's numbering.
+the hardware's numbering.  Node IDs are the pool's too: ``-r nodes=N`` names the
+first node after the host and the rest ``1`` to ``N-1``, and under a scheduler
+(``canary hpc``, ``canary flux``) the nodes are numbered ``0..N-1`` and say nothing
+of the hosts the scheduler chose.  To place MPI ranks on those hosts, launch with the
+scheduler's own launcher.
 
 Troubleshooting
 ---------------

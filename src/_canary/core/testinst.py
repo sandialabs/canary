@@ -47,6 +47,8 @@ class TestInstance:
     file: str
     cpu_ids: list[str]
     gpu_ids: list[str]
+    node_ids: list[str]
+    resources_by_node: dict[str, dict[str, list[str]]]
     family: str
     keywords: list[str]
     parameters: Parameters
@@ -244,6 +246,8 @@ def from_job(job: "Job", _made: dict[str, TestInstance] | None = None) -> TestIn
         file=os.path.join(str(job.spec.file_root), str(job.spec.file_path)),
         cpu_ids=job.cpu_ids,
         gpu_ids=job.gpu_ids,
+        node_ids=job.node_ids,
+        resources_by_node=job.resources_by_node,
         family=job.spec.family,
         attributes=job.spec.attributes,
         keywords=job.spec.keywords,
@@ -391,6 +395,14 @@ class MissingTestInstance:
     @property
     def gpu_ids(self):
         return self._raise("gpu_ids")
+
+    @property
+    def node_ids(self):
+        return self._raise("node_ids")
+
+    @property
+    def resources_by_node(self):
+        return self._raise("resources_by_node")
 
     @property
     def family(self):

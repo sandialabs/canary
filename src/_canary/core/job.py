@@ -741,6 +741,27 @@ class Job(BaseJob):
     def gpu_ids(self) -> list[str]:
         return [str(_["id"]) for _ in self.resources.get("gpus", [])]
 
+    @property
+    def node_ids(self) -> list[str]:
+        """The IDs of the pool nodes the job was given, in allocation order."""
+        return [node for node in self.resources_by_node if node]
+
+    @property
+    def resources_by_node(self) -> dict[str, dict[str, list[str]]]:
+        """The IDs of the job's resource instances grouped by node:
+        ``resources_by_node[node][type] = [id, ...]``.
+
+        Node and instance IDs are the pool's labels; under a scheduler they need not match
+        the hosts or devices the scheduler chose.  Instances recorded without a node are
+        grouped under ``""``.
+        """
+        grouped: dict[str, dict[str, list[str]]] = {}
+        for type, instances in self.resources.items():
+            for instance in instances:
+                node = grouped.setdefault(str(instance.get("node", "")), {})
+                node.setdefault(type, []).append(str(instance["id"]))
+        return grouped
+
     def size(self) -> float:
         vec: list[float | int] = [self.timeout]
         for name, value in self.rparameters.items():
@@ -778,13 +799,18 @@ class Job(BaseJob):
         self._allocation.setdefault("resources", {})
         self._allocation["state"] = "active" if self._allocation["resources"] else "inactive"
 
-        # Set resource-type variables
+        # Set resource-type variables.  A multi-node job's IDs are comma-separated on a
+        # node and colon-separated between nodes, in the order of CANARY_NODE_IDS.
         vars: dict[str, str] = {}
-        resources = self._allocation["resources"]
-        for type, instances in resources.items():
+        by_node = self.resources_by_node
+        for type, instances in self._allocation["resources"].items():
             varname = type[:-1] if type[-1] == "s" else type
-            ids: list[str] = [str(_["id"]) for _ in instances]
-            vars[f"{varname}_ids"] = self.variables[f"CANARY_{varname.upper()}_IDS"] = ",".join(ids)
+            value = ""
+            if instances:
+                value = ":".join(",".join(node.get(type, [])) for node in by_node.values())
+            vars[f"{varname}_ids"] = self.variables[f"CANARY_{varname.upper()}_IDS"] = value
+        if node_ids := self.node_ids:
+            vars["node_ids"] = self.variables["CANARY_NODE_IDS"] = ",".join(node_ids)
 
         # Look for variables to expand
         for key, value in self.variables.items():

@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.17: canary install-skills, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
+## 26.12.17: canary install-skills, multi-node resource IDs, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
 
 Breaking changes:
 
@@ -23,6 +23,13 @@ Breaking changes:
   the rest of the file alone.  `.agent/canary/` (`BOOTSTRAP.md`, `INDEX.md`, `skills/`)
   is no longer written; delete it.  `--brief`, `--force` and `--append` are gone: the
   section is always refreshed in place and the skill files always rewritten.
+- **A multi-node job's `CANARY_<TYPE>_IDS` are grouped by node, and `CANARY_NODE_IDS`
+  names its nodes.**  A job on two nodes with two CPUs each saw `CANARY_CPU_IDS=0,1,0,1`
+  and could not tell its nodes apart; it now sees `CANARY_CPU_IDS=0,1:0,1` and
+  `CANARY_NODE_IDS` with the two node IDs, and `%(cpu_ids)s`-style placeholders expand
+  the same way.  `instance.node_ids` and `instance.resources_by_node` give the grouping
+  in Python.  Single-node jobs see the same values as before.  The IDs are the pool's
+  labels: under a scheduler they do not name the hosts it chose.
 - **`canary server start` no longer installs skills**: `--skills`, `--claude`,
   `--opencode` and `--generic` are gone.  Run `canary install-skills` beside the
   workspace instead.

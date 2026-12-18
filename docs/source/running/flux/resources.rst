@@ -26,6 +26,6 @@ Resource ids
 
 Canary assigns each job resources from its pool of the allocation, as under
 ``canary run``, and so runs no more jobs at once than the allocation holds.  The ids it
-gives a job (``CANARY_CPU_IDS``, ``CANARY_GPU_IDS`` and the like) are Canary's own: Flux
+gives a job (``CANARY_NODE_IDS``, ``CANARY_CPU_IDS`` and the like) are Canary's own: Flux
 places the command, and the ids say nothing of the cores or devices it chose.  A job that
 needs those reads them from Flux or the environment Flux sets.

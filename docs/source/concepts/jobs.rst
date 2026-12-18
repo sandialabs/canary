@@ -55,6 +55,12 @@ The job object defines the following attributes and methods:
 ``gpu_ids: list[int]``:
   List of GPUs reserved for this job [1]_.
 
+``node_ids: list[str]``:
+  List of the nodes the job's resources are on, in allocation order.
+
+``resources_by_node: dict[str, dict[str, list[str]]]``:
+  The IDs of the job's resources on each node, by resource type.
+
 ``family: str``:
   The job family is the basename of ``test_path``
 
