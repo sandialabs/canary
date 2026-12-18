@@ -7,8 +7,8 @@
 Canary
 ======
 
-Jobs have dependencies. Hardware has limits. Canary handles both.
------------------------------------------------------------------
+Define the work. Canary handles the execution
+---------------------------------------------
 
 Canary runs tests, simulations, parameter sweeps, and analysis jobs. It tracks
 dependencies, schedules work around available CPUs, GPUs, and nodes, and keeps
