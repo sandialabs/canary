@@ -135,7 +135,7 @@ def canary_runtests(runner: Runner, listeners: list[Callable[..., None]] | None 
     try:
         logger.info(f"[bold]Starting[/] session {runner.session}")
         for name, file in user_hook_modules():
-            logger.info(f"Using hooks from {file} ({name})")
+            logger.debug(f"Using hooks from {file} ({name})")
         pm.canary_runtests_start(runner=runner)
         logger.trace(f"canary_runtests: {len(runner.jobs)} job(s)")
         with runner.timeit():

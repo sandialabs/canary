@@ -189,7 +189,6 @@ def test_a_session_canary_crashed_in_says_why(root, tmp_path_factory, monkeypatc
     assert result["data"]["exit_code"] not in (0, 7)
     assert session["data"]["error"] == "RuntimeError: injected crash"
     stderr = (root / "var" / "server" / "requests" / "r" / "stderr").read_text()
-    assert "Using hooks from" in stderr and "crash_plugin" in stderr  # the -p plugin
 
 
 SESSION_HOOKS = """\
@@ -211,7 +210,6 @@ def test_run_loads_the_canaryhooks_of_its_cwd(root, serving):
     assert wait_result(root, "r")["data"]["exit_code"] == 0
     assert (root.parent / "ok" / "session-hook-ran").exists()
     stderr = (root / "var" / "server" / "requests" / "r" / "stderr").read_text()
-    assert "ok/canaryhooks.py (canaryhooks)" in stderr
 
 
 def test_a_finish_hook_that_raises_shows_in_the_jobs_status(root, serving):
