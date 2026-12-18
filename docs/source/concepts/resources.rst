@@ -178,7 +178,8 @@ For example, a job given CPUs 10 to 13 and GPUs 0 to 3 on one node sees
 ``CANARY_CPU_IDS=10,11,12,13`` and ``CANARY_GPU_IDS=0,1,2,3``.  A job given CPUs 0
 and 1 on each of two nodes sees ``CANARY_NODE_IDS=n0,n1`` and
 ``CANARY_CPU_IDS=0,1:0,1``.  A node that gave none of a type keeps its place, as in
-``CANARY_GPU_IDS=:0``.
+``CANARY_GPU_IDS=:0``.  Instances a resource pool recorded without a node come
+last, in one segment after the nodes'.
 
 The session environment can refer to the IDs with ``%(<type>_ids)s``
 placeholders. If the session defines ``CUDA_VISIBLE_DEVICES="%(gpu_ids)s"``,

@@ -140,11 +140,13 @@ def key(state: str, path: Path) -> str:
 
 
 class Span(NamedTuple):
-    """Where a write put its records: bytes ``start`` to ``end`` of the file at ``path``."""
+    """Where a write put its records: bytes ``start`` to ``end`` of the file at ``path``,
+    which hold ``data``."""
 
     path: Path
     start: int
     end: int
+    data: bytes = b""
 
 
 @dataclasses.dataclass
@@ -214,7 +216,7 @@ class JournalWriter:
             data = ("\n".join(text) + "\n").encode("utf-8")
             start = os.lseek(entry.fd, 0, os.SEEK_END)
             self._write(entry, data, len(text), sync)
-            spans.append(Span(entry.path, start, start + len(data)))
+            spans.append(Span(entry.path, start, start + len(data), data))
         return spans
 
     def _write(self, entry: _Open, data: bytes, count: int, sync: bool) -> None:

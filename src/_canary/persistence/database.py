@@ -310,9 +310,7 @@ class WorkspaceDatabase:
         assert out is not None  # given a directory
         (span,) = jobjournal.extend(out, records)
         try:
-            JournalIndex(self.path, self.journal_dir, conn=self.connection).write_through(
-                span, records
-            )
+            JournalIndex(self.path, self.journal_dir, conn=self.connection).write_through(span)
         finally:
             if own:
                 jobjournal.close(op)
@@ -1009,6 +1007,10 @@ class WorkspaceDatabase:
         row = self._tag_row(old)
         if row is None:
             raise NotASelection(old)
+        if new == old:
+            # Journaling a delete and a re-add of one tag would leave the fold to pick
+            # between two records that may share a timestamp.
+            return
         members, meta = json.loads(row[0]), json.loads(row[1])
         self._journal(
             lambda op: [

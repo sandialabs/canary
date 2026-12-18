@@ -801,13 +801,18 @@ class Job(BaseJob):
 
         # Set resource-type variables.  A multi-node job's IDs are comma-separated on a
         # node and colon-separated between nodes, in the order of CANARY_NODE_IDS.
+        # Instances recorded without a node come in one segment after the nodes', so the
+        # first segments still line up with CANARY_NODE_IDS.
         vars: dict[str, str] = {}
         by_node = self.resources_by_node
+        groups = [by_node[node] for node in self.node_ids]
+        if "" in by_node:
+            groups.append(by_node[""])
         for type, instances in self._allocation["resources"].items():
             varname = type[:-1] if type[-1] == "s" else type
             value = ""
             if instances:
-                value = ":".join(",".join(node.get(type, [])) for node in by_node.values())
+                value = ":".join(",".join(group.get(type, [])) for group in groups)
             vars[f"{varname}_ids"] = self.variables[f"CANARY_{varname.upper()}_IDS"] = value
         if node_ids := self.node_ids:
             vars["node_ids"] = self.variables["CANARY_NODE_IDS"] = ",".join(node_ids)

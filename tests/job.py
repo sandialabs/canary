@@ -322,6 +322,15 @@ def test_multi_node_ids_keep_a_place_for_a_node_without_the_type(spec: JobSpec, 
     assert job.variables["CANARY_GPU_IDS"] == ":0"
 
 
+def test_ids_without_a_node_come_after_the_nodes(spec: JobSpec, space):
+    job = Job(spec=spec, workspace=space)
+    gpus = [{"id": "7", "slots": 1}] + _instances("n1", "0")
+    job.assign_resources({"resources": {"gpus": gpus, "cpus": _instances("n1", "0", "1")}})
+    assert job.variables["CANARY_NODE_IDS"] == "n1"
+    assert job.variables["CANARY_CPU_IDS"] == "0,1:"
+    assert job.variables["CANARY_GPU_IDS"] == "0:7"
+
+
 def test_instances_without_a_node_set_no_node_ids(spec: JobSpec, space):
     job = Job(spec=spec, workspace=space)
     job.assign_resources({"resources": {"cpus": [{"id": "0"}, {"id": "1"}]}})

@@ -345,9 +345,10 @@ class JournalIndex:
         self._report(result)
         return result
 
-    def write_through(self, span: journal.Span, records: list[dict[str, Any]]) -> CatchUp:
-        """Apply *records*, which this process has just written at *span*, without reading
-        them back: a collect of a large suite writes tens of megabytes.
+    def write_through(self, span: journal.Span) -> CatchUp:
+        """Apply the records this process has just written at *span*, without reading the
+        file back: a collect of a large suite writes tens of megabytes.  The records are
+        parsed from the bytes written, so they fold as a reader of the file would fold them.
 
         Done only if nothing in the file before *span* is unapplied, so that moving its
         watermark past *span* skips no other record; otherwise this is a catch-up.  A reader
@@ -364,10 +365,12 @@ class JournalIndex:
             if result.rebuilt or offset not in (span.start, span.end):
                 self._apply(conn, result)
             elif offset == span.start:
+                chunk = journal.parse_segment(span.data, span.start)
+                result.invalid.extend(f"{key}: not a JSON object: {line}" for line in chunk.invalid)
                 fold = jobrecords.Fold()
-                for record in records:
+                for record in chunk.records:
                     result.records += fold.add(record)
-                result.invalid.extend(fold.invalid)
+                result.invalid.extend(f"{key}: {reason}" for reason in fold.invalid)
                 for table in jobrecords.TABLES:
                     if rows := list(fold.tables[table.name].values()):
                         conn.executemany(UPSERTS[table.name], rows)

@@ -169,6 +169,20 @@ def test_rename_selection(db: WorkspaceDatabase, make_random_specs: MakeRandomSp
     assert not db.is_selection("old")
 
 
+def test_rename_selection_to_itself_keeps_it(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, monkeypatch
+):
+    specs = make_random_specs(db.path.parent, count=2)
+    db.put_specs(specs)
+    db.put_selection(tag="old", specs=specs, scanpaths={})
+    import _canary.util.journal as journal
+
+    monkeypatch.setattr(journal.time, "time", lambda: 1.0e9)
+    db.rename_selection("old", "old")
+
+    assert db.is_selection("old")
+
+
 def test_missing_selection_raises(db: WorkspaceDatabase):
     with pytest.raises(NotASelection):
         db.get_selection_metadata("nope")

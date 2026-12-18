@@ -28,7 +28,8 @@ Breaking changes:
   and could not tell its nodes apart; it now sees `CANARY_CPU_IDS=0,1:0,1` and
   `CANARY_NODE_IDS` with the two node IDs, and `%(cpu_ids)s`-style placeholders expand
   the same way.  `instance.node_ids` and `instance.resources_by_node` give the grouping
-  in Python.  Single-node jobs see the same values as before.  The IDs are the pool's
+  in Python.  Single-node jobs see the same values as before.  IDs a pool recorded
+  without a node come in one segment after the nodes'.  The IDs are the pool's
   labels: under a scheduler they do not name the hosts it chose.
 - **`canary server start` no longer installs skills**: `--skills`, `--claude`,
   `--opencode` and `--generic` are gone.  Run `canary install-skills` beside the
