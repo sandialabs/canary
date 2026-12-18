@@ -25,7 +25,6 @@ import canary
 import canary_pyt.pyt as pyt
 from _canary.core.jobspec_ir import DependencySelector
 from _canary.util import string
-from canary_pyt.enums import list_parameter_space
 from canary_pyt.paramset import ParameterSet
 
 from . import scalar
@@ -540,7 +539,7 @@ def p_GEN_PARAMETERIZE(arg: Directive) -> tuple[list, list, dict, list | None]:
     for params in output[0]:
         values.append([params[name] for name in names])
     kwds: dict[str, Any] = {}
-    kwds["type"] = list_parameter_space
+    kwds["type"] = "list"
     for opt, value in arg.options:
         if opt in ("autotype", "int", "float", "str"):
             logger.warning(f"skipping parameter type {opt!r} -- type deduced by json generation")
@@ -570,7 +569,7 @@ def p_PARAMETERIZE(arg: Directive) -> tuple[list, list, dict, list | None]:
     names = [_.strip() for _ in names_spec.split(",") if _.split()]
     types: list[str] = []
     kwds: dict[str, Any] = {}
-    kwds["type"] = list_parameter_space
+    kwds["type"] = "list"
     for opt, value in arg.options:
         if opt in ("autotype", "int", "float", "str"):
             assert value is True

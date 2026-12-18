@@ -101,7 +101,7 @@
         "keywords": "keywords(*args: str, when: WhenType | None = None)",
         "owners": "owners(*args: str)",
         "timeout": "timeout(arg: str | float | int, *, when: WhenType | None = None)",
-        "parameterize": "parameterize(names: str | Sequence[str], values: Sequence[Sequence[Any] | Any], *, when: WhenType | None = None, type: enums.enums = enums.list_parameter_space, samples: int = 10, random_seed: float = 1234.0)",
+        "parameterize": "parameterize(names: str | Sequence[str], values: Sequence[Sequence[Any] | Any], *, when: WhenType | None = None, type: Literal['list', 'centered', 'random'] = 'list', samples: int = 10, random_seed: float = 1234.0)",
         "cpus": "cpus(arg: int, *, when: WhenType | None = None)",
         "gpus": "gpus(arg: int, *, when: WhenType | None = None)",
         "nodes": "nodes(arg: int, *, when: WhenType | None = None)",
@@ -153,9 +153,9 @@
         "nodes"
       ],
       "parameter_space_types": [
-        "list_parameter_space",
-        "centered_parameter_space",
-        "random_parameter_space"
+        "list",
+        "centered",
+        "random"
       ],
       "common_mistakes": [
         "Using cpus() when named variants such as cpus=8 are desired; use parameterize('cpus', ...) instead.",

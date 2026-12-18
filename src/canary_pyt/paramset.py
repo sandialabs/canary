@@ -6,8 +6,15 @@ import itertools
 import random
 from io import StringIO
 from typing import Any
+from typing import Literal
 from typing import Sequence
 from typing import Type
+
+#: How :func:`canary_pyt.directives.parameterize` builds parameter sets from its values:
+#: ``"list"`` (Cartesian rows, the default), ``"centered"`` (one-at-a-time steps about a
+#: center point), or ``"random"`` (seeded uniform samples).
+ParameterSpaceType = Literal["list", "centered", "random"]
+PARAMETER_SPACE_TYPES: tuple[str, ...] = ("list", "centered", "random")
 
 
 class ParameterSet:

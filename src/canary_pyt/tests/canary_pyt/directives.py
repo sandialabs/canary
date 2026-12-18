@@ -857,12 +857,11 @@ def test_parameterize_modes_centered_and_random(tmp_path):
 import sys
 import canary
 import canary_pyt
-from canary_pyt import enums
 
 canary_pyt.directives.parameterize(
     "x,y",
     [(0, 1, 1), (10, 2, 1)],
-    type=enums.centered_parameter_space,
+    type="centered",
 )
 
 def test():
@@ -879,12 +878,11 @@ if __name__ == "__main__":
 import sys
 import canary
 import canary_pyt
-from canary_pyt import enums
 
 canary_pyt.directives.parameterize(
     "r,s",
     [(0.0, 1.0), (10.0, 20.0)],
-    type=enums.random_parameter_space,
+    type="random",
     samples=3,
     random_seed=99,
 )

@@ -29,6 +29,12 @@ Breaking changes:
 
 Other changes:
 
+- **`parameterize(type=...)` takes a string: `"list"` (the default), `"centered"` or
+  `"random"`.**  The `canary_pyt.enums` module is gone.  `canary.list_parameter_space`,
+  `canary.centered_parameter_space`, `canary.random_parameter_space`, `canary.enums`
+  and `canary_pyt.enums` still work and are now those strings, but
+  `from canary_pyt.enums import ...` must become `from canary_pyt import enums`.  An
+  unknown `type` is an error instead of silently meaning `"list"`.
 - **Resolving dependency globs is hundreds of times faster.**  Each glob was tried on
   every spec, rebuilding the spec's names and splitting the pattern each time: a suite of
   5,000 specs, a fifth with glob dependencies, spent 231 s resolving and spends 0.15 s.

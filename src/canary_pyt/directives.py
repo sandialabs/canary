@@ -103,7 +103,7 @@ from typing import Callable
 from typing import Sequence
 
 from _canary.core.jobspec_ir import DependencySelector
-from canary_pyt import enums
+from canary_pyt.paramset import ParameterSpaceType
 
 WhenType = str | dict[str, str]
 DependencyType = str | dict[str, Any] | DependencySelector
@@ -958,7 +958,7 @@ def parameterize(
     values: Sequence[Sequence[Any] | Any],
     *,
     when: WhenType | None = None,
-    type: "enums.enums" = enums.list_parameter_space,
+    type: ParameterSpaceType = "list",
     samples: int = 10,
     random_seed: float = 1234.0,
 ) -> None:
@@ -992,9 +992,10 @@ def parameterize(
       2D list of values where each column are the values for its respective
       ``argname``.
     * ``when``: Restrict processing of the directive to this condition
-    * ``type``: (``.pyt`` only) Generate parameters using this type
+    * ``type``: (``.pyt`` only) How to generate parameters from ``values``: ``"list"``
+      (default), ``"centered"``, or ``"random"``
     * ``samples``: (``.pyt`` only) Generate this many random elements
-      (applicable only if ``type=canary.random_parameter_space``)
+      (applicable only if ``type="random"``)
 
     The ``when`` expression is limited to the following conditions:
 

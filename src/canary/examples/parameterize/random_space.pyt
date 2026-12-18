@@ -8,9 +8,7 @@ import canary
 import canary_pyt
 
 canary_pyt.directives.keywords("parameterize")
-canary_pyt.directives.parameterize(
-    "a,b", [(0, 5), (6, 10)], samples=4, type=canary.random_parameter_space
-)
+canary_pyt.directives.parameterize("a,b", [(0, 5), (6, 10)], samples=4, type="random")
 
 
 def test():

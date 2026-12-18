@@ -61,6 +61,50 @@ canary_pyt.directives.parameterize('a,b,c', [(1, 11, 111), (2, 22, 222), (3, 33,
         assert "paramsets" in specs[-1].attributes
 
 
+def test_parameterize_type_legacy_aliases_match_strings(tmpdir):
+    """``canary.*_parameter_space`` and ``canary_pyt.enums`` are the type strings."""
+    with working_dir(tmpdir.strpath, create=True):
+        write(
+            "new.pyt",
+            """
+import canary_pyt
+canary_pyt.directives.parameterize('a,b', [(0, 5, 1), (0, 1, 1)], type="centered")
+canary_pyt.directives.parameterize('c,d', [(0, 1), (5, 6)], type="random", samples=2)
+""",
+        )
+        write(
+            "old.pyt",
+            """
+import canary
+import canary_pyt
+from canary_pyt import enums
+canary_pyt.directives.parameterize(
+    'a,b', [(0, 5, 1), (0, 1, 1)], type=canary.centered_parameter_space
+)
+canary_pyt.directives.parameterize(
+    'c,d', [(0, 1), (5, 6)], type=enums.random_parameter_space, samples=2
+)
+""",
+        )
+        new = [s.parameters for s in lock_file("new.pyt")]
+        old = [s.parameters for s in lock_file("old.pyt")]
+        assert len(new) == 5 * 2
+        assert old == new
+
+
+def test_parameterize_unknown_type_raises(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        write(
+            "test.pyt",
+            """
+import canary_pyt
+canary_pyt.directives.parameterize('a', (1, 2), type="grid")
+""",
+        )
+        with pytest.raises(ValueError, match="type must be one of 'list', 'centered', 'random'"):
+            make_model_and_apply("test.pyt")
+
+
 def test_keywords_when_options_filter(tmpdir):
     """keywords(when=...) conditionally adds keyword based on active options."""
     with working_dir(tmpdir.strpath, create=True):

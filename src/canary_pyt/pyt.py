@@ -39,8 +39,9 @@ from _canary.util.reducer import Reducer
 from _canary.util.reducer import unique
 from _canary.util.string import stringify
 from _canary.util.time import time_in_seconds
-from canary_pyt.enums import enums
+from canary_pyt.paramset import PARAMETER_SPACE_TYPES
 from canary_pyt.paramset import ParameterSet
+from canary_pyt.paramset import ParameterSpaceType
 
 if TYPE_CHECKING:
     from _canary.core.jobspec import JobSpec
@@ -672,13 +673,18 @@ class PYTAdapter:
         values: list[Sequence[Any] | Any],
         *,
         when: WhenType | None = None,
-        type: "enums" = enums.list_parameter_space,
+        type: ParameterSpaceType = "list",
         samples: int = 10,
         random_seed: float = 1234.0,
     ) -> None:
-        if type is enums.centered_parameter_space:
+        if type not in PARAMETER_SPACE_TYPES:
+            choices = ", ".join(repr(t) for t in PARAMETER_SPACE_TYPES)
+            raise ValueError(
+                f"{self.m.file}: parameterize: type must be one of {choices}, not {type!r}"
+            )
+        if type == "centered":
             pset = ParameterSet.centered_parameter_space(names, values, file=self.m.file.as_posix())
-        elif type is enums.random_parameter_space:
+        elif type == "random":
             pset = ParameterSet.random_parameter_space(
                 names, values, samples=samples, random_seed=random_seed, file=self.m.file.as_posix()
             )

@@ -283,7 +283,7 @@ def make_api_docs(prefix: str):
         os.path.join(canary, "../canary_pyt"),
         skip_dirs=["tests"],
         exclude_members={"canary_pyt.pyt": ["type"]},
-        no_index_modules=["canary_pyt.directives", "canary_pyt.enums"],
+        no_index_modules=["canary_pyt.directives"],
     )
 
     maker.finish()

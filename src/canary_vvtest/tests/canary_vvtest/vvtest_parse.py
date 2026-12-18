@@ -9,7 +9,6 @@ from pathlib import Path
 import _canary.util.filesystem as fs
 import canary_vvtest.vvt as vvt
 from _canary.generation import collect
-from canary_pyt.enums import list_parameter_space
 
 
 def generate_specs(generators, on_options=None):
@@ -32,7 +31,7 @@ def test_parse_parameterize():
     names, values, kwds, _ = vvt.p_PARAMETERIZE(commands[0])
     assert names == ["np", "n"]
     assert values == [[1, 2], [3, 4], [5, 6], [7, 8]]
-    assert kwds == {"type": list_parameter_space}
+    assert kwds == {"type": "list"}
 
 
 def test_parse_autotype():

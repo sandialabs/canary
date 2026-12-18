@@ -18,6 +18,18 @@ from .pyt import PYTModel
 __all__ = ["directives", "FILE_SCANNING"]
 
 
+class enums:
+    """Backward-compatible names for ``parameterize(type=...)``; pass the strings instead.
+
+    These were once members of an ``enum.Enum``.  ``parameterize`` now takes ``type="list"``,
+    ``"centered"``, or ``"random"``, and these attributes are those strings.
+    """
+
+    list_parameter_space = "list"
+    centered_parameter_space = "centered"
+    random_parameter_space = "random"
+
+
 # Constant that's True when file scanning, but False here.
 FILE_SCANNING = False
 

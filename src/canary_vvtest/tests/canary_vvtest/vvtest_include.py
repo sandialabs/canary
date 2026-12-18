@@ -6,7 +6,6 @@ import sys
 
 import canary
 import canary_vvtest.vvt as vvt
-from canary_pyt.enums import list_parameter_space
 
 
 def test_include_file(tmpdir):
@@ -27,7 +26,7 @@ def test_include_file(tmpdir):
         names, values, kwds, _ = vvt.p_PARAMETERIZE(commands[0])
         assert names == ["np", "n"]
         assert values == [[1, 2], [3, 4], [5, 6], [7, 8]]
-        assert kwds == {"type": list_parameter_space}
+        assert kwds == {"type": "list"}
 
 
 def test_include_file_platform_no(tmpdir):
@@ -57,7 +56,7 @@ def test_include_file_platform_yes(tmpdir):
         names, values, kwds, _ = vvt.p_PARAMETERIZE(commands[0])
         assert names == ["np", "n"]
         assert values == [[1, 2], [3, 4], [5, 6], [7, 8]]
-        assert kwds == {"type": list_parameter_space}
+        assert kwds == {"type": "list"}
 
 
 def test_include_file_options_no(tmpdir):
@@ -89,4 +88,4 @@ def test_include_file_options_yes(tmpdir):
         names, values, kwds, _ = vvt.p_PARAMETERIZE(commands[0])
         assert names == ["np", "n"]
         assert values == [[1, 2], [3, 4], [5, 6], [7, 8]]
-        assert kwds == {"type": list_parameter_space}
+        assert kwds == {"type": "list"}

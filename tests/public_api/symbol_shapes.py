@@ -31,10 +31,16 @@ def test_plugin_hook_markers_are_callable():
     assert callable(canary.hookspec)
 
 
-def test_parameter_space_markers_are_the_enum_members():
-    """The top-level markers must be the same objects as ``canary.enums``."""
-    for name in ("centered_parameter_space", "list_parameter_space", "random_parameter_space"):
-        assert getattr(canary, name) is getattr(canary.enums, name)
+def test_parameter_space_aliases_are_the_type_strings():
+    """The legacy ``canary.*_parameter_space`` and ``canary.enums`` names are the type strings."""
+    expected = {
+        "list_parameter_space": "list",
+        "centered_parameter_space": "centered",
+        "random_parameter_space": "random",
+    }
+    for name, value in expected.items():
+        assert getattr(canary, name) == value
+        assert getattr(canary.enums, name) == value
 
 
 def test_runtime_lookup_helpers_and_testcase_alias():

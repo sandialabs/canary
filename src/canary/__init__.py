@@ -14,7 +14,6 @@ from pathlib import Path
 
 import _canary.config as config
 import _canary.core.status as status
-import canary_pyt.enums as enums
 from _canary.cli.argparsing import Parser
 from _canary.config.config import Config
 from _canary.core.error import TestDiffed
@@ -52,14 +51,18 @@ from _canary.util import string
 from _canary.util import time
 from _canary.util.executable import Executable
 from _canary.util.query_data import load_query_data
-from canary_pyt.enums import centered_parameter_space
-from canary_pyt.enums import list_parameter_space
-from canary_pyt.enums import random_parameter_space
+from canary_pyt import enums
 
 from . import directives
 from . import patterns
 
 get_logger = logging.get_logger
+
+# Backward-compatible aliases for ``parameterize(type=...)``; they are the strings
+# ``"list"``, ``"centered"``, and ``"random"``, which new code passes directly.
+list_parameter_space = enums.list_parameter_space
+centered_parameter_space = enums.centered_parameter_space
+random_parameter_space = enums.random_parameter_space
 
 ResolvedSpec = JobSpec
 AbstractTestGenerator = AbstractSpecGenerator

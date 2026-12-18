@@ -52,14 +52,17 @@ The type argument
 ``parameterize`` takes an optional ``type`` that sets how the parameters are generated
 from ``values``.  There are three:
 
-* :ref:`list_parameter_space <list-parameter-space>` (default)
-* :ref:`centered_parameter_space <centered-parameter-space>`
-* :ref:`random_parameter_space <random-parameter-space>`
+* :ref:`"list" <list-parameter-space>` (default)
+* :ref:`"centered" <centered-parameter-space>`
+* :ref:`"random" <random-parameter-space>`
+
+The older spellings ``canary.list_parameter_space``, ``canary.centered_parameter_space``,
+and ``canary.random_parameter_space`` are still accepted; they are these same strings.
 
 .. _list-parameter-space:
 
-type=canary.list_parameter_space
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+type="list"
+~~~~~~~~~~~
 
 ``names`` is a comma-separated string of names, or a tuple of names.  ``values`` is
 the list of values such that ``values[i]`` holds the parameter values of the ``i``\ th
@@ -88,8 +91,8 @@ which results in these two jobs:
 
 .. _centered-parameter-space:
 
-type=canary.centered_parameter_space
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+type="centered"
+~~~~~~~~~~~~~~~
 
 The centered parameter space computes parameter sets along one coordinate vector per
 parameter, centered about the initial values.  ``names`` is a tuple or comma-separated
@@ -113,8 +116,8 @@ plus the aggregate job that the file asks for:
 
 .. _random-parameter-space:
 
-type=canary.random_parameter_space
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+type="random"
+~~~~~~~~~~~~~
 
 The random parameter space draws random values.  ``names`` is as above, and
 ``values[i] = (start, stop)`` gives the range from which ``samples`` values (default
