@@ -127,12 +127,16 @@ a line (``--tail N`` for the last ``N``, ``--json`` for the records as JSON):
    [2026-12-12 09:20:42,118] INFO: 09:20:42.11  job   3f2a91c  finished   rank=1/1 ...
    [2026-12-12 09:20:42,130] INFO: 09:20:42.13  progress       unit=job done=1/1 ...
 
-Canary keeps no log per session.  For a session a batch launched, it prints the batch's
-``canary-events.log``, which its canary wrote for that session alone.  For any other
-session, it prints the records of the workspace log, ``canary.0.log``, written from the
-start of the operation that made the session to the session's end.  If another operation
-ran in the workspace at the same time, its records cannot be told apart; a warning on
-stderr names it.  ``--history`` and ``-e`` do not apply to a session.
+While canary runs a session it writes every record, its job processes' too, to
+``canary-events.log`` in the session's directory (``canary location -s SESSION``), as
+JSON lines; ``canary log -s`` prints that file.  ``--history`` and ``-e`` do not apply to
+a session.
+
+A session written by an older canary has no log of its own.  For one a batch launched,
+``canary log -s`` prints the batch's ``canary-events.log`` instead; for any other, the
+records of the workspace log, ``canary.0.log``, written from the start of the operation
+that made the session to its end.  If another operation ran in the workspace at the same
+time, its records cannot be told apart, and a warning on stderr names it.
 
 Find a job's files
 ------------------

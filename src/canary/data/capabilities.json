@@ -851,7 +851,7 @@
         ]
       },
       "log": {
-        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr), --tail N its last N lines; --history every run of the job across sessions (session, the batch that ran it, outcome, duration, exit code). -s SESSION (or latest): what canary logged for the session. Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed.",
+        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr), --tail N its last N lines; --history every run of the job across sessions (session, the batch that ran it, outcome, duration, exit code). -s SESSION (or latest): what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed.",
         "typical": [
           "canary log",
           "canary log --tail 5 --json",

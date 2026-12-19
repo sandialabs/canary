@@ -4,13 +4,16 @@
 
 """What canary logged for a session (``canary log -s SESSION``).
 
-Canary keeps no log per session.  A session a batch launched ran a canary of its own,
-which wrote every record to ``canary-events.log`` in the batch's directory: that file is
-the session's log.  Every other session ran in a canary that wrote to the workspace log,
-``canary.0.log``, which all runs share; the session's records are those written from the
-start of the operation that made it to the session's end.  The job processes write there
-too, under their own process ids, so the records cannot be told apart by process: an
-operation that ran at the same time is named in :attr:`SessionLog.overlapping`.
+Each session keeps its own log: canary writes every record of the run, its job processes'
+included, to ``canary-events.log`` in the session's directory while it runs the session.
+
+A session written by an older canary has none.  For one a batch launched, the batch's own
+canary wrote ``canary-events.log`` in the batch's directory: that file is the log.  For any
+other, the records are read from the workspace log, ``canary.0.log``, which all runs share:
+those written from the start of the operation that made the session to the session's end.
+The job processes write there under their own process ids, so the records cannot be told
+apart by process: an operation that ran at the same time is named in
+:attr:`SessionLog.overlapping`.
 """
 
 import datetime
@@ -22,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.job import EVENTS_FILE
+from ..workspace.session import LOG_FILE
 from ..workspace.workspace import Workspace
 from .scope import resolve_session
 
@@ -74,6 +78,8 @@ def session_log(session: str, workspace: Workspace | None = None) -> SessionLog:
     info = next((s for s in workspace.db.get_sessions() if s["name"] == name), None)
     if info is None:
         raise ValueError(f"{session!r}: no such session in {workspace.root}")
+    if (own := workspace.sessions_dir / name / LOG_FILE).exists():
+        return SessionLog(name, own)
     if parent := info["parent"]:
         batch = workspace.find(job=parent["job"])
         path = batch.workspace.joinpath(EVENTS_FILE)

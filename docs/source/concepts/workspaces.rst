@@ -102,6 +102,7 @@ commands:
    ├── sessions/              # One subdirectory per execution run
    │   └── {session_name}/
    │       ├── session.lock   # Session manifest
+   │       ├── canary-events.log  # What canary logged running it (canary log -s)
    │       └── {job_dirs}/    # Per-job execution directories
    └── tmp/                   # Temporary files (managed automatically)
 
@@ -147,7 +148,7 @@ The following should only be modified through ``canary`` commands:
 
 - ``WORKSPACE.TAG``, ``VERSION`` — workspace metadata
 - ``var/lib/`` — use ``canary status``, ``canary query``, etc.
-- ``session.lock``, ``testcase.lock`` — written by the execution engine
+- ``session.lock``, ``canary-events.log``, ``testcase.lock`` — written by the execution engine
 - ``var/cache/`` — managed automatically for scheduling purposes
 - ``tmp/`` — transient files, cleaned automatically
 

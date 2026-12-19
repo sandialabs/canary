@@ -285,6 +285,61 @@ def test_log_session_shows_what_canary_logged_for_it(sessions):
     assert canary(sessions, "log", "-s", second[:-3]).stdout == run.stdout  # a prefix
 
 
+def test_each_session_keeps_its_own_log(sessions):
+    first, second = (s["name"] for s in json.loads(canary(sessions, "query", "sessions").stdout))
+    for name in (first, second):
+        own = sessions / ".canary/sessions" / name / "canary-events.log"
+        records = [json.loads(line) for line in own.read_text().splitlines()]
+        assert any(f"Starting session {name}" in r["message"] for r in records)
+        other = second if name == first else first
+        assert not any(other in r["message"] for r in records)
+        assert len({r["process"] for r in records}) > 1  # the job processes' records too
+    assert (
+        canary(sessions, "log", "-s", first, "--json").stdout
+        == json.dumps(
+            [
+                json.loads(line)
+                for line in (sessions / ".canary/sessions" / first / "canary-events.log")
+                .read_text()
+                .splitlines()
+            ],
+            indent=2,
+        )
+        + "\n"
+    )
+
+
+def test_a_session_log_stops_even_where_the_executor_copied_its_handler(tmp_path):
+    """The job executor replaces the root logger's JSON file handlers with copies when it
+    stops; the session's log must not go on in the copy, into whatever runs next."""
+    import logging as builtin_logging
+
+    from _canary.util import logging
+
+    log = tmp_path / "canary-events.log"
+    stop = logging.start_json_log(log)
+    root = builtin_logging.getLogger()
+    original = root.handlers[-1]
+    root.removeHandler(original)  # as ResourceQueueExecutor._stop_mp_logging does
+    original.close()
+    logging.add_handler(logging.json_file_handler(log))
+    stop()
+    stop()  # a second call does nothing
+    assert not [h for h in root.handlers if getattr(h, "baseFilename", None) == str(log.absolute())]
+    logging.get_logger("after").warning("not this session's")
+    assert "not this session's" not in log.read_text()
+
+
+def test_log_session_of_an_older_canary_reads_the_workspace_log(tmp_path):
+    (tmp_path / "quiet.pyt").write_text(QUIET)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    (session,) = (tmp_path / ".canary/sessions").iterdir()
+    (session / "canary-events.log").unlink()  # as a session written before it existed
+    run = canary(tmp_path, "log", "-s", "latest")
+    assert run.returncode == 0, run.stderr
+    assert f"Starting session {session.name}" in run.stdout
+
+
 def test_log_session_tail(sessions):
     run = canary(sessions, "log", "-s", "latest", "--tail", "2")
     assert len(run.stdout.splitlines()) == 2 and "earlier records omitted" in run.stderr

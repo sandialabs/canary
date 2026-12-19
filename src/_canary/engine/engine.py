@@ -42,6 +42,7 @@ from ..util import logging
 from ..util.misc import paused_gc
 from ..util.returncode import compute_returncode
 from ..workspace import inuse
+from ..workspace.session import LOG_FILE as SESSION_LOG
 from ..workspace.session import Session
 from ..workspace.session import new_session_name
 from ..workspace.view import ViewManager
@@ -365,51 +366,57 @@ class Engine:
         ended = discarded = False
         ran: list[Job] = s.jobs
         written: list[Job] = s.jobs
+        s.prefix.mkdir(parents=True, exist_ok=True)
+        stop_log = logging.start_json_log(s.prefix / SESSION_LOG)
         try:
-            if live_view := view_manager.start():
-                ws.register_view(live_view)
-            self._run_session(s, self._context(view_manager), request=request or RunRequest())
-            ended = True
-        except StopExecution:
-            # Nothing ran: left behind, the session would be listed and counted as running
-            # for ever.
-            discarded = not s.ran
-            raise
-        finally:
-            if not discarded:
-                ran, written = self._reconcile(s)
-            # A job writes under the session it runs in: an earlier one when a session reruns
-            # jobs in place, or one a batch launched.  Each is sealed and packed again.
-            touched = sorted({s.name} | {j.workspace.session or s.name for j in written})
-            view = view_manager.finish()
-            if view is not None:
-                ws.register_view(view)
-            if ended:
-                # Before the journal is packed: the session's last record goes into the pack.
-                self._finish(s, ran)
-            if not discarded:
-                # After the finish hooks, which may change measurements; into the pack too.
-                ws.seal(touched)
-            # The operation's file stays open: it ends after the session.
-            jobjournal.close(keep=current_operation(ws.journal_dir))
-            if discarded:
-                try:
-                    JournalIndex(ws.db.path, ws.journal_dir).remove_session(s.name)
-                except Exception:
-                    logger.exception("Failed to remove the journal of session %s", s.name)
-                shutil.rmtree(s.prefix, ignore_errors=True)
-            else:
-                for name in touched:
+            try:
+                if live_view := view_manager.start():
+                    ws.register_view(live_view)
+                self._run_session(s, self._context(view_manager), request=request or RunRequest())
+                ended = True
+            except StopExecution:
+                # Nothing ran: left behind, the session would be listed and counted as running
+                # for ever.
+                discarded = not s.ran
+                raise
+            finally:
+                if not discarded:
+                    ran, written = self._reconcile(s)
+                # A job writes under the session it runs in: an earlier one when a session reruns
+                # jobs in place, or one a batch launched.  Each is sealed and packed again.
+                touched = sorted({s.name} | {j.workspace.session or s.name for j in written})
+                view = view_manager.finish()
+                if view is not None:
+                    ws.register_view(view)
+                if ended:
+                    # Before the journal is packed: the session's last record goes into the pack.
+                    self._finish(s, ran)
+                if not discarded:
+                    # After the finish hooks, which may change measurements; into the pack too.
+                    ws.seal(touched)
+                # The operation's file stays open: it ends after the session.
+                jobjournal.close(keep=current_operation(ws.journal_dir))
+                if discarded:
                     try:
-                        JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
+                        JournalIndex(ws.db.path, ws.journal_dir).remove_session(s.name)
                     except Exception:
-                        logger.exception("Failed to index the journal of session %s", name)
-            if journal_env is None:
-                os.environ.pop(jobjournal.JOURNAL_ENV, None)
-            else:
-                os.environ[jobjournal.JOURNAL_ENV] = journal_env
-            if job_env is not None:
-                os.environ[JOB_ID_ENV] = job_env
+                        logger.exception("Failed to remove the journal of session %s", s.name)
+                    stop_log()  # closed first: an open file in it keeps NFS from removing it
+                    shutil.rmtree(s.prefix, ignore_errors=True)
+                else:
+                    for name in touched:
+                        try:
+                            JournalIndex(ws.db.path, ws.journal_dir).finish_session(name)
+                        except Exception:
+                            logger.exception("Failed to index the journal of session %s", name)
+                if journal_env is None:
+                    os.environ.pop(jobjournal.JOURNAL_ENV, None)
+                else:
+                    os.environ[jobjournal.JOURNAL_ENV] = journal_env
+                if job_env is not None:
+                    os.environ[JOB_ID_ENV] = job_env
+        finally:
+            stop_log()
         logger.trace(f"execute: session {s.name} returncode={s.returncode}")
         return s
 

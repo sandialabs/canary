@@ -21,6 +21,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from typing import Callable
 from typing import Generator
 from typing import Literal
 from typing import cast
@@ -466,6 +467,27 @@ def add_handler(handler: builtin_logging.Handler) -> None:
     """
     root = builtin_logging.getLogger()
     root.addHandler(handler)
+
+
+def start_json_log(file: str | Path) -> Callable[[], None]:
+    """Write every record to *file* as JSON lines until the function returned is called.
+
+    The function removes and closes every handler on *file*, not just the one added here:
+    the job executor replaces the root logger's file handlers with copies while it runs
+    (``ResourceQueueExecutor._stop_mp_logging``), and a copy left behind would go on
+    writing this file for whatever the process runs next.  Calling it again does nothing.
+    """
+    path = Path(file).absolute()
+    add_handler(json_file_handler(path))
+
+    def stop() -> None:
+        root = builtin_logging.getLogger()
+        for h in root.handlers[:]:
+            if isinstance(h, builtin_logging.FileHandler) and Path(h.baseFilename) == path:
+                root.removeHandler(h)
+                h.close()
+
+    return stop
 
 
 def clear_handlers() -> None:

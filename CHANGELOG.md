@@ -12,10 +12,12 @@ Breaking changes:
 - **`canary log` does one thing per scope.**  With no scope it is the operation history
   (`--tail N`: the last N).  `-j JOB` is the job's output (`-e` its stderr, `--tail N` its
   last N lines), and `--history` every run of the job across sessions.  `-s SESSION` is
-  what canary logged for that session: for a session a batch launched, the batch's
-  `canary-events.log`; for any other, the workspace log's records from the start of the
-  operation that made the session to its end, with a warning naming any operation that
-  ran at the same time.  `-l`, `-f`, `--list`, `--events`, `--raw`, `--grep` and
+  what canary logged for that session: each session now keeps its own log,
+  `canary-events.log` in the session's directory, with every record of the run, its job
+  processes' too.  For a session an older canary wrote, it is the batch's
+  `canary-events.log` if a batch launched it, else the workspace log's records from the
+  start of the operation that made the session to its end, with a warning naming any
+  operation that ran at the same time.  `-l`, `-f`, `--list`, `--events`, `--raw`, `--grep` and
   `--context` are gone, and so is `--stat`, now `--history`: each fails with a message
   naming its replacement (`canary log -j ID | grep REGEX` for `--grep`,
   `canary log -s SESSION --json` for `--events --raw`, `cat "$(canary location -j ID)/PATH"`
