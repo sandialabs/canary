@@ -146,13 +146,14 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
             stored: "Job" = json.loads(lockfile.read_text())
             added = add_annotations(stored.records, stored.measurements, options)
             json.safesave(lockfile, stored)
-        submitted = stored.timekeeper._submitted
     else:
         logger.warning(f"{lockfile} is gone; annotating the journal only")
         records, measurements = list(row["records"]), as_measurements(row["measurements"])
         added = add_annotations(records, measurements, options)
-        submitted = row["timekeeper"]._submitted
-    journal_annotations(workspace, job_id, row["session"], submitted, options, added)
+    attempt = workspace.db.run_attempt(job_id, row["session"])
+    if attempt is None:
+        raise LookupError(f"job {short_id(job_id)} has no run in session {row['session']}")
+    journal_annotations(workspace, job_id, row["session"], attempt, options, added)
     return added
 
 
@@ -160,7 +161,7 @@ def journal_annotations(
     workspace: Workspace,
     job_id: str,
     session: str,
-    submitted: float,
+    attempt: int,
     options: AnnotateOptions,
     added: list[dict[str, Any]],
 ) -> None:
@@ -178,7 +179,7 @@ def journal_annotations(
             out,
             job_id,
             session,
-            jobjournal.attempt_of(submitted),
+            attempt,
             [(name, value, action(name)) for name, value in options.measurements.items()],
             added,
             annotation=True,

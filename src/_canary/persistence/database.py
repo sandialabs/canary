@@ -834,6 +834,20 @@ class WorkspaceDatabase:
         ).fetchone()
         return None if row is None else row[0]
 
+    def run_attempt(self, spec_id: str, session: str) -> int | None:
+        """The attempt of *spec_id*'s run in *session*, as the journal records it, or ``None``.
+
+        Read it here rather than recomputing it from a run's ``timekeeper``: the times in a
+        result row are printed to the microsecond, and a submission time on a half
+        microsecond rounds there away from the attempt :func:`~_canary.core.job.attempt_of`
+        gave it.
+        """
+        self.catch_up()
+        row = self.connection.execute(
+            "SELECT attempt FROM job_results WHERE spec_id = ? AND session = ?", (spec_id, session)
+        ).fetchone()
+        return None if row is None else int(row[0])
+
     def session_parent(self, name: str) -> dict[str, str] | None:
         """The job that launched the session *name*, as ``{"session", "job"}``, if one did."""
         return self._session_key(name)[0]

@@ -147,6 +147,41 @@ def test_annotate_a_run_whose_lock_is_gone(tmp_path):
     assert row["records"][-1]["record"] == {"text": "lock lost"}
 
 
+def resubmit(root: Path, job_id: str, submitted: float) -> None:
+    """Rewrite the journal as if *job_id*'s run had been submitted at *submitted*, then
+    rebuild the index from it."""
+    from _canary.core.job import attempt_of
+
+    attempt = attempt_of(submitted)
+    for path in (root / ".canary/var/lib/journal").rglob("*.jsonl"):
+        lines = []
+        for line in path.read_text().splitlines():
+            record = json.loads(line)
+            if record.get("job") == job_id:
+                record["attempt"] = attempt
+                if "submitted" in (record.get("payload") or {}):
+                    record["payload"]["submitted"] = submitted
+            lines.append(json.dumps(record, separators=(",", ":")))
+        path.write_text("\n".join(lines) + "\n")
+    (root / ".canary/var/lib/workspace.sqlite3").unlink()
+    assert canary(root, "reindex").returncode == 0
+
+
+def test_annotate_a_run_whose_lock_is_gone_submitted_on_a_half_microsecond(tmp_path):
+    """The run's attempt is read from the index, not recomputed from its times there:
+    printed to the microsecond, this submission time rounds up, and its attempt (Python's
+    round, half to even) does not, so the annotation went to no run."""
+    (tmp_path / "case.pyt").write_text(PASS)
+    canary(tmp_path, "run", ".")
+    (job,) = query_jobs(tmp_path)
+    resubmit(tmp_path, job["id"], 1797721401.3417885)
+    (Path(job["exec_dir"]) / "testcase.lock").unlink()
+    cp = canary(tmp_path, "annotate", "--job", job["id"], "-r", "note", "text=lock lost")
+    assert cp.returncode == 0, cp.stderr
+    (row,) = results(tmp_path)
+    assert row["records"][-1]["record"] == {"text": "lock lost"}
+
+
 def test_annotate_outside_a_job_needs_job(tmp_path, monkeypatch):
     monkeypatch.delenv("CANARY_LOCKFILE", raising=False)
     cp = canary(tmp_path, "annotate", "-r", "note", "text=hi")

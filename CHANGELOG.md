@@ -42,6 +42,15 @@ Breaking changes:
   `_canary.app.collect` and `CollectOptions` are now `_canary.app.add` and `AddOptions`,
   with no alias.  Progress output says `Scanning DIR for generator files`.
 
+Other changes:
+
+- **`canary annotate` of a run whose lock file is gone keeps the annotation.**  It
+  journaled the annotation under an attempt recomputed from the run's submission time as
+  the index prints it, to the microsecond; a time on a half microsecond rounded the other
+  way, the annotation matched no run, and it was dropped from every result, even after
+  `canary reindex`.  The run's recorded attempt is used now.  An annotation already lost
+  this way is still in the journal, under the wrong attempt, and is not shown.
+
 ## 26.12.17: canary install-skills, multi-node resource IDs, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
 
 Breaking changes:
