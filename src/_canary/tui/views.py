@@ -58,7 +58,7 @@ def job_view(record: dict[str, Any], anchor: Path | str) -> JobView:
         file_path = str(Path(record["file_root"]) / file_path)
     elif file_path and not Path(file_path).is_absolute():
         file_path = str(Path(anchor) / file_path)
-    if not record["session"]:  # collected, never run
+    if not record["session"]:  # added, never run
         label, markup, glyph = "NOTRUN", "[dim]NOTRUN[/]", "○"
     else:
         s = Status.from_dict(
@@ -90,7 +90,7 @@ def job_view(record: dict[str, Any], anchor: Path | str) -> JobView:
 
 
 def list_job_views() -> list[JobView]:
-    """The TUI's rows for every collected job (see :func:`_canary.app.queries.list_jobs`)."""
+    """The TUI's rows for every job in the workspace (see :func:`_canary.app.queries.list_jobs`)."""
     from ..app import queries
     from ..workspace.workspace import Workspace
 

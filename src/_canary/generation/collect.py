@@ -85,7 +85,7 @@ class Collector:
 
     def finalize(self) -> None:
         """Instantiates generators from the collected files."""
-        pm = logger.progress_monitor("[bold]Instantiating[/] generators from collected files")
+        pm = logger.progress_monitor("[bold]Instantiating[/] generators from the files found")
         errors = 0
         self.generators.clear()
         policy = self.effective_parsing_policy()
@@ -141,7 +141,7 @@ class Collector:
         assert root_path.exists()
         cwd = Path.cwd()
         sp = root_path if not root_path.is_relative_to(cwd) else root_path.relative_to(cwd)
-        pm = logger.progress_monitor(f"[bold]Collecting[/] generator files in {sp}")
+        pm = logger.progress_monitor(f"[bold]Scanning[/] {sp} for generator files")
         # Every path found here was just listed or tested, so add_files need not stat it again
         # (one round trip per file, serially, on a network filesystem).
         found: list[str] = []

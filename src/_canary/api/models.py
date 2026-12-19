@@ -19,7 +19,7 @@ from pydantic import field_validator
 # ==============================================================================
 # Work Endpoint Request Models (worker child, via _canary.app)
 #
-# /canary/run, /canary/collect, /canary/select and /canary/rebaseline take their app
+# /canary/run, /canary/add, /canary/select and /canary/rebaseline take their app
 # options dataclass.
 # Paths are relative to the request's cwd.
 # ==============================================================================

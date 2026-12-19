@@ -54,7 +54,7 @@ JobRecord = dict[str, Any]
 ``id``, ``name``, ``fullname``, ``file_path`` and ``exec_dir`` (relative to the workspace's
 anchor when under it), ``session``, ``phase``, ``exit_code``, ``status`` (``category``,
 ``outcome``, ``reason``), ``timings``, ``duration``, ``started_at``, ``stopped_at``,
-``last_activity`` and ``measurements`` (``Job.add_measurement``'s values, by name).  A collected spec with no result yet has category ``NOTRUN``, an empty
+``last_activity`` and ``measurements`` (``Job.add_measurement``'s values, by name).  A spec added to the workspace with no result yet has category ``NOTRUN``, an empty
 ``session`` and no timings.
 """
 
@@ -248,9 +248,9 @@ def list_jobs(
     *,
     details: bool = False,
 ) -> list[JobRecord]:
-    """The latest result of every collected spec (or of *ids*), ordered by name.
+    """The latest result of every spec in the workspace (or of *ids*), ordered by name.
 
-    Specs that were collected but never ran are included (category ``NOTRUN``) so
+    Specs that were added but never ran are included (category ``NOTRUN``) so
     interfaces can select and launch them.
 
     Args:

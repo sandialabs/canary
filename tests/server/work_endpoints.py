@@ -1,7 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""/canary/collect, /canary/select and /canary/rebaseline: _canary.app in the worker child."""
+"""/canary/add, /canary/select and /canary/rebaseline: _canary.app in the worker child."""
 
 import subprocess
 import sys
@@ -27,22 +27,28 @@ def _names(root, request_id):
     return sorted(v["name"] for v in result["data"])
 
 
-def test_collect_finds_tests_relative_to_the_requests_cwd(root, serving):
-    result = _do(root, "c1", "/canary/collect", pathspec=["ok", "failing"])
-    assert (result["state"], result["data"]) == ("done", {"collected": 2, "exit_code": 0})
+def test_add_finds_tests_relative_to_the_requests_cwd(root, serving):
+    result = _do(root, "c1", "/canary/add", pathspec=["ok", "failing"])
+    assert (result["state"], result["data"]) == ("done", {"added": 2, "exit_code": 0})
     assert _names(root, "s1") == ["failing", "ok"]
-    in_ok = _do(root, "c2", "/canary/collect", cwd="ok", pathspec=["."])
-    assert in_ok["data"]["collected"] == 1
+    in_ok = _do(root, "c2", "/canary/add", cwd="ok", pathspec=["."])
+    assert in_ok["data"]["added"] == 1
 
 
-def test_collect_of_a_missing_path_is_rejected_by_the_worker(root, serving):
-    result = _do(root, "c", "/canary/collect", pathspec=["nowhere"])
+def test_deprecated_collect_route_still_adds(root, serving):
+    result = _do(root, "c1", "/canary/collect", pathspec=["ok"])
+    assert (result["state"], result["data"]) == ("done", {"collected": 1, "exit_code": 0})
+    assert _names(root, "s1") == ["ok"]
+
+
+def test_add_of_a_missing_path_is_rejected_by_the_worker(root, serving):
+    result = _do(root, "c", "/canary/add", pathspec=["nowhere"])
     assert (result["state"], result["status_code"]) == ("rejected", 400)
     assert "nowhere" in result["error"] and result["data"] == {"exit_code": 2}
 
 
 def test_select_creates_renames_and_deletes_a_selection(root, serving):
-    _do(root, "c", "/canary/collect", pathspec=["ok", "failing", "slow"])
+    _do(root, "c", "/canary/add", pathspec=["ok", "failing", "slow"])
     made = _do(root, "s1", "/canary/select", tag="mine", from_root=["ok"])
     assert (made["state"], made["data"]["selected"]) == ("done", 1)
     again = _do(root, "s2", "/canary/select", tag="mine")
@@ -58,7 +64,7 @@ def test_select_creates_renames_and_deletes_a_selection(root, serving):
     assert _do(root, "s5", "/canary/selection/delete", tag="yours")["state"] == "done"
 
 
-def test_select_from_a_pathspec_collects_it(root, serving):
+def test_select_from_a_pathspec_adds_it(root, serving):
     made = _do(root, "s", "/canary/select", tag="fresh", pathspec=["ok"])
     assert (made["state"], made["data"]["selected"]) == ("done", 1)
 
@@ -96,7 +102,7 @@ def test_the_worker_starts_up_as_the_server_did(root, tmp_path_factory, monkeypa
     monkeypatch.setenv("PYTHONPATH", str(plugins))
     srv = start_server_process(root.parent, options=["-p", "marker_plugin"])
     try:
-        result = _do(root, "c", "/canary/collect", pathspec=["ok"])
+        result = _do(root, "c", "/canary/add", pathspec=["ok"])
         assert result["state"] == "done", result
     finally:
         stop = [sys.executable, "-m", "canary", "server", "stop"]
@@ -133,7 +139,7 @@ def test_serve_starts_the_server_from_python_as_the_command_line_does(
     )
     try:
         wait_for_server(root, proc)
-        result = _do(root, "c", "/canary/collect", pathspec=["ok"])
+        result = _do(root, "c", "/canary/add", pathspec=["ok"])
         assert result["state"] == "done", result
     finally:
         stop = [sys.executable, "-m", "canary", "server", "stop"]

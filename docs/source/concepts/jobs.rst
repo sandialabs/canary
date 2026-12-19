@@ -37,8 +37,8 @@ During a test session, ``canary`` creates a :ref:`unique test execution director
 The job object defines the following attributes and methods:
 
 ``file_root: str``:
-  The job file's root search path, as passed to the ``canary run`` that first collected it
-  in the workspace.
+  The job file's root search path, as passed to the ``canary run`` or ``canary add`` that first
+  added it to the workspace.
 
 ``file_path: str``:
   Path to the job's file, relative to ``file_root``.
@@ -164,7 +164,7 @@ A job whose generation used ``-o`` options (an ``options=`` condition in its fil
 or one of its upstreams used them) runs under a directory named for those options,
 ``+`` before each, sorted: ``canary run -o spam -o baz`` puts such a job in
 ``<session>/+baz+spam/some/sub_directory/<name>`` and ``TestResults/+baz+spam/...``.  A
-test collected with and without options is then two jobs that can be run together,
+test added with and without options is then two jobs that can be run together,
 even in one session, without sharing a directory.  The job's name, the path that
 reports and names use, and its dependencies do not change, and a job that ignores
 ``-o`` stays where it was.  An option may not contain

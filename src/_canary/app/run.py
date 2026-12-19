@@ -27,8 +27,8 @@ from ..util.rich import bold
 from ..util.string import pluralize
 from ..workspace.view import ViewSettings
 from ..workspace.workspace import Workspace
-from .collect import CollectOptions
-from .collect import open_workspace
+from .add import AddOptions
+from .add import open_workspace
 from .options import field
 from .options import request_record
 from .pathspec import RequestNode
@@ -47,7 +47,7 @@ the 'fast' keyword; common types are fast, long, default, and ctest."""
 
 
 @dataclass
-class RunOptions(CollectOptions):
+class RunOptions(AddOptions):
     """What to run, and how.
 
     ``pathspec`` names the tests: paths to scan, a selection tag, spec ids, or paths in a
@@ -219,7 +219,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
     journaled = dict(run_request.options)
     if request is not None:
         journaled[request.kind] = request.value
-    # Collecting a pathspec stores specs and a selection: part of the operation.
+    # Adding a pathspec stores specs and a selection: part of the operation.
     with workspace.operation(command, journaled) as op:
         with paused_gc():
             specs = _resolve_specs(workspace, request, options)

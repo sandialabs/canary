@@ -349,21 +349,16 @@ def test_a_session_no_operation_prepared_is_listed_on_its_own(tmp_path):
     assert [s["name"] for s in entry["sessions"]] == [session.name]
 
 
-def test_collect_journals_what_it_was_asked_to_collect(tmp_path):
+def test_add_journals_what_it_was_asked_to_add(tmp_path):
     from _canary import app
 
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "a.pyt").write_text(PASSING)
     with working_dir(tmp_path), canary.config.override():
         workspace = Workspace.create(tmp_path)
-        app.collect(app.CollectOptions(pathspec=["tests"], on_options=["dbg"]), workspace)
+        app.add(app.AddOptions(pathspec=["tests"], on_options=["dbg"]), workspace)
         (op,) = workspace.db.get_operations()
-    assert (op["command"], op["state"], op["returncode"], op["specs"]) == (
-        "collect",
-        "finished",
-        0,
-        1,
-    )
+    assert (op["command"], op["state"], op["returncode"], op["specs"]) == ("add", "finished", 0, 1)
     assert op["request"]["on_options"] == ["dbg"]
     assert op["request"]["scanpaths"] == {str(tmp_path / "tests"): []}
     assert op["environment"]["cwd"] == str(tmp_path)

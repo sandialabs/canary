@@ -4,56 +4,56 @@
 
 .. _usage-select:
 
-Collecting and tagging tests
-============================
+Adding and tagging tests
+========================
 
-``canary collect`` adds the tests that match its filters to the workspace, and a bare
+``canary add`` adds the tests that match its filters to the workspace, and a bare
 ``canary run`` runs the workspace's tests that have not passed.  ``canary tag TAG`` names
 a subset of the workspace's tests, and ``canary run TAG`` runs that subset.
 
-:Commands: :ref:`canary collect <canary-collect>`, :ref:`canary tag <canary-tag>`,
+:Commands: :ref:`canary add <canary-add>`, :ref:`canary tag <canary-tag>`,
    :ref:`canary run <canary-run>`
 :See also: :doc:`/running/finding-tests`, :doc:`/concepts/workspaces`
 
-Collect, then run
------------------
+Add, then run
+-------------
 
-Give ``canary collect`` the pathspecs and filters ``canary run`` takes.  It finds the
+Give ``canary add`` the pathspecs and filters ``canary run`` takes.  It finds the
 tests under the paths and stores the ones the filters keep, with the tests they depend
 on, in the workspace.  It creates the workspace in the current directory if there is
 none.  Then run them:
 
 .. code-block:: console
 
-   canary collect -k fast ./tests
+   canary add -k fast ./tests
    canary run
 
 The filters are those of :doc:`/running/finding-tests`: ``-k``, ``-p``, ``--owner``,
 ``--regex``, and ``-o``.  ``-f FILE`` reads the paths from a testpaths file
-(``canary help --pathfile``).  A ``file::case`` item collects only that case.
+(``canary help --pathfile``).  A ``file::case`` item adds only that case.
 
 A bare ``canary run`` runs every test in the workspace whose latest result is not a pass,
 so running it again after a fix reruns only what still fails.  ``--only`` chooses a
 different set (:doc:`/running/rerun`).
 
-Each ``canary collect`` adds to the workspace; it does not replace what an earlier one
-collected.  ``canary run PATH`` with filters adds the tests it runs in the same way.
+Each ``canary add`` adds to the workspace; it does not replace what an earlier one
+added.  ``canary run PATH`` with filters adds the tests it runs in the same way.
 Start over in a new workspace (``canary init -w``, or another directory) for an
 unrelated set.
 
 A test whose file has been deleted is masked as stale (``stale: a.pyt no longer
-exists``) when a ``collect`` scans its directory, or when a ``run`` would run it.  It
+exists``) when an ``add`` scans its directory, or when a ``run`` would run it.  It
 keeps its results and shows in ``canary status``, but never runs; if the file comes
-back, collecting it unmasks it.  A test whose file exists is never stale, though a
-``collect`` with other ``-o`` options may not generate it.
+back, adding it again unmasks it.  A test whose file exists is never stale, though an
+``add`` with other ``-o`` options may not generate it.
 
-To run just what one ``collect`` kept, name it with ``--tag``: the tag holds that
-collect's tests, replacing a tag of the same name, while the workspace keeps everything
-collected so far.
+To run just what one ``add`` kept, name it with ``--tag``: the tag holds that
+``add``'s tests, replacing a tag of the same name, while the workspace keeps everything
+added so far.
 
 .. code-block:: console
 
-   canary collect -k fast --tag fast ./tests
+   canary add -k fast --tag fast ./tests
    canary run fast
 
 Tag tests
@@ -63,7 +63,7 @@ Tag tests
 
 .. code-block:: console
 
-   canary collect ./tests
+   canary add ./tests
    canary tag -k fast -k nightly fast_nightly
    canary tag -p 'gpus>0' gpu_tests
    canary run fast_nightly
@@ -83,10 +83,10 @@ recorded):
    gpu_tests     4      2026-12-16 16:33  canary tag -p 'gpus>0' gpu_tests
 
 ``canary info -t TAG`` shows a tag's tests.  ``canary tag``
-never searches the file system: collect the tests first.
+never searches the file system: add the tests first.
 
 ``--from-root ROOT`` limits the choice to tests whose files are under ``ROOT``, when the
-workspace has collected several source trees, and ``--from TAG`` filters the tests of an
+workspace holds tests from several source trees, and ``--from TAG`` filters the tests of an
 existing tag instead of the whole workspace:
 
 .. code-block:: console
@@ -110,12 +110,12 @@ operator is an error.
    canary run '(nightly or aria) and not long'
 
 To keep a combination, tag the tests of one tag that match filters (``canary tag --from
-nightly -k 'not long' nightly_short``), or collect with ``--tag``.
+nightly -k 'not long' nightly_short``), or add with ``--tag``.
 
 Re-tag, rename or delete a tag
 ------------------------------
 
-A tag is a fixed set of tests, as a git tag names a fixed commit: collecting again adds
+A tag is a fixed set of tests, as a git tag names a fixed commit: adding again adds
 tests to the workspace, not to its tags.  ``-f/--force`` re-tags: ``canary tag -f -k
 fast fast`` makes ``fast`` the tests with keyword ``fast`` now.
 
@@ -129,6 +129,12 @@ Deleting a tag leaves its tests in the workspace.
 ``canary select``
 -----------------
 
-``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary collect --tag
+``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary add --tag
 TAG PATH ...``, and ``canary select TAG`` with no paths is
 ``canary tag TAG``.  It still works, with a warning.
+
+``canary collect``
+------------------
+
+``canary collect`` is the deprecated name of ``canary add``.  It takes the same arguments
+and still works, with a warning.

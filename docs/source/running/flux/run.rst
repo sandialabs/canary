@@ -14,7 +14,7 @@ Flux instance) with the paths you would give ``canary run``:
 
    canary flux run ./tests
 
-Canary collects and selects jobs as ``canary run`` does, requests an allocation, waits for
+Canary finds and selects jobs as ``canary run`` does, requests an allocation, waits for
 it, and then runs the session as ``canary run`` does, inside it.  When the last job
 finishes, Canary closes the allocation.  Each job is set up and finished by Canary as
 under ``canary run``; only its command runs in the allocation, as

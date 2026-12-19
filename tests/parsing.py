@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from _canary.app.collect import CollectOptions
+from _canary.app.add import AddOptions
 from _canary.app.find import FindOptions
 from _canary.app.run import RunOptions
 from _canary.app.selection import SelectOptions
@@ -66,7 +66,7 @@ def test_parser_addopts_from_environment(monkeypatch: pytest.MonkeyPatch):
     parser = make_argument_parser()
 
     monkeypatch.setenv("CANARY_ADDOPTS", "-d -p plugA")
-    argv = ["collect", "--x"]
+    argv = ["add", "--x"]
     parser.add_opts_from_environment(argv)
     assert argv[:3] == ["-d", "-p", "plugA"]
 
@@ -300,11 +300,12 @@ def test_run_splits_script_args_from_the_pathspec(tmp_path):
     assert options.keywords == ["fast"]
 
 
-def test_collect_parses_to_collect_options(tmp_path):
+@pytest.mark.parametrize("command", ["add", "collect"])
+def test_add_and_deprecated_collect_parse_to_collect_options(tmp_path, command):
     parser = make_cli_parser()
-    args = parser.parse_args(["collect", "-o", "dbg", "-P", "permissive", str(tmp_path)])
+    args = parser.parse_args([command, "-o", "dbg", "-P", "permissive", str(tmp_path)])
 
-    assert from_namespace(CollectOptions, args) == CollectOptions(
+    assert from_namespace(AddOptions, args) == AddOptions(
         pathspec=[str(tmp_path)], on_options=["dbg"], parsing_policy="permissive"
     )
 

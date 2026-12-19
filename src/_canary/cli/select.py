@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from .add import add_generation_arguments
 from .base import CanarySubcommand
-from .collect import add_collect_arguments
 
 if TYPE_CHECKING:
     from .argparsing import Parser
@@ -24,18 +24,18 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Select(CanarySubcommand):
-    """Deprecated: ``canary collect`` adds tests to the workspace, ``canary tag`` tags them."""
+    """Deprecated: ``canary add`` adds tests to the workspace, ``canary tag`` tags them."""
 
     name = "select"
     group = "discovery"
     add_help = False  # deprecated: not listed in canary --help
-    description = "Create tagged selection of tests (deprecated: use canary collect and canary tag)"
+    description = "Create tagged selection of tests (deprecated: use canary add and canary tag)"
 
     def setup_parser(self, parser: "Parser") -> None:
         from ..app.options import description
         from ..app.selection import SelectOptions
 
-        add_collect_arguments(parser)
+        add_generation_arguments(parser)
         add_selection_arguments(parser)
         group = parser.get_group(GROUP)
         group.add_argument(
@@ -59,8 +59,8 @@ class Select(CanarySubcommand):
         parser.add_argument(
             "pathspec",
             nargs="*",
-            help="Collect the tests under these filesystem paths (pathspec syntax, as for "
-            "canary run) and select from them [default: the workspace's collected tests]",
+            help="Add the tests under these filesystem paths (pathspec syntax, as for "
+            "canary run) and select from them [default: the workspace's tests]",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
@@ -68,7 +68,7 @@ class Select(CanarySubcommand):
         from .options import from_namespace
 
         logger.warning(
-            "canary select is deprecated: 'canary collect [filters] --tag TAG PATH ...' collects "
+            "canary select is deprecated: 'canary add [filters] --tag TAG PATH ...' adds "
             "and tags tests, and 'canary tag [filters] TAG' tags the workspace's tests"
         )
         if args.delete_tag:
@@ -86,7 +86,7 @@ GROUP = "test spec selection"
 
 def add_selection_arguments(parser: "Parser") -> None:
     """Add the arguments of :class:`~_canary.app.selection.SelectionFilters`' fields."""
-    from ..app.collect import SelectionFilters
+    from ..app.add import SelectionFilters
     from ..app.options import description
 
     group = parser.get_group(GROUP)

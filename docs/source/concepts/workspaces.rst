@@ -31,17 +31,17 @@ The workspace can be inspected via ``canary info``:
    :before_script: [{"args": "canary init ."}]
    :script: [{"args": "canary info"}]
 
-At this point, the workspace is empty.  ``canary collect`` adds tests to the workspace
+At this point, the workspace is empty.  ``canary add`` adds tests to the workspace
 (and creates the workspace if there is none), and ``canary tag`` names a set of them:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}]
-   :script: [{"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
+   :script: [{"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
 
 Running ``canary info`` now reports the tests and the tag:
 
 .. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
    :script: [{"args": "canary info", "cwd": "examples"}]
 
 Running tests
@@ -52,7 +52,7 @@ tag are run by ``canary run TAGNAME``.  To run the tests tagged "basic", execute
 
 
 .. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary collect ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
    :script: [{"args": "canary run basic", "cwd": "examples"}]
 
 
@@ -117,7 +117,7 @@ Key files and directories:
   ``canary run -w``.  ``canary rm`` removes a workspace of any version.
 
 ``var/lib/journal/``
-  The record of every collected spec, tag, job state, measurement and record, one file per
+  The record of every added spec, tag, job state, measurement and record, one file per
   process that wrote them.  It is the workspace's history: the whole database is folded
   from it.
 

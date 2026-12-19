@@ -60,7 +60,7 @@ options:
   -h, --help               this message
 
 the result: {"state": done|rejected|cancelled|failed, "status_code": 200|4xx|499|500,
-"data": ..., "error": ...}.  Work (run, collect, ...) runs one request at a time; read
+"data": ..., "error": ...}.  Work (run, add, ...) runs one request at a time; read
 data.exit_code, not only state: a run whose tests fail is still "done".  A request the
 server refused before it had a result (401 not admitted, 409 id taken, 400 a bad
 inbox file) is printed the same way, from .canary/var/server/rejected/ID.json.reason.  A running

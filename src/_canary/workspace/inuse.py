@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The workspace in-use lock: removal waits for nothing, and refuses while in use.
 
-Anything that writes to a workspace -- a ``canary run``, ``collect``, ``select`` or
+Anything that writes to a workspace -- a ``canary run``, ``add``, ``select`` or
 ``rebaseline``, or a ``canary server`` for its lifetime -- holds a *shared* lock on
 ``<workspace>/run/in-use`` (:func:`using`).  Any number may hold it at once.  Removing the
 workspace (``canary rm``, ``canary run -w``) or rebuilding its index (``canary reindex``)

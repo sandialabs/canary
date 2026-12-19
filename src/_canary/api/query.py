@@ -290,7 +290,7 @@ def location(request: LocationRequest, ctx: Context) -> dict[str, Any]:
     for key, kind in kinds.items():
         try:
             (item,) = locate([job_id], start=ctx.workspace_root, **kind)
-        except ValueError:  # e.g. a collected job that never ran has no directory
+        except ValueError:  # e.g. a job that was added but never ran has no directory
             found[key] = None
             continue
         found[key] = public_path(str(item["path"]), ctx)

@@ -33,7 +33,7 @@
     },
     "concepts": {
       "pipeline": {
-        "summary": "Canary separates user-facing job definitions from execution. Generators create specs; the Engine collects and selects them, builds the jobs of a session and runs it; the workspace stores specs, results and sessions.",
+        "summary": "Canary separates user-facing job definitions from execution. Generators create specs; the Engine finds and selects them, builds the jobs of a session and runs it; the workspace stores specs, results and sessions.",
         "stages": [
           {
             "name": "definition",
@@ -61,7 +61,7 @@
           },
           {
             "name": "persistence",
-            "description": "An append-only journal holds collected specs, tags, and job and session state; the whole SQLite database is folded from it and rebuilt by canary reindex, and testcase.lock and session.lock are rendered from it. Artifacts and logs are the jobs' own files."
+            "description": "An append-only journal holds the workspace's specs, tags, and job and session state; the whole SQLite database is folded from it and rebuilt by canary reindex, and testcase.lock and session.lock are rendered from it. Artifacts and logs are the jobs' own files."
           }
         ],
         "important_distinction": "Canary core does not parse every supported job-definition format. Generators own input formats; Canary core owns execution of Jobs."
@@ -818,7 +818,7 @@
     "commands": {
       "summary": "Use generated command reference pages for exact syntax. This object provides agent-oriented command selection guidance.",
       "run": {
-        "purpose": "Collect/select and execute jobs.",
+        "purpose": "Find, select and execute jobs.",
         "typical": [
           "canary run PATH",
           "canary run",
@@ -828,16 +828,16 @@
           "canary run PATH -- ARGUMENTS_FOR_TEST_SCRIPT"
         ]
       },
-      "collect": {
-        "purpose": "Add the tests under paths that match the filters to the workspace (created if missing); a bare canary run then runs those that have not passed; --tag TAG also saves the tests it keeps as TAG (replacing it), run with canary run TAG.",
+      "add": {
+        "purpose": "Add the tests under paths that match the filters to the workspace (created if missing); a bare canary run then runs those that have not passed; --tag TAG also saves the tests it keeps as TAG (replacing it), run with canary run TAG. Replaces the deprecated canary collect (same arguments).",
         "typical": [
-          "canary collect PATH",
-          "canary collect -k EXPRESSION PATH",
-          "canary collect -k EXPRESSION --tag TAG PATH"
+          "canary add PATH",
+          "canary add -k EXPRESSION PATH",
+          "canary add -k EXPRESSION --tag TAG PATH"
         ]
       },
       "tag": {
-        "purpose": "Tag workspace tests that match filters (run with canary run TAG; TAG1 or TAG2, TAG1 and TAG2, TAG1 and not TAG2, parentheses, as -k; no quotes needed; names are letters, digits, _ and ., not and/or/not); bare canary tag lists tags; a tag is fixed (collect does not change it): -f re-tags, -m renames, -d deletes. Replaces the deprecated canary select.",
+        "purpose": "Tag workspace tests that match filters (run with canary run TAG; TAG1 or TAG2, TAG1 and TAG2, TAG1 and not TAG2, parentheses, as -k; no quotes needed; names are letters, digits, _ and ., not and/or/not); bare canary tag lists tags; a tag is fixed (add does not change it): -f re-tags, -m renames, -d deletes. Replaces the deprecated canary select.",
         "typical": [
           "canary tag",
           "canary tag -k EXPRESSION TAG"

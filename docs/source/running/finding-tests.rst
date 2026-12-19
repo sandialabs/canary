@@ -9,10 +9,10 @@ Finding and filtering jobs
 
 ``canary find`` searches paths for job files and prints the jobs it would generate,
 without running anything.  It takes the same pathspecs and filters as ``canary run`` and
-``canary collect``, so it is the quick way to check what a filter selects before you
+``canary add``, so it is the quick way to check what a filter selects before you
 use it.  ``canary describe`` prints what one job file contains.
 
-:Commands: :ref:`canary find <canary-find>`, :ref:`canary describe <canary-describe>`, :ref:`canary run <canary-run>`, :ref:`canary collect <canary-collect>`
+:Commands: :ref:`canary find <canary-find>`, :ref:`canary describe <canary-describe>`, :ref:`canary run <canary-run>`, :ref:`canary add <canary-add>`
 :Directives: :ref:`keywords <directive-keywords>`, :ref:`parameterize <directive-parameterize>`, :ref:`enable <directive-enable>`
 :See also: :doc:`/running/run`, :doc:`/running/selecting`, :doc:`/running/rerun`
 
@@ -85,7 +85,7 @@ generates:
 Filtering jobs
 --------------
 
-``canary find``, ``canary run``, ``canary collect``, and ``canary tag`` accept the same
+``canary find``, ``canary run``, ``canary add``, and ``canary tag`` accept the same
 filters.  A job
 must pass every filter you give.  The examples below use ``canary find`` so you can see
 the selection without running it; replace it with ``canary run`` to run the jobs.
@@ -184,6 +184,6 @@ Naming a job by ID means you want it to run, so ``--only`` defaults to ``all`` h
 Tagging tests
 -------------
 
-``canary collect`` adds the tests a filter keeps to the workspace, and ``canary tag``
+``canary add`` adds the tests a filter keeps to the workspace, and ``canary tag``
 names a filtered subset of them to run with ``canary run TAG``; see
 :doc:`/running/selecting`.

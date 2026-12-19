@@ -32,7 +32,7 @@ class Tui(CanarySubcommand):
             "paths",
             nargs="*",
             metavar="PATH",
-            help="Collect the tests under these paths into the workspace on launch, then explore",
+            help="Add the tests under these paths to the workspace on launch, then explore",
         )
         parser.add_argument(
             "--refresh",

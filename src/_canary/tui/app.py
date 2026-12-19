@@ -222,16 +222,16 @@ class ExplorerModel:
         return rebaseline(RebaselineOptions(targets=spec_ids))
 
     def load(self, paths: list[str]) -> tuple[bool, str]:
-        """Collect the tests under *paths* into the workspace without running them.
+        """Add the tests under *paths* to the workspace without running them (``canary add``).
 
         The workspace is created in the current directory if there is none.
         """
-        from ..app.collect import CollectOptions
-        from ..app.collect import collect
-        from ..app.collect import open_workspace
+        from ..app.add import AddOptions
+        from ..app.add import add
+        from ..app.add import open_workspace
 
         try:
-            specs = collect(CollectOptions(pathspec=paths), open_workspace(os.getcwd()))
+            specs = add(AddOptions(pathspec=paths), open_workspace(os.getcwd()))
         except Exception as exc:
             return False, f"load failed: {exc}"
         self.refresh()
@@ -536,7 +536,7 @@ def run(
         refresh_interval: Seconds between automatic data refreshes.
         once: Render a single frame and return (used for non-interactive
             environments and tests).
-        load: Paths (``canary tui PATH ...``) whose tests are collected into the
+        load: Paths (``canary tui PATH ...``) whose tests are added to the
             workspace, without running them, before the explorer starts.  The user can
             then mark rows with ``x`` and press ``r`` to run selected tests.
 

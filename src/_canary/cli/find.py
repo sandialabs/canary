@@ -16,8 +16,8 @@ from ..stop import StopExecution
 from ..util import json_helper as json
 from ..util import logging
 from ..util.serialize import serialize
+from .add import add_generation_arguments
 from .base import CanarySubcommand
-from .collect import add_collect_arguments
 from .select import add_selection_arguments
 
 if TYPE_CHECKING:
@@ -63,7 +63,7 @@ class Find(CanarySubcommand):
             help="Write a testpaths file naming each test case found as path::name, to run "
             "with canary run -f FILE [default FILE: testpaths.json]",
         )
-        add_collect_arguments(parser)
+        add_generation_arguments(parser)
         add_selection_arguments(parser)
         parser.add_argument(
             "pathspec",

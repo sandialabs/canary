@@ -1,5 +1,18 @@
 # Changelog
 
+## 26.12.19: canary add
+
+Breaking changes:
+
+- **`canary add` replaces `canary collect`, and the API says add too.**  `canary add`
+  takes the same arguments: `canary add -k fast --tag fast tests`, then `canary run
+  fast`.  `canary collect` still works, with a warning, and is no longer listed in
+  `canary -h`; switch scripts to `canary add`.  The server's `/canary/add` returns
+  `{"added": N}`; `/canary/collect` still works and returns `{"collected": N}`.
+  `canary log` lists new operations as `add` (older ones stay `collect`).  In Python,
+  `_canary.app.collect` and `CollectOptions` are now `_canary.app.add` and `AddOptions`,
+  with no alias.  Progress output says `Scanning DIR for generator files`.
+
 ## 26.12.17: canary install-skills, multi-node resource IDs, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
 
 Breaking changes:

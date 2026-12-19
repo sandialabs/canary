@@ -17,11 +17,11 @@ from typing import Callable
 from typing import Generator
 
 from _canary import config
+from _canary.app.add import AddOptions
+from _canary.app.add import add as app_add
 from _canary.app.annotate import AnnotateOptions
 from _canary.app.annotate import RunNotDone
 from _canary.app.annotate import annotate as app_annotate
-from _canary.app.collect import CollectOptions
-from _canary.app.collect import collect as app_collect
 from _canary.app.pathspec import ScanPathsRequest
 from _canary.app.pathspec import resolve_pathspec
 from _canary.app.pathspec import resolve_scanpaths
@@ -127,14 +127,19 @@ def run(request: RunOptions, ctx: Context) -> dict[str, Any]:
     return run_result(ctx, lambda: app_run(request))
 
 
-def collect(request: CollectOptions, ctx: Context) -> dict[str, Any]:
-    """Collect the test cases under *pathspec* (relative to the request's cwd)."""
+def add(request: AddOptions, ctx: Context) -> dict[str, Any]:
+    """Add the tests under *pathspec* (relative to the request's cwd), as ``canary add`` does."""
     try:
         scanpaths = resolve_scanpaths(request.pathspec)
     except ValueError as exc:
         raise RequestError(400, str(exc)) from None
     check_paths(scanned_paths(scanpaths), ctx)
-    return {"collected": len(app_collect(request, ctx.workspace))}
+    return {"added": len(app_add(request, ctx.workspace))}
+
+
+def collect(request: AddOptions, ctx: Context) -> dict[str, Any]:
+    """Deprecated: ``/canary/add``, whose ``added`` this returns as ``collected``."""
+    return {"collected": add(request, ctx)["added"]}
 
 
 def select(request: SelectOptions, ctx: Context) -> dict[str, Any]:
@@ -208,6 +213,7 @@ def annotate(request: AnnotateOptions, ctx: Context) -> dict[str, Any]:
 def register(registry: EndpointRegistry) -> None:
     registry.register("/canary/annotate", annotate, lane="work")
     registry.register("/canary/run", run, lane="work")
+    registry.register("/canary/add", add, lane="work")
     registry.register("/canary/collect", collect, lane="work")
     registry.register("/canary/select", select, lane="work")
     registry.register("/canary/selection/delete", delete_selection, lane="work")

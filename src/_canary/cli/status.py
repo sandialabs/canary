@@ -431,7 +431,7 @@ def attach_hosts(db: Any, results: dict[str, dict[str, Any]]) -> dict[str, dict[
 def display_name(row: dict[str, Any]) -> str:
     """The job's name, followed by the options it was generated with: ``check +big``.
 
-    A test collected with and without ``-o`` options is two jobs of one name.
+    A test added with and without ``-o`` options is two jobs of one name.
     """
     from ..core.jobspec import options_dirname
 

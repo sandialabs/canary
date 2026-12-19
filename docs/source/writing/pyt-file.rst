@@ -29,7 +29,7 @@ The file passes when it exits with code ``0``.  Canary defines other exit codes 
 a diff, a skip, and a timeout; see :doc:`/writing/expected-status` and
 :doc:`/concepts/status`.
 
-Canary imports the file to read its directives, and it does this while collecting
+Canary imports the file to read its directives, and it does this while generating
 jobs, before anything runs.  During that import ``__name__`` is ``"__load__"``, each
 directive records its call instead of acting, and the body is never entered.  Three
 consequences follow:
@@ -274,4 +274,4 @@ Quiet collection warnings
 -------------------------
 
 ``canary_pyt.directives.filter_warnings(True)`` suppresses the warnings Canary prints
-about this file while it collects jobs.
+about this file while it generates jobs.

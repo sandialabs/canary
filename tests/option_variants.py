@@ -72,8 +72,8 @@ def test_variants_collected_apart_run_together(tmp_path):
     (tmp_path / "t" / "check.pyt").write_text(CHECK)
     with working_dir(str(tmp_path)):
         assert CanaryCommand("init")(".").returncode == 0
-        assert CanaryCommand("collect")("./t").returncode == 0
-        assert CanaryCommand("collect")("-o", "big", "./t").returncode == 0
+        assert CanaryCommand("add")("./t").returncode == 0
+        assert CanaryCommand("add")("-o", "big", "./t").returncode == 0
 
         # check never asks about -o, but its upstream does: it is a variant too.
         specs = stored_specs(tmp_path)

@@ -123,7 +123,7 @@ not two.  With ``depends_on("base.n=*")`` and ``depends_on("base.n=1")``, ``base
 is a dependency once.
 
 The calls must agree on the outcome.  If one needs the job to succeed and another
-accepts any result, Canary does not choose between them.  It stops collecting with an
+accepts any result, Canary does not choose between them.  It stops generating jobs with an
 error naming both patterns and the job.  Narrow one of the patterns so that the job
 matches only one of them.
 
@@ -139,8 +139,8 @@ whose parameters match.  See :doc:`/writing/instance`.
 Dependencies across files
 -------------------------
 
-A pattern is matched against every job collected in the run, so a dependency may be
-in another file or directory, as long as the run collects both.  If a pattern matches
+A pattern is matched against every job generated in the run, so a dependency may be
+in another file or directory, as long as the run generates both.  If a pattern matches
 nothing, the run stops with an error such as ``a: pattern 'nothere' expected at least
 1 match, got 0``.  It also stops, naming the cycle, when jobs depend on each other:
 ``Dependency cycle detected: a -> b -> a``.

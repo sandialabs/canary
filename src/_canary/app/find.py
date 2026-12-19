@@ -14,7 +14,7 @@ from ..generation.collect import Collector
 from ..generation.generate import Generator
 from ..util import logging
 from ..util.misc import paused_gc
-from .collect import CollectOptions
+from .add import AddOptions
 from .pathspec import resolve_scanpaths
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ logger = logging.get_logger(__name__)
 
 
 @dataclass
-class FindOptions(CollectOptions):
+class FindOptions(AddOptions):
     """Which test files to search (the current directory if neither paths nor a paths file
     is given), and which specs to keep."""
 

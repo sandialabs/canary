@@ -269,9 +269,9 @@ def test_collector_reports_once_per_root_and_does_not_search_listed_files(tmp_pa
             os.path.join("dir", "deep", "x.pyt"),
         ]
     )
-    collecting = [m for m in messages if "Collecting" in m]
-    assert len(collecting) == 1
-    assert collecting[0].endswith(f"generator files in {tmp_path}")
+    scanning = [m for m in messages if "Scanning" in m]
+    assert len(scanning) == 1
+    assert scanning[0].endswith(f"{tmp_path} for generator files")
 
 
 @pytest.mark.parametrize("entry_paths", ["missing", None, []])

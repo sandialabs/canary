@@ -270,7 +270,7 @@ def test_the_command_line_runs_a_selection_by_tag(suite):
     starts with hex digits (``%ba`` would be decoded; ``@`` read as an argument file)."""
     from _canary.testing import CanaryCommand
 
-    for args in (["init", "."], ["collect", "t"], ["tag", "-p", "a=3", "basic"]):
+    for args in (["init", "."], ["add", "t"], ["tag", "-p", "a=3", "basic"]):
         cp = CanaryCommand(args[0])(*args[1:], check=False, capture_output=True, text=True)
         assert cp.returncode == 0, cp.stdout + cp.stderr
     cp = CanaryCommand("run")("basic", check=False, capture_output=True, text=True)

@@ -29,7 +29,7 @@ def _seed_workspace(tmp_path):
     (tmp_path / "a.pyt").write_text(PYT_BODY)
     (tmp_path / "b.pyt").write_text(PYT_BODY)
     Workspace.create(tmp_path)
-    app.collect(app.CollectOptions(pathspec=["."]))
+    app.add(app.AddOptions(pathspec=["."]))
 
 
 def select(tag, **kwargs):
@@ -91,7 +91,7 @@ def test_select_from_root_accepts_paths_relative_to_the_cwd(tmp_path, monkeypatc
         (tmp_path / "x" / "a.pyt").write_text(PYT_BODY)
         (tmp_path / "y" / "b.pyt").write_text(PYT_BODY)
         Workspace.create(tmp_path)
-        app.collect(app.CollectOptions(pathspec=["."]))
+        app.add(app.AddOptions(pathspec=["."]))
 
         relative = select("rel", from_root=["x"])
         absolute = select("abs", from_root=[str(tmp_path / "x")])

@@ -47,7 +47,7 @@ def ran(tmp_path, monkeypatch):
     (tmp_path / "later.pyt").write_text(PASSES)
     with canary.config.override():
         app.run(app.RunOptions(pathspec=["run"], only="all"))
-        app.collect(app.CollectOptions(pathspec=["later.pyt"]))
+        app.add(app.AddOptions(pathspec=["later.pyt"]))
         yield tmp_path
 
 

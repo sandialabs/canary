@@ -52,7 +52,7 @@ reason.
        They contain no business logic.
    * - 5
      - ``app``
-     - Use cases. There is one implementation of each operation (run, collect,
+     - Use cases. There is one implementation of each operation (run, add,
        select, find, rebaseline, runhook, exec, reads), and every interface
        calls it.
    * - 4
@@ -100,7 +100,7 @@ or ``_canary.cli``, except ``plugins`` and the hook modules (``history.hooks``,
            +----------------------> app.run(RunOptions) <----------------+
 
 Each operation's inputs are a stdlib dataclass in ``app``, such as
-``RunOptions``, ``CollectOptions``, ``SelectOptions``, ``FindOptions`` or
+``RunOptions``, ``AddOptions``, ``SelectOptions``, ``FindOptions`` or
 ``RebaselineOptions``. Every field is declared with ``app.options.field()``: its
 type, its default and a description. The dataclass knows nothing of the
 interfaces that build it; each interface derives its own view of it:
@@ -112,7 +112,7 @@ interfaces that build it; each interface derives its own view of it:
                          help=description(SelectionFilters, "keywords"))
 
   Commands that share fields share the functions that add them
-  (``add_collect_arguments``, ``add_selection_arguments``, ``add_run_arguments``,
+  (``add_generation_arguments``, ``add_selection_arguments``, ``add_run_arguments``,
   ``canary_hpc.add_hpc_arguments``). ``cli.options.from_namespace(cls, ns)``
   builds the options object; ``argument_type`` and the ``Merge`` action serve
   arguments parsed from text (``--timeout session=10m``) or merged over repeated
@@ -148,7 +148,7 @@ with the parsed main options after.  ``tui.launch`` runs the TUI from Python the
 ``service.fs.server.serve`` the request server.
 
 Options compose by inheritance: ``RunOptions(SelectionFilters,
-CollectOptions)``. Plugin commands extend them the same way. For example,
+AddOptions)``. Plugin commands extend them the same way. For example,
 ``canary_hpc.app.HPCRunOptions`` extends ``RunOptions`` and backs ``canary hpc
 run``, ``/canary/hpc/run`` and the HPC conductor.
 

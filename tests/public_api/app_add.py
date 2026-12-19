@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""``app.collect``, which ``canary collect`` and ``/canary/collect`` run.
+"""``app.add``, which ``canary add`` and ``/canary/add`` run.
 
 It discovers specs under the given pathspec, persists the ones its filters keep, and
 returns them; it creates the workspace if there is none and accepts filesystem paths only.
@@ -26,14 +26,14 @@ if __name__ == "__main__":
 """
 
 
-def test_collect_returns_and_persists_resolved_specs(tmp_path, monkeypatch):
+def test_add_returns_and_persists_resolved_specs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.pyt").write_text(PYT_BODY)
     (tmp_path / "b.pyt").write_text(PYT_BODY)
 
     with canary.config.override():
         Workspace.create(tmp_path)
-        specs = app.collect(app.CollectOptions(pathspec=["."]))
+        specs = app.add(app.AddOptions(pathspec=["."]))
 
         assert {s.family for s in specs} == {"a", "b"}
 
@@ -43,13 +43,13 @@ def test_collect_returns_and_persists_resolved_specs(tmp_path, monkeypatch):
         assert {s.family for s in reopened.db.load_specs()} == {"a", "b"}
 
 
-def test_collect_without_a_workspace_creates_one_in_the_current_directory(tmp_path, monkeypatch):
+def test_add_without_a_workspace_creates_one_in_the_current_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.pyt").write_text(PYT_BODY)
     with canary.config.override():
         with pytest.raises(NotAWorkspaceError):
             Workspace.load(tmp_path)
-        app.collect(app.CollectOptions(pathspec=["."]))
+        app.add(app.AddOptions(pathspec=["."]))
         assert {s.family for s in Workspace.load(tmp_path).db.load_specs()} == {"a"}
 
 
@@ -65,39 +65,39 @@ if __name__ == "__main__":
 """
 
 
-def test_collect_stores_only_the_specs_its_filters_keep(tmp_path, monkeypatch):
+def test_add_stores_only_the_specs_its_filters_keep(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "fast.pyt").write_text(PARAMETERIZED.format(keyword="fast"))
     (tmp_path / "slow.pyt").write_text(PARAMETERIZED.format(keyword="slow"))
     with canary.config.override():
-        options = app.CollectOptions(pathspec=["."], keywords=["fast"], parameter="n<3")
-        specs = app.collect(options)
+        options = app.AddOptions(pathspec=["."], keywords=["fast"], parameter="n<3")
+        specs = app.add(options)
         assert sorted(s.name for s in specs) == ["fast.n=1", "fast.n=2"]
         stored = Workspace.load(tmp_path).db.load_specs()
         assert sorted(s.name for s in stored) == ["fast.n=1", "fast.n=2"]
 
 
-def test_collect_adds_to_what_the_workspace_has(tmp_path, monkeypatch):
+def test_add_adds_to_what_the_workspace_has(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "fast.pyt").write_text(PARAMETERIZED.format(keyword="fast"))
     (tmp_path / "slow.pyt").write_text(PARAMETERIZED.format(keyword="slow"))
     with canary.config.override():
-        app.collect(app.CollectOptions(pathspec=["."], keywords=["fast"], parameter="n=1"))
-        app.collect(app.CollectOptions(pathspec=["slow.pyt::slow.n=3"]))
+        app.add(app.AddOptions(pathspec=["."], keywords=["fast"], parameter="n=1"))
+        app.add(app.AddOptions(pathspec=["slow.pyt::slow.n=3"]))
         stored = Workspace.load(tmp_path).db.load_specs()
         assert sorted(s.name for s in stored) == ["fast.n=1", "slow.n=3"]
         assert Workspace.load(tmp_path).db.tags == []
 
 
-def test_collect_permissive_keeps_invalid_import_file_as_masked_spec(tmp_path, monkeypatch):
+def test_add_permissive_keeps_invalid_import_file_as_masked_spec(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     bad = tmp_path / "bad_import.pyt"
     bad.write_text("import does_not_exist\n")
 
     with canary.config.override():
         Workspace.create(tmp_path)
-        options = app.CollectOptions(pathspec=["."], parsing_policy="permissive")
-        specs = app.collect(options)
+        options = app.AddOptions(pathspec=["."], parsing_policy="permissive")
+        specs = app.add(options)
 
     assert len(specs) == 1
     spec = specs[0]
@@ -108,41 +108,41 @@ def test_collect_permissive_keeps_invalid_import_file_as_masked_spec(tmp_path, m
     assert spec.attributes["parse_error"]
 
 
-def test_collect_reports_every_unresolved_item(tmp_path, monkeypatch):
+def test_add_reports_every_unresolved_item(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with canary.config.override():
         Workspace.create(tmp_path)
         with pytest.raises(ValueError, match="(?s)nowhere.*elsewhere"):
-            app.collect(app.CollectOptions(pathspec=["nowhere", "elsewhere"]))
+            app.add(app.AddOptions(pathspec=["nowhere", "elsewhere"]))
         with pytest.raises(ValueError, match="no paths given"):
-            app.collect(app.CollectOptions())
+            app.add(app.AddOptions())
 
 
-def test_collect_accepts_only_filesystem_paths(tmp_path, monkeypatch):
+def test_add_accepts_only_filesystem_paths(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.pyt").write_text(PYT_BODY)
     with canary.config.override():
         Workspace.create(tmp_path)
-        app.collect(app.CollectOptions(pathspec=["."]))
+        app.add(app.AddOptions(pathspec=["."]))
         app.select(app.SelectOptions(tag="mine"))
         with pytest.raises(ValueError, match="only filesystem paths"):
-            app.collect(app.CollectOptions(pathspec=["mine"]))
+            app.add(app.AddOptions(pathspec=["mine"]))
 
 
-def test_collect_with_a_tag_saves_what_it_keeps_as_the_tag_replacing_it(tmp_path, monkeypatch):
+def test_add_with_a_tag_saves_what_it_keeps_as_the_tag_replacing_it(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for name in ("a", "b"):
         (tmp_path / f"{name}.pyt").write_text(PYT_BODY)
     with canary.config.override():
-        app.collect(app.CollectOptions(pathspec=["a.pyt"], tag="t"))
-        app.collect(app.CollectOptions(pathspec=["b.pyt"], tag="t"))
+        app.add(app.AddOptions(pathspec=["a.pyt"], tag="t"))
+        app.add(app.AddOptions(pathspec=["b.pyt"], tag="t"))
         workspace = Workspace.load(tmp_path)
-        assert {s.family for s in workspace.db.load_specs()} == {"a", "b"}  # collect adds
+        assert {s.family for s in workspace.db.load_specs()} == {"a", "b"}  # add adds
         tagged = workspace.db.load_specs_by_tagname("t")
-        assert {s.family for s in tagged} == {"b"}  # the tag is the latest collect's
+        assert {s.family for s in tagged} == {"b"}  # the tag is the latest add's
 
 
-def test_collect_masks_the_tests_whose_file_is_gone_and_unmasks_them_if_it_returns(
+def test_add_masks_the_tests_whose_file_is_gone_and_unmasks_them_if_it_returns(
     tmp_path, monkeypatch
 ):
     monkeypatch.chdir(tmp_path)
@@ -150,29 +150,29 @@ def test_collect_masks_the_tests_whose_file_is_gone_and_unmasks_them_if_it_retur
     for name in ("a", "b"):
         (tmp_path / "t" / f"{name}.pyt").write_text(PYT_BODY)
     with canary.config.override():
-        app.collect(app.CollectOptions(pathspec=["t"]))
+        app.add(app.AddOptions(pathspec=["t"]))
         (tmp_path / "t" / "b.pyt").unlink()
-        app.collect(app.CollectOptions(pathspec=["t"]))
+        app.add(app.AddOptions(pathspec=["t"]))
         masks = {s.family: s.mask for s in Workspace.load(tmp_path).db.load_specs()}
         assert not masks["a"]
         assert masks["b"] and masks["b"].reason == "stale: b.pyt no longer exists"
 
-        app.collect(app.CollectOptions(pathspec=["t/a.pyt"]))  # b is not under t/a.pyt
+        app.add(app.AddOptions(pathspec=["t/a.pyt"]))  # b is not under t/a.pyt
         (tmp_path / "t" / "b.pyt").write_text(PYT_BODY)
-        app.collect(app.CollectOptions(pathspec=["t"]))
+        app.add(app.AddOptions(pathspec=["t"]))
         masks = {s.family: s.mask for s in Workspace.load(tmp_path).db.load_specs()}
         assert not masks["a"] and not masks["b"]
 
 
-def test_a_collect_that_generates_fewer_tests_from_a_file_masks_nothing(tmp_path, monkeypatch):
+def test_an_add_that_generates_fewer_tests_from_a_file_masks_nothing(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.pyt").write_text(PYT_BODY)
     (tmp_path / "b.pyt").write_text(
         "import canary\ncanary.directives.enable(True, when='options=x')\n" + PYT_BODY
     )
     with canary.config.override():
-        app.collect(app.CollectOptions(pathspec=["."], on_options=["x"]))
-        app.collect(app.CollectOptions(pathspec=["."]))  # b is not enabled without -o x
+        app.add(app.AddOptions(pathspec=["."], on_options=["x"]))
+        app.add(app.AddOptions(pathspec=["."]))  # b is not enabled without -o x
         masks = {s.family: s.mask for s in Workspace.load(tmp_path).db.load_specs()}
         assert set(masks) == {"a", "b"}
         assert not any((m.reason or "").startswith("stale") for m in masks.values())
@@ -185,7 +185,7 @@ def test_a_run_skips_a_test_whose_file_is_gone_and_marks_it_stale(tmp_path, monk
     for name in ("a", "b"):
         (tmp_path / "src" / f"{name}.pyt").write_text(PYT_BODY)
     with canary.config.override():
-        app.collect(app.CollectOptions(pathspec=["src"], tag="t"))
+        app.add(app.AddOptions(pathspec=["src"], tag="t"))
         (tmp_path / "src" / "b.pyt").unlink()
         assert app.run(app.RunOptions(pathspec=pathspec)) == 0
         workspace = Workspace.load(tmp_path)

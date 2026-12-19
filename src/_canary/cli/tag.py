@@ -41,7 +41,7 @@ examples:
   canary tag -d fast_nightly          delete the tag (its tests stay in the workspace)
   canary tag -f -k fast fn            re-tag: 'fn' becomes the tests with keyword fast
 
-A tag is a fixed set of tests, as a git tag is a fixed commit: collecting again does not
+A tag is a fixed set of tests, as a git tag is a fixed commit: adding tests again does not
 change it.  Re-tag with -f, or delete it and tag again.
 
 A tag name has letters, digits, '_' and '.'.  In a pathspec, a tag wins over a file or
@@ -132,6 +132,11 @@ def list_tags() -> int:
     return 0
 
 
+# The CLI names of an operation journaled under another name: the deprecated
+# ``canary collect`` journals as ``add``.
+COMMAND_NAMES = {"add": ("add", "collect")}
+
+
 def made_by(meta: dict, op: dict | None = None) -> str:
     """How a tag was made: the command line of *op*, the operation that made it (``canary
     log``), or the filters *meta* records if *op* ran no canary command (the API, the server).
@@ -140,7 +145,8 @@ def made_by(meta: dict, op: dict | None = None) -> str:
     import sys
 
     argv = [arg.removeprefix(f"{sys.prefix}/bin/") for arg in (op or {}).get("argv") or []]
-    if argv[:1] == ["canary"] and op and op.get("command") in argv[1:]:
+    command = (op or {}).get("command")
+    if argv[:1] == ["canary"] and set(COMMAND_NAMES.get(command, (command,))) & set(argv[1:]):
         return shlex.join(argv)
     words: list[str] = []
     if meta.get("from_tag"):

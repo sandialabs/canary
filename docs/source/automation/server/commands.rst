@@ -33,7 +33,7 @@ they use the files described in :doc:`/automation/server/requests`.
    The running work request and any reads in progress end ``failed``; queued work stays
    queued for the next server.  SIGINT, SIGTERM and SIGHUP stop the server the same way.
 
-While a server runs -- or any ``canary run``, ``collect``, ``select`` or ``rebaseline`` --
+While a server runs -- or any ``canary run``, ``add``, ``select`` or ``rebaseline`` --
 the workspace is *in use* (a shared ``flock`` on ``.canary/run/in-use``), and ``canary rm``
 and ``canary run -w`` refuse to remove it.  The lock goes away with its holder, however
 it exits, so a crashed server never leaves the workspace locked.  If the workspace
@@ -81,7 +81,7 @@ In any canary configuration file (see :doc:`/concepts/configuration/index`):
        src: /projects/app/src
 
 The server reads them when it starts.  A request may name filesystem paths (a run's
-``pathspec``, ``/canary/collect``'s ``pathspec``, ...) only inside the workspace or under an
+``pathspec``, ``/canary/add``'s ``pathspec``, ...) only inside the workspace or under an
 ``allowed_roots`` entry, symbolic links resolved; anything else is refused with ``403``.
 Results show a job's absolute paths (``file_root``, ``exec_dir``) relative to the
 workspace, as ``name:relative/path`` under an allowed root, and anywhere else only by their

@@ -42,16 +42,17 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    ``hpc_batch_exact_estimate``.  Requests cannot choose an execution prefix: the server's
    ``CANARY_EXEC_PREFIX``, if set when it started, applies to every run.
 
-``/canary/collect``
-   Add the test cases under ``pathspec`` (filesystem paths, as for ``canary collect``;
+``/canary/add``
+   Add the test cases under ``pathspec`` (filesystem paths, as for ``canary add``;
    required) to the workspace, with ``on_options`` and ``parsing_policy``, keeping those
    that match ``keywords``, ``owners`` (lists), ``parameter`` and ``regex``.
-   ``data``: ``{"collected": N}``, the number kept.  A path that does not exist: ``400``.
+   ``data``: ``{"added": N}``, the number kept.  A path that does not exist: ``400``.
+   ``/canary/collect`` is its deprecated name, and returns ``{"collected": N}``.
 
 ``/canary/select``
    Create the selection ``tag`` (required), as ``canary tag`` (or, with ``pathspec``,
-   ``canary collect`` then ``canary tag``) does: from the tests
-   collected from ``pathspec`` (with ``on_options``, ``parsing_policy``), from
+   ``canary add`` then ``canary tag``) does: from the tests
+   added from ``pathspec`` (with ``on_options``, ``parsing_policy``), from
    ``from_tag``'s, or from all tests, filtered by ``from_root`` (paths, not with
    ``pathspec``), ``keywords``, ``owners`` (lists), ``parameter``, ``regex``:
    ``{"tag": T, "selected": N}``.  An existing ``tag``: ``409``; a missing ``from_tag``:
@@ -96,7 +97,7 @@ relative to the workspace, as ``name:path`` under an allowed root, or as ``…/n
 ``/canary/status``
    The latest record of every job, or of ``spec_ids``, read from the database alone (HPC
    batch timings and ``last_activity`` are left out; ``/canary/query/jobs`` has them).
-   A job that was collected but never ran has category ``NOTRUN`` and an empty ``session``.
+   A job that was added but never ran has category ``NOTRUN`` and an empty ``session``.
    ``spec_ids`` takes ID prefixes or names; omit it for every job (an empty list is
    ``400``).  An unknown job: ``404``; an ambiguous prefix: ``400``.
 

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Collect: find test files under a pathspec and generate their specs into the workspace."""
+"""Add: find test files under a pathspec and generate their specs into the workspace."""
 
 import os
 from dataclasses import dataclass
@@ -60,8 +60,8 @@ class SelectionFilters:
 
 
 @dataclass
-class CollectOptions(SelectionFilters):
-    """Which test files to collect, how to generate their specs, and which to keep."""
+class AddOptions(SelectionFilters):
+    """Which test files to scan, how to generate their specs, and which to keep."""
 
     pathspec: list[str] = field(
         default_factory=list,
@@ -99,8 +99,8 @@ def open_workspace(work_tree: str) -> Workspace:
     return workspace
 
 
-def collect(options: CollectOptions, workspace: Workspace | None = None) -> list["JobSpec"]:
-    """Collect the specs under *options*' pathspec that its filters keep into *workspace*.
+def add(options: AddOptions, workspace: Workspace | None = None) -> list["JobSpec"]:
+    """Add the specs under *options*' pathspec that its filters keep to *workspace* (``canary add``).
 
     *workspace* defaults to the one enclosing the current directory, created there if
     there is none.  Only the specs the filters and ``file::case`` selectors keep (and
@@ -109,9 +109,9 @@ def collect(options: CollectOptions, workspace: Workspace | None = None) -> list
     """
     scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
     workspace = workspace or open_workspace(os.getcwd())
-    logger.trace(f"collect: {len(scanpaths)} root(s) into {workspace.root}")
+    logger.trace(f"add: {len(scanpaths)} root(s) into {workspace.root}")
     request = {**request_record(options), "scanpaths": scanpaths}
-    with workspace.operation("collect", request) as op:
+    with workspace.operation("add", request) as op:
         specs = Engine(workspace).create_selection(
             options.tag,
             scanpaths,

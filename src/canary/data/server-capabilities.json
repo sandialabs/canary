@@ -22,7 +22,7 @@
       "id": "Not a key: the file name is the id (^(?:[a-z][A-Za-z0-9-]*~)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$). A caller who is not an admin must start it with their namespace u<uid>~ (403 in rejected/ otherwise; carl adds it). user is the file's owner (see behavior.access); times are the server's."
     },
     "routes": {
-      "work": "/canary/run, /canary/hpc/run, /canary/collect, /canary/select, /canary/selection/{delete,rename}, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
+      "work": "/canary/run, /canary/hpc/run, /canary/add, /canary/select, /canary/selection/{delete,rename}, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
       "read": "/canary/status, /canary/query/{sessions,session,jobs,job,failures,db}, /canary/help, /canary/schema: concurrently (server:read_workers), limited to server:read_timeout s",
       "control": "/requests/{id} (a read: the result, or status.json while unfinished), /requests/{id}/cancel and /server/stop: the first two for the request's owner or an admin, stop for an admin; cancel and stop answer at once and are POST only"
     },
@@ -36,7 +36,7 @@
     "behavior": {
       "environment": "Work runs in the server's environment as of `canary server start`; only the envelope's env is added.",
       "workspace_targeting": "Every request works on the server's workspace: run with only=failed and no pathspec reruns its failures; job ids are its jobs.",
-      "protected": "canary rm and canary run -w are refused while the workspace is in use (a server, or any canary run/collect/select/rebaseline, holds a shared flock on .canary/run/in-use; it is released when the holder exits, even by SIGKILL). If the workspace disappears the server exits.",
+      "protected": "canary rm and canary run -w are refused while the workspace is in use (a server, or any canary run/add/select/rebaseline, holds a shared flock on .canary/run/in-use; it is released when the holder exits, even by SIGKILL). If the workspace disappears the server exits.",
       "recovery": "On restart, work a dead server was running ends failed; queued work and inbox files dropped while it was down run in order.",
       "retention": "At start, finished requests and rejected/ entries older than server:retain_days (7) are removed.",
       "allowed_roots": "Paths in a request body (pathspec, roots, from_root, rebaseline targets) must resolve inside the workspace or under server:allowed_roots (name -> path), else 403. Results show the absolute record paths (file_root, exec_dir) relative to the workspace, as name:path under an allowed root, or as \u2026/name; file_path and exec_path are relative and shown as they are.",

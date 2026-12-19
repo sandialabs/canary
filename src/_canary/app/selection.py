@@ -14,7 +14,7 @@ from ..persistence.database import NotASelection
 from ..util import logging
 from ..util.string import check_tag_name
 from ..workspace.workspace import Workspace
-from .collect import CollectOptions
+from .add import AddOptions
 from .options import field
 from .options import request_record
 from .pathspec import resolve_scanpaths
@@ -30,8 +30,8 @@ class SelectionExists(ValueError):
 
 
 @dataclass(kw_only=True)
-class SelectOptions(CollectOptions):
-    """The selection *tag*: specs collected from *pathspec*, or already in the workspace."""
+class SelectOptions(AddOptions):
+    """The selection *tag*: specs added from *pathspec*, or already in the workspace."""
 
     tag: str | None = field(default=None, description="Name this selection 'tag' (required)")
     from_tag: str | None = field(default=None, description="Select from this selection's tests")
@@ -55,7 +55,7 @@ def select(
 ) -> list["JobSpec"]:
     """Save the specs *options* selects as the new selection ``options.tag``.
 
-    The candidates are the specs collected from ``options.pathspec`` if given, else the
+    The candidates are the specs added from ``options.pathspec`` if given, else the
     specs of ``options.from_tag``, else every spec in the workspace.  ``from_root`` paths
     are relative to the current directory or absolute.  *command* names the operation in
     ``canary log``: ``tag``, or ``select`` for the deprecated command.

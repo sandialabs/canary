@@ -463,7 +463,7 @@ NO_TIMINGS = {"pending": -1.0, "setup": -1.0, "running": -1.0, "teardown": -1.0,
 
 
 def spec_to_job_entry(workspace: Workspace, spec: Any) -> dict[str, Any]:
-    """The job entry of a spec that has no result yet (collected, never run)."""
+    """The job entry of a spec that has no result yet (added, never run)."""
     return {
         "id": spec.id,
         "name": spec.name,

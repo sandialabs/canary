@@ -54,7 +54,7 @@ GitLab issues for failing tests
        --gitlab-project-id 12345 \
        -a "$GITLAB_TOKEN"
 
-The command collects the tests that failed, timed out, or diffed on the dashboard and
+The command gathers the tests that failed, timed out, or diffed on the dashboard and
 groups them by test name and status.  For each group it opens an issue titled
 ``NAME: STATUS`` (``Failed``, ``Diffed``, or ``Timeout``) labeled ``test::failed``,
 ``test::diffed``, or ``test::timeout``, ``Stage::To Do``, and ``system: SITE`` for each

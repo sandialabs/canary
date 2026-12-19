@@ -84,8 +84,9 @@ ran.
 Operations
 ----------
 
-A command that changes the workspace (``run``, ``collect``, ``rebaseline``, ``annotate``,
-``tag``, ``reindex``, ``runhook``; the deprecated ``select`` too) is an operation
+A command that changes the workspace (``run``, ``add``, ``rebaseline``, ``annotate``,
+``tag``, ``reindex``, ``runhook``; the deprecated ``select`` too, and ``collect``, which
+journals as ``add``; a workspace written before ``canary add`` has ``collect`` operations) is an operation
 (:meth:`~_canary.workspace.workspace.Workspace.operation`).  It writes ``op.begin`` when it
 starts and ``op.end`` when it ends, in a shard of its own named for when it started and its
 command (``2026-12-14T10-00-00.123456@run``; a session's name never holds ``@``).  Its file
@@ -96,30 +97,30 @@ the API is one too.  Inside an operation of the same workspace, a block that wou
 another is part of the first.
 
 ``op.begin`` holds the command line, the host environment (with the working directory) and,
-for ``run``, ``collect`` and ``tag`` (or ``select``), the ``request``: the options the
+for ``run``, ``add`` and ``tag`` (or ``select``), the ``request``: the options the
 command was given, with the paths it scans resolved (``scanpaths``, ``from_root``), and for
 ``tag`` the ``action`` (``create``, ``rename`` or ``delete``).  Options a plugin adds are in
 the command line only.  The request says why the workspace changed, not what changed:
 doing it again would not give the same specs, which depend on the files on disk, the
 plugins and what was stored before.  What changed is in the ``spec`` and ``tag`` records
 the operation writes (below).  A tag names the operation that made it (``op`` in its
-record), and a bare ``canary tag`` shows that operation's command line.  ``run`` collects
+record), and a bare ``canary tag`` shows that operation's command line.  ``run`` adds
 its pathspec inside its operation, so the specs and the tag it stores belong to it.
-``op.end`` repeats the begin and adds the outcome, and for ``collect`` the number of
+``op.end`` repeats the begin and adds the outcome, and for ``add`` the number of
 ``specs`` it stored.
 
 Specs and tags
 --------------
 
 ``WorkspaceDatabase.put_specs`` journals a ``spec`` record for each spec whose blob's digest
-differs from the stored one, so collecting an unchanged suite writes nothing.  A spec is
+differs from the stored one, so adding an unchanged suite writes nothing.  A spec is
 never deleted: one whose file is gone is masked, which is a new record.  ``put_selection``,
 ``rename_selection`` and ``delete_selection`` journal ``tag`` records; a rename is the old
 name deleted and the new one given its members and its ``meta``.  A tag may have no specs;
 ``canary tag`` stores none when nothing matches.  The records go in the file of the current operation, or outside one (the
 database used directly) in a shard of their own, ``<time>@store``, closed at once.
 
-A collect of a large suite writes tens of thousands of records, so they are written with
+An add of a large suite writes tens of thousands of records, so they are written with
 one ``write()`` (``JournalWriter.extend``): one per record took seconds on a network
 filesystem.  They are then written through to the index
 (:meth:`~_canary.persistence.journal_index.JournalIndex.write_through`): folded from the
@@ -481,7 +482,7 @@ transaction writes its pages to the database and its rollback journal before com
 which on NFS made a reindex of 100,000 jobs take 68 s instead of 42 s.
 
 Deleting ``workspace.sqlite3`` rebuilds the index on the next command, but also loses the
-tags (``canary tag``) and the collected specs, which are not journaled.
+tags (``canary tag``) and the stored specs, which are not journaled.
 
 ``journal_meta`` stores the projection version, ``PROJECTION_VERSION``.  The index is a
 cache, so when a table, a column or a rule changes, bump the version instead of writing a

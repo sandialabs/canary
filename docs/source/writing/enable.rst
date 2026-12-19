@@ -33,7 +33,7 @@ With the option, the job runs:
    :script: [{"args": "canary run ./enable", "returns": 7, "cwd": "examples"}, {"args": "canary run -o enable ./enable", "cwd": "examples"}]
 
 A job whose generation used an option runs in a directory under the options it used,
-here ``+enable/enable``, so the job collected with and without ``-o enable`` keep
+here ``+enable/enable``, so the job generated with and without ``-o enable`` keep
 separate directories.  See :ref:`test-exec-dir`.
 
 ``enable(True, when=...)`` enables the job only where ``when`` holds, and

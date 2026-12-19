@@ -127,7 +127,7 @@ order, when one starts.
 Lanes
 -----
 
-Work: ``/canary/run``, ``/canary/hpc/run``, ``/canary/collect``, ``/canary/select``, ``/canary/selection/{delete,rename}``, ``/canary/rebaseline``
+Work: ``/canary/run``, ``/canary/hpc/run``, ``/canary/add``, ``/canary/select``, ``/canary/selection/{delete,rename}``, ``/canary/rebaseline``
    Queued and run **one at a time, in arrival order**, each in its own process.  Each run
    gets the whole machine.  ``hpc run`` holds the lane while its batches wait on the
    scheduler.

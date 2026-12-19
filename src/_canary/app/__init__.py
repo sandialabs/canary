@@ -12,9 +12,9 @@ drive the :class:`~_canary.engine.engine.Engine` or read the
 if it decides or combines something; plain reads go straight to ``Workspace``.
 """
 
-from .collect import CollectOptions
-from .collect import SelectionFilters
-from .collect import collect
+from .add import AddOptions
+from .add import SelectionFilters
+from .add import add
 from .find import FindOptions
 from .find import find
 from .lifecycle import BootstrapOptions
@@ -64,8 +64,8 @@ __all__ = [
     "FindOptions",
     "classify_pathspec",
     "resolve_pathspec",
-    "collect",
-    "CollectOptions",
+    "add",
+    "AddOptions",
     "select",
     "SelectOptions",
     "SelectionFilters",

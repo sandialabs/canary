@@ -16,8 +16,8 @@ from ..util.time import time_in_seconds
 from ..workspace.view import ViewMode
 from ..workspace.view import ViewOnly
 from ..workspace.view import ViewWhen
+from .add import add_generation_arguments
 from .base import CanarySubcommand
-from .collect import add_collect_arguments
 from .options import tag_name
 from .select import GROUP as SELECTION
 from .select import add_selection_arguments
@@ -77,7 +77,7 @@ def add_run_arguments(parser: "Parser") -> None:
     from .options import Merge
     from .options import argument_type
 
-    add_collect_arguments(parser)
+    add_generation_arguments(parser)
     add_selection_arguments(parser)
     parser.get_group(SELECTION).add_argument(
         "--tag", dest="tag", type=tag_name, help=description(RunOptions, "tag")
