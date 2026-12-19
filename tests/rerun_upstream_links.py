@@ -113,7 +113,7 @@ def test_a_job_with_options_finds_its_upstreams_beside_it(tmp_path):
 
 def test_a_name_finds_the_job_of_that_name_not_one_of_its_family(tmp_path):
     root, env = rerun_workspace(tmp_path)
-    path = Path(canary(root, "location", "-x", "rod", env=env).stdout.strip())
+    path = Path(canary(root, "location", "-j", "rod", "--workdir", env=env).stdout.strip())
     assert path.name == "rod"  # the analyze job, not rod.N=1 (also of family "rod")
 
 

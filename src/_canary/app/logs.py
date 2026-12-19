@@ -1,0 +1,133 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+"""What canary logged for a session (``canary log -s SESSION``).
+
+Canary keeps no log per session.  A session a batch launched ran a canary of its own,
+which wrote every record to ``canary-events.log`` in the batch's directory: that file is
+the session's log.  Every other session ran in a canary that wrote to the workspace log,
+``canary.0.log``, which all runs share; the session's records are those written from the
+start of the operation that made it to the session's end.  The job processes write there
+too, under their own process ids, so the records cannot be told apart by process: an
+operation that ran at the same time is named in :attr:`SessionLog.overlapping`.
+"""
+
+import datetime
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass
+from dataclasses import field
+from pathlib import Path
+from typing import Any
+
+from ..core.job import EVENTS_FILE
+from ..workspace.workspace import Workspace
+from .scope import resolve_session
+
+WORKSPACE_LOG = "canary.0.log"
+
+
+@dataclass
+class SessionLog:
+    """The log records of one session: read them with :meth:`records`."""
+
+    session: str
+    path: Path
+    #: Records outside [start, end] (local time) are another run's; ``None``: no bound.
+    start: datetime.datetime | None = None
+    end: datetime.datetime | None = None
+    #: Operations, by ``op``, that ran while the session did and log to the same file.
+    overlapping: list[str] = field(default_factory=list)
+
+    def records(self) -> Iterator[dict[str, Any]]:
+        """The session's records in the order they were written, read a line at a time."""
+        with open(self.path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue  # a line cut short by a canary that was killed mid-write
+                if self.start is None and self.end is None:
+                    yield record
+                    continue
+                when = record_time(record)
+                if when is None:
+                    continue
+                if self.start is not None and when < self.start:
+                    continue
+                if self.end is not None and when > self.end:
+                    continue
+                yield record
+
+
+def session_log(session: str, workspace: Workspace | None = None) -> SessionLog:
+    """The log of *session* (a name, unique prefix, or ``latest``): see the module docs.
+
+    Raises:
+        ValueError: If no session matches, or its log file does not exist.
+    """
+    workspace = workspace or Workspace.load()
+    name = resolve_session(workspace, session)
+    info = next((s for s in workspace.db.get_sessions() if s["name"] == name), None)
+    if info is None:
+        raise ValueError(f"{session!r}: no such session in {workspace.root}")
+    if parent := info["parent"]:
+        batch = workspace.find(job=parent["job"])
+        path = batch.workspace.joinpath(EVENTS_FILE)
+        if not path.exists():
+            raise ValueError(f"{name}: its batch {batch.display_name()} left no {EVENTS_FILE}")
+        return SessionLog(name, path)
+    path = workspace.logs_dir / WORKSPACE_LOG
+    if not path.exists():
+        raise ValueError(f"{name}: no {WORKSPACE_LOG} in {workspace.logs_dir}")
+    started = info["started_on"]
+    if info["op"] and (ops := workspace.db.get_operations(info["op"])):
+        started = ops[0].get("started_on") or started
+    start = parse_time(started)
+    if start is not None:
+        start = start.replace(microsecond=start.microsecond // 1000 * 1000)  # records: ms
+    end = parse_time(info["finished_on"])
+    overlapping = [
+        op["op"]
+        for op in workspace.db.get_operations()
+        if op["op"] != info["op"] and op.get("command") == "run" and overlaps(op, start, end)
+    ]
+    return SessionLog(name, path, start=start, end=end, overlapping=overlapping)
+
+
+def format_record(record: dict[str, Any]) -> str:
+    """*record* as one line of text: ``[time] LEVEL: message``."""
+    return f"[{record.get('time', '?')}] {record.get('level', '?')}: {record.get('message', '')}"
+
+
+def record_time(record: dict[str, Any]) -> datetime.datetime | None:
+    """When *record* was written (``logging.Formatter.formatTime``'s local time)."""
+    try:
+        return datetime.datetime.strptime(record["time"], "%Y-%m-%d %H:%M:%S,%f")
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def parse_time(value: str | None) -> datetime.datetime | None:
+    try:
+        return datetime.datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def overlaps(
+    op: dict[str, Any], start: datetime.datetime | None, end: datetime.datetime | None
+) -> bool:
+    """Whether the operation *op* ran at some time in [*start*, *end*]."""
+    op_start = parse_time(op.get("started_on"))
+    op_end = parse_time(op.get("finished_on"))
+    if op_start is None:
+        return False
+    if end is not None and op_start > end:
+        return False
+    if start is not None and op_end is not None and op_end < start:
+        return False
+    return True

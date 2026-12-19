@@ -67,7 +67,7 @@ def test_moved_lock_resolves_the_job_and_its_upstream_from_another_session(moved
 
 def test_moved_workspace_prints_paths_that_resolve(moved):
     new, first, second = moved
-    log = canary(new, "location", "-l", "down").stdout.strip()
+    log = canary(new, "location", "-j", "down", "--log").stdout.strip()
     assert Path(log).is_file() and Path(log).is_relative_to(new)
     (row,) = json.loads(canary(new, "query", "jobs", "--where", "name==down").stdout)
     assert Path(row["exec_dir"]) == second / "down"
@@ -163,12 +163,12 @@ def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
     shutil.move(src, moved)
 
     def location(*flags):
-        return Path(canary(ws, "location", *flags, "t").stdout.strip())
+        return Path(canary(ws, "location", *flags, "-j", "t").stdout.strip())
 
-    assert location("-i") == src / "t.pyt"  # not inferable: the workspace was not in it
+    assert location("--input") == src / "t.pyt"  # not inferable: the workspace was not in it
     rule = {"canary": {"paths": {"remap": [{"from": str(src), "to": str(moved)}]}}}
     (ws / ".canary" / "etc/config.json").write_text(json.dumps(rule))
-    assert location("-i") == moved / "t.pyt"
-    assert location("-s") == moved
-    assert location("-i", "--remap", "none") == src / "t.pyt"
+    assert location("--input") == moved / "t.pyt"
+    assert location("--source") == moved
+    assert location("--input", "--remap", "none") == src / "t.pyt"
     assert json.loads(canary(ws, "query", "job", "t", "--missing-inputs").stdout) == []

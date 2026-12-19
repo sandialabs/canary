@@ -85,7 +85,7 @@ session, and every worker process and scheduler batch restores it and loads the 
 plugins.  A plugin loaded from a file must be found the same way there: relative paths
 resolve against the directory you ran from, and a module must be importable, so keep its
 directory on ``PYTHONPATH``.  If a plugin fails to load in a batch, Canary logs a warning
-and runs the batch without it; look in the batch log (``canary log BATCH_ID``) if a
+and runs the batch without it; look in the batch log (``canary log -j BATCH_ID``) if a
 hook seems not to run under a scheduler.
 
 Examples

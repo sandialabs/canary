@@ -141,13 +141,13 @@ def run_location(
     testspec: str | list[str], *, input=False, log=False, source=False, x=False, output_json=False
 ) -> int:
     testspecs = [testspec] if isinstance(testspec, str) else testspec
+    selector = "input" if input else "log" if log else "source" if source else None
     args = argparse.Namespace(
-        show_input=input,
-        show_log=log,
-        show_source_dir=source,
-        show_working_directory=x,
+        selector="workdir" if x else selector,
         json=output_json,
-        testspec=testspecs,
+        scope_jobs=testspecs,
+        scope_session=None,
+        scope_positional=[],
     )
     return Location().execute(args)
 
@@ -163,7 +163,8 @@ def run_status(
         show_all=show_all,
         show_failed_only=show_failed_only,
         meta=False,
-        specs=[],
+        scope_jobs=None,
+        scope_session=None,
     )
     return Status().execute(args)
 
@@ -329,7 +330,12 @@ def test_log(setup, monkeypatch):
 
     with working_dir(setup.results_path), canary.config.override():
         args = argparse.Namespace(
-            error=False, workspace_file=None, raw=False, tail=None, testspec=setup.f_a1_id
+            error=False,
+            history=False,
+            json=False,
+            tail=None,
+            scope_jobs=[setup.f_a1_id],
+            scope_session=None,
         )
         assert Log().execute(args) == 0
 
@@ -2098,7 +2104,8 @@ def test_status_group_flag(setup, capsys):
         show_all=False,
         show_failed_only=False,
         meta=False,
-        specs=[],
+        scope_jobs=None,
+        scope_session=None,
     )
     with working_dir(setup.results_path), canary.config.override():
         rc = Status().execute(args)

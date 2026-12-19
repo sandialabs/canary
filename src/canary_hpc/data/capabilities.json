@@ -50,11 +50,12 @@
       "run_with_backend": "canary hpc run --backend BACKEND PATH",
       "legacy_run_options": "canary run --hpc-backend BACKEND PATH",
       "batch_spec": "Use --batch-spec or legacy -b spec=...",
-      "batch_status": "canary status BACKEND  -- every batch of that backend, each run with its jobs beneath it",
-      "one_batch_status": "canary status slurm-3f2a91c  -- one batch's runs and jobs",
+      "batch_status": "canary status -j BACKEND  -- every batch of that backend, each run with its jobs beneath it",
+      "one_batch_status": "canary status -j slurm-3f2a91c  -- one batch's runs and jobs",
       "all_batches_status": "canary status --meta  -- every batch's latest run, of any backend, in place of the jobs",
-      "batch_log": "canary log <BATCH_ID>  -- the batch's stdout (canary-out.txt)",
-      "batch_runs": "canary log <BATCH_ID> --stat  -- each run of the batch",
+      "batch_log": "canary log -j <BATCH_ID>  -- the batch's stdout (canary-out.txt)",
+      "batch_runs": "canary log -j <BATCH_ID> --history  -- each run of the batch",
+      "batch_session_log": "canary log -s SESSION  -- what the batch's canary logged, for the session the batch launched",
       "batch_record": "canary query job <BATCH_ID> measurements.batch  -- the batch's record: scheduler, times, summary"
     },
     "resource_model": {

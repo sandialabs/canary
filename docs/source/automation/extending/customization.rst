@@ -141,7 +141,7 @@ on the results you already have instead of rerunning the jobs:
    :script: [{"args": "canary -p examples/plugins/summary.py runhook canary_sessionfinish"}, {"args": "canary query session latest measurements.jobs_with_max_stress"}]
 
 See :doc:`/running/runhook` for selecting which jobs to replay.  What a hook logs while
-jobs run goes to the JSON log, which ``canary log --events`` prints.
+jobs run goes to the JSON log, which ``canary log -s SESSION`` prints.
 
 Plugins loaded with ``-p``, from the configuration, or from an installed package also
 load in the worker processes that run the jobs, and in the batches of scheduler runs, so a

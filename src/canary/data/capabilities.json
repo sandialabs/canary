@@ -500,10 +500,10 @@
           "fields": {
             "session.lock.root_at_creation": "Absolute workspace anchor path recorded when the session was created. Lock files name no path inside the workspace (sessions by name, jobs by exec path), so a moved workspace resolves; source paths under this root are moved with it.",
             "measurements.inputs": "Per-job staged input inventory captured during setup: source (absolute), dest (relative to the job directory), kind (link, copy or baseline), size, and sha256. --missing-inputs checks each source when asked, where it is now (paths:remap rules, else moved with the workspace when it was inside the source tree), and gives exists_now, recorded_source, the snapshot path, and the job and session.",
-            "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/etc/config.json) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location -i/-s (--remap none shows paths as recorded)."
+            "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/etc/config.json) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location --input/--source (--remap none shows paths as recorded)."
           },
           "commands": [
-            "canary location ID --json",
+            "canary location -j ID --json",
             "canary query job JOBID --missing-inputs",
             "canary query session SESSION --missing-inputs"
           ]
@@ -790,7 +790,7 @@
       "logs": {
         "stdout_default": "canary-out.txt",
         "stderr_default": "stderr is combined with stdout unless configured otherwise",
-        "command": "canary log JOBID"
+        "command": "canary log -j JOBID"
       },
       "views": {
         "default_name": "TestResults",
@@ -851,22 +851,26 @@
         ]
       },
       "log": {
-        "purpose": "Without a job, list the workspace's sessions in the order they started (state, duration, return code, outcomes, command); display a job's log files, list a job's logs, or search job logs; --events displays the events canary logged (the JSONL event log).",
+        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr), --tail N its last N lines; --history every run of the job across sessions (session, the batch that ran it, outcome, duration, exit code). -s SESSION (or latest): what canary logged for the session. Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed.",
         "typical": [
           "canary log",
           "canary log --tail 5 --json",
-          "canary log --events --tail 50",
-          "canary log JOBID",
-          "canary log JOBID --list",
-          "canary log --grep REGEX",
-          "canary log JOBID... --grep REGEX --context 2 --json"
+          "canary log -j JOBID",
+          "canary log -j JOBID --tail 50",
+          "canary log -j JOBID | grep REGEX",
+          "canary log -j JOB1 -j JOB2 | grep REGEX",
+          "canary log -j JOBID --history",
+          "canary log -s latest --tail 50",
+          "canary log -s SESSION --json"
         ]
       },
       "location": {
-        "purpose": "Print input, log, working, or source locations for a job/spec.",
+        "purpose": "Print where a job's files are (-j JOB: --workdir, the default, --log, --input, or --source) or a session's directory (-s SESSION, or latest). The old positional JOB still works with a warning; -i, -l, -x and the old -s (source) were removed.",
         "typical": [
-          "canary location JOBID",
-          "canary location -l JOBID"
+          "canary location -j JOBID",
+          "canary location -j JOBID --log",
+          "canary location -j JOBID --source",
+          "canary location -s latest"
         ]
       },
       "query": {
@@ -898,7 +902,7 @@
         ]
       },
       "status": {
-        "purpose": "Print test result summary. Use --json for machine-readable output. Always prints a one-line summary. Auto-expands to full table for small runs (\u226420 jobs). Use --all to force full table; --failed for failures-only.",
+        "purpose": "Print test result summary. Use --json for machine-readable output. Always prints a one-line summary. Auto-expands to full table for small runs (\u226420 jobs). Use --all to force full table; --failed for failures-only. -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable) shows the job's results across sessions.",
         "typical": [
           "canary status",
           "canary status --all",
@@ -908,7 +912,9 @@
           "canary status --json -rA",
           "canary status --json --full-ids",
           "canary status -o ID,Name,FilePath,Status,Details",
-          "canary status --durations 20"
+          "canary status --durations 20",
+          "canary status -s SESSION",
+          "canary status -j JOBID"
         ],
         "flags": {
           "--all / -a": "Show all jobs regardless of status (forces full table for large runs).",

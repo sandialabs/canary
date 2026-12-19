@@ -98,3 +98,17 @@ def locate(
                     f = job.workspace.dir
             items.append({"id": job.id, "path": str(f)})
     return items
+
+
+def locate_session(session: str, start: Path | str | None = None) -> dict[str, str]:
+    """``{"session", "path"}``: the full name and directory of *session* (a name, unique
+    prefix, or ``latest``) in the workspace at *start* (default: the current directory).
+
+    Raises:
+        ValueError: If no session, or more than one, matches.
+    """
+    from .query_helpers import resolve_session_dir
+
+    workspace = Workspace.load(start) if start else Workspace.load()
+    path = resolve_session_dir(workspace, session)
+    return {"session": path.name, "path": str(path)}

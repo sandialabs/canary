@@ -116,7 +116,7 @@ If a hook's measurement is missing
 
 - Is the hook module loaded?  Canary loads ``canaryhooks.py`` from the directory it runs
   in, a ``canaryconf.py`` for jobs in its directory and below, or a module given with
-  ``canary -p MODULE run ...``.  The logged events (``canary log --events``) say ``Using hooks
+  ``canary -p MODULE run ...``.  What canary logged (``canary log -s SESSION``) says ``Using hooks
   from FILE`` for each one.
 - Does the hook take an argument named ``case`` (or ``session``)?
 - Was the run started with the ``canary run`` command?  The in-process

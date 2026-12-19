@@ -7,10 +7,11 @@
 Logs and job locations
 ======================
 
-``canary log`` prints a job's output, or without a job the workspace's history.
-``canary location`` prints where a job's directories and files are, so you can ``cd`` to
-them or hand them to another tool.
-Both take a job name or the ID that ``canary status`` prints.
+``canary log`` prints a job's output, what canary logged for a session, or without either
+the workspace's history.  ``canary location`` prints where a job's directories and files
+are, or a session's directory, so you can ``cd`` to them or hand them to another tool.
+Both name a job with ``-j JOB`` (its name or the ID that ``canary status`` prints) and a
+session with ``-s SESSION`` (its name, a unique prefix, or ``latest``).
 
 :Commands: :ref:`canary log <canary-log>`, :ref:`canary location <canary-location>`
 :See also: :doc:`/results/status`, :doc:`/results/query`, :doc:`/results/debugging`
@@ -19,13 +20,13 @@ Read a job's log
 ----------------
 
 A job's standard output and error are written to ``canary-out.txt`` in its execution
-directory.  ``canary log`` prints the file:
+directory.  ``canary log -j`` prints the file:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./basic/first", "ellipsis": 0, "cwd": "examples"}, {"args": "canary log first", "cwd": "examples"}]
+   :script: [{"args": "canary run ./basic/first", "ellipsis": 0, "cwd": "examples"}, {"args": "canary log -j first", "cwd": "examples"}]
 
-Other files of the job:
+Options:
 
 .. list-table::
    :widths: 25 75
@@ -34,27 +35,57 @@ Other files of the job:
    * - Option
      - Prints
    * - ``-e``
-     - The job's stderr, if it has any
-   * - ``-l``
-     - The job's ``testcase.lock``
-   * - ``-f PATH``
-     - ``PATH`` from the job's execution directory
+     - The job's stderr, if it keeps it apart from its output
    * - ``--tail N``
      - Only the last ``N`` lines
-   * - ``--list``
-     - The paths of the job's log files, instead of their contents
+   * - ``--history``
+     - Every run of the job, across sessions: the session, the batch that ran it, the
+       outcome, the duration and the exit code
    * - ``--json``
      - JSON instead of text
 
-``canary log`` accepts several jobs.  To read the logs of many jobs from a script, use
-``canary query jobs --with logs:40`` (the last 40 lines of each log) rather than one
-``canary log`` per job.
+``-j`` can be given more than once, and ``-j -`` reads job IDs from stdin, one per line.
+A job that does not exist is an error on stderr, and ``canary log`` exits 1 after showing
+the others.  To read the logs of many jobs from a script, ``canary query jobs --with
+logs:40`` (the last 40 lines of each log) is one call.
+
+Any other file of the job is in its directory: ``cat "$(canary location -j ID)/PATH"``.
+``canary query job ID`` prints its ``testcase.lock``.
+
+``--history`` is the job's runs.  It is not ``canary run --history-mode``, which says
+whether a run reads and writes the timing history the scheduler orders jobs by.
+
+Search the output
+-----------------
+
+On a terminal ``canary log -j`` prints a ``<path>:`` header before each file and pages
+the result.  Piped, it prints the files as they are: no header, no pager, no markup, and
+the ``--tail`` note on stderr.  So ``grep`` searches it:
+
+.. code-block:: console
+
+   $ canary log -j solver.np=4 | grep -n 'MPI_ABORT|Segmentation fault'
+   212:Segmentation fault (core dumped)
+   $ canary log -j solver.np=4 | grep -C 2 'converged in'
+
+With more than one job, each line starts with the job as it was named, ``JOB:``, as
+``grep`` does for several files:
+
+.. code-block:: console
+
+   $ canary log -j solver.np=4 -j solver.np=8 | grep 'converged in'
+   solver.np=4:converged in 12 iterations
+   solver.np=8:converged in 15 iterations
+   $ canary query jobs --where status.category==FAIL | jq -r '.[].id' | canary log -j - | grep Traceback
+
+The file is read a chunk at a time, ``--tail`` reads back from its end, and ``canary
+log`` stops quietly when the reader closes the pipe (``| head``).
 
 History
 -------
 
-Without a job, ``canary log`` lists what changed the workspace, in the order it started:
-each ``run``, ``rebaseline``, ``annotate``, ``select``, ``reindex`` and ``runhook``.  For each it
+Without ``-j`` or ``-s``, ``canary log`` lists what changed the workspace, in the order it started:
+each ``run``, ``add``, ``rebaseline``, ``annotate``, ``tag``, ``reindex`` and ``runhook``.  For each it
 shows when it started, how long it took, whether it is ``running``, ``finished`` or
 ``interrupted`` (its canary exited before it ended), its return code, who ran it, the
 command, and for a run its session and the outcomes of the session's jobs, or for another
@@ -84,45 +115,50 @@ died, ``canary reindex --close SESSION`` ends the session as ``canary run`` woul
 host: its unfinished jobs, and those of the sessions its batches launched, become
 ``INTERRUPTED``.
 
-``canary log --events`` prints the events canary logged instead, the record of what canary
-did (``--raw`` for its JSON lines, ``--tail N`` for the last ``N``).
+What canary logged
+------------------
 
-Search the logs
----------------
-
-``--grep REGEX`` prints the matching lines of the logs, one per line, as
-``JOB:FILE:LINE:TEXT``.  With no job given it searches the latest run of every job.
-``-f PATH`` searches that file of each job instead, ``-e`` searches stderr, and
-``--context N`` adds ``N`` lines around each match (as ``JOB:FILE-LINE-TEXT``).
-``canary log`` exits 1 when nothing matches.
+``canary log -s SESSION`` prints what canary logged while it ran the session, one record
+a line (``--tail N`` for the last ``N``, ``--json`` for the records as JSON):
 
 .. code-block:: console
 
-   $ canary log --grep 'MPI_ABORT|Segmentation fault'
-   solver.np=4:canary-out.txt:212:Segmentation fault (core dumped)
-   $ canary log --grep 'converged in' --context 2 solver.np=4
+   $ canary log -s latest --tail 2
+   [2026-12-12 09:20:42,118] INFO: 09:20:42.11  job   3f2a91c  finished   rank=1/1 ...
+   [2026-12-12 09:20:42,130] INFO: 09:20:42.13  progress       unit=job done=1/1 ...
+
+Canary keeps no log per session.  For a session a batch launched, it prints the batch's
+``canary-events.log``, which its canary wrote for that session alone.  For any other
+session, it prints the records of the workspace log, ``canary.0.log``, written from the
+start of the operation that made the session to the session's end.  If another operation
+ran in the workspace at the same time, its records cannot be told apart; a warning on
+stderr names it.  ``--history`` and ``-e`` do not apply to a session.
 
 Find a job's files
 ------------------
 
-By default ``canary location`` prints the job's execution directory:
+By default ``canary location -j`` prints the job's execution directory:
 
 .. code-block:: console
 
-   cd $(canary location ID)
+   cd $(canary location -j ID)
 
 Options select another location:
 
-``-i``
+``--input``
    The job's input file, the file it was generated from.
-``-s``
+``--source``
    The job's source directory.
-``-l``
+``--log``
    The job's log file.
-``-x``
+``--workdir``
    The execution directory (the default).
 
-``canary location`` accepts several jobs, and ``--json`` prints the locations as JSON.
+``canary location -s SESSION`` prints the session's directory.  ``-j`` can be given more
+than once, and ``--json`` prints the locations as JSON.
 The source paths of a job are outside the workspace.  If you moved the workspace, they
 are remapped according to the ``paths:remap`` rules (see :ref:`moving-a-workspace`);
 ``--remap none`` prints them as recorded.
+
+The older spellings ``canary log JOB`` and ``canary location JOB`` still work, with a
+warning naming ``-j``.

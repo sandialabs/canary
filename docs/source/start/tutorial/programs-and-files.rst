@@ -41,7 +41,7 @@ directory. ``canary log`` prints it:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run -k second ./basic", "cwd": "examples"}]
-   :script: [{"args": "canary log second", "cwd": "examples"}]
+   :script: [{"args": "canary log -j second", "cwd": "examples"}]
 
 Copy or link input files
 ------------------------

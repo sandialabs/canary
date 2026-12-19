@@ -46,11 +46,14 @@ table by duration rather than name:
 Show the history of one job
 ---------------------------
 
-Name jobs by ID prefix or name to list their results from every session they ran in:
+Name jobs with ``-j`` (an ID prefix or a name; repeatable) to list their results from
+every session they ran in, and a session with ``-s`` (its name, a unique prefix, or
+``latest``) to list that session's results instead of each job's latest:
 
 .. code-block:: console
 
-   canary status first
+   canary status -j first
+   canary status -s latest
 
 Group failures by cause
 -----------------------

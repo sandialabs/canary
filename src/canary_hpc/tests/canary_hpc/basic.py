@@ -701,7 +701,7 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
             assert Path(d).name == f"local-{digest[:7]}"
 
         status = CanaryCommand("status")
-        cp = status("local", capture_output=True, text=True)
+        cp = status("-j", "local", capture_output=True, text=True)
         assert_success(cp)
         names = {f"test_{i}" for i in range(4)}
         for lock in locks:
@@ -710,14 +710,22 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
 
         log = CanaryCommand("log")
         (one, _) = sorted(lock["spec"]["id"] for lock in locks)
-        cp = log(one[:13], capture_output=True, text=True)
+        cp = log("-j", one[:13], capture_output=True, text=True)
         assert_success(cp)
-        cp = log(one[:13], "--stat", capture_output=True, text=True)
+        cp = log("-j", one[:13], "--history", capture_output=True, text=True)
         assert_success(cp)
         assert one[:13] in cp.stdout, cp.stdout
-        cp = log("--events", one[:13], "--raw", capture_output=True, text=True)
+        # The session the batch launched: what its canary logged is in canary-events.log.
+        query = CanaryCommand("query")
+        cp = query("sessions", capture_output=True, text=True)
+        (child, *_) = [s["name"] for s in json.loads(cp.stdout) if s["parent"]]
+        cp = log("-s", child, "--json", capture_output=True, text=True)
         assert_success(cp)
-        assert all(json.loads(line) for line in cp.stdout.splitlines()), cp.stdout
+        records = json.loads(cp.stdout)
+        assert records and all(record["message"] is not None for record in records), cp.stdout
+        cp = log("-s", child, capture_output=True, text=True)
+        assert_success(cp)
+        assert len(cp.stdout.splitlines()) == len(records), cp.stdout
 
         query = CanaryCommand("query")
         cp = query("job", one[:13], "measurements.batch.status", capture_output=True, text=True)

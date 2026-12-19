@@ -134,7 +134,7 @@ Canary finds them.  Otherwise, say where they went in the workspace's
      }
    }
 
-``canary location -i`` and ``-s`` use these rules, as does ``--missing-inputs``.
+``canary location --input`` and ``--source`` use these rules, as does ``--missing-inputs``.
 ``canary location --remap none`` shows paths as recorded.
 
 Query the database

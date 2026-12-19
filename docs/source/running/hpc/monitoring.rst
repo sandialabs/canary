@@ -25,11 +25,11 @@ batch; name the batch, or its backend, to see it:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary hpc run --backend shell --batch-spec count=2 ./basic", "cwd": "examples"}, {"args": "canary status local", "cwd": "examples"}]
+   :script: [{"args": "canary hpc run --backend shell --batch-spec count=2 ./basic", "cwd": "examples"}, {"args": "canary status -j local", "cwd": "examples"}]
 
-``canary status BACKEND`` lists every batch of that backend in the workspace, each run of
+``canary status -j BACKEND`` lists every batch of that backend in the workspace, each run of
 it with the jobs that run started beneath it.  The ``shell`` backend's name is ``local``.
-Name one batch (``canary status local-3f2a91c``) to see only its runs.  ``canary status
+Name one batch (``canary status -j local-3f2a91c``) to see only its runs.  ``canary status
 --meta`` lists the latest run of every batch, of any backend, in place of the jobs; the
 summary line then counts batches.
 
@@ -51,12 +51,13 @@ did not pass:
 Reading a batch's log
 ---------------------
 
-``canary log BATCH_ID`` prints the batch's output, ``canary-out.txt`` in the batch's
+``canary log -j BATCH_ID`` prints the batch's output, ``canary-out.txt`` in the batch's
 directory: the output of the Canary process that ran inside the batch.  It names each job
 as it is submitted, started, and finished, with the result and duration, and ends with a
-progress line.  ``canary log BATCH_ID --stat`` lists each run of the batch.  The output of
-an individual job is in the job's own log; read it with ``canary log`` as after a local
-run (see :doc:`/start/tutorial/results`).
+progress line.  ``canary log -j BATCH_ID --history`` lists each run of the batch, and
+``canary log -s SESSION``, for the session the batch launched, prints what its canary logged.
+The output of an individual job is in the job's own log; read it with ``canary log -j`` as
+after a local run (see :doc:`/start/tutorial/results`).
 
 Finding out why jobs did not pass
 ---------------------------------
@@ -64,15 +65,15 @@ Finding out why jobs did not pass
 Start from the jobs, then work toward the scheduler:
 
 1. Run ``canary status`` to list the jobs that did not pass, with the reason for each.
-2. For a ``failed`` or ``timeout`` job, read its log with ``canary log``.  The failure is
+2. For a ``failed`` or ``timeout`` job, read its log with ``canary log -j``.  The failure is
    in the job, not in the scheduler.
 3. For a ``BROKEN`` or ``CANCELLED`` job, the reason says what happened to the batch.
    ``Batch was not submitted because preflight failed`` means Canary found a problem
    before it submitted the batch.
    ``Did not complete: the scheduler ended the allocation at its time limit`` means the
    batch hit its wall limit.  Both are covered in :doc:`/running/hpc/timeouts`.
-4. For anything else, find the job's batch with ``canary log JOB --stat``, which names
-   the batch each run of the job ran in, then read ``canary log BATCH_ID`` and
+4. For anything else, find the job's batch with ``canary log -j JOB --history``, which names
+   the batch each run of the job ran in, then read ``canary log -j BATCH_ID`` and
    ``canary query job BATCH_ID measurements.batch``.
 5. If the batch never started, check the scheduler's own tools with the scheduler job ID
    from step 4.

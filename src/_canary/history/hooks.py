@@ -59,6 +59,7 @@ def canary_addoption(parser: "Parser") -> None:
         choices=MODES,
         command="run",
         config="history:mode",
-        help="Job history mode. none=no access, r=read only, w=write only, rw=read/write "
-        "[default: rw]",
+        help="Whether this run reads and writes the timing history the scheduler uses to "
+        "order and size jobs (past durations): none=no access, r=read only, w=write only, "
+        "rw=read/write [default: rw].  Not canary log --history, which lists a job's runs",
     )

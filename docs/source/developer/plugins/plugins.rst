@@ -84,19 +84,21 @@ Debugging hooks that do not run in a batch
 If a hook such as ``canary_runtest_finish`` does not seem to run in a batch job:
 
 #. Read the batch log.  Errors loading or calling the plugin are logged at ``ERROR``
-   level in the per-batch JSON log: ``canary log BATCH_ID``.
+   level in the batch's JSON log, ``canary-events.log``: ``canary log -s SESSION`` prints it
+   for the session the batch launched.
 #. Check that the plugin is importable with the batch's ``PYTHONPATH``:
    ``PYTHONPATH=src/hooks python -c "import my_plugin"``.
 #. Do not call ``canary.config.pluginmanager.register(...)`` when a module is imported.
    The child rebuilds the plugin manager from the snapshot, and registrations made
    before that finishes are discarded.  Register from ``canary_addconfig``
    instead (:doc:`/developer/plugins/configuration`).
-#. Run with ``-d`` and print the batch's JSON log with ``canary log --events BATCH_ID``;
+#. Run with ``-d`` and print the batch's JSON log with ``canary log -s SESSION`` (the session
+   the batch launched);
    it has debug records such as ``canary_runteststart: begin``.
 
 ``logger.debug`` calls in hooks run in worker processes during ``canary run``.  They go
 to the JSON log, not the terminal, so they do not corrupt the live progress table.
-``canary log --events`` prints them.
+``canary log -s SESSION`` prints them.
 
 See also
 --------

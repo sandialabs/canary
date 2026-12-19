@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import json
+import os
 import shlex
 import shutil
 import sys
@@ -16,17 +17,20 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import BinaryIO
 
-from ..core.job import EVENTS_FILE
 from ..core.jobspec import short_id
 from ..plugins.hookspec import hookimpl
+from ..util import logging
 from ..util.filesystem import other_host
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
-    from ..core.job import Job
     from ..workspace.workspace import Workspace
     from .argparsing import Parser
+
+
+logger = logging.get_logger(__name__)
 
 
 @hookimpl
@@ -35,185 +39,116 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Log(CanarySubcommand):
-    """Display the operation history, the events canary logged, or a job's stdout, stderr, or
-    workspace file."""
+    """Show the operation history, a job's output or runs, or what canary logged for a
+    session."""
 
     name = "log"
     group = "results"
-    description = "Show the operation history or a job's log file"
+    description = "Show the operation history, a job's output, or a session's log"
+    epilog = """\
+examples:
+  canary log                       the operation history (--tail N: the last N)
+  canary log -j ID                 the job's output (-e: its stderr)
+  canary log -j ID --tail 50       the last 50 lines of it
+  canary log -j ID --history       every run of the job, across sessions
+  canary log -s latest             what canary logged for the latest session
+  canary log -j ID | grep REGEX    search the output; with several -j, lines start JOB:
+
+Piped, the output is the file's bytes: no header, no pager.  --history is a job's runs;
+canary run --history-mode is how the scheduler uses past durations, not this.
+"""
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register ``testspec``, ``-e/--error``, ``-l/--lock``, ``-f/--file``, ``--tail``,
-        ``--events``, ``--raw``, ``--json``, ``--list``, ``--grep`` and ``--context``."""
-        group = parser.add_mutually_exclusive_group()
-        group.add_argument(
+        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``-e``, ``--history``,
+        ``--tail``, ``--json``, and errors naming the replacement of each removed option."""
+        from .options import add_removed_option
+        from .scope import add_scope_arguments
+
+        add_scope_arguments(
+            parser,
+            job_help="Show JOB's output (an ID prefix or a name); repeatable; - reads IDs from "
+            "stdin, one per line",
+            session_help='Show what canary logged for SESSION (a name, a unique prefix, or "latest")',
+        )
+        parser.add_argument(
             "-e",
             "--error",
             default=False,
             action="store_true",
-            help="Display test stderr if it exists",
+            help="With -j, show the job's stderr (when it is kept apart from stdout)",
         )
-        group.add_argument(
-            "-l",
-            "--lock",
-            dest="workspace_file",
-            action="store_const",
-            const="testcase.lock",
-            default=None,
-            help="Display test lockfile if it exists; equivalent to -f testcase.lock",
-        )
-        group.add_argument(
-            "-f",
-            "--file",
-            dest="workspace_file",
-            metavar="PATH",
-            help="Display PATH from the test's workspace",
+        parser.add_argument(
+            "--history",
+            default=False,
+            action="store_true",
+            help="With -j, show every run of the job across sessions: the session, the batch "
+            "that ran it, outcome, duration and exit code (not canary run --history-mode, "
+            "which is about scheduling)",
         )
         parser.add_argument(
             "--tail",
             metavar="N",
             type=int,
             default=None,
-            help="Show only the last N lines of the log file (useful for finding errors quickly)",
-        )
-        parser.add_argument(
-            "--events",
-            dest="events",
-            default=False,
-            action="store_true",
-            help="Show the events canary logged (the workspace's JSONL event log, or with a "
-            "job that ran a canary of its own, such as a batch, that canary's) instead of the "
-            "operation history",
-        )
-        parser.add_argument(
-            "--raw",
-            default=False,
-            action="store_true",
-            help="Show raw log file contents (applicable only to the event log, with --events)",
-        )
-        parser.add_argument(
-            "--stat",
-            default=False,
-            action="store_true",
-            help="Show each run of the job: its session, the job that launched that session "
-            "(a batch), outcome, duration and exit code",
+            help="Show only the last N lines (with -j), records (with -s) or operations",
         )
         parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
-        parser.add_argument(
-            "--list",
-            dest="list_logs",
-            action="store_true",
-            default=False,
-            help="List known log-like files in the job workspace",
-        )
-        parser.add_argument(
-            "--grep",
-            metavar="REGEX",
-            default=None,
-            help=(
-                "Print the lines of the jobs' logs (or of -f PATH, or stderr with -e) that match "
-                "REGEX, as JOB:FILE:LINE:TEXT; with no job given, search every job's latest run. "
-                "Exits 1 if nothing matched"
-            ),
-        )
-        parser.add_argument(
-            "--context",
-            metavar="N",
-            type=int,
-            default=0,
-            help="With --grep, also print N lines before and after each match",
-        )
-        parser.add_argument(
-            "testspec",
-            nargs="*",
-            help="Test name or TEST_ID.  If not given, the operation history is shown",
-        )
-
-    def get_file_from_workspace(self, job: "Job", args: argparse.Namespace) -> Path | None:
-        """Resolve which workspace file to display for *job* based on the parsed flags.
-
-        Args:
-            job: The job whose workspace is inspected.
-            args: Parsed namespace; checks ``args.error`` and ``args.workspace_file``.
-
-        Returns:
-            Absolute path to the file to display, or ``None`` if not applicable.
-        """
-        if args.error:
-            if job.stderr is None:
-                return None
-            return job.workspace.joinpath(job.stderr)
-        if args.workspace_file:
-            return job.workspace.joinpath(args.workspace_file)
-        return job.workspace.joinpath(job.stdout)
+        for flags, replacement, nargs in REMOVED_OPTIONS:
+            add_removed_option(parser, *flags, replacement=replacement, nargs=nargs)
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Display the operation history, the logged events, or job log files, paging if needed."""
-        from ..app.failure_analysis import list_existing_logs
-        from ..app.failure_analysis import tail_lines
+        """Dispatch on the scope: none, ``-j`` or ``-s``."""
+        from ..app.scope import SessionScope
         from ..workspace.workspace import Workspace
+        from .scope import scope_from_namespace
 
+        scope = scope_from_namespace(args, command="log")
         workspace = Workspace.load()
-
-        if getattr(args, "grep", None) is not None:
-            if getattr(args, "list_logs", False):
-                raise ValueError("canary log: --grep and --list cannot be combined")
-            return grep(workspace, args)
-
-        if getattr(args, "events", False):
-            named = args.testspec if isinstance(args.testspec, list) else [args.testspec]
-            named = [name for name in named if name]
-            if len(named) > 1:
-                raise ValueError("canary log: --events takes at most one job")
-            if named:
-                # A job that ran a canary of its own (a batch) keeps its events beside it.
-                job = workspace.find(job=named[0])
-                file = job.workspace.joinpath(EVENTS_FILE)
-                if not file.exists():
-                    raise ValueError(f"{named[0]}: the job ran no canary of its own ({file})")
-            else:
-                file = workspace.logs_dir / "canary.0.log"
-            if file.exists():
-                text: str
-                if args.raw:
-                    text = open(file).read()
-                else:
-                    text = reconstruct_log(file)
-                if args.tail is not None:
-                    text = tail_text(text, args.tail)
-                page_text(text)
-                return 0
-            raise ValueError(f"no log file found in {workspace.root}")
-
-        if not args.testspec:
+        if scope is None:
+            if args.error or args.history:
+                return usage_error("canary log: -e and --history need -j JOB")
             return print_operation_history(workspace, args)
+        if isinstance(scope, SessionScope):
+            if args.history:
+                return usage_error(
+                    "canary log -s SESSION --history: not applicable; --history lists a job's "
+                    "runs (canary log -j JOB --history)"
+                )
+            if args.error:
+                return usage_error(
+                    "canary log -s SESSION -e: not applicable; -e shows a job's stderr "
+                    "(canary log -j JOB -e)"
+                )
+            return print_session_log(workspace, scope.session, args)
+        if args.history:
+            if args.error:
+                return usage_error("canary log: -e and --history cannot be combined")
+            return print_job_history(workspace, list(scope.jobs), args)
+        return print_job_output(workspace, list(scope.jobs), args)
 
-        results = []
-        testspecs = args.testspec if isinstance(args.testspec, list) else [args.testspec]
-        if getattr(args, "stat", False):
-            return print_job_history(workspace, testspecs, args)
-        for testspec in testspecs:
-            job = workspace.find(job=testspec)
-            if getattr(args, "list_logs", False):
-                logs = list_existing_logs(job)
-                results.append({"id": job.id, "logs": logs})
-                if not getattr(args, "json", False):
-                    for log in logs:
-                        print(log["path"])
-                continue
-            f = self.get_file_from_workspace(job, args)
-            if f is None:
-                continue
-            if getattr(args, "json", False):
-                item = {"id": job.id, "file": str(f)}
-                if args.tail is not None:
-                    item["tail"] = tail_lines(f, args.tail)
-                results.append(item)
-            else:
-                display_file(f, tail=args.tail)
-        if getattr(args, "json", False):
-            print(json.dumps(results, indent=2))
-        return 0
+
+#: Options ``canary log`` no longer has, each with what to use instead.
+REMOVED_OPTIONS: list[tuple[tuple[str, ...], str, int]] = [
+    (("-l", "--lock"), "canary query job ID (the lock's contents)", 0),
+    (("-f", "--file"), 'cat "$(canary location -j ID)/PATH"', 1),
+    (("--list",), "canary query jobs --with logs", 0),
+    (("--events",), "canary log -s SESSION", 0),
+    (("--raw",), "canary log -s SESSION --json", 0),
+    (("--stat",), "canary log -j ID --history", 0),
+    (("--grep",), "canary log -j ID | grep REGEX", 1),
+    (("--context",), "canary log -j ID | grep -C N REGEX", 1),
+]
+
+
+def usage_error(message: str) -> int:
+    """Report *message*, a misuse of the options, and return the usage exit code."""
+    logger.error(message)
+    return 2
+
+
+def is_terminal() -> bool:
+    """Whether stdout is a terminal: only then is there a header, a pager, or markup."""
+    return sys.stdout.isatty()
 
 
 def print_operation_history(workspace: "Workspace", args: argparse.Namespace) -> int:
@@ -237,7 +172,7 @@ def print_operation_history(workspace: "Workspace", args: argparse.Namespace) ->
 def print_job_history(
     workspace: "Workspace", testspecs: list[str], args: argparse.Namespace
 ) -> int:
-    """``canary log JOB --stat``: each run of each job, oldest first, with the job that
+    """``canary log -j JOB --history``: each run of each job, oldest first, with the job that
     launched its session."""
     from ..app.queries import job_history
 
@@ -389,99 +324,160 @@ def _history_row(
     )
 
 
-def grep(workspace: "Workspace", args: argparse.Namespace) -> int:
-    """``canary log --grep``: matching log lines of the named jobs, or of every job."""
-    import re
+def print_job_output(workspace: "Workspace", names: list[str], args: argparse.Namespace) -> int:
+    """``canary log -j JOB ...``: each job's stdout (``-e``: stderr), streamed.
 
-    from ..app.failure_analysis import grep_logs
-    from ..app.failure_analysis import job_from_result_row
+    On a terminal each file gets a ``<path>:`` header and the whole is paged.  Otherwise
+    the bytes are copied as they are, with each line prefixed ``JOB:`` when more than one
+    job is named, as grep does for several files.  A job that cannot be shown is an error
+    on stderr and makes the exit code 1, after the others are shown.
+    """
+    from ..app.failure_analysis import tail_lines
 
-    pattern = re.compile(args.grep)
-    jobs: list[Any]
-    if args.testspec:
-        jobs = [workspace.find(job=testspec) for testspec in args.testspec]
+    files: list[tuple[str, Any, Path]] = []
+    failed = False
+    for name in names:
+        try:
+            job = workspace.find(job=name)
+        except ValueError as exc:  # its message names the job: "ID: no matching test job ..."
+            logger.error(str(exc))
+            failed = True
+            continue
+        if args.error and job.stderr is None:
+            logger.error(
+                f"{name}: has no separate stderr; it is in its output (canary log -j {name})"
+            )
+            failed = True
+            continue
+        path = job.workspace.joinpath(job.stderr if args.error else job.stdout)
+        if not path.exists():
+            logger.error(f"{name}: no {'stderr' if args.error else 'output'} yet ({path})")
+            failed = True
+            continue
+        files.append((name, job, path))
+    if args.json:
+        items = []
+        for _, job, path in files:
+            item: dict[str, Any] = {"id": job.id, "name": job.name, "file": str(path)}
+            if args.tail is not None:
+                item["tail"] = tail_lines(path, args.tail)
+            items.append(item)
+        print(json.dumps(items, indent=2))
+    elif is_terminal():
+        page_text("\n".join(terminal_text(name, path, args.tail) for name, _, path in files))
     else:
-        rows = sorted(workspace.db.get_results().values(), key=lambda row: row["spec_name"])
-        jobs = [job_from_result_row(workspace, row) for row in rows]
-    matches: list[dict[str, Any]] = []
-    for job in jobs:
-        names: list[str] | None = None
-        if args.workspace_file:
-            names = [args.workspace_file]
-        elif args.error:
-            if not getattr(job, "stderr", None):
-                continue
-            names = [job.stderr]
-        matches.extend(grep_logs(job, pattern, names=names, context=max(args.context, 0)))
-    if getattr(args, "json", False):
-        print(json.dumps(matches, indent=2))
-    else:
-        print_matches(matches, context=args.context > 0)
-    return 0 if matches else 1
+        out = sys.stdout.buffer
+        sys.stdout.flush()
+        several = len(names) > 1
+        for name, _, path in files:
+            stream_file(
+                path, out, tail=args.tail, prefix=f"{name}:" if several else None, name=name
+            )
+        out.flush()
+    return 1 if failed else 0
 
 
-def print_matches(matches: list[dict[str, Any]], *, context: bool) -> None:
-    """Print *matches* as grep does: ``JOB:FILE:LINE:TEXT``, context lines as
-    ``JOB:FILE-LINE-TEXT``, overlapping context merged and runs separated by ``--``."""
-    files: dict[tuple[str, str], dict[int, tuple[str, str]]] = {}
-    for match in matches:
-        lines = files.setdefault((f"{match['name']}:{match['file']}", match["path"]), {})
-        first = match["line"] - len(match["before"])
-        for number, line in enumerate(match["before"], first):
-            lines.setdefault(number, ("-", line))
-        lines[match["line"]] = (":", match["text"])
-        for number, line in enumerate(match["after"], match["line"] + 1):
-            lines.setdefault(number, ("-", line))
-    started = False
-    for (where, _), lines in files.items():
-        previous: int | None = None
-        for number in sorted(lines):
-            if context and started and (previous is None or number != previous + 1):
-                print("--")
-            sep, line = lines[number]
-            print(f"{where}{sep}{number}{sep}{line}")
-            previous, started = number, True
+CHUNK_SIZE = 1 << 16
 
 
-def reconstruct_log(file: str | Path) -> str:
-    """Read a JSONL log file and return its records reformatted chronologically."""
-    file = Path(file)
-    fp = io.StringIO()
-    if not file.is_file():
-        raise ValueError(f"{file}: no such file")
-    fmt = "[%(time)s] %(level)s: %(message)s\n"
-    records: list[dict[str, str]] = []
-    for line in open(file):
-        record = json.loads(line)
-        records.append(record)
-    for record in sorted(records, key=lambda x: datetime.datetime.fromisoformat(x["time"])):
-        fp.write(fmt % record)
-    return fp.getvalue()
+def tail_start(fh: BinaryIO, n: int) -> int:
+    """The offset in the binary file *fh* where its last *n* lines begin, found by reading
+    backwards from the end a chunk at a time.  A final newline ends the last line."""
+    end = fh.seek(0, os.SEEK_END)
+    if n <= 0:
+        return end
+    pos = end
+    if end:
+        fh.seek(end - 1)
+        if fh.read(1) == b"\n":
+            pos = end - 1
+    found = 0
+    while pos > 0:
+        size = min(CHUNK_SIZE, pos)
+        pos -= size
+        fh.seek(pos)
+        block = fh.read(size)
+        i = len(block)
+        while (i := block.rfind(b"\n", 0, i)) >= 0:
+            found += 1
+            if found == n:
+                return pos + i + 1
+    return 0
 
 
-def tail_text(text: str, n: int) -> str:
-    """Return the last *n* lines of *text*, preserving the trailing newline."""
-    lines = text.splitlines()
-    tail = lines[-n:] if n > 0 and len(lines) > n else lines
-    skipped = len(lines) - len(tail)
-    result = "\n".join(tail)
-    if skipped > 0:
-        result = (
-            f"[... {skipped} lines omitted — use canary log without --tail to see all ...]\n"
-            + result
+def omitted_note(name: str) -> str:
+    return f"[... earlier lines omitted; canary log -j {name} without --tail shows them all ...]"
+
+
+def stream_file(
+    path: Path, out: BinaryIO, *, tail: int | None, prefix: str | None, name: str
+) -> None:
+    """Copy *path* (its last *tail* lines) to *out* a chunk at a time, each line prefixed
+    *prefix* if given.  Lines left out by *tail* are noted on stderr, not in the output."""
+    with open(path, "rb") as fh:
+        start = tail_start(fh, tail) if tail is not None else 0
+        if start > 0:
+            sys.stderr.write(omitted_note(name) + "\n")
+            sys.stderr.flush()
+        fh.seek(start)
+        if prefix is None:
+            shutil.copyfileobj(fh, out, CHUNK_SIZE)
+            return
+        head = prefix.encode()
+        for line in fh:
+            out.write(head + line if line.endswith(b"\n") else head + line + b"\n")
+
+
+def terminal_text(name: str, path: Path, tail: int | None) -> str:
+    """*path* (its last *tail* lines) for reading on a terminal: a ``<path>:`` header, then
+    the text, a note first if lines were left out."""
+    with open(path, "rb") as fh:
+        start = tail_start(fh, tail) if tail is not None else 0
+        fh.seek(start)
+        text = fh.read().decode("utf-8", errors="replace").rstrip()
+    note = omitted_note(name) + "\n" if start > 0 else ""
+    return f"{path}:\n{note}{text}"
+
+
+def print_session_log(workspace: "Workspace", session: str, args: argparse.Namespace) -> int:
+    """``canary log -s SESSION``: what canary logged for the session
+    (:func:`~_canary.app.logs.session_log`), one record a line, or as JSON."""
+    from collections import deque
+
+    from ..app.logs import format_record
+    from ..app.logs import session_log
+
+    log = session_log(session, workspace)
+    for op in log.overlapping:
+        logger.warning(
+            f"{log.session}: operation {op} ran at the same time; its records in {log.path.name} "
+            "cannot be told apart and are shown too"
         )
-    return result
-
-
-def display_file(file: Path, *, tail: int | None = None) -> None:
-    """Print *file*'s path header and page its contents, raising if the file is missing."""
-    if not file.exists():
-        raise FileNotFoundError(file)
-    text = file.read_text(encoding="utf-8", errors="replace").rstrip()
-    if tail is not None:
-        text = tail_text(text, tail)
-    print(f"{file}:")
-    page_text(text)
+    records = log.records()
+    omitted = False
+    if args.tail is not None:
+        kept: deque[dict[str, Any]] = deque(maxlen=max(args.tail, 0))
+        seen = 0
+        for record in records:
+            kept.append(record)
+            seen += 1
+        omitted = seen > len(kept)
+        records = iter(kept)
+    note = (
+        f"[... earlier records omitted; canary log -s {session} without --tail shows them all ...]"
+    )
+    if args.json:
+        print(json.dumps(list(records), indent=2))
+        return 0
+    if is_terminal():
+        lines = [format_record(record) for record in records]
+        page_text("\n".join([f"{log.path}:", *([note] if omitted else []), *lines]))
+        return 0
+    if omitted:
+        sys.stderr.write(note + "\n")
+    for record in records:
+        sys.stdout.write(format_record(record) + "\n")
+    return 0
 
 
 def page_text(text: str) -> None:

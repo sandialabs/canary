@@ -74,7 +74,7 @@ To rebaseline one job, change to its directory and run ``canary rebaseline .``:
 
 .. code-block:: console
 
-   cd $(canary location ID)
+   cd $(canary location -j ID)
    canary rebaseline .
 
 ``-k EXPRESSION`` restricts the selection to jobs whose keywords, the ones the test

@@ -81,4 +81,4 @@ When a test is run, its output is captured to the file ``canary-out.txt`` in its
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./basic/second", "cwd": "examples"}]
-   :script: [{"args": "canary log second", "cwd": "examples"}]
+   :script: [{"args": "canary log -j second", "cwd": "examples"}]

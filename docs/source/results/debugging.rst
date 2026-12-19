@@ -41,9 +41,9 @@ produced:
 
 .. code-block:: console
 
-   canary log JOB_ID
-   canary log -e JOB_ID
-   cd $(canary location JOB_ID)
+   canary log -j JOB_ID
+   canary log -j JOB_ID -e
+   cd $(canary location -j JOB_ID)
 
 When many jobs fail, ``canary status --group`` and ``canary query failures`` group them
 by cause, so you read one log per cause (see :doc:`/results/status` and

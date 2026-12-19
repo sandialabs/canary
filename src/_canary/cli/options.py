@@ -78,3 +78,33 @@ def tag_name(text: str) -> str:
         return check_tag_name(text)
     except ValueError as e:
         raise argparse.ArgumentTypeError(str(e)) from None
+
+
+def add_removed_option(
+    parser: argparse.ArgumentParser, *flags: str, replacement: str, nargs: int = 0
+) -> None:
+    """Accept *flags*, a removed option, only to fail with a message naming *replacement*.
+
+    It is hidden from the help.  *nargs* is how many values the option took, so the
+    message is the one given whatever follows it.
+    """
+    parser.add_argument(
+        *flags,
+        action=Removed,
+        nargs=nargs,
+        replacement=replacement,
+        dest=argparse.SUPPRESS,
+        default=argparse.SUPPRESS,
+        help=argparse.SUPPRESS,
+    )
+
+
+class Removed(argparse.Action):
+    """The action of :func:`add_removed_option`: a usage error naming the replacement."""
+
+    def __init__(self, *args: Any, replacement: str, **kwargs: Any) -> None:
+        self.replacement = replacement
+        super().__init__(*args, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        parser.error(f"{option_string} was removed: use {self.replacement}")

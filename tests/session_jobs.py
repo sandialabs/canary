@@ -101,7 +101,7 @@ def test_a_job_that_runs_others_is_shown_as_their_runs(tmpdir):
             assert sorted(row["name"] for row in json.loads(cp.stdout)) == ["bad", "good"]
 
         log = CanaryCommand("log", in_process=True)
-        cp = log("good", "--stat", "--json", stdout=subprocess.PIPE)
+        cp = log("-j", "good", "--history", "--json", stdout=subprocess.PIPE)
         ((run,),) = json.loads(cp.stdout).values()
         assert run["session"] == child and run["parent"]["job"] == "all"
         assert run["status"]["outcome"] == "SUCCESS"

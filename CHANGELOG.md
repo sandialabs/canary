@@ -1,8 +1,37 @@
 # Changelog
 
-## 26.12.19: canary add
+## 26.12.19: canary add, -j/--job and -s/--session, canary log for pipes
 
 Breaking changes:
+
+- **`canary log`, `canary location` and `canary status` name a job with `-j/--job JOB`
+  and a session with `-s/--session SESSION`.**  `-j` is repeatable and `-j -` reads job
+  IDs from stdin, one per line; `-s` takes a name, a unique prefix, or `latest`.  The bare
+  `canary log JOB` (and `location JOB`, `status JOB`) still works, with a warning naming
+  `-j`.
+- **`canary log` does one thing per scope.**  With no scope it is the operation history
+  (`--tail N`: the last N).  `-j JOB` is the job's output (`-e` its stderr, `--tail N` its
+  last N lines), and `--history` every run of the job across sessions.  `-s SESSION` is
+  what canary logged for that session: for a session a batch launched, the batch's
+  `canary-events.log`; for any other, the workspace log's records from the start of the
+  operation that made the session to its end, with a warning naming any operation that
+  ran at the same time.  `-l`, `-f`, `--list`, `--events`, `--raw`, `--grep` and
+  `--context` are gone, and so is `--stat`, now `--history`: each fails with a message
+  naming its replacement (`canary log -j ID | grep REGEX` for `--grep`,
+  `canary log -s SESSION --json` for `--events --raw`, `cat "$(canary location -j ID)/PATH"`
+  for `-f PATH`).
+- **Piped, `canary log -j` prints the files as they are.**  No `<path>:` header, no pager
+  and no markup; the `--tail` note goes to stderr; with more than one job each line starts
+  `JOB:`, as grep does for several files.  The file is streamed, `--tail` reads back from
+  its end, and a reader that closes the pipe (`| head`) ends it quietly.  A job that does
+  not exist is an error on stderr, and the exit code is 1.
+- **`canary location` selectors are long options: `--workdir` (the default), `--log`,
+  `--input` and `--source`.**  `-i`, `-l` and `-x` fail naming the long form, and `-s` now
+  names a session: `canary location -s latest` prints its directory (an `-s` that names a
+  job says to use `-j JOB --source`).
+- **`canary status -s SESSION` lists that session's results** instead of each job's
+  latest; `canary status -j JOB` is the job's results across sessions, as `canary status
+  JOB` was.
 
 - **`canary add` replaces `canary collect`, and the API says add too.**  `canary add`
   takes the same arguments: `canary add -k fast --tag fast tests`, then `canary run

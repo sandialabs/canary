@@ -76,7 +76,7 @@ def test_annotate_from_inside_a_job(tmp_path):
     (tmp_path / "case.pyt").write_text(JOB)
     canary(tmp_path, "run", ".")
     (job,) = query_jobs(tmp_path)
-    assert job["status"]["outcome"] == "SUCCESS", canary(tmp_path, "log", job["id"]).stdout
+    assert job["status"]["outcome"] == "SUCCESS", canary(tmp_path, "log", "-j", job["id"]).stdout
     assert job["measurements"]["max_stress"] == 412.5
     assert job["measurements"]["solver"] == "fast"
 

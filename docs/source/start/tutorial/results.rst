@@ -27,12 +27,12 @@ Look at what failed
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
    :script: [{"args": "canary status", "cwd": "examples"}]
 
-``canary log NAME`` prints a job's output, including the traceback of a
+``canary log -j NAME`` prints a job's output, including the traceback of a
 failing test:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary log fail", "cwd": "examples"}]
+   :script: [{"args": "canary log -j fail", "cwd": "examples"}]
 
 ``canary query`` returns the same data as JSON for scripts and agents. For
 example, ``canary query job NAME status`` returns a job's status, and

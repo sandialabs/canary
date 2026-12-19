@@ -94,7 +94,7 @@ integrations are themselves plugins and double as worked examples.
 canary run ./tests                 # discover and run everything under ./tests
 canary run -k fast ./tests         # only tests tagged "fast"
 canary status                      # summarize the most recent run
-canary log <job-id>                # show a job's output
+canary log -j <job-id>             # show a job's output
 canary run -b scheduler=slurm ./tests   # submit as Slurm batches
 canary fetch examples && canary run ./examples   # grab the bundled examples
 ```

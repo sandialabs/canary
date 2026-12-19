@@ -2,15 +2,21 @@
 #
 # SPDX-License-Identifier: MIT
 
+"""Implements ``canary location``: where a job's files are, or a session's directory."""
+
 import argparse
 import json
+import sys
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
+from ..util import logging
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
     from .argparsing import Parser
+
+logger = logging.get_logger(__name__)
 
 
 @hookimpl
@@ -21,66 +27,86 @@ def canary_addcommand(parser: "Parser") -> None:
 class Location(CanarySubcommand):
     name = "location"
     group = "results"
-    description = "Print locations of test files and directories"
+    description = "Print where a job's files are, or a session's directory"
     epilog = """\
-If no options are give, -x is assumed."""
+examples:
+  canary location -j ID             the job's working directory (--workdir, the default)
+  canary location -j ID --log       its log file
+  canary location -j ID --input     its job file, where it is now
+  canary location -j ID --source    the directory holding its job file
+  canary location -s latest         the latest session's directory
+"""
 
     def setup_parser(self, parser: "Parser") -> None:
+        from .options import add_removed_option
+        from .scope import add_scope_arguments
+
+        add_scope_arguments(
+            parser,
+            job_help="Locate JOB's files (an ID prefix or a name); repeatable; - reads IDs from "
+            "stdin, one per line",
+            session_help='Print the directory of SESSION (a name, a unique prefix, or "latest")',
+        )
         group = parser.add_mutually_exclusive_group()
-        group.add_argument(
-            "-i",
-            dest="show_input",
-            action="store_true",
-            default=False,
-            help="Show the location of the test's input file",
-        )
-        group.add_argument(
-            "-l",
-            dest="show_log",
-            action="store_true",
-            default=False,
-            help="Show the location of the test's log file",
-        )
-        group.add_argument(
-            "-x",
-            dest="show_working_directory",
-            action="store_true",
-            default=False,
-            help="Show the location of the test's working directory",
-        )
-        group.add_argument(
-            "-s",
-            dest="show_source_dir",
-            action="store_true",
-            default=False,
-            help="Show the location of the test's source directory",
-        )
+        for flag, what in (
+            ("--workdir", "the job's working directory (the default)"),
+            ("--log", "the job's log file"),
+            ("--input", "the job's input file"),
+            ("--source", "the directory holding the job's input file"),
+        ):
+            group.add_argument(
+                flag, dest="selector", action="store_const", const=flag[2:], help=f"Print {what}"
+            )
         parser.add_argument(
             "--remap",
             choices=("auto", "none"),
             default="auto",
             help=(
-                "Where -i and -s point: auto (default) applies the paths:remap rules and moves "
-                "paths that moved with the workspace; none shows them as recorded"
+                "Where --input and --source point: auto (default) applies the paths:remap "
+                "rules and moves paths that moved with the workspace; none shows them as recorded"
             ),
         )
         parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
-        parser.add_argument("testspec", nargs="+", help="Test name or test id")
+        for flag, replacement in (("-i", "--input"), ("-l", "--log"), ("-x", "--workdir")):
+            add_removed_option(parser, flag, replacement=f"canary location -j ID {replacement}")
 
     def execute(self, args: argparse.Namespace) -> int:
         from ..app.paths import locate
+        from ..app.paths import locate_session
+        from ..app.scope import SessionScope
+        from .scope import scope_from_namespace
 
-        testspecs = args.testspec if isinstance(args.testspec, list) else [args.testspec]
-        items = locate(
-            testspecs,
-            show_input=args.show_input,
-            show_source_dir=args.show_source_dir,
-            show_log=args.show_log,
-            remap=getattr(args, "remap", "auto") != "none",
-        )
+        scope = scope_from_namespace(args, command="location")
+        selector = getattr(args, "selector", None)
+        if scope is None:
+            logger.error("canary location: name a job with -j JOB or a session with -s SESSION")
+            return 2
+        if isinstance(scope, SessionScope):
+            if selector is not None:
+                logger.error(
+                    f"canary location -s SESSION --{selector}: not applicable; "
+                    f"--{selector} locates a job's file (canary location -j JOB --{selector})"
+                )
+                return 2
+            try:
+                items = [locate_session(scope.session)]
+            except ValueError as exc:
+                logger.error(
+                    f"{exc} (-s names a session; a job's source directory is "
+                    f"canary location -j {scope.session} --source)"
+                )
+                return 1
+        else:
+            items = locate(
+                list(scope.jobs),
+                show_input=selector == "input",
+                show_source_dir=selector == "source",
+                show_log=selector == "log",
+                remap=getattr(args, "remap", "auto") != "none",
+            )
         if getattr(args, "json", False):
-            json.dump(items, fp=__import__("sys").stdout, indent=2)
-            __import__("sys").stdout.write("\n")
+            json.dump(items, fp=sys.stdout, indent=2)
+            sys.stdout.write("\n")
             return 0
         for item in items:
             print(item["path"])

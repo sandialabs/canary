@@ -26,7 +26,7 @@ Copying and linking
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples/copy_and_link ."}]
-   :script: [{"args": "canary run ./copy_and_link/", "ellipsis": 0}, {"args": "ls -l $(canary location copy_and_link)/*.txt"}]
+   :script: [{"args": "canary run ./copy_and_link/", "ellipsis": 0}, {"args": "ls -l $(canary location -j copy_and_link)/*.txt"}]
 
 Names are relative to the directory of the test file.  Absolute paths are accepted
 but tie the test to one machine.  A copy is independent of the original.  A link

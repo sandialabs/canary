@@ -144,10 +144,14 @@ class Status(CanarySubcommand):
             help="Show the jobs canary made to run others (HPC batches) in place of the "
             "jobs they ran",
         )
-        parser.add_argument(
-            "specs",
-            nargs=argparse.REMAINDER,
-            help="Show the result history of these jobs (id prefixes or names)",
+        from .scope import add_scope_arguments
+
+        add_scope_arguments(
+            parser,
+            job_help="Show the result history of JOB (an ID prefix or a name); repeatable; "
+            "- reads IDs from stdin, one per line",
+            session_help='Show the results of SESSION (a name, a unique prefix, or "latest") '
+            "instead of each job's latest",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
@@ -167,14 +171,33 @@ class Status(CanarySubcommand):
             except NotAWorkspaceError:
                 raise StopExecution("canary status must be run inside a workspace", 1) from None
 
-        if args.specs:
-            self.print_spec_status_history(args.specs, args)
+        from ..app.scope import JobScope
+        from ..app.scope import SessionScope
+        from ..app.scope import resolve_session
+        from .scope import scope_from_namespace
+
+        scope = scope_from_namespace(args, command="status")
+        if isinstance(scope, JobScope):
+            self.print_spec_status_history(list(scope.jobs), args)
             return 0
-        db = Workspace.load().db
-        if getattr(args, "output_json", False):
+        workspace = Workspace.load()
+        db = workspace.db
+        if isinstance(scope, SessionScope):
+            if args.meta:
+                raise ValueError("canary status -s SESSION --meta: not applicable")
+            session = resolve_session(workspace, scope.session)
+            found = {row["id"]: row for row in db.get_results_for_session(session)}
+            if getattr(args, "output_json", False):
+                self.print_json(attach_options(db, found), args)
+                return 0
+            results = attach_hosts(db, attach_options(db, found))
+        elif getattr(args, "output_json", False):
             self.print_json(attach_options(db, db.get_results(meta=args.meta)), args)
             return 0
-        results = attach_hosts(db, attach_options(db, db.get_results(summary=True, meta=args.meta)))
+        else:
+            results = attach_hosts(
+                db, attach_options(db, db.get_results(summary=True, meta=args.meta))
+            )
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)
@@ -275,7 +298,7 @@ class Status(CanarySubcommand):
 
     def print_spec_status_history(self, ids: list[str], args: "argparse.Namespace") -> None:
         """Print the history of results across sessions of each job *ids* names (an id
-        prefix or a name, as for ``canary log``)."""
+        prefix or a name, as for ``canary log -j``)."""
         from rich import box
         from rich.console import Console
         from rich.table import Table
@@ -299,7 +322,7 @@ class Status(CanarySubcommand):
         workspace = Workspace.load()
         db = workspace.db
         for arg in ids:
-            # Every job an id prefix matches (``canary status slurm``: every Slurm batch),
+            # Every job an id prefix matches (``canary status -j slurm``: every Slurm batch),
             # else the job a name names.
             results = db.get_result_history(arg) or db.get_result_history(
                 resolve_job_id(workspace, arg)
@@ -512,7 +535,7 @@ def _build_failure_summary(rows: list[dict]) -> str:
 
     hints = [
         ("Triage first:", "[bold]canary query failures[/bold]"),
-        ("To view a job's output:", "[bold]canary log[/bold] [dim]<ID>[/dim]"),
+        ("To view a job's output:", "[bold]canary log -j[/bold] [dim]<ID>[/dim]"),
         ("To rerun failures:", "[bold]canary run --only failed[/bold]"),
     ]
     width = max(len(label) for label, _ in hints)
