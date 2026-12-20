@@ -111,6 +111,13 @@ Other changes:
   more nodes than the pool has, say).  Such jobs were left out of both the exclusion table
   and the results, so the counts did not add up.
 
+- **A job's `canaryconf.py` is found on a host other than the one that added it.**  The
+  search started from the job's directory as recorded, so `canary runhook` on a host that
+  mounts the workspace elsewhere (or after the workspace moved) found no `canaryconf.py`
+  and ran no hook, reporting success.  The directory is now looked for where the
+  workspace is here, or where `paths:remap` says, and the hooks' scope follows it.
+  `canary runhook` warns of a job directory found neither way: its hooks do not run.
+
 - **`canary query -j JOB` notes a job's earlier runs without counting removed ones**, and
   `canary run` names an excluded job's previous result `PASS` rather than
   `<Category.PASS: 'PASS'>`.

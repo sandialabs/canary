@@ -100,6 +100,10 @@ Scope
   ``canary run study/baseline`` still applies ``study/canaryconf.py``.  Nothing above the
   workspace is loaded; for tests outside any workspace the search stops at the test root.
   A sibling directory's file never applies.
+* A job's directory is the one it was added from.  When that is not on this machine (a
+  workspace used from two hosts, or moved), it is looked for where the workspace is now, or
+  where ``paths:remap`` says (see :ref:`moving-a-workspace`); if it is not found,
+  ``canary runhook`` warns that its hooks do not run.
 * Hooks that take a ``case`` argument (``canary_runteststart``, ``canary_runtest``,
   ``canary_runtest_finish``, ``canary_runtest_rebaseline``, ``canary_runtest_launcher``,
   and plugin hooks such as the CDash ones) do nothing for jobs outside the directory.

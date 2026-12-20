@@ -147,5 +147,9 @@ Canary finds them.  Otherwise, say where they went in the workspace's
    }
 
 ``canary location --input`` and ``--source`` use these rules, as do the missing inputs that
-``canary info -j`` and ``canary info -s`` list.
+``canary info -j`` and ``canary info -s`` list, and the search for a job's ``canaryconf.py``
+files (``canary runhook`` replaying a hook on another host).  ``canary runhook`` warns of a
+job directory not found here either way: its ``canaryconf.py`` hooks cannot run.  Map a
+whole test tree with one rule, not a directory inside it: the ``canaryconf.py`` files above
+a job's directory are looked for under the mapped tree.
 ``canary location --remap none`` shows paths as recorded.

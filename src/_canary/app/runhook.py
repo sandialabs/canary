@@ -18,6 +18,7 @@ from ..engine import rerun
 from ..engine.rerun import RerunRule
 from ..engine.rerun import StrategyType
 from ..engine.selector import RuntimeSelector
+from ..plugins import canaryconf
 from ..util import logging
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
@@ -84,6 +85,12 @@ def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str
         logger.warning(f"No jobs selected for {FINISH}")
         return 0
 
+    for directory, n in canaryconf.not_found(job.spec for job in jobs).items():
+        logger.warning(
+            f"{directory} ({n} job(s)) is not found on this machine, so any canaryconf.py "
+            "hooks of its jobs do not run; if it is elsewhere, say where with paths:remap in "
+            ".canary/etc/config.json (see 'Moving a workspace' in the docs)"
+        )
     failures = 0
     for job in jobs:
         logger.info(
