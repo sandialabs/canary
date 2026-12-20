@@ -69,7 +69,7 @@ def test_moved_workspace_prints_paths_that_resolve(moved):
     new, first, second = moved
     log = canary(new, "location", "-j", "down", "--log").stdout.strip()
     assert Path(log).is_file() and Path(log).is_relative_to(new)
-    rows = json.loads(canary(new, "status", "--json", "-rA", "--full-ids").stdout)
+    rows = json.loads(canary(new, "status", "--json", "--outcome", "all", "--full-ids").stdout)
     (row,) = [row for row in rows if row["name"] == "down"]
     assert Path(row["exec_dir"]) == second / "down"
 

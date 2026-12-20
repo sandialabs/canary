@@ -176,7 +176,7 @@ def test_a_session_whose_canary_was_killed_is_closed_by_the_next_command(tmp_pat
     assert lock["state"] == "crashed"
     assert not (inflight / session.name).exists()
     assert lock["finished_on"] is not None
-    status = json.loads(canary_("status", "--json", "-a").stdout)
+    status = json.loads(canary_("status", "--json", "--outcome", "all").stdout)
     assert {job["name"]: job["status"]["outcome"] for job in status}["slow"] == "INTERRUPTED"
     killed, closer = json.loads(canary_("log", "--json").stdout)
     assert (killed["state"], killed["returncode"]) == ("interrupted", None)

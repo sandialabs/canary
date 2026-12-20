@@ -83,7 +83,7 @@ Reads
 -----
 
 These answer at once, beside running work.  Jobs come as *job records*, the same as
-the rows of ``canary status --json -rA``: ``id``, ``name``, ``fullname``, ``file_root`` (the generator's
+the rows of ``canary status --json --outcome all``: ``id``, ``name``, ``fullname``, ``file_root`` (the generator's
 root), ``file_path`` (the generator's path relative to ``file_root``; the session directory
 and the view are laid out by the same relative path), ``exec_path`` (the job's directory,
 relative to the session directory), ``exec_dir`` (that directory), ``session``, ``phase``,

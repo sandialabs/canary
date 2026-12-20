@@ -165,9 +165,11 @@ def test_location_needs_a_scope_and_keeps_the_positional(workspace):
 
 def test_status_session_and_jobs(workspace):
     first = session_names(workspace)[0]
-    rows = json.loads(canary(workspace, "status", "-s", first, "--json", "-rA").stdout)
+    rows = json.loads(canary(workspace, "status", "-s", first, "--json", "--outcome", "all").stdout)
     assert sorted(row["name"] for row in rows) == ["bad", "good"]
-    rows = json.loads(canary(workspace, "status", "-s", "latest", "--json", "-rA").stdout)
+    rows = json.loads(
+        canary(workspace, "status", "-s", "latest", "--json", "--outcome", "all").stdout
+    )
     assert [row["name"] for row in rows] == ["bad"]  # the rerun ran only the failure
     second = session_names(workspace)[1]
     rows = json.loads(canary(workspace, "status", "-j", "bad", "--json").stdout)
@@ -197,7 +199,9 @@ def test_query_several_jobs_is_keyed_by_each_as_named(workspace):
 
 
 def test_query_job_ids_from_stdin(workspace):
-    rows = json.loads(canary(workspace, "status", "--json", "-rA", "--full-ids").stdout)
+    rows = json.loads(
+        canary(workspace, "status", "--json", "--outcome", "all", "--full-ids").stdout
+    )
     ids = {row["name"]: row["id"] for row in rows}
     run = query(workspace, "-j", "-", "status.outcome", input=f"{ids['good']}\n{ids['bad']}\n")
     assert run.returncode == 0, run.stderr
@@ -316,7 +320,9 @@ def test_info_with_a_tag_and_a_scope_is_a_usage_error(workspace):
 
 
 def test_a_pattern_names_every_job_it_matches(workspace):
-    rows = json.loads(canary(workspace, "status", "--json", "-rA", "--full-ids").stdout)
+    rows = json.loads(
+        canary(workspace, "status", "--json", "--outcome", "all", "--full-ids").stdout
+    )
     ids = {row["name"]: row["id"] for row in rows}
     run = canary(workspace, "query", "-j", "*", "status.outcome", "--terse")
     assert run.returncode == 0, run.stderr
@@ -345,3 +351,21 @@ def test_a_name_two_jobs_share_names_neither(tmp_path):
         assert "ambiguous, names 2 jobs" in run.stderr, (command, run.stderr)
     run = canary(tmp_path, "query", "-j", "same*", "status.outcome")
     assert run.returncode == 0 and sorted(json.loads(run.stdout).values()) == ["SUCCESS"] * 2
+
+
+def test_a_name_comes_before_an_id_prefix(tmp_path):
+    """-j NAME is the job of that name even when another job's ID begins with NAME."""
+    (tmp_path / "other.pyt").write_text(PASS)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    (other,) = [row["id"] for row in rows]
+    name = other[:2]  # a name that is also the start of other's ID
+    (tmp_path / f"{name}.pyt").write_text(PASS)
+    assert canary(tmp_path, "run", ".").returncode == 0
+    for command in ("query", "info"):
+        run = canary(
+            tmp_path, command, "-j", name, "--json" if command == "info" else "spec.family"
+        )
+        assert run.returncode == 0, run.stderr
+        value = json.loads(run.stdout)
+        assert (value["name"] if command == "info" else value) == name

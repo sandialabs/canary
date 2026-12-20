@@ -61,7 +61,7 @@ class Query(CanarySubcommand):
         "[pad]canary query -j abc1234 -s 2026-11-11T16-21-16 measurements\n\n"
         "[pad]canary query -j abc1234 --blockers --recursive\n\n"
         "[pad]canary query -s latest summary.outcomes\n\n"
-        "[pad]canary status --json --failed | jq -r '.[].id' | canary query -j - status.reason"
+        "[pad]canary status --json | jq -r '.[].id' | canary query -j - status.reason"
     )
 
     def setup_parser(self, parser: "Parser") -> None:

@@ -75,7 +75,7 @@ last session," "which jobs ran longer than a minute," or pipe the JSON to your o
 
 ```console
 canary status --group
-canary status --json -rA | jq '.[] | select(.timings.running > 60) | .name'
+canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'
 canary query -j JOB status
 ```
 

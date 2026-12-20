@@ -63,11 +63,16 @@ def row_exec_dir(workspace: Workspace, row: dict[str, Any]) -> Path:
 
 
 def resolve_job_id(workspace: Workspace, arg: str) -> str:
-    """The id of the job *arg* names: an id prefix or a job's name (from the database), or,
-    failing those, the first spec *arg* matches as a pattern (which loads every spec)."""
-    if job_id := workspace.db.resolve_spec_id(arg):
-        return job_id
+    """The id of the job *arg* names: a job's name, else an id prefix (from the database), or,
+    failing those, the one spec *arg* matches by its file (which loads every spec).  A name
+    comes first: ``a`` is the job named ``a``, not one whose id begins with ``a``.
+
+    Raises:
+        ValueError: If *arg* names no job, or more than one.
+    """
     if job_id := workspace.db.spec_id_for_name(arg):
+        return job_id
+    if job_id := workspace.db.resolve_spec_id(arg):
         return job_id
     return workspace.find_jobspec(arg).id
 

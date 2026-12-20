@@ -40,6 +40,14 @@ Breaking changes:
   `--input` and `--source`.**  `-i`, `-l` and `-x` fail naming the long form, and `-s` now
   names a session: `canary location -s latest` prints its directory (an `-s` that names a
   job says to use `-j JOB --source`).
+- **`canary status --outcome NAME[,NAME...]` chooses the jobs to list, and the size of the
+  run no longer does.**  The table lists the jobs that did not pass, in a run of any size,
+  and `--json` the same jobs; `--outcome` takes the names the Status column shows: an
+  outcome (`SUCCESS`, `FAILED`, `DIFFED`, `TIMEOUT`, ...), a category (`PASS`, `FAIL`,
+  `ABORTED`, `NOTRUN`), `RUNNING`, or `all`, in any case.  `-r CHARS`, `--all/-a` and
+  `--failed` are gone, with no replacement option: `-rA` and `--all` are `--outcome all`,
+  and `--failed` is the default.  With `-j`, every job named is listed.  A run of more than
+  20 jobs no longer ends with a failure summary of its own; `--group` prints one.
 - **`canary status` shows the status of jobs, and nothing else.**  `-s SESSION` lists that
   session's results instead of each job's latest.  `-j JOB` is the job's latest result
   (`-j JOB -s SESSION` its result there), in the same table; `canary status -j 'slurm-*'`
@@ -73,7 +81,7 @@ Breaking changes:
   `--cache`, `--missing-inputs`, `--list` as before), and `canary query -s SESSION [PATH]`
   what `canary query session SESSION [PATH]` was.  With several `-j` the output is an
   object keyed by job.  The rest is gone, with no replacement option:
-  - `jobs` and `sessions`: use `canary status --json -rA` (`-s SESSION` for one session's)
+  - `jobs` and `sessions`: use `canary status --json --outcome all` (`-s SESSION` for one session's)
     and `canary log --json`, and filter with jq or a script; `--where`, `--digest`,
     `--with` and `session --expand-jobs` went with them.
   - `failures`: `canary status --group` now groups by the failure in the jobs' logs, as
@@ -90,6 +98,10 @@ Breaking changes:
   The request server's `/canary/query/...` routes are unchanged.
 
 Other changes:
+
+- **A job's name comes before an ID prefix.**  `-j a` named the job whose ID began with
+  `a`, when one did, rather than the job named `a` (one time in sixteen for a one-letter
+  name).
 
 - **Loading a spec the index does not hold no longer fails.**  Loading a meta job's spec
   (an HPC batch's: it is in its lock only) asked for the dependency edges of no specs and

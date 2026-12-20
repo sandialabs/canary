@@ -97,7 +97,7 @@ def test_a_job_that_runs_others_is_shown_as_their_runs(tmpdir):
 
         status = CanaryCommand("status", in_process=True)
         for session in (root, child):
-            cp = status("--json", "-rA", "-s", session, stdout=subprocess.PIPE)
+            cp = status("--json", "--outcome", "all", "-s", session, stdout=subprocess.PIPE)
             assert sorted(row["name"] for row in json.loads(cp.stdout)) == ["bad", "good"]
 
         info = CanaryCommand("info", in_process=True)

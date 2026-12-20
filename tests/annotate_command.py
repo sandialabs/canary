@@ -64,7 +64,7 @@ def select(cwd: Path, sql: str) -> list[dict]:
 
 
 def query_jobs(cwd: Path, *args: str) -> list[dict]:
-    cp = canary(cwd, "status", "--json", "-rA", "--full-ids", *args)
+    cp = canary(cwd, "status", "--json", "--outcome", "all", "--full-ids", *args)
     assert cp.returncode == 0, cp.stderr
     return json.loads(cp.stdout)
 

@@ -201,14 +201,14 @@ dots:
 .. code-block:: console
 
    $ canary query -j JOB_ID 'measurements."solver.iterations"'
-   $ canary status --json -rA -s latest | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
+   $ canary status --json --outcome all -s latest | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
 
 To compare across jobs, read the ``measurements`` of ``canary status --json`` rows; each row
 is a job's latest result.  ``-s SESSION`` limits it to one session:
 
 .. code-block:: console
 
-   $ canary status --json -rA | jq '.[] | select(.measurements.max_stress != null) | [.name, .session, .measurements.max_stress]'
+   $ canary status --json --outcome all | jq '.[] | select(.measurements.max_stress != null) | [.name, .session, .measurements.max_stress]'
 
 To compare across sessions, ``canary info -j JOB_ID`` lists every run of one job, and
 ``canary query -j JOB_ID -s SESSION`` shows the measurements and records of one of them.  Records across jobs come in one call, an object
@@ -216,7 +216,7 @@ keyed by job ID:
 
 .. code-block:: console
 
-   $ canary status --json -rA --full-ids | jq -r '.[].id' | canary query -j - records
+   $ canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - records
 
 Records and measurements stay in the database after a session's lock files are removed.
 

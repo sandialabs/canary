@@ -86,7 +86,7 @@ def test_log_job_tail_notes_what_it_left_out_on_stderr(logs):
 
 
 def test_log_job_ids_from_stdin(logs):
-    rows = json.loads(canary(logs, "status", "--json", "-rA", "--full-ids").stdout)
+    rows = json.loads(canary(logs, "status", "--json", "--outcome", "all", "--full-ids").stdout)
     ids = [row["id"] for row in rows]
     run = subprocess.run(
         [sys.executable, "-m", "canary", "log", "-j", "-"],

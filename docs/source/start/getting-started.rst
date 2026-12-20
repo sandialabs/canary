@@ -46,7 +46,7 @@ By default, only failed tests appear in the output.  To see the results of each 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run -k first ./basic/first", "cwd": "examples"}]
-   :script: [{"args": "canary status -rA", "cwd": "examples"}]
+   :script: [{"args": "canary status --outcome all", "cwd": "examples"}]
 
 .. _getting-started-second:
 

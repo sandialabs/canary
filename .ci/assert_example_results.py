@@ -43,7 +43,7 @@ def load_expected_results() -> dict[str, str]:
 def main() -> int:
     expected_job_outcomes = load_expected_results()
 
-    jobs = run_canary_query("status", "-s", "latest", "--json", "-rA")
+    jobs = run_canary_query("status", "-s", "latest", "--json", "--outcome", "all")
     assert isinstance(jobs, list)
     by_name = Counter(job["fullname"] for job in jobs)
     for name, count in by_name.items():

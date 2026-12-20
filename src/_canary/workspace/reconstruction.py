@@ -114,7 +114,8 @@ class JobReconstructor:
         Raises:
             ValueError: If no matching job is found.
         """
-        id = self.db.resolve_spec_id(root)
+        # A name comes first: ``a`` is the job named ``a``, not one whose id begins with ``a``.
+        id = self.db.spec_id_for_name(root.strip()) or self.db.resolve_spec_id(root)
         if id is not None:
             if self.db.has_spec(id):
                 if jobs := self.load_jobs([id]):
@@ -122,8 +123,6 @@ class JobReconstructor:
             elif job := self._job_from_journal(id):
                 return job
             raise ValueError(f"{id}: no matching test job found in {self.root}")
-        if (id := self.db.spec_id_for_name(root.strip())) is not None:
-            return self.find_job(id)
         jobs = self.load_jobs()
         return only_match(
             root, jobs, lambda job: job.spec, f"no matching test job found in {self.root}"
@@ -150,7 +149,7 @@ class JobReconstructor:
         Raises:
             ValueError: If no matching spec is found.
         """
-        id = self.db.resolve_spec_id(root)
+        id = self.db.spec_id_for_name(root.strip()) or self.db.resolve_spec_id(root)
         if id is not None:
             try:
                 return self.db.load_specs([id])[0]

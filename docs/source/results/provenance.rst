@@ -70,7 +70,7 @@ To find the jobs a given commit produced, read the records of every job and filt
 
 .. code-block:: console
 
-   canary status --json -rA --full-ids | jq -r '.[].id' | canary query -j - records \
+   canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - records \
      | jq -r 'to_entries[] | select(any(.value[]; .kind == "file" and ((.record.commit // "") | startswith("1cb2f00")))) | .key'
 
 Limitations

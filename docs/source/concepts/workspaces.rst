@@ -66,7 +66,7 @@ To get the status of tests in the workspace, type:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./basic", "cwd": "examples"}]
-   :script: [{"args": "canary status -rA", "cwd": "examples"}]
+   :script: [{"args": "canary status --outcome all", "cwd": "examples"}]
 
 ``canary status`` tells you the ID and name of the test, which session that test was run in, exit code, duration, and status.
 

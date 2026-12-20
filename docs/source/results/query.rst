@@ -98,14 +98,15 @@ Lists and filters
 ``canary query`` shows one record at a time.  For lists, use the commands that print rows,
 and filter their JSON with ``jq`` or a short script.
 
-A row per job comes from ``canary status --json -rA`` (every result; ``-s SESSION``
-limits it to one session, or ``--failed`` to the failures).  Job IDs
+A row per job comes from ``canary status --json --outcome all`` (every result; ``-s SESSION``
+limits it to one session, and without ``--outcome all`` it lists the jobs that did not
+pass).  Job IDs
 are shortened to seven characters unless you add ``--full-ids``.
 
 .. code-block:: console
 
-   canary status --json -rA | jq '.[] | select(.timings.running > 60) | .name'
-   canary status --json -rA -s latest | jq -r '.[] | select(.status.category=="FAIL") | .id'
+   canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'
+   canary status --json --outcome all -s latest | jq -r '.[] | select(.status.category=="FAIL") | .id'
 
 A row per session comes from ``canary log --json``: the operations in the workspace, each
 run with the ``sessions`` it created.
@@ -125,7 +126,7 @@ every job in the latest results as one object keyed by ID:
 
 .. code-block:: console
 
-   canary status --json -rA --full-ids | jq -r '.[].id' | canary query -j - records
+   canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - records
 
 Measurements of many jobs are already in the ``measurements`` field of the
 ``canary status --json`` rows.  The runs of one job across sessions are ``canary info -j JOB_ID``; one run's

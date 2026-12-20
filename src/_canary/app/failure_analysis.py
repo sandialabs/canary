@@ -151,37 +151,6 @@ def collect_failure_groups(
     return sorted(groups.values(), key=lambda item: (-item["count"], item["signature_normalized"]))
 
 
-def group_failures_by_reason(
-    workspace: Workspace, rows: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Every job of *rows* that needs triage (see :func:`needs_triage`) in one group, by
-    the reason its status gives, normalized: the summary ``canary status`` prints.
-
-    Reads the database only, never a job's lock or logs: the reason was found when the job
-    finished.  A BLOCKED job joins the group of its failed upstreams' most common reason
-    (``blocked: no failing upstream`` if none failed); a job with no reason is
-    ``unattributed``.
-    """
-    groups: dict[str, dict[str, Any]] = {}
-    memo: dict[str, str | None] = {}
-    for row in rows:
-        if not needs_triage(row):
-            continue
-        status = row["status"]
-        if status.outcome == Outcome.BLOCKED:
-            label = blocked_root_reason(workspace, row, memo) or BLOCKED_UNATTRIBUTED
-        else:
-            label = reason_label(status.reason, workspace) or UNATTRIBUTED
-        group = groups.setdefault(
-            label, {"signature_normalized": label, "count": 0, "outcomes": {}, "jobs": []}
-        )
-        group["count"] += 1
-        outcome = status.outcome.name
-        group["outcomes"][outcome] = group["outcomes"].get(outcome, 0) + 1
-        group["jobs"].append({"id": row["id"], "name": row["spec_name"]})
-    return sorted(groups.values(), key=lambda item: (-item["count"], item["signature_normalized"]))
-
-
 def reason_label(reason: str | None, workspace: Workspace) -> str | None:
     """Status *reason* as one normalized line: a traceback's last line (its exception),
     else the first."""

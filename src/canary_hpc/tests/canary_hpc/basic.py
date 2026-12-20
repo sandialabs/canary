@@ -739,7 +739,7 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         assert_success(cp)
         assert "SUCCESS" in cp.stdout, cp.stdout
 
-        cp = status("--json", capture_output=True, text=True)
+        cp = status("--json", "--outcome", "all", capture_output=True, text=True)
         assert {entry["name"] for entry in json.loads(cp.stdout)} == names
 
         # The session's tree: each batch, with the jobs it ran under it.
@@ -865,7 +865,7 @@ def test_a_job_its_dead_batch_left_unfinished_gets_the_batchs_reason(
         (killer,) = Path(".canary/sessions").glob("*/killer/killer.pyt")
         child = killer.parent.parent.name
         status = CanaryCommand("status", in_process=True)
-        cp = status("--json", "-rA", "-s", child, stdout=subprocess.PIPE)
+        cp = status("--json", "--outcome", "all", "-s", child, stdout=subprocess.PIPE)
         (row,) = json.loads(cp.stdout)
         assert row["status"]["outcome"] == "BROKEN"
         assert "Batch finished before job produced a final result" in row["status"]["reason"]
@@ -909,7 +909,7 @@ def test_a_session_lists_this_runs_of_its_batches_jobs_not_earlier_ones(tmpdir):
         cp = run("--fail-fast", "--workers=1", "--only=all", *args)
         assert cp.returncode != 0
         status = CanaryCommand("status", in_process=True)
-        cp = status("--json", "-rA", "-s", "latest", stdout=subprocess.PIPE)
+        cp = status("--json", "--outcome", "all", "-s", "latest", stdout=subprocess.PIPE)
         rows = json.loads(cp.stdout)
         assert len(rows) == 4
         # Fail-fast stopped batches before they launched their jobs: those jobs are
@@ -935,7 +935,7 @@ def test_a_batch_whose_jobs_were_never_journaled_is_reported_as_itself(tmpdir, m
         )
         assert cp.returncode != 0
         status = CanaryCommand("status", in_process=True)
-        cp = status("--json", "-rA", "-s", "latest", stdout=subprocess.PIPE)
+        cp = status("--json", "--outcome", "all", "-s", "latest", stdout=subprocess.PIPE)
         rows = json.loads(cp.stdout)
         # The batches fail-fast stopped are shown, not lost with their jobs.
         assert {row["name"] for row in rows} & {"batch"}

@@ -23,18 +23,14 @@ from .base import CanarySubcommand
 if TYPE_CHECKING:
     from rich.table import Table
 
+    from ..app.scope import Scope
     from ..workspace.workspace import Workspace
     from .argparsing import Parser
 
 logger = logging.get_logger(__name__)
 
-# Number of jobs below which the full table is always shown (unless --failed).
-_AUTO_EXPAND_THRESHOLD = 20
-
-# Default columns for the concise auto-expand view (small runs, ≤ threshold).
-_DEFAULT_COLS_CONCISE = "ID,Name,Status,Duration,Details"
-# Default columns for the full explicit table (--all or --failed).
-_DEFAULT_COLS_FULL = "ID,Name,Session,Exit Code,Duration,Status,Details"
+#: The columns of the table, unless -o names others.
+_DEFAULT_COLS = "ID,Name,Status,Duration,Details"
 
 
 @hookimpl
@@ -50,7 +46,8 @@ class Status(CanarySubcommand):
     description = "Print information about a test run"
 
     def setup_parser(self, parser: "Parser"):
-        """Register ``--durations``, ``-o`` columns, ``-r`` report chars, ``--sort-by``, ``--json``, and ``--full-ids``."""
+        """Register ``--durations``, ``-o`` columns, ``--outcome``, ``--sort-by``, ``--json``,
+        ``--full-ids``, ``--group`` and ``-j/-s``."""
         parser.add_argument("-i", "--interactive", action="store_true", help="Interactive status")
         parser.add_argument(
             "--durations",
@@ -66,8 +63,7 @@ class Status(CanarySubcommand):
             default=None,
             action=StatusFormatAction,
             help="Comma separated list of fields to print to the screen "
-            f"[default for small runs: {_DEFAULT_COLS_CONCISE}; "
-            f"default for large runs / --all / --failed: {_DEFAULT_COLS_FULL}]. "
+            f"[default: {_DEFAULT_COLS}]. "
             "Choices are:\n\n"
             "• ID: the job ID (7-char prefix by default; use --full-ids for full 64-char ID)\n\n"
             "• Name: the job name\n\n"
@@ -80,21 +76,14 @@ class Status(CanarySubcommand):
             "• Details: additional details, if any\n\n",
         )
         parser.add_argument(
-            "-r",
-            dest="report_chars",
-            action=ReportCharAction,
-            default="dftnrs",
-            metavar="char",
-            help="Show test summary info as specified by chars: "
-            "(p)assed, "
-            "(t)imeout "
-            "(d)iffed, "
-            "(f)ailed, "
-            "(r)unning, "
-            "(n)ot run, "
-            "(s)kipped, "
-            "(a)ll (except passed), "
-            "(A)ll.  [default: dftnrs]",
+            "--outcome",
+            dest="outcomes",
+            action=OutcomeAction,
+            default=None,
+            metavar="NAME[,NAME...]",
+            help="Show the jobs of these outcomes or categories, as the Status column names "
+            "them (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...; PASS, FAIL, ABORTED, NOTRUN; "
+            "RUNNING), or all [default: the jobs that did not pass; with -j, the jobs named]",
         )
         parser.add_argument(
             "--sort-by",
@@ -122,22 +111,6 @@ class Status(CanarySubcommand):
             default=False,
             help="Group the jobs that did not pass by the failure in their logs (the exception "
             "and the frame it came from), after the table; with --json, print the groups",
-        )
-        group = parser.add_mutually_exclusive_group()
-        group.add_argument(
-            "--all",
-            "-a",
-            dest="show_all",
-            action="store_true",
-            default=False,
-            help="Show all jobs regardless of status (overrides default failures-only filter for large runs)",
-        )
-        group.add_argument(
-            "--failed",
-            dest="show_failed_only",
-            action="store_true",
-            default=False,
-            help="Show only failed/not-pass jobs (always uses the failures filter, even for small runs)",
         )
         from .scope import add_scope_arguments
 
@@ -189,28 +162,20 @@ class Status(CanarySubcommand):
                 logger.error(str(e.args[0] if e.args else e))
                 return 1
             if getattr(args, "output_json", False):
-                self.print_json(attach_options(db, found), args)
+                self.print_json(attach_options(db, found), args, scope)
                 return 0
             results = attach_hosts(db, attach_options(db, found))
         elif getattr(args, "output_json", False):
-            self.print_json(attach_options(db, db.get_results()), args)
+            self.print_json(attach_options(db, db.get_results()), args, scope)
             return 0
         else:
             results = attach_hosts(db, attach_options(db, db.get_results(summary=True)))
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)
-        show_all: bool = getattr(args, "show_all", False)
-        user_cols: str | None = args.format_cols  # None means "use smart default"
-        shown = _shown_statuses(args, total)
-        detail_rows = filter_by_status(all_rows, shown)
-        if shown == "A":
-            cols = user_cols or _DEFAULT_COLS_CONCISE
-        else:
-            cols = user_cols or _DEFAULT_COLS_FULL
-
+        detail_rows = filter_by_outcome(all_rows, shown_outcomes(args, scope))
         # Inject the resolved column choice so get_status_table_from_rows picks it up.
-        args.format_cols = cols
+        args.format_cols = args.format_cols or _DEFAULT_COLS
 
         console = Console()
 
@@ -228,31 +193,21 @@ class Status(CanarySubcommand):
         page_rich(console, table, table.row_count, no_pager=config.get("no_pager"))
         console.print(summary_line)
 
-        show_failure_summary = (
-            getattr(args, "group", False) or (not show_all and total > _AUTO_EXPAND_THRESHOLD)
-        ) and not getattr(args, "output_json", False)
-        if show_failure_summary:
+        if getattr(args, "group", False):
             from ..app.failure_analysis import collect_failure_groups
-            from ..app.failure_analysis import group_failures_by_reason
             from ..app.failure_analysis import needs_triage
 
             if triage := [r for r in all_rows if needs_triage(r)]:
-                # --group reads the logs; the summary a large run gets uses the reasons only.
-                group = (
-                    collect_failure_groups
-                    if getattr(args, "group", False)
-                    else group_failures_by_reason
-                )
-                summary = _build_failure_summary(
-                    group(Workspace.load(), triage), triage_hint=group is not collect_failure_groups
-                )
+                summary = _build_failure_summary(collect_failure_groups(workspace, triage))
                 console.print("\n" + summary, highlight=False)
 
         if args.durations:
             console.print(format_durations(results, args.durations))
         return 0
 
-    def print_json(self, results: dict[str, Any], args: "argparse.Namespace") -> None:
+    def print_json(
+        self, results: dict[str, Any], args: "argparse.Namespace", scope: "Scope" = None
+    ) -> None:
         """Emit the matching jobs' records (see ``row_to_job_entry``) as a JSON array, or
         with ``--group`` the groups of the jobs that did not pass."""
         from ..app.failure_analysis import collect_failure_groups
@@ -266,7 +221,7 @@ class Status(CanarySubcommand):
             json.dump(collect_failure_groups(Workspace.load(), triage), sys.stdout, indent=2)
             sys.stdout.write("\n")
             return
-        rows = filter_by_status(rows, _shown_statuses(args, len(rows)))
+        rows = filter_by_outcome(rows, shown_outcomes(args, scope))
         workspace = Workspace.load()
         cache: dict = {}  # the job that launched each session, read once per session
         out = [row_to_job_entry(workspace, row, cache) for row in rows]
@@ -277,12 +232,6 @@ class Status(CanarySubcommand):
                 record["id"] = short_id(record["id"])
         json.dump(out, sys.stdout, indent=2)
         sys.stdout.write("\n")
-
-    def get_status_table(self, results: dict[str, Any], args: "argparse.Namespace") -> "Table":
-        """Build a Rich ``Table`` of test results filtered and sorted per *args*."""
-        rows = sorted(results.values(), key=sortkey)
-        rows = filter_by_status(rows, args.report_chars)
-        return self.get_status_table_from_rows(rows, args)
 
     def get_status_table_from_rows(self, rows: list[dict], args: "argparse.Namespace") -> "Table":
         """Build a Rich ``Table`` from a pre-filtered list of result rows."""
@@ -343,14 +292,14 @@ def job_rows(
     return found
 
 
-def _shown_statuses(args: "argparse.Namespace", total: int) -> str:
-    """The ``-r`` characters of the jobs to list: those of ``-r`` if given or with
-    ``--failed``, else every job with ``--all`` or in a small run, else the default's."""
-    if getattr(args, "show_failed_only", False) or getattr(args, "report_chars_given", False):
-        return args.report_chars
-    if getattr(args, "show_all", False) or total <= _AUTO_EXPAND_THRESHOLD:
-        return "A"
-    return args.report_chars
+def shown_outcomes(args: "argparse.Namespace", scope: "Scope" = None) -> list[str] | None:
+    """The ``--outcome`` names of the jobs to list: those given, else every job named with
+    ``-j`` (``["all"]``), else ``None``: the jobs that did not pass."""
+    from ..app.scope import JobScope
+
+    if args.outcomes is not None:
+        return args.outcomes
+    return ["all"] if isinstance(scope, JobScope) else None
 
 
 def sortkey(row: dict) -> tuple:
@@ -502,7 +451,7 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
     raise AttributeError(attr)
 
 
-def _build_failure_summary(groups: list[dict], *, triage_hint: bool = True) -> str:
+def _build_failure_summary(groups: list[dict]) -> str:
     """Return a Rich-markup failure-summary block for *groups*, the failure groups of
     ``failure_analysis``, with the job names in each and hint lines for the next actions
     an analyst should take.
@@ -525,7 +474,6 @@ def _build_failure_summary(groups: list[dict], *, triage_hint: bool = True) -> s
         lines.append(f"  [red]{count}[/red] {text}")
 
     hints = [
-        *([("Triage first:", "[bold]canary status --group[/bold]")] if triage_hint else []),
         ("To view a job's output:", "[bold]canary log -j[/bold] [dim]<ID>[/dim]"),
         ("To rerun failures:", "[bold]canary run --only failed[/bold]"),
     ]
@@ -535,17 +483,26 @@ def _build_failure_summary(groups: list[dict], *, triage_hint: bool = True) -> s
     return "\n".join(lines)
 
 
-class ReportCharAction(argparse.Action):
-    """Validate and store the ``-r`` report-character filter string."""
+#: What ``--outcome`` takes besides the outcome and category names.
+OUTCOME_WORDS = ("all", "RUNNING")
 
-    chars = "pftdfnrsxaA"
+
+class OutcomeAction(argparse.Action):
+    """Validate and store ``--outcome``: comma-separated outcome or category names (any case)."""
 
     def __call__(self, parser, namespace, values, option_string=None):
-        for value in values:
-            if value not in self.chars:
-                parser.error(f"Invalid report char {value!r}, choose any from {self.chars!r}")
-        setattr(namespace, self.dest, values)
-        namespace.report_chars_given = True
+        from ..core.status import Category
+        from ..core.status import Outcome
+
+        known = list(
+            dict.fromkeys([*OUTCOME_WORDS, *(c.name for c in Category), *(o.name for o in Outcome)])
+        )
+        names = []
+        for value in str(values).split(","):
+            if not (name := match_case_insensitive(value.strip(), known)):
+                parser.error(f"--outcome: unknown name {value!r}, choose from {', '.join(known)}")
+            names.append(name)
+        setattr(namespace, self.dest, names)
 
 
 class StatusFormatAction(argparse.Action):
@@ -584,38 +541,27 @@ def match_case_insensitive(s: str, choices: list[str]) -> str | None:
     return None
 
 
-def filter_by_status(rows: list[dict], chars: str | None) -> list[dict]:
-    """Return the subset of *rows* whose status matches the report-character filter *chars*."""
-    from ..core.status import Outcome
+def filter_by_outcome(rows: list[dict], names: list[str] | None) -> list[dict]:
+    """The *rows* of a job whose outcome, its category, ``RUNNING`` (a job running that has
+    no outcome yet) or ``NOTRUN`` (one waiting to) is one of *names*; ``all`` keeps every row, and ``None`` the rows of
+    the jobs that did not pass."""
+    from ..core.status import Category
 
-    chars = chars or "dftnrs"
-    if "A" in chars:
+    if names is None:
+        return [row for row in rows if row["status"].category != Category.PASS]
+    if "all" in names:
         return rows
-    keep = [False] * len(rows)
-    for i, row in enumerate(rows):
+    wanted = set(names)
+
+    def names_of(row: dict) -> set[str]:
         status: _Status = row["status"]
         state: JobState = row["state"]
-        if "a" in chars:
-            keep[i] = not status.is_success()
-        elif status.is_skipped():
-            keep[i] = "s" in chars
-        elif status.is_success():
-            keep[i] = "p" in chars
-        elif status.outcome in (Outcome.FAILED, Outcome.ERROR, Outcome.BROKEN):
-            keep[i] = "f" in chars
-        elif status.is_diffed():
-            keep[i] = "d" in chars
-        elif status.is_timeout():
-            keep[i] = "t" in chars
-        elif state.is_running():
-            keep[i] = "r" in chars
-        elif not state.is_done():
-            keep[i] = "n" in chars
-        elif status.is_cancelled():
-            keep[i] = "n" in chars
-        else:
-            logger.warning(f"Unhandled status {status}")
-    return [row for i, row in enumerate(rows) if keep[i]]
+        found = {status.outcome.name, status.category.name}
+        if status.is_unset():
+            found.add("RUNNING" if state.is_running() else "NOTRUN")
+        return found
+
+    return [row for row in rows if wanted & names_of(row)]
 
 
 def format_durations(results: dict[str, Any], N: int) -> str:

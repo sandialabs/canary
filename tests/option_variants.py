@@ -91,9 +91,9 @@ def test_variants_collected_apart_run_together(tmp_path):
 
         # status tells the variants apart by their options.
         status = CanaryCommand("status")
-        cp = status("-r", "A", capture_output=True, text=True, env=NO_COLOR)
+        cp = status("--outcome", "all", capture_output=True, text=True, env=NO_COLOR)
         assert "check +big" in cp.stdout and "solve +big" in cp.stdout, cp.stdout
-        cp = status("--json", capture_output=True, text=True)
+        cp = status("--json", "--outcome", "all", capture_output=True, text=True)
         records = sorted((r["name"], r["options"] or []) for r in json.loads(cp.stdout))
         assert records == [("check", []), ("check", ["big"]), ("solve", []), ("solve", ["big"])]
 

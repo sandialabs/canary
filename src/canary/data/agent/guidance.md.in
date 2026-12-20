@@ -26,16 +26,16 @@ This repository uses Canary as its workflow and execution layer.
 - `canary run PATH`
 - `canary status`
 - `canary status --group`
-- `canary status --json -rA -s latest`
+- `canary status --json --outcome all -s latest`
 - `canary learn capabilities overview`
 - `canary learn skills . --list`
 
 ## Query-first rule
 
 - Prefer `canary query`, `canary status`, `canary log`, and `canary learn` over walking `.canary` directly.
-- Prefer `canary query -j ...`, `canary query -s ...`, `canary status --json -rA`, and `canary log --json` over opening `testcase.lock`, `session.lock`, or result files by hand.
+- Prefer `canary query -j ...`, `canary query -s ...`, `canary status --json --outcome all`, and `canary log --json` over opening `testcase.lock`, `session.lock`, or result files by hand.
 - Prefer capability lookups like `canary learn capabilities overview` and `canary learn capabilities ext --list` over guessing command behavior from source or docs fragments.
-- For a list of jobs, filter `canary status --json -rA` with `jq`; for records across jobs, pipe IDs to `canary query -j - records`.
+- For a list of jobs, filter `canary status --json --outcome all` with `jq`; for records across jobs, pipe IDs to `canary query -j - records`.
 - Walk the workspace manually only when Canary does not already expose the required information.
 
 ## Self-learning

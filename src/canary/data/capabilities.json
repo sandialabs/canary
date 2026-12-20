@@ -339,7 +339,7 @@
           "canary query -j abc1234 -s 2026-11-11T16-21-16 measurements",
           "canary query -j abc1234 --blockers --recursive --signatures",
           "canary query -j abc1234 --cache",
-          "canary status --json --failed | jq -r '.[].id' | canary query -j - status.reason"
+          "canary status --json | jq -r '.[].id' | canary query -j - status.reason"
         ]
       },
       "session": {
@@ -360,8 +360,8 @@
       },
       "lists": {
         "jobs": {
-          "command": "canary status --json -rA [--full-ids] [-s SESSION]",
-          "summary": "One row per job: the latest run of each, or with -s that session's.  -r selects outcomes (A for all) and --failed only the jobs that did not pass; ids are 7 characters unless --full-ids.  A session's batches, with the jobs each ran: canary info -s SESSION.",
+          "command": "canary status --json --outcome all [--full-ids] [-s SESSION]",
+          "summary": "One row per job: the latest run of each, or with -s that session's.  --outcome selects outcomes (all for every job; the default is the jobs that did not pass); ids are 7 characters unless --full-ids.  A session's batches, with the jobs each ran: canary info -s SESSION.",
           "output_fields": [
             "id",
             "name",
@@ -388,10 +388,10 @@
             "Paths are canary's own: file_root is the generator's absolute root, file_path the generator's path relative to it (the session directory and the view use the same relative layout), exec_path the job's directory relative to the session directory (default: file_path's directory plus the job name), exec_dir that directory, absolute. A CMake test's process runs in the build's binary directory (its ctest_exec_dir attribute); exec_dir still holds its canary logs."
           ],
           "examples": [
-            "canary status --json -rA",
-            "canary status --json --failed --full-ids",
-            "canary status -s latest --json -rA",
-            "canary status --json -rA | jq '.[] | select(.timings.running > 60) | .name'"
+            "canary status --json --outcome all",
+            "canary status --json --full-ids",
+            "canary status -s latest --json --outcome all",
+            "canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'"
           ]
         },
         "sessions": {
@@ -773,14 +773,14 @@
         ]
       },
       "status": {
-        "purpose": "Print test result summary. Use --json for machine-readable output. Always prints a one-line summary. Auto-expands to full table for small runs (\u226420 jobs). Use --all to force full table; --failed for failures-only. -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
+        "purpose": "Print the status of jobs: a one-line summary, and a table of the jobs that did not pass (--outcome NAMES for others, --outcome all for every job).  Use --json for machine-readable output, filtered the same way.  -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, every job named whatever its outcome, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
         "typical": [
           "canary status",
-          "canary status --all",
-          "canary status --failed",
+          "canary status --outcome all",
+          "canary status --outcome TIMEOUT,DIFFED",
           "canary status --group",
           "canary status --json",
-          "canary status --json -rA",
+          "canary status --json --outcome all",
           "canary status --json --full-ids",
           "canary status -o ID,Name,FilePath,Status,Details",
           "canary status --durations 20",
@@ -789,19 +789,16 @@
           "canary status -j JOBID -s SESSION"
         ],
         "flags": {
-          "--all / -a": "Show all jobs regardless of status (forces full table for large runs).",
-          "--failed": "Show only failed/not-pass jobs (failures-only, even for small runs). Mutually exclusive with --all.",
+          "--outcome NAME[,NAME...]": "Show the jobs of these outcomes (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...) or categories (PASS, FAIL, ABORTED, NOTRUN), RUNNING, or all; any case.  Default: the jobs that did not pass; with -j, every job named.",
           "--group": "Group the jobs that did not pass by the failure in their logs (normalized signature: exception and frame) after the table; with --json, print the groups instead of the rows.",
-          "-r CHARS": "Status-character filter: p=passed, t=timeout, d=diffed, f=failed, n=not-run, s=skipped, a=all-except-passed, A=all. Default: dftns.",
           "--json": "Emit results as a JSON array instead of a terminal table.",
           "--full-ids": "Show full 64-character spec IDs instead of 7-character prefixes.",
           "--durations N": "Append N slowest test durations to output."
         },
         "behavior": {
           "summary_line": "Always printed. Format: 'N jobs: X passed, Y failed, Z timeout'. Green on all-pass.",
-          "small_run_auto_expand": "When total jobs \u2264 20 (and --failed not set), the full table is shown automatically.",
-          "large_run_default": "When total jobs > 20, only non-pass jobs are shown (equivalent to -r dftns).",
-          "never_empty": "Output is never empty. When everything passes, only the summary line is printed."
+          "default_rows": "The jobs that did not pass, whatever the size of the run; when everything passed, only the summary line is printed.",
+          "never_empty": "Output is never empty."
         },
         "json_output_fields": [
           "id",

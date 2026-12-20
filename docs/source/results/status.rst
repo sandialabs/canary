@@ -17,21 +17,22 @@ after ``canary run``, or at any later time, from the workspace directory or belo
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary run .", "returns": 14, "cwd": "examples", "ellipsis": 0}, {"args": "canary status", "cwd": "examples"}]
 
-A small run lists every job.  A large run lists only the jobs that did not pass; pass
-``--all`` to list every job, or ``--failed`` to list the ones that did not pass in a
-small run too.
+The table lists the jobs that did not pass, whatever the size of the run, and the summary
+line counts them all.  When every job passed, only the summary line is printed.
 
-Choose which statuses to show
+Choose which outcomes to show
 -----------------------------
 
-``-r`` takes a string of characters, one per status: ``p`` passed, ``t`` timeout,
-``d`` diffed, ``f`` failed, ``r`` running, ``n`` not run, ``s`` skipped, ``a`` everything
-except passed, ``A`` everything.  The default is ``dftnrs``.  To show only the failed
-jobs:
+``--outcome`` takes the names the Status column shows, separated by commas: an outcome
+(``SUCCESS``, ``FAILED``, ``DIFFED``, ``TIMEOUT``, ``SKIPPED``, ...), a category (``PASS``,
+``FAIL``, ``ABORTED``, ``NOTRUN``), ``RUNNING``, or ``all`` for every job.  Case does not
+matter.  To show only the failed jobs:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run .", "returns": 14, "cwd": "examples"}]
-   :script: [{"args": "canary status -rf", "cwd": "examples"}]
+   :script: [{"args": "canary status --outcome failed", "cwd": "examples"}]
+
+``--json`` prints the same jobs as JSON; filter further with ``jq``.
 
 Show the slowest jobs
 ---------------------
@@ -43,17 +44,20 @@ table by duration rather than name:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run .", "returns": 14, "cwd": "examples"}]
    :script: [{"args": "canary status --durations=5", "cwd": "examples"}]
 
-Show the history of one job
----------------------------
+Show some jobs, or one session
+------------------------------
 
-Name jobs with ``-j`` (an ID prefix or a name; repeatable) to list their results from
-every session they ran in, and a session with ``-s`` (its name, a unique prefix, or
-``latest``) to list that session's results instead of each job's latest:
+Name jobs with ``-j`` (an ID prefix or a name, or a glob pattern such as ``'rod.*'``;
+repeatable) to show their latest results, whatever their outcome, and a session with
+``-s`` (its name, a unique prefix, or ``latest``) to list that session's results instead
+of each job's latest.  Together, ``-j JOB -s SESSION`` is the job's result in that
+session.  Every run of a job is ``canary info -j JOB``:
 
 .. code-block:: console
 
    canary status -j first
    canary status -s latest
+   canary info -j first
 
 Group failures by cause
 -----------------------

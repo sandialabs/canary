@@ -98,7 +98,7 @@ def test_a_pass_that_logged_errors_is_not_a_failure_group(triage):
 
 
 def test_status_group_counts_the_jobs_it_lists(triage):
-    out = canary(triage.root, "status", "--group", "-a").stdout
+    out = canary(triage.root, "status", "--group", "--outcome", "all").stdout
     assert "Failure summary (5 jobs)" in out
     assert "blocked: no failing upstream" in out
     assert "unattributed" in out
@@ -119,8 +119,8 @@ def test_status_summary_reads_no_job_lock_or_log(triage, tmp_path):
             path.unlink()
             removed += 1
     assert removed
-    expected = failure_summary(canary(triage.root, "status", "--group", "-a").stdout)
-    assert failure_summary(canary(copy, "status", "--group", "-a").stdout) == expected
+    expected = failure_summary(canary(triage.root, "status", "--group", "--outcome", "all").stdout)
+    assert failure_summary(canary(copy, "status", "--group", "--outcome", "all").stdout) == expected
     assert "real failure" in expected
 
 

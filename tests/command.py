@@ -152,17 +152,16 @@ def run_location(
     return Location().execute(args)
 
 
-def run_status(
-    *, report_chars="dftns", durations=None, sort_by="name", show_all=False, show_failed_only=False
-) -> int:
+def run_status(*, outcomes=None, durations=None, sort_by="name", group=False) -> int:
     args = argparse.Namespace(
+        interactive=False,
         durations=durations,
         format_cols="ID,Name,Session,Exit Code,Duration,Status,Details",
-        report_chars=report_chars,
+        outcomes=outcomes,
         sort_by=sort_by,
-        show_all=show_all,
-        show_failed_only=show_failed_only,
-        meta=False,
+        output_json=False,
+        full_ids=False,
+        group=group,
         scope_jobs=None,
         scope_session=None,
     )
@@ -208,8 +207,8 @@ def canary_cli(*argv: str, cwd, input: str | None = None) -> subprocess.Complete
 
 
 def status_rows(ns, *, session: str | None = None) -> list[dict]:
-    """The jobs' records, as ``canary status --json -rA --full-ids`` prints them."""
-    argv = ["status", "--json", "-rA", "--full-ids"]
+    """The jobs' records, as ``canary status --json --outcome all --full-ids`` prints them."""
+    argv = ["status", "--json", "--outcome", "all", "--full-ids"]
     if session:
         argv += ["-s", session]
     cp = canary_cli(*argv, cwd=ns.tmp_path)
@@ -385,8 +384,8 @@ def test_global_no_pager_flag_parses():
 def test_status(setup):
     with working_dir(setup.results_path), canary.config.override():
         assert run_status() == 0
-        assert run_status(report_chars="A") == 0
-        assert run_status(report_chars="A", durations=10) == 0
+        assert run_status(outcomes=["all"]) == 0
+        assert run_status(outcomes=["all"], durations=10) == 0
         assert run_status(sort_by="duration") == 0
 
 
@@ -407,18 +406,6 @@ def test_status_summary_always_printed(setup, capsys):
         assert summary.strip()
 
 
-def test_status_all_flag(setup, capsys):
-    """--all flag shows every job regardless of status."""
-    with working_dir(setup.results_path), canary.config.override():
-        assert run_status(show_all=True) == 0
-
-
-def test_status_failed_flag(setup, capsys):
-    """--failed flag restricts to failures-only rows."""
-    with working_dir(setup.results_path), canary.config.override():
-        assert run_status(show_failed_only=True) == 0
-
-
 @pytest.fixture(scope="module")
 def pass_and_fail(tmp_path_factory):
     """A workspace with one passing and one failing job."""
@@ -433,13 +420,15 @@ def pass_and_fail(tmp_path_factory):
 @pytest.mark.parametrize(
     "args,names",
     [
-        ([], ["bad", "good"]),
-        (["-a"], ["bad", "good"]),
-        (["--failed"], ["bad"]),
-        (["-r", "f"], ["bad"]),
-        (["-r", "p"], ["good"]),
+        ([], ["bad"]),
+        (["--outcome", "all"], ["bad", "good"]),
+        (["--outcome", "failed"], ["bad"]),
+        (["--outcome", "FAIL"], ["bad"]),
+        (["--outcome", "success"], ["good"]),
+        (["--outcome", "SUCCESS,FAILED"], ["bad", "good"]),
+        (["-j", "good"], ["good"]),
     ],
-    ids=["small-run", "all", "failed", "r-f", "r-p"],
+    ids=["default", "all", "outcome", "category", "any-case", "several", "named-job"],
 )
 def test_status_json_lists_the_jobs_the_table_would(pass_and_fail, args, names):
     with working_dir(pass_and_fail):
@@ -449,7 +438,7 @@ def test_status_json_lists_the_jobs_the_table_would(pass_and_fail, args, names):
 
 def test_reindex_and_a_deleted_database_give_the_same_status(pass_and_fail):
     def status():
-        cp = CanaryCommand("status")("--json", "-a", capture_output=True, text=True)
+        cp = CanaryCommand("status")("--json", "--outcome", "all", capture_output=True, text=True)
         return sorted(json.loads(cp.stdout), key=lambda job: job["id"])
 
     with working_dir(pass_and_fail):
@@ -517,9 +506,9 @@ def test_status_build_summary_reports_running():
     assert "1 passed" in summary
 
 
-def test_status_filter_by_status_running_char():
-    """filter_by_status honors the (r)unning report char."""
-    from _canary.cli.status import filter_by_status
+def test_status_filter_by_outcome_running_and_not_run():
+    """A job with no outcome yet is RUNNING or NOTRUN; both are among the default rows."""
+    from _canary.cli.status import filter_by_outcome
     from _canary.core.job import JobPhase
     from _canary.core.job import JobState
     from _canary.core.status import Status as _Status
@@ -527,18 +516,18 @@ def test_status_filter_by_status_running_char():
     running = {"status": _Status(), "state": JobState(phase=JobPhase.RUNNING)}
     pending = {"status": _Status(), "state": JobState(phase=JobPhase.PENDING)}
     rows = [running, pending]
+    assert filter_by_outcome(rows, ["RUNNING"]) == [running]
+    assert filter_by_outcome(rows, ["NOTRUN"]) == [pending]
+    assert filter_by_outcome(rows, None) == rows
 
-    # 'r' keeps only the running job.
-    kept = filter_by_status(rows, "r")
-    assert kept == [running]
 
-    # 'n' keeps only the pending/not-run job.
-    kept = filter_by_status(rows, "n")
-    assert kept == [pending]
-
-    # default filter surfaces both.
-    kept = filter_by_status(rows, "dftnrs")
-    assert running in kept and pending in kept
+def test_status_has_no_report_chars_or_size_threshold(pass_and_fail):
+    with working_dir(pass_and_fail):
+        for old in (["-rA"], ["--all"], ["-a"], ["--failed"]):
+            cp = CanaryCommand("status")(*old, capture_output=True, text=True)
+            assert cp.returncode == 2, old
+        cp = CanaryCommand("status")("--outcome", "nope", capture_output=True, text=True)
+        assert cp.returncode == 2 and "unknown name 'nope'" in cp.stderr
 
 
 def test_describe(capsys):
@@ -1800,14 +1789,11 @@ def test_status_group_flag(setup, capsys):
         interactive=False,
         durations=None,
         format_cols="ID,Name,Session,Exit Code,Duration,Status,Details",
-        report_chars="dftns",
+        outcomes=None,
         sort_by="name",
         output_json=False,
         full_ids=False,
         group=True,
-        show_all=False,
-        show_failed_only=False,
-        meta=False,
         scope_jobs=None,
         scope_session=None,
     )
