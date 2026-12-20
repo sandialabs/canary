@@ -145,7 +145,7 @@ def test_log_job_and_session_is_the_jobs_output_from_that_run(logs):
         (["--list"], "canary location -j ID --log"),
         (["--events"], "canary log -s SESSION"),
         (["--raw"], "canary log -s SESSION --json"),
-        (["--stat"], "canary log -j ID --history"),
+        (["--stat"], "canary info -j ID"),
         (["--grep", "BOOM"], "canary log -j ID | grep REGEX"),
         (["--context", "1"], "grep -C N"),
     ],
@@ -356,29 +356,37 @@ def test_log_session_tail(sessions):
     assert last["message"]
 
 
-def test_log_session_history_is_not_applicable(sessions):
-    run = canary(sessions, "log", "-s", "latest", "--history")
-    assert run.returncode == 2 and "not applicable" in run.stderr
+def test_log_session_stderr_is_not_applicable(sessions):
     run = canary(sessions, "log", "-s", "latest", "-e")
     assert run.returncode == 2 and "not applicable" in run.stderr
     run = canary(sessions, "log", "-s", "nosuch")
     assert run.returncode != 0 and "no matching session" in run.stderr
 
 
-def test_log_job_history_lists_every_run(sessions):
-    run = canary(sessions, "log", "-j", "fail", "--history", "--json")
+def test_info_job_lists_every_run(sessions):
+    run = canary(sessions, "info", "-j", "fail", "--json")
     assert run.returncode == 0, run.stderr
-    (runs,) = json.loads(run.stdout).values()
-    assert [r["status"]["outcome"] for r in runs] == ["FAILED", "FAILED"]
-    text = canary(sessions, "log", "-j", "fail", "--history").stdout.splitlines()
-    assert text[1].split()[:3] == ["SESSION", "LAUNCHED", "BY"]
-    assert len(text) == 4  # the job, the header, two runs
+    runs = json.loads(run.stdout)["runs"]
+    assert [r["outcome"] for r in runs] == ["FAILED", "FAILED"]
+    text = canary(sessions, "info", "-j", "fail").stdout.splitlines()
+    (header,) = [i for i, line in enumerate(text) if line.startswith("SESSION ")]
+    assert text[header].split()[:3] == ["SESSION", "LAUNCHED", "BY"]
+    assert [line.split()[0] for line in text[header + 1 :]] == [r["session"] for r in runs]
+    (one,) = json.loads(canary(sessions, "info", "-j", "fail", "-s", "latest", "--json").stdout)[
+        "runs"
+    ]
+    assert one == runs[-1]
 
 
-def test_log_options_that_need_a_job(sessions):
-    for option in ("-e", "--history"):
-        run = canary(sessions, "log", option)
-        assert run.returncode == 2 and "need -j JOB" in run.stderr
+def test_log_has_no_history(sessions):
+    """A job's runs are canary info -j JOB."""
+    run = canary(sessions, "log", "-j", "fail", "--history")
+    assert run.returncode == 2 and "--history" in run.stderr
+
+
+def test_log_stderr_needs_a_job(sessions):
+    run = canary(sessions, "log", "-e")
+    assert run.returncode == 2 and "needs -j JOB" in run.stderr
 
 
 def test_log_without_sessions(tmp_path):

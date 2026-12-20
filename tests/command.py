@@ -207,13 +207,11 @@ def canary_cli(*argv: str, cwd, input: str | None = None) -> subprocess.Complete
     )
 
 
-def status_rows(ns, *, session: str | None = None, meta: bool = False) -> list[dict]:
+def status_rows(ns, *, session: str | None = None) -> list[dict]:
     """The jobs' records, as ``canary status --json -rA --full-ids`` prints them."""
     argv = ["status", "--json", "-rA", "--full-ids"]
     if session:
         argv += ["-s", session]
-    if meta:
-        argv.append("--meta")
     cp = canary_cli(*argv, cwd=ns.tmp_path)
     assert cp.returncode == 0, cp.stderr
     return json.loads(cp.stdout)
@@ -547,13 +545,13 @@ def test_describe(capsys):
     data_dir = os.path.join(os.path.dirname(__file__), "data")
 
     with canary.config.override():
-        args = argparse.Namespace(on_options=None, testspec=os.path.join(data_dir, "empire.pyt"))
+        args = argparse.Namespace(on_options=None, file=os.path.join(data_dir, "empire.pyt"))
         rc = Describe().execute(args)
         captured = capsys.readouterr()
         assert rc == 0
         assert captured.out
 
-        args = argparse.Namespace(on_options=None, testspec=os.path.join(data_dir, "empire.vvt"))
+        args = argparse.Namespace(on_options=None, file=os.path.join(data_dir, "empire.vvt"))
         rc = Describe().execute(args)
         captured = capsys.readouterr()
         assert rc == 0
@@ -883,26 +881,23 @@ def test_query_job_list_keys(setup, capsys):
     assert "status" in out
 
 
-def test_query_job_history_returns_list(setup, capsys):
-    with working_dir(setup.results_path), canary.config.override():
-        rc = run_query(jobid=setup.f_a1_id, history=True)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert isinstance(rows, list)
-    assert len(rows) >= 1
+def test_info_job_lists_its_runs(setup):
+    cp = canary_cli("info", "-j", setup.f_a1_id, "--json", cwd=setup.results_path)
+    assert cp.returncode == 0, cp.stderr
+    info = json.loads(cp.stdout)
+    assert info["id"].startswith(setup.f_a1_id)
+    assert info["runs"]
+    for run in info["runs"]:
+        assert {"id", "name", "session", "outcome", "duration", "exit_code", "launched_by"} <= set(
+            run
+        )
 
 
-def test_query_job_history_has_expected_fields(setup, capsys):
-    with working_dir(setup.results_path), canary.config.override():
-        run_query(jobid=setup.f_a1_id, history=True)
-    rows = json.loads(capsys.readouterr().out)
-    for row in rows:
-        assert "id" in row
-        assert "name" in row
-        assert "session" in row
-        assert "exit_code" in row
-        assert "status" in row
-        assert "timings" in row
+def test_query_has_no_history():
+    """A job's runs are canary info -j: canary query prints a record."""
+    cp = canary_cli("query", "-j", "x", "--history", cwd=".")
+    assert cp.returncode == 2
+    assert "--history" in cp.stderr
 
 
 def test_query_job_env_returns_dict(setup, capsys):
@@ -2172,7 +2167,7 @@ def test_query_job_without_session_notes_superseded_runs(two_session_setup, caps
     assert json.loads(captured.out) == ns.second
     assert "ran in 2 sessions" in captured.err
     assert ns.second in captured.err
-    assert "--history" in captured.err
+    assert "canary info -j" in captured.err
 
 
 def test_status_group_lists_jobs_that_passed_with_errors(tmp_path):

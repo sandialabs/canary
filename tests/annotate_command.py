@@ -131,9 +131,9 @@ def test_annotate_a_finished_run(tmp_path):
     assert cp.returncode == 0, cp.stderr
     old, _ = results(tmp_path)
     assert old["measurements"]["verdict"] == "rejected"
-    cp = canary(tmp_path, "query", "-j", "case", "--history", "--terse")
-    history = json.loads(cp.stdout)
-    assert [run["records"] for run in history] == [old["records"], latest["records"]]
+    for run in (old, latest):
+        cp = canary(tmp_path, "query", "-j", "case", "-s", run["session"], "records", "--terse")
+        assert json.loads(cp.stdout) == run["records"]
     assert old["records"][-1]["record"] == {
         "name": "verdict", "value": "rejected", "previous": "accepted"
     }  # fmt: skip

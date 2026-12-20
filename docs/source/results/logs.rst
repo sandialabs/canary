@@ -39,9 +39,6 @@ Options:
      - The job's stderr, if it keeps it apart from its output
    * - ``--tail N``
      - Only the last ``N`` lines
-   * - ``--history``
-     - Every run of the job, across sessions: the session, the batch that ran it, the
-       outcome, the duration and the exit code
    * - ``--json``
      - JSON instead of text
 
@@ -54,8 +51,9 @@ last 40 lines of every failed job: ``canary status --json --failed --full-ids | 
 Any other file of the job is in its directory: ``cat "$(canary location -j ID)/PATH"``.
 ``canary query -j ID`` prints its ``testcase.lock``.
 
-``--history`` is the job's runs.  It is not ``canary run --history-mode``, which says
-whether a run reads and writes the timing history the scheduler orders jobs by.
+``canary info -j ID`` lists the job's runs across sessions.  ``canary run --history-mode``
+is unrelated: it says whether a run reads and writes the timing history the scheduler
+orders jobs by.
 
 Search the output
 -----------------
@@ -131,8 +129,7 @@ a line (``--tail N`` for the last ``N``, ``--json`` for the records as JSON):
 
 While canary runs a session it writes every record, its job processes' too, to
 ``canary-events.log`` in the session's directory (``canary location -s SESSION``), as
-JSON lines; ``canary log -s`` prints that file.  ``--history`` and ``-e`` do not apply to
-a session.
+JSON lines; ``canary log -s`` prints that file.  ``-e`` does not apply to a session.
 
 A session written by an older canary has no log of its own.  For one a batch launched,
 ``canary log -s`` prints the batch's ``canary-events.log`` instead; for any other, the

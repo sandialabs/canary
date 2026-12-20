@@ -71,7 +71,7 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_records_job ON job_records (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_runs_parent ON job_runs (parent_session, parent_job)",
-    # Batches are few: ``status --meta`` then reads them without a scan of every run.
+    # Batches are few: a query of them (``meta = 1``) reads them without a scan of every run.
     "CREATE INDEX IF NOT EXISTS ix_job_runs_meta ON job_runs (spec_id, session, attempt) "
     "WHERE meta = 1",
 )

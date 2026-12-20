@@ -42,7 +42,7 @@
       "timeouts": {
         "queue_timeout": "Maximum time waiting for scheduler start (canary-enforced; no scheduler equivalent). Raise with --timeout queue=T.",
         "scheduler_wall_limit": "Pinned with --submit-arg=--time=..., or computed: single-job batch = the job's timeout; larger batch = 1.25x the packer's makespan bound, capped at the jobs' timeouts run back to back; never less than 5 minutes (MIN_BATCH_WALL) so fast batches can start.",
-        "canary_backstop": "2× the scheduler wall limit. Only fires if canary loses contact with the scheduler entirely (e.g. network partition). Almost always defers to the scheduler's own kill to avoid false-FAIL races.",
+        "canary_backstop": "2\u00d7 the scheduler wall limit. Only fires if canary loses contact with the scheduler entirely (e.g. network partition). Almost always defers to the scheduler's own kill to avoid false-FAIL races.",
         "child_completion_check": "Every check_interval seconds (max(30s, min(300s, run_timeout/10))) the polling loop reads child testcase.lock files. If all children are in a terminal state before the scheduler reports done, the batch is treated as complete and a warning is logged. Guards against lost-batch/stuck-NONE scenarios."
       }
     },
@@ -52,9 +52,9 @@
       "batch_spec": "Use --batch-spec or legacy -b spec=...",
       "batch_status": "canary status -j BACKEND  -- every batch of that backend, each run with its jobs beneath it",
       "one_batch_status": "canary status -j slurm-3f2a91c  -- one batch's runs and jobs",
-      "all_batches_status": "canary status --meta  -- every batch's latest run, of any backend, in place of the jobs",
+      "all_batches_status": "canary status -j <BACKEND>  -- the latest run of every batch of a backend (an ID prefix: local, slurm, flux, ...); canary info -s SESSION lists a session's batches with the jobs each ran",
       "batch_log": "canary log -j <BATCH_ID>  -- the batch's stdout (canary-out.txt)",
-      "batch_runs": "canary log -j <BATCH_ID> --history  -- each run of the batch",
+      "batch_runs": "canary info -j <BATCH_ID>  -- each run of the batch, with the jobs it ran",
       "batch_session_log": "canary log -s SESSION  -- what the batch's canary logged, for the session the batch launched",
       "batch_record": "canary query -j <BATCH_ID> measurements.batch  -- the batch's record: scheduler, times, summary"
     },

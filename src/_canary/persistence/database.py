@@ -538,9 +538,10 @@ class WorkspaceDatabase:
         """Return ``(spec_id, dep_id)`` pairs from the ``spec_deps`` table.
 
         Args:
-            ids: Restrict results to these spec IDs.  ``None`` returns all edges.
+            ids: Restrict results to these spec IDs.  ``None`` returns all edges, and an
+                empty list none.
         """
-        if not ids:
+        if ids is None:
             return self.connection.execute("SELECT spec_id, dep_id FROM spec_deps").fetchall()
         rows: list[tuple[str, str]]
         with self._temp_ids(ids):
@@ -596,16 +597,17 @@ class WorkspaceDatabase:
         include_upstreams: bool = False,
         *,
         summary: bool = False,
-        meta: bool = False,
     ) -> dict[str, dict[str, Any]]:
         """Return the latest result record for each spec as a plain dict.
+
+        Without *ids*, a meta job (a batch) is not listed: the jobs it ran are.  A job
+        *ids* names is listed whatever it is.
 
         Args:
             ids: Restrict results to these spec IDs.  ``None`` returns all specs.
             include_upstreams: Also include upstream prerequisite specs.
             summary: Leave out ``measurements`` and ``records``, the bulk of each row
                 (most of the cost for large workspaces).
-            meta: Return the meta jobs (batches) in place of the jobs.
 
         Returns:
             Mapping of spec_id → result dict (see :meth:`_reconstruct_results`
@@ -613,18 +615,15 @@ class WorkspaceDatabase:
         """
         rows: list[tuple[str, ...]]
         cols = ", ".join(_SUMMARY_RESULT_COLUMNS if summary else RESULTS_COLUMNS)
-        if meta:
+        self.catch_up()
+        if not ids:
+            sql = f"SELECT {cols} FROM job_latest_results"  # nosec B608
+            rows = self.connection.execute(sql).fetchall()
+        else:
             from .journal_index import LATEST_RUN
             from .journal_index import RESULTS_SELECT
 
-            source = f"({RESULTS_SELECT}\nWHERE meta = 1 AND {LATEST_RUN})"
-        else:
-            source = "job_latest_results"
-        sql = f"SELECT {cols} FROM {source}"  # nosec B608
-        self.catch_up()
-        if not ids:
-            rows = self.connection.execute(sql).fetchall()
-        else:
+            sql = f"SELECT {cols} FROM ({RESULTS_SELECT}\nWHERE {LATEST_RUN})"  # nosec B608
             self.resolve_spec_ids(ids)
             upstream = self.get_upstream_ids(ids) if include_upstreams else set()
             with self._temp_ids(upstream.union(ids)):
@@ -681,6 +680,19 @@ class WorkspaceDatabase:
         ).fetchall()
         return [self._reconstruct_results(row[:-1]) | {"meta": row[-1] == 1} for row in rows]
 
+    def get_session_jobs(self, session: str) -> list[dict[str, Any]]:
+        """The jobs that ran in *session* itself, ordered by spec name, each a result dict
+        (see :meth:`_reconstruct_results`) with ``meta``: whether it is a meta job (a batch)
+        that ran others in sessions of its own (:meth:`get_launched_results`)."""
+        self.catch_up()
+        rows = self.connection.execute(
+            f"SELECT {', '.join(RESULTS_COLUMNS)}, meta FROM job_results "  # nosec B608
+            "WHERE session = ? AND parent_session IS NOT ?",
+            (session, session),
+        ).fetchall()
+        results = [self._reconstruct_results(row[:-1]) | {"meta": row[-1] == 1} for row in rows]
+        return sorted(results, key=lambda r: (r["spec_name"], r["id"]))
+
     def get_results_for_session(self, session: str) -> list[dict[str, Any]]:
         """Return all result records for *session*, ordered by spec name.
 
@@ -695,17 +707,11 @@ class WorkspaceDatabase:
             schema), ordered by ``spec_name``.
         """
         launched = self.get_launched_results(session)  # catches up
-        rows = self.connection.execute(
-            f"SELECT {', '.join(RESULTS_COLUMNS)}, meta FROM job_results "  # nosec B608
-            "WHERE session = ? AND parent_session IS NOT ?",
-            (session, session),
-        ).fetchall()
         parents = {result["parent"]["job"] for result in launched}
-        results = [
-            self._reconstruct_results(row[:-1])
-            for row in rows
-            if row[-1] != 1 or row[0] not in parents
-        ]
+        results = []
+        for result in self.get_session_jobs(session):
+            if not result.pop("meta") or result["id"] not in parents:
+                results.append(result)
         return sorted(results + launched, key=lambda r: r["spec_name"])
 
     def get_launched_results(self, session: str, job: str | None = None) -> list[dict[str, Any]]:

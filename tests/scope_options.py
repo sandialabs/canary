@@ -168,10 +168,12 @@ def test_status_session_and_jobs(workspace):
     assert sorted(row["name"] for row in rows) == ["bad", "good"]
     rows = json.loads(canary(workspace, "status", "-s", "latest", "--json", "-rA").stdout)
     assert [row["name"] for row in rows] == ["bad"]  # the rerun ran only the failure
-    history = canary(workspace, "status", "-j", "bad")
-    assert history.returncode == 0 and history.stdout.count(first) == 1
+    second = session_names(workspace)[1]
+    rows = json.loads(canary(workspace, "status", "-j", "bad", "--json").stdout)
+    assert [(row["name"], row["session"]) for row in rows] == [("bad", second)]  # the latest
+    named = canary(workspace, "status", "-j", "bad")
     legacy = canary(workspace, "status", "bad")
-    assert "use canary status -j bad" in legacy.stderr and legacy.stdout == history.stdout
+    assert "use canary status -j bad" in legacy.stderr and legacy.stdout == named.stdout
 
 
 # canary query
@@ -227,12 +229,13 @@ def test_query_needs_a_scope(workspace):
 @pytest.mark.parametrize(
     "argv, message",
     [
-        (["-s", "latest", "--history"], "not applicable"),
+        (["-s", "latest", "--cache"], "not applicable"),
         (["-s", "latest", "--blockers"], "not applicable"),
         (["-j", "good", "--recursive"], "--recursive needs --blockers"),
         (["-j", "good", "--signatures"], "--signatures needs --blockers"),
         (["-j", "good", "--blockers", "status"], "PATH does not apply"),
-        (["-j", "good", "--history", "--cache"], "cannot be combined"),
+        (["-j", "good", "--blockers", "--cache"], "cannot be combined"),
+        (["-j", "good", "--history"], "--history"),
     ],
 )
 def test_query_misused_options_are_usage_errors(workspace, argv, message):
@@ -240,12 +243,17 @@ def test_query_misused_options_are_usage_errors(workspace, argv, message):
     assert run.returncode == 2 and message in run.stderr, run.stderr
 
 
-def test_query_history_lists_every_run_of_a_job(workspace):
+def test_info_lists_every_run_of_a_job(workspace):
     first, second = session_names(workspace)
-    runs = json.loads(query(workspace, "-j", "bad", "--history").stdout)
-    assert [run["session"] for run in runs] == [first, second]  # bad ran in both
-    runs = json.loads(query(workspace, "-j", "good", "--history").stdout)
-    assert [run["session"] for run in runs] == [first]
+    info = json.loads(canary(workspace, "info", "-j", "bad", "--json").stdout)
+    assert [run["session"] for run in info["runs"]] == [first, second]  # bad ran in both
+    info = json.loads(canary(workspace, "info", "-j", "good", "--json").stdout)
+    assert [run["session"] for run in info["runs"]] == [first]
+    both = json.loads(canary(workspace, "info", "-j", "good", "-j", "bad", "--json").stdout)
+    assert sorted(both) == ["bad", "good"]
+    info = json.loads(canary(workspace, "info", "-s", first, "--json").stdout)
+    assert sorted(job["name"] for job in info["jobs"]) == ["bad", "good"]
+    assert info["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
 
 
 def test_query_has_no_job_subcommand_any_more(workspace):
@@ -285,18 +293,19 @@ def test_job_and_session_name_the_jobs_run_there(workspace):
     assert latest == stamps[second]
     run = canary(workspace, "log", "-j", "bad", "-s", first)
     assert run.returncode == 0, run.stderr
-    status = canary(workspace, "status", "-j", "bad", "-s", first)
-    assert status.returncode == 0 and first in status.stdout and second not in status.stdout
+    status = canary(workspace, "status", "-j", "bad", "-s", first, "--json")
+    assert [row["session"] for row in json.loads(status.stdout)] == [first]
+    info = canary(workspace, "info", "-j", "bad", "-s", first, "--json")
+    assert [run["session"] for run in json.loads(info.stdout)["runs"]] == [first]
 
 
 def test_a_job_that_did_not_run_in_the_session_is_an_error(workspace):
-    for command in ("query", "location", "log"):
+    for command in ("query", "location", "log", "info"):
         run = canary(workspace, command, "-j", "good", "-s", "latest")
         assert run.returncode == 1, (command, run.stderr)
-        assert "has no result in session" in run.stderr, (command, run.stderr)
+        assert "in session" in run.stderr, (command, run.stderr)
 
 
-@pytest.mark.parametrize("command", ["query", "log"])
-def test_history_is_not_of_one_run(workspace, command):
-    run = canary(workspace, command, "-j", "bad", "-s", "latest", "--history")
-    assert run.returncode == 2 and "not applicable" in run.stderr
+def test_info_with_a_tag_and_a_scope_is_a_usage_error(workspace):
+    run = canary(workspace, "info", "-t", "x", "-s", "latest")
+    assert run.returncode == 2 and "-t TAG" in run.stderr

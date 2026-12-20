@@ -82,11 +82,11 @@ hook is replayed:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}, {"args": "python3 -c \"import pathlib; p = pathlib.Path('analysis/canaryconf.py'); p.write_text(p.read_text().replace('TOLERANCE = 1e-3', 'TOLERANCE = 5e-4'))\"", "cwd": "examples"}]
-   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 --history | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, runs in json.load(sys.stdin).items() for run in runs for r in run['records'] if r['kind'] == 'note']\"", "cwd": "examples"}]
+   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 records | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, recs in json.load(sys.stdin).items() for r in recs if r['kind'] == 'note']\"", "cwd": "examples"}]
 
 The measurement is replaced, because the hook passes ``replace=True``.  Records are
-never replaced, so each job now has a second ``note`` (``--history`` shows the job's runs
-with all their records), and the latest one is the current verdict: the 20-element job no
+never replaced, so each job now has a second ``note`` (``canary query -j JOB records`` shows
+all of them), and the latest one is the current verdict: the 20-element job no
 longer passes.
 
 This is how a study grows.  The first look at a result can be a script you run by

@@ -1,0 +1,118 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+"""What ``canary info -s`` and ``canary info -j`` show: a session with the tree of its jobs,
+and a job with its definition and its runs.
+
+A job that ran other jobs in sessions of its own (a meta job: an HPC batch) is listed with
+those jobs under it, as ``jobs``.  Each job and run is a :func:`run_entry`.
+"""
+
+from typing import Any
+
+from ..core.jobspec import short_id
+from ..workspace.workspace import Workspace
+from .query_helpers import resolve_job_id
+from .query_helpers import row_to_job_entry
+from .query_helpers import session_summary
+from .scope import resolve_session
+
+
+def run_entry(workspace: Workspace, row: dict[str, Any], cache: dict) -> dict[str, Any]:
+    """One run of a job, from its result *row*: ``id``, ``name``, ``session``, ``outcome``,
+    ``reason``, ``duration`` (seconds, or ``None``) and ``exit_code``."""
+    entry = row_to_job_entry(workspace, row, cache)
+    return {
+        "id": entry["id"],
+        "name": entry["name"],
+        "session": entry["session"],
+        "outcome": entry["status"]["outcome"],
+        "reason": entry["status"]["reason"],
+        "duration": entry["duration"],
+        "exit_code": entry["exit_code"],
+    }
+
+
+def _with_launched(
+    workspace: Workspace, row: dict[str, Any], meta: bool, cache: dict
+) -> dict[str, Any]:
+    entry = run_entry(workspace, row, cache)
+    if meta:
+        launched = workspace.db.get_launched_results(row["session"], row["id"])
+        entry["jobs"] = [
+            run_entry(workspace, r, cache) for r in sorted(launched, key=lambda r: r["spec_name"])
+        ]
+    return entry
+
+
+def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
+    """*session* (a name, a unique prefix, or ``latest``): how it ran (``started_on``,
+    ``finished_on``, ``state``, ``returncode``, ``error``, ``argv``, ``environment``), the job
+    that launched it (``parent``), its ``outcomes``, and as ``jobs`` the jobs that ran in it,
+    each meta job with the jobs it ran under it.
+
+    Raises:
+        ValueError: If no session, or more than one, matches *session*.
+    """
+    name = resolve_session(workspace, session)
+    found = [s for s in workspace.db.get_sessions() if s["name"] == name]
+    if not found:
+        raise ValueError(f"session {name!r} is not in the index")
+    (row,) = found
+    info = session_summary(workspace, row) | {"state": row["state"]}
+    cache: dict = {}
+    info["jobs"] = [
+        _with_launched(workspace, job, job.pop("meta"), cache)
+        for job in workspace.db.get_session_jobs(name)
+    ]
+    return info
+
+
+def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict[str, Any]:
+    """The job *job* (an ID prefix or a name): what it is (``id``, ``name``, ``file``,
+    ``keywords``, ``parameters``, ``timeout``, ``dependencies``) and, as ``runs``, each of its
+    runs, oldest first, or with *session* its run there.  A run names the job that launched
+    its session as ``launched_by`` (``{"id", "session"}``, or ``None``); a meta job's run has
+    the jobs it ran as ``jobs``.
+
+    Raises:
+        ValueError: If *job* matches no job or more than one.
+        LookupError: If the job did not run in *session*.
+    """
+    db = workspace.db
+    spec_id = resolve_job_id(workspace, job)
+    rows = db.get_result_history(spec_id)
+    if session is not None:
+        name = resolve_session(workspace, session)
+        rows = [row for row in rows if row["session"] == name]
+        if not rows:
+            raise LookupError(f"job {short_id(spec_id)} did not run in session {name}")
+    cache: dict = {}
+    runs = []
+    for row in rows:
+        launcher = db.session_parent(row["session"])
+        entry = _with_launched(workspace, row, row.pop("meta"), cache)
+        entry["launched_by"] = (
+            {"id": launcher["job"], "session": launcher["session"]} if launcher else None
+        )
+        runs.append(entry)
+    return _definition(workspace, spec_id) | {"runs": runs}
+
+
+def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
+    # A meta job's spec is not among the specs canary found: it is in its run's lock.
+    specs = workspace.db.load_specs([spec_id])
+    spec = specs[0] if specs else workspace.find(job=spec_id).spec
+    return {
+        "id": spec.id,
+        "name": spec.display_name(),
+        "file": str(spec.file_root / spec.file_path),
+        "keywords": list(spec.keywords),
+        "parameters": dict(spec.parameters),
+        "timeout": spec.timeout if spec.timeout > 0 else None,
+        "dependencies": [
+            {"id": dep.spec.id, "name": dep.spec.display_name(), "when": dep.when}
+            for dep in spec.dependencies
+        ],
+    }

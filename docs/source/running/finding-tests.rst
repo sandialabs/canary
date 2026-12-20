@@ -73,7 +73,7 @@ Describing a job file
 
 .. _usage-describe:
 
-``canary describe`` takes a job file, or a job, and prints its keywords and the jobs it
+``canary describe`` takes a job file and prints its keywords and the jobs it
 generates:
 
 .. doc-run::

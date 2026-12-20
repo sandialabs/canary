@@ -87,6 +87,19 @@ def test_dependencies_roundtrip(db: WorkspaceDatabase, make_random_specs: MakeRa
         assert orig == new
 
 
+def test_loading_a_spec_the_index_does_not_hold_loads_nothing(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs
+):
+    """A meta job's spec is in its lock only: loading it by ID finds nothing, and does not
+    trip over the other specs' dependencies."""
+    specs = []
+    while not any(s.dependencies for s in specs):  # the random specs depend on others at times
+        specs = make_random_specs(db.path.parent, count=10)
+    db.put_specs(specs)
+    assert db.get_edges() and db.get_edges([]) == []
+    assert db.load_specs(["local-" + "0" * 64]) == []
+
+
 # -----------------------------------------------------------------------------
 # Spec ID resolution
 # -----------------------------------------------------------------------------

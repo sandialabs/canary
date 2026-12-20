@@ -39,8 +39,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Log(CanarySubcommand):
-    """Show the operation history, a job's output or runs, or what canary logged for a
-    session."""
+    """Show the operation history, a job's output, or what canary logged for a session."""
 
     name = "log"
     group = "results"
@@ -50,17 +49,14 @@ examples:
   canary log                       the operation history (--tail N: the last N)
   canary log -j ID                 the job's output (-e: its stderr)
   canary log -j ID --tail 50       the last 50 lines of it
-  canary log -j ID --history       every run of the job, across sessions
   canary log -s latest             what canary logged for the latest session
   canary log -j ID | grep REGEX    search the output; with several -j, lines start JOB:
 
-Piped, the output is the file's bytes: no header, no pager.  --history is a job's runs;
-canary run --history-mode is how the scheduler uses past durations, not this.
+Piped, the output is the file's bytes: no header, no pager.  A job's runs: canary info -j ID.
 """
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``-e``, ``--history``,
-        ``--tail``, ``--json``, and errors naming the replacement of each removed option."""
+        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``-e``, ``--tail``, ``--json``, and errors naming the replacement of each removed option."""
         from .options import add_removed_option
         from .scope import add_scope_arguments
 
@@ -77,14 +73,6 @@ canary run --history-mode is how the scheduler uses past durations, not this.
             default=False,
             action="store_true",
             help="With -j, show the job's stderr (when it is kept apart from stdout)",
-        )
-        parser.add_argument(
-            "--history",
-            default=False,
-            action="store_true",
-            help="With -j, show every run of the job across sessions: the session, the batch "
-            "that ran it, outcome, duration and exit code (not canary run --history-mode, "
-            "which is about scheduling)",
         )
         parser.add_argument(
             "--tail",
@@ -106,30 +94,16 @@ canary run --history-mode is how the scheduler uses past durations, not this.
         scope = scope_from_namespace(args, command="log")
         workspace = Workspace.load()
         if scope is None:
-            if args.error or args.history:
-                return usage_error("canary log: -e and --history need -j JOB")
+            if args.error:
+                return usage_error("canary log: -e needs -j JOB")
             return print_operation_history(workspace, args)
         if isinstance(scope, SessionScope):
-            if args.history:
-                return usage_error(
-                    "canary log -s SESSION --history: not applicable; --history lists a job's "
-                    "runs (canary log -j JOB --history)"
-                )
             if args.error:
                 return usage_error(
                     "canary log -s SESSION -e: not applicable; -e shows a job's stderr "
                     "(canary log -j JOB -e)"
                 )
             return print_session_log(workspace, scope.session, args)
-        if args.history:
-            if args.error:
-                return usage_error("canary log: -e and --history cannot be combined")
-            if scope.session is not None:
-                return usage_error(
-                    "canary log -j JOB -s SESSION --history: not applicable; --history lists "
-                    "the job's runs in every session"
-                )
-            return print_job_history(workspace, list(scope.jobs), args)
         return print_job_output(workspace, list(scope.jobs), args, session=scope.session)
 
 
@@ -140,7 +114,7 @@ REMOVED_OPTIONS: list[tuple[tuple[str, ...], str, int]] = [
     (("--list",), "canary location -j ID --log", 0),
     (("--events",), "canary log -s SESSION", 0),
     (("--raw",), "canary log -s SESSION --json", 0),
-    (("--stat",), "canary log -j ID --history", 0),
+    (("--stat",), "canary info -j ID", 0),
     (("--grep",), "canary log -j ID | grep REGEX", 1),
     (("--context",), "canary log -j ID | grep -C N REGEX", 1),
 ]
@@ -172,42 +146,6 @@ def print_operation_history(workspace: "Workspace", args: argparse.Namespace) ->
         print(f"No operations in {workspace.root}")
         return 0
     page_text(format_operation_history(history, workspace.root.parent, width=terminal_width()))
-    return 0
-
-
-def print_job_history(
-    workspace: "Workspace", testspecs: list[str], args: argparse.Namespace
-) -> int:
-    """``canary log -j JOB --history``: each run of each job, oldest first, with the job that
-    launched its session."""
-    from ..app.queries import job_history
-
-    histories: dict[str, list[dict[str, Any]]] = {}
-    parent = workspace.db.session_parent
-    for testspec in testspecs:
-        runs = job_history(testspec, start=workspace.root)
-        histories[testspec] = [run | {"parent": parent(run["session"])} for run in runs]
-    if getattr(args, "json", False):
-        print(json.dumps(histories, indent=2, default=str))
-        return 0
-    header = ("SESSION", "LAUNCHED BY", "OUTCOME", "DURATION", "RC", "REASON")
-    for testspec, runs in histories.items():
-        rows = [header]
-        for run in runs:
-            launcher = run["parent"]
-            reason = (run["status"]["reason"] or "").splitlines()
-            rows.append(
-                (
-                    run["session"],
-                    f"{short_id(launcher['job'])} in {launcher['session']}" if launcher else "-",
-                    run["status"]["outcome"],
-                    "-" if run["duration"] is None else f"{run['duration']:.2f}",
-                    "-" if run["exit_code"] is None else str(run["exit_code"]),
-                    reason[0] if reason else "",
-                )
-            )
-        print(f"{runs[0]['name']} ({short_id(runs[0]['id'])})" if runs else testspec)
-        print(format_table(rows, width=terminal_width(), cut=(5, 1)))
     return 0
 
 

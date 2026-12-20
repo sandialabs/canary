@@ -191,9 +191,10 @@ A job's measurements and records are under ``measurements`` and ``records``:
    $ canary query -j JOB_ID measurements.max_stress
    412.5
    $ canary query -j JOB_ID records
-   $ canary query -j JOB_ID --history
+   $ canary query -j JOB_ID -s SESSION records
 
-``--history`` shows every run of the job, oldest first.  A session has measurements
+``-s SESSION`` shows the job's run in that session; ``canary info -j JOB_ID`` lists the
+runs.  A session has measurements
 too; ``canary query -s latest measurements`` shows them.  Quote a name that contains
 dots:
 
@@ -209,8 +210,8 @@ is a job's latest result.  ``-s SESSION`` limits it to one session:
 
    $ canary status --json -rA | jq '.[] | select(.measurements.max_stress != null) | [.name, .session, .measurements.max_stress]'
 
-To compare across sessions, ``canary query -j JOB_ID --history`` shows every run of one job,
-each with its measurements and records.  Records across jobs come in one call, an object
+To compare across sessions, ``canary info -j JOB_ID`` lists every run of one job, and
+``canary query -j JOB_ID -s SESSION`` shows the measurements and records of one of them.  Records across jobs come in one call, an object
 keyed by job ID:
 
 .. code-block:: console

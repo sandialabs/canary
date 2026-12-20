@@ -56,12 +56,6 @@ def groups(cwd, *args):
     return json.loads(canary(cwd, "status", "--group", "--json", *args).stdout)
 
 
-def run_in(history, session):
-    """The run of a job in *session*, from its ``query -j JOB --history``."""
-    (run,) = [run for run in history if run["session"] == session]
-    return run
-
-
 @pytest.fixture(scope="module")
 def triage(tmp_path_factory):
     """A session with FAILED, TIMEOUT, INVALID, BLOCKED and PASS-with-traceback jobs, then a
@@ -142,8 +136,8 @@ def test_a_failed_job_records_what_its_log_held_when_it_finished(triage):
 
 def test_pass_that_logged_a_traceback_gets_a_warning_record(triage):
     def warnings(name):
-        entry = run_in(query(triage.root, "-j", name, "--history"), triage.first)
-        return [r["record"] for r in entry["records"] if r["kind"] == "warning"]
+        records = query(triage.root, "-j", name, "-s", triage.first, "records")
+        return [r["record"] for r in records if r["kind"] == "warning"]
 
     (warning,) = warnings("noisy")
     assert warning["signature"] == "ValueError: handled but noisy 42"

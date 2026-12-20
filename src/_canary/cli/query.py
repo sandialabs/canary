@@ -14,7 +14,8 @@
 PATH selects part of the record (``status.outcome``, ``measurements.flux``, ``env.HOME``).
 ``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line; with more than
 one job the output is an object keyed by each job as it was named.  Lists of jobs and
-sessions come from ``canary status --json`` and ``canary log --json``.
+sessions come from ``canary status --json`` and ``canary log --json``, and a job's runs
+from ``canary info -j JOB``.
 """
 
 import argparse
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 logger = logging.get_logger(__name__)
 
 #: The options that read something of a job other than its record; at most one is given.
-JOB_MODES = ("history", "blockers", "missing_inputs", "cache")
+JOB_MODES = ("blockers", "missing_inputs", "cache")
 
 
 @hookimpl
@@ -50,13 +51,13 @@ class Query(CanarySubcommand):
     group = "results"
     description = "Print the record of a job or a session as JSON"
     epilog = (
-        "Lists of jobs and sessions: canary status --json, canary log --json\n\n"
+        "Lists of jobs and sessions: canary status --json, canary log --json\n"
+        "A job's runs: canary info -j JOB --json\n\n"
         "Examples:\n\n"
         "[pad]canary query -j abc1234\n\n"
         "[pad]canary query -j abc1234 status.outcome\n\n"
         "[pad]canary query -j abc1234 measurements --list\n\n"
         "[pad]canary query -j abc1234 env.CUDA_VISIBLE_DEVICES\n\n"
-        "[pad]canary query -j abc1234 --history\n\n"
         "[pad]canary query -j abc1234 -s 2026-11-11T16-21-16 measurements\n\n"
         "[pad]canary query -j abc1234 --blockers --recursive\n\n"
         "[pad]canary query -s latest summary.outcomes\n\n"
@@ -91,12 +92,6 @@ class Query(CanarySubcommand):
         )
         parser.add_argument("--clean", action="store_true", help="Strip __type__ wrappers")
         parser.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-        parser.add_argument(
-            "--history",
-            action="store_true",
-            help="With -j: every run of the job, oldest first, each with its session, status, "
-            "timings, measurements and records",
-        )
         parser.add_argument(
             "--blockers",
             action="store_true",
@@ -223,16 +218,11 @@ def job_value(
     of its run in that session.  With *warn*, a note on stderr says when the job ran in more
     than one session."""
     from ..app import query_helpers as qh
-    from ..app.queries import job_history
 
     if args.blockers:
         return qh.job_blockers(workspace, job, recursive=args.recursive, signatures=args.signatures)
     if args.missing_inputs:
         return qh.missing_inputs(workspace, qh.job_row(workspace, job, session))
-    if args.history:
-        if history := job_history(job):
-            return select(history, args)
-        raise LookupError("no run history")
     if args.cache:
         cache_path = qh.find_cache_path(workspace.find_job(job))
         if cache_path is None:
@@ -289,5 +279,5 @@ def warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
         return
     sys.stderr.write(
         f"note: job {job.short_id} ran in {len(sessions)} sessions; this is the latest "
-        f"({sessions[-1]}).  --history lists every run.\n"
+        f"({sessions[-1]}).  canary info -j {job.short_id} lists every run.\n"
     )

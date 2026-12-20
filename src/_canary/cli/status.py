@@ -23,6 +23,7 @@ from .base import CanarySubcommand
 if TYPE_CHECKING:
     from rich.table import Table
 
+    from ..workspace.workspace import Workspace
     from .argparsing import Parser
 
 logger = logging.get_logger(__name__)
@@ -138,22 +139,14 @@ class Status(CanarySubcommand):
             default=False,
             help="Show only failed/not-pass jobs (always uses the failures filter, even for small runs)",
         )
-        parser.add_argument(
-            "--meta",
-            action="store_true",
-            default=False,
-            help="Show the jobs canary made to run others (HPC batches) in place of the "
-            "jobs they ran",
-        )
         from .scope import add_scope_arguments
 
         add_scope_arguments(
             parser,
-            job_help="Show the result history of JOB (an ID prefix or a name); repeatable; "
-            "- reads IDs from stdin, one per line",
-            session_help="With -j, show the jobs' results in SESSION only; alone, show the "
-            'results of SESSION (a name, a unique prefix, or "latest") instead of each '
-            "job's latest",
+            job_help="Show the status of JOB (an ID prefix, every job it begins, or a name); "
+            "repeatable; - reads IDs from stdin, one per line",
+            session_help="Show the status of the jobs in SESSION instead of each job's latest "
+            '(a name, a unique prefix, or "latest"); with -j, of their runs there',
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
@@ -179,27 +172,23 @@ class Status(CanarySubcommand):
         from .scope import scope_from_namespace
 
         scope = scope_from_namespace(args, command="status")
-        if isinstance(scope, JobScope):
-            self.print_spec_status_history(list(scope.jobs), args, session=scope.session)
-            return 0
         workspace = Workspace.load()
         db = workspace.db
-        if isinstance(scope, SessionScope):
-            if args.meta:
-                raise ValueError("canary status -s SESSION --meta: not applicable")
-            session = resolve_session(workspace, scope.session)
-            found = {row["id"]: row for row in db.get_results_for_session(session)}
+        if isinstance(scope, (JobScope, SessionScope)):
+            if isinstance(scope, JobScope):
+                found = job_rows(workspace, list(scope.jobs), scope.session)
+            else:
+                session = resolve_session(workspace, scope.session)
+                found = {row["id"]: row for row in db.get_results_for_session(session)}
             if getattr(args, "output_json", False):
                 self.print_json(attach_options(db, found), args)
                 return 0
             results = attach_hosts(db, attach_options(db, found))
         elif getattr(args, "output_json", False):
-            self.print_json(attach_options(db, db.get_results(meta=args.meta)), args)
+            self.print_json(attach_options(db, db.get_results()), args)
             return 0
         else:
-            results = attach_hosts(
-                db, attach_options(db, db.get_results(summary=True, meta=args.meta))
-            )
+            results = attach_hosts(db, attach_options(db, db.get_results(summary=True)))
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)
@@ -318,62 +307,35 @@ class Status(CanarySubcommand):
             table.add_row(*r)
         return table
 
-    def print_spec_status_history(
-        self, ids: list[str], args: "argparse.Namespace", *, session: str | None = None
-    ) -> None:
-        """Print the history of results across sessions of each job *ids* names (an id
-        prefix or a name, as for ``canary log -j``), or with *session* only its result
-        there."""
-        from rich import box
-        from rich.console import Console
-        from rich.table import Table
 
-        from ..workspace.workspace import Workspace
+def job_rows(
+    workspace: "Workspace", ids: list[str], session: str | None
+) -> dict[str, dict[str, Any]]:
+    """The latest result of each job *ids* names, or with *session* its result there.  An ID
+    prefix names every job it begins (``canary status -j slurm``: every Slurm batch), and
+    otherwise a name names one job.
 
-        columns = {
-            "Name": "name",
-            "ID": "id",
-            "Session": "session",
-            "Exit Code": "returncode",
-            "Duration": "duration",
-            "Status": "status_name",
-            "Details": "status_reason",
-        }
-        table = Table(expand=False, box=box.SQUARE)
-        for col in columns:
-            table.add_column(col)
-        from ..app.query_helpers import resolve_job_id
-        from ..app.scope import resolve_session
+    Raises:
+        ValueError: If an item names no job, or a job has no result (in *session*).
+    """
+    from ..app.query_helpers import resolve_job_id
+    from ..app.scope import resolve_session
 
-        workspace = Workspace.load()
-        db = workspace.db
-        only = resolve_session(workspace, session) if session is not None else None
-        for arg in ids:
-            # Every job an id prefix matches (``canary status -j slurm``: every Slurm batch),
-            # else the job a name names.
-            results = db.get_result_history(arg) or db.get_result_history(
-                resolve_job_id(workspace, arg)
-            )
-            if only is not None:
-                results = [entry for entry in results if entry["session"] == only]
-                if not results:
-                    raise ValueError(f"job {arg!r} has no result in session {only!r}")
-            results.sort(key=lambda entry: (entry["spec_name"], entry["session"]))
-            rows: list[tuple[dict[str, Any], str]] = []
-            for entry in results:
-                rows.append((entry, ""))
-                if entry["meta"]:
-                    launched = db.get_launched_results(entry["session"], entry["id"])
-                    rows.extend((r, "  ") for r in sorted(launched, key=lambda r: r["spec_name"]))
-            options = db.spec_options([entry["id"] for entry, _ in rows])
-            for entry, indent in rows:
-                entry = {**entry, "options": options.get(entry["id"])}
-                cells = [
-                    get_attribute(entry, key, full_ids=args.full_ids) for key in columns.values()
-                ]
-                table.add_row(indent + cells[0], *cells[1:])
-        console = Console()
-        console.print(table)
+    db = workspace.db
+    only = resolve_session(workspace, session) if session is not None else None
+    found: dict[str, dict[str, Any]] = {}
+    for arg in ids:
+        spec_ids = sorted({row["id"] for row in db.get_result_history(arg)})
+        for spec_id in spec_ids or [resolve_job_id(workspace, arg)]:
+            if only is None:
+                row = db.get_results(ids=[spec_id]).get(spec_id)
+            else:
+                row = db.get_result(spec_id, only)
+            if row is None:
+                where = "" if only is None else f" in session {only}"
+                raise ValueError(f"job {short_id(spec_id)} has no result{where}")
+            found[spec_id] = row
+    return found
 
 
 def _shown_statuses(args: "argparse.Namespace", total: int) -> str:

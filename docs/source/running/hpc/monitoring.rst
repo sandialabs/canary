@@ -29,9 +29,9 @@ batch; name the batch, or its backend, to see it:
 
 ``canary status -j BACKEND`` lists every batch of that backend in the workspace, each run of
 it with the jobs that run started beneath it.  The ``shell`` backend's name is ``local``.
-Name one batch (``canary status -j local-3f2a91c``) to see only its runs.  ``canary status
---meta`` lists the latest run of every batch, of any backend, in place of the jobs; the
-summary line then counts batches.
+Name one batch (``canary status -j local-3f2a91c``) to see only its runs.  To see the
+batches of one session, with the jobs each ran beneath it, use ``canary info -s SESSION``
+(``latest`` names the most recent session).
 
 Examining one batch
 -------------------
@@ -54,7 +54,7 @@ Reading a batch's log
 ``canary log -j BATCH_ID`` prints the batch's output, ``canary-out.txt`` in the batch's
 directory: the output of the Canary process that ran inside the batch.  It names each job
 as it is submitted, started, and finished, with the result and duration, and ends with a
-progress line.  ``canary log -j BATCH_ID --history`` lists each run of the batch, and
+progress line.  ``canary info -j BATCH_ID`` lists each run of the batch, and
 ``canary log -s SESSION``, for the session the batch launched, prints what its canary logged.
 The output of an individual job is in the job's own log; read it with ``canary log -j`` as
 after a local run (see :doc:`/start/tutorial/results`).
@@ -72,7 +72,7 @@ Start from the jobs, then work toward the scheduler:
    before it submitted the batch.
    ``Did not complete: the scheduler ended the allocation at its time limit`` means the
    batch hit its wall limit.  Both are covered in :doc:`/running/hpc/timeouts`.
-4. For anything else, find the job's batch with ``canary log -j JOB --history``, which names
+4. For anything else, find the job's batch with ``canary info -j JOB``, which names
    the batch each run of the job ran in, then read ``canary log -j BATCH_ID`` and
    ``canary query -j BATCH_ID measurements.batch``.
 5. If the batch never started, check the scheduler's own tools with the scheduler job ID

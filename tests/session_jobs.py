@@ -100,11 +100,26 @@ def test_a_job_that_runs_others_is_shown_as_their_runs(tmpdir):
             cp = status("--json", "-rA", "-s", session, stdout=subprocess.PIPE)
             assert sorted(row["name"] for row in json.loads(cp.stdout)) == ["bad", "good"]
 
+        info = CanaryCommand("info", in_process=True)
+        cp = info("-j", "good", "--json", stdout=subprocess.PIPE)
+        (run,) = json.loads(cp.stdout)["runs"]
+        assert run["session"] == child and run["launched_by"] == {"id": "all", "session": root}
+        assert run["outcome"] == "SUCCESS"
+        # The root session's tree: the job "all", with the jobs it ran under it.
+        cp = info("-s", root, "--json", stdout=subprocess.PIPE)
+        (all_,) = json.loads(cp.stdout)["jobs"]
+        assert all_["id"] == "all"
+        assert sorted((j["name"], j["session"]) for j in all_["jobs"]) == [
+            ("bad", child),
+            ("good", child),
+        ]
+        cp = info("-s", root, stdout=subprocess.PIPE)
+        lines = cp.stdout.decode().splitlines()
+        (row,) = [i for i, line in enumerate(lines) if line.startswith("all ")]
+        assert [line.split()[1] for line in lines[row + 1 :]] == ["bad", "good"]
+        assert all(line.startswith("  ") for line in lines[row + 1 :])
+
         log = CanaryCommand("log", in_process=True)
-        cp = log("-j", "good", "--history", "--json", stdout=subprocess.PIPE)
-        ((run,),) = json.loads(cp.stdout).values()
-        assert run["session"] == child and run["parent"]["job"] == "all"
-        assert run["status"]["outcome"] == "SUCCESS"
 
         cp = log("--json", stdout=subprocess.PIPE)
         (run,) = [entry for entry in json.loads(cp.stdout) if entry["sessions"]]

@@ -42,9 +42,6 @@ one job the output is an object keyed by each job as you named it:
 
 Options that read something of a job other than its record (give at most one):
 
-``--history``
-   Show every run of the job, from every session, oldest first, each with its session,
-   status, timings, measurements, and records.
 ``--blockers``
    Explain which failed dependencies kept the job from running.  ``--recursive`` includes
    transitive upstream dependencies and ``--signatures`` adds the grouped root failure
@@ -76,6 +73,25 @@ the job looked then:
 
    canary query -j JOB_ID -s SESSION status
 
+Sessions and runs
+-----------------
+
+``canary info`` prints the tree that ``canary query`` shows one record at a time.
+``canary info -s SESSION`` shows the session (its state, times, command and outcome
+counts) and a table of the jobs that ran in it.  A job that ran other jobs in sessions of
+its own, such as an HPC batch, is listed with those jobs indented beneath it.
+``canary info -j JOB`` shows the job's definition (file, keywords, parameters, timeout,
+dependencies) and one row per run: the session, the batch that launched it, the outcome,
+the duration, the exit code and the reason.  ``-j`` is repeatable and ``-j -`` reads IDs
+from stdin; ``-j JOB -s SESSION`` shows only the run in that session.  ``--json`` prints
+the same as JSON.
+
+.. code-block:: console
+
+   canary info -s latest
+   canary info -j JOB_ID
+   canary info -j JOB_ID --json | jq '.runs[] | [.session, .outcome]'
+
 Lists and filters
 -----------------
 
@@ -83,7 +99,7 @@ Lists and filters
 and filter their JSON with ``jq`` or a short script.
 
 A row per job comes from ``canary status --json -rA`` (every result; ``-s SESSION``
-limits it to one session, ``--failed`` to the failures, ``--meta`` to batches).  Job IDs
+limits it to one session, or ``--failed`` to the failures).  Job IDs
 are shortened to seven characters unless you add ``--full-ids``.
 
 .. code-block:: console
@@ -112,8 +128,8 @@ every job in the latest results as one object keyed by ID:
    canary status --json -rA --full-ids | jq -r '.[].id' | canary query -j - records
 
 Measurements of many jobs are already in the ``measurements`` field of the
-``canary status --json`` rows.  The runs of one job across sessions, with their
-measurements and records, are ``canary query -j JOB_ID --history``.  To read the logs of
+``canary status --json`` rows.  The runs of one job across sessions are ``canary info -j JOB_ID``; one run's
+measurements and records are ``canary query -j JOB_ID -s SESSION``.  To read the logs of
 the failed jobs, see :doc:`/results/logs`.
 
 .. _moving-a-workspace:

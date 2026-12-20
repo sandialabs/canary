@@ -314,10 +314,9 @@
         "-s SESSION": "A session name, a unique prefix, or \"latest\".  With -j, the jobs' runs in that session (an error for a job that did not run there); alone, the session itself."
       },
       "job": {
-        "summary": "The job's latest run, or with -s SESSION its run there: its testcase.lock, with measurements by name.  Without -s, a note on stderr says when the job ran in more than one session.",
+        "summary": "The job's latest run, or with -s SESSION its run there: its testcase.lock, with measurements by name.  Without -s, a note on stderr says when the job ran in more than one session.  A job's runs, one line each, are canary info -j JOB.",
         "flags": {
           "PATH": "Dot-notation path into the record (default: the whole record).  'env' or 'env.KEY' reads the job's env.json.",
-          "--history": "Every run of the job across sessions, oldest first, each with its session, exit_code, status, timings, measurements and records.  Runs across code rebuilds may not be the same computation.  Not with -s.",
           "--blockers": "Which dependency failures kept the job from running; --recursive adds transitive upstreams, --signatures their grouped failure signatures.  Not with -s.",
           "--cache": "The job's timing cache entry (runtime history).  Not with -s.",
           "--missing-inputs": "The job's staged inputs whose source is missing now.",
@@ -338,7 +337,6 @@
           "canary query -j abc1234 measurements --list",
           "canary query -j abc1234 env.CUDA_VISIBLE_DEVICES",
           "canary query -j abc1234 -s 2026-11-11T16-21-16 measurements",
-          "canary query -j abc1234 --history",
           "canary query -j abc1234 --blockers --recursive --signatures",
           "canary query -j abc1234 --cache",
           "canary status --json --failed | jq -r '.[].id' | canary query -j - status.reason"
@@ -362,8 +360,8 @@
       },
       "lists": {
         "jobs": {
-          "command": "canary status --json -rA [--full-ids] [-s SESSION] [--meta]",
-          "summary": "One row per job: the latest run of each, or with -s that session's.  -r selects outcomes (A for all) and --failed only the jobs that did not pass; ids are 7 characters unless --full-ids.  Batches are listed with --meta.",
+          "command": "canary status --json -rA [--full-ids] [-s SESSION]",
+          "summary": "One row per job: the latest run of each, or with -s that session's.  -r selects outcomes (A for all) and --failed only the jobs that did not pass; ids are 7 characters unless --full-ids.  A session's batches, with the jobs each ran: canary info -s SESSION.",
           "output_fields": [
             "id",
             "name",
@@ -726,7 +724,7 @@
         ]
       },
       "log": {
-        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr) from its latest run, or with -s SESSION from its run there, --tail N its last N lines; --history every run of the job across sessions (session, the batch that ran it, outcome, duration, exit code). -s SESSION (or latest) alone: what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed.",
+        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr) from its latest run, or with -s SESSION from its run there, --tail N its last N lines. -s SESSION (or latest) alone: what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed; a job's runs are canary info -j JOB.",
         "typical": [
           "canary log",
           "canary log --tail 5 --json",
@@ -735,7 +733,6 @@
           "canary log -j JOBID -s SESSION",
           "canary log -j JOBID | grep REGEX",
           "canary log -j JOB1 -j JOB2 | grep REGEX",
-          "canary log -j JOBID --history",
           "canary log -s latest --tail 50",
           "canary log -s SESSION --json"
         ]
@@ -755,7 +752,7 @@
         "typical": [
           "canary query -j JOBID",
           "canary query -j JOBID status.outcome",
-          "canary query -j JOBID --history",
+          "canary query -j JOBID -s SESSION records",
           "canary query -s latest summary.outcomes"
         ]
       },
@@ -776,7 +773,7 @@
         ]
       },
       "status": {
-        "purpose": "Print test result summary. Use --json for machine-readable output. Always prints a one-line summary. Auto-expands to full table for small runs (\u226420 jobs). Use --all to force full table; --failed for failures-only. -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable) shows the job's results across sessions, and with -s SESSION only its result there.",
+        "purpose": "Print test result summary. Use --json for machine-readable output. Always prints a one-line summary. Auto-expands to full table for small runs (\u226420 jobs). Use --all to force full table; --failed for failures-only. -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable; an ID prefix names every job it begins) shows the job's latest result, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
         "typical": [
           "canary status",
           "canary status --all",
@@ -830,11 +827,16 @@
         }
       },
       "info": {
-        "purpose": "Print workspace overview. Use --json for machine-readable output.",
+        "purpose": "Without -j, -s or -t, the workspace: root, version, specs, test roots, sessions, tags.  -t TAG: the tag and its specs.  -s SESSION (or latest): the session (state, start and finish, command, outcome counts) and its jobs, a job that ran others in sessions of its own (an HPC batch) with those jobs under it.  -j JOB (repeatable; - reads IDs from stdin): the job (file, keywords, parameters, timeout, dependencies) and each of its runs (session, the job that launched it, outcome, duration, exit code), a batch's runs with its jobs under them; with -s SESSION only its run there.  --json prints the same as JSON.",
         "typical": [
           "canary info",
           "canary info --json",
-          "canary info -t TAGNAME --json"
+          "canary info -t TAGNAME --json",
+          "canary info -s latest",
+          "canary info -s SESSION --json",
+          "canary info -j JOBID",
+          "canary info -j JOBID --json",
+          "canary info -j JOBID -s SESSION"
         ]
       },
       "fetch": {

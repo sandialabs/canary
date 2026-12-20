@@ -44,6 +44,9 @@ Running ``canary info`` now reports the tests and the tag:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic", "cwd": "examples"}]
    :script: [{"args": "canary info", "cwd": "examples"}]
 
+``canary info -s SESSION`` shows one session and the jobs that ran in it, and
+``canary info -j JOB`` shows a job and each of its runs (see :doc:`/results/query`).
+
 Running tests
 -------------
 

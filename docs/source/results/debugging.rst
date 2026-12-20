@@ -60,7 +60,7 @@ upstream jobs are responsible:
 
    canary query -j BLOCKED_JOB_ID --blockers
 
-``canary describe JOB_ID`` prints the job and its dependencies.  Debug the upstream
+``canary info -j JOB_ID`` prints the job, its dependencies and each of its runs.  Debug the upstream
 job, then rerun; the blocked jobs run after it passes:
 
 .. code-block:: console

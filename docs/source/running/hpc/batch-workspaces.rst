@@ -41,7 +41,7 @@ the batch's job names it in its ``hpc`` attribute, ``child_session``.
 
 The session you started lists the batches as its jobs while they run.  ``canary status``,
 the summary, reporters and the exit code show the jobs the batches ran in their place, and
-so does ``session.lock`` once the session ends.  ``canary log -j JOB --history`` shows each run of
+so does ``session.lock`` once the session ends.  ``canary info -j JOB`` shows each run of
 a job and the batch that ran it.
 
 The batch record

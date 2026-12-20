@@ -17,6 +17,8 @@ from .add import SelectionFilters
 from .add import add
 from .find import FindOptions
 from .find import find
+from .info import job_info
+from .info import session_info
 from .lifecycle import BootstrapOptions
 from .lifecycle import Context
 from .lifecycle import bootstrap
@@ -74,7 +76,9 @@ __all__ = [
     "rename_selection",
     "list_jobs",
     "job_history",
+    "job_info",
     "job_log",
+    "session_info",
     "workspace_summary",
     "JobRecord",
     "WorkspaceSummary",

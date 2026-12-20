@@ -60,12 +60,6 @@
       "schema": 2,
       "transcript": "$ canary describe parameterize/parameterize1.pyt\n--- parameterize1 ------------\nFile: /home/user/examples/parameterize/parameterize1.pyt\nKeywords: parameterize\n2 test specs using on_options=:\n\u251c\u2500\u2500 parameterize1.a=1\n\u2514\u2500\u2500 parameterize1.a=4"
     },
-    "1c34cf9379e9b33262b1417f5277f14eef02f3a2944814a767b579ca6ea57d1d": {
-      "docname": "start/tutorial/analysis",
-      "execution_model": "temp-shell-json-v3",
-      "schema": 2,
-      "transcript": "$ canary runhook canary_runtest_finish\n[info] Selecting test jobs based on runtime environment\n[info] Running hook canary_runtest_finish on ./rod.n=10\n[info] Running hook canary_runtest_finish on ./rod.n=20\n[info] Running hook canary_runtest_finish on ./rod.n=40\n[info] Ran hook canary_runtest_finish for 3 job(s)\n\n$ canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 --history | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, runs in json.load(sys.stdin).items() for run in runs for r in run['records'] if r['kind'] == 'note']\"\nrod.n=10 fail error 2.63e-03\nrod.n=10 fail error 2.63e-03\nrod.n=20 pass error 6.55e-04\nrod.n=20 fail error 6.55e-04\nrod.n=40 pass error 1.64e-04\nrod.n=40 pass error 1.64e-04"
-    },
     "20d668ffadd6e435bafc059e983f471d8ed690cd8f12514c0bf05d705f3bdba7": {
       "docname": "writing/dependencies",
       "execution_model": "temp-shell-json-v3",
@@ -149,6 +143,12 @@
       "execution_model": "temp-shell-json-v3",
       "schema": 2,
       "transcript": "$ canary query -j fail status\n{\n  \"category\": \"FAIL\",\n  \"outcome\": \"FAILED\",\n  \"reason\": \"This test fails by raising canary.TestFailed\",\n  \"code\": 65,\n  \"__type__\": \"_canary.core.status::Status\"\n}"
+    },
+    "37de3b349e28536e438c4ec3f7e1daf6b371332e4cecd8e6193a28b7aff4a15b": {
+      "docname": "start/tutorial/analysis",
+      "execution_model": "temp-shell-json-v3",
+      "schema": 2,
+      "transcript": "$ canary runhook canary_runtest_finish\n[info] Selecting test jobs based on runtime environment\n[info] Running hook canary_runtest_finish on ./rod.n=10\n[info] Running hook canary_runtest_finish on ./rod.n=20\n[info] Running hook canary_runtest_finish on ./rod.n=40\n[info] Ran hook canary_runtest_finish for 3 job(s)\n\n$ canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 records | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, recs in json.load(sys.stdin).items() for r in recs if r['kind'] == 'note']\"\nrod.n=10 fail error 2.63e-03\nrod.n=10 fail error 2.63e-03\nrod.n=20 pass error 6.55e-04\nrod.n=20 fail error 6.55e-04\nrod.n=40 pass error 1.64e-04\nrod.n=40 pass error 1.64e-04"
     },
     "393f8336427d0600316db3510adc2bb3becfa1553900dbce469fc549e6f47334": {
       "docname": "integrations/cdash/reporting",

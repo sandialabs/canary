@@ -2,20 +2,40 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Implements the ``canary info`` subcommand for printing workspace or tag summary information."""
+"""canary info: the workspace, a tag, a session or a job.
+
+.. code-block:: text
+
+   canary info                   The workspace: its root, specs, test roots, sessions, tags
+   canary info -t TAG            The tag and the specs in it
+   canary info -s SESSION        The session and the tree of its jobs: a job that ran others
+                                 in sessions of its own (an HPC batch) has them under it
+   canary info -j JOB            The job (its file, keywords, parameters, timeout and
+                                 dependencies) and each of its runs, with the job that
+                                 launched it; a batch's runs have its jobs under them
+   canary info -j JOB -s S       The job and its run in session S
+
+``--json`` prints the same as JSON.
+"""
 
 import argparse
 import io
 import json
 import sys
 from typing import TYPE_CHECKING
+from typing import Any
 
+from ..core.jobspec import short_id
 from ..plugins.hookspec import hookimpl
+from ..util import logging
 from ..util import yaml_helper as yaml
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
+    from ..workspace.workspace import Workspace
     from .argparsing import Parser
+
+logger = logging.get_logger(__name__)
 
 
 @hookimpl
@@ -24,36 +44,70 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Info(CanarySubcommand):
-    """Print a summary of the current workspace or of a named tag, with optional JSON output."""
+    """Print the workspace, a tag (``-t``), a session (``-s``) or a job (``-j``)."""
 
     name = "info"
     group = "results"
-    description = "Print information about test session"
+    description = "Show the workspace, a tag, a session and its jobs, or a job and its runs"
+    epilog = (
+        "Examples:\n\n"
+        "[pad]canary info\n\n"
+        "[pad]canary info -s latest\n\n"
+        "[pad]canary info -j abc1234\n\n"
+        "[pad]canary info -j abc1234 -s 2026-11-11T16-21-16 --json"
+    )
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register ``-t/--tag`` and ``--json`` arguments."""
-        parser.add_argument("-t", "--tag", help="Show information about this tag")
+        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``-t/--tag`` and
+        ``--json``."""
+        from .scope import add_scope_arguments
+
+        add_scope_arguments(
+            parser,
+            job_help="Show JOB (an ID prefix or a name) and its runs; repeatable; - reads IDs "
+            "from stdin, one per line",
+            session_help="With -j, the jobs' runs in SESSION only; alone, SESSION and the tree "
+            'of its jobs (a name, a unique prefix, or "latest")',
+            positional=False,
+        )
+        parser.add_argument("-t", "--tag", help="Show the tag TAG and the specs in it")
         parser.add_argument(
             "--json",
             dest="output_json",
             action="store_true",
             default=False,
-            help="Emit workspace information as JSON",
+            help="Print the same as JSON",
         )
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Dispatch to tag or workspace info printing (plain or JSON) and return 0."""
-        if args.tag:
-            if args.output_json:
-                self.print_tag_info_json(args.tag)
-            else:
-                self.print_tag_info(args.tag)
-        else:
-            if args.output_json:
+        """Print what *args* names and return the exit code."""
+        from ..app.scope import JobScope
+        from ..workspace.workspace import Workspace
+        from .scope import scope_from_namespace
+
+        try:
+            scope = scope_from_namespace(args, command="info")
+        except ValueError as e:
+            logger.error(str(e))
+            return 2
+        if scope is not None and args.tag:
+            logger.error("canary info: -t TAG cannot be combined with -j or -s")
+            return 2
+        if scope is None:
+            if args.tag:
+                if args.output_json:
+                    self.print_tag_info_json(args.tag)
+                else:
+                    self.print_tag_info(args.tag)
+            elif args.output_json:
                 self.print_workspace_info_json()
             else:
                 self.print_workspace_info()
-        return 0
+            return 0
+        workspace = Workspace.load()
+        if isinstance(scope, JobScope):
+            return print_jobs(workspace, list(scope.jobs), scope.session, json_=args.output_json)
+        return print_session(workspace, scope.session, json_=args.output_json)
 
     def print_tag_info_json(self, tag: str) -> None:
         """Emit JSON with spec count, creation date, and metadata for *tag* to stdout."""
@@ -132,3 +186,124 @@ class Info(CanarySubcommand):
         table.add_row("Latest", info["latest_session"])
         table.add_row("Tags", ", ".join(info["tags"]))
         rich.print(table)
+
+
+def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
+    """``canary info -s SESSION``: the session, then a row for each of its jobs, the jobs a
+    batch ran indented under it."""
+    from ..app.info import session_info
+
+    try:
+        info = session_info(workspace, session)
+    except (LookupError, ValueError, FileNotFoundError) as e:
+        sys.stderr.write(f"canary info: {e.args[0] if e.args else e}\n")
+        return 1
+    if json_:
+        print(json.dumps(info, indent=2, default=str))
+        return 0
+    from .log import format_command
+
+    fields = [("Session", info["name"])]
+    if parent := info["parent"]:
+        fields.append(("Launched by", f"{short_id(parent['job'])} in {parent['session']}"))
+    state = info["state"] + ("" if info["returncode"] is None else f", rc {info['returncode']}")
+    fields.append(("State", state))
+    fields.append(("Started", when(info["started_on"])))
+    fields.append(("Finished", when(info["finished_on"])))
+    root = info["root_at_creation"]
+    fields.append(("Command", format_command(info["argv"] or [], root, str(workspace.root.parent))))
+    if info["error"]:
+        fields.append(("Error", str(info["error"]).splitlines()[0]))
+    outcomes = ", ".join(f"{n} {outcome}" for outcome, n in sorted(info["outcomes"].items()))
+    fields.append(("Jobs", f"{info['job_count']}" + (f": {outcomes}" if outcomes else "")))
+    print_fields(fields)
+    if not info["jobs"]:
+        return 0
+    rows = [("ID", "NAME", "OUTCOME", "DURATION", "RC", "REASON")]
+    for job in info["jobs"]:
+        rows.append(run_cells(job, short_id(job["id"]), job["name"]))
+        for child in job.get("jobs", []):
+            rows.append(run_cells(child, "  " + short_id(child["id"]), child["name"]))
+    print()
+    print_table(rows)
+    return 0
+
+
+def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, json_: bool) -> int:
+    """``canary info -j JOB``: each job, then a row for each of its runs (with *session*,
+    its run there), the jobs a batch's run ran indented under it."""
+    from ..app.info import job_info
+
+    found: dict[str, dict[str, Any]] = {}
+    rc = 0
+    for job in jobs:
+        try:
+            found[job] = job_info(workspace, job, session)
+        except (LookupError, ValueError, FileNotFoundError) as e:
+            text = str(e.args[0] if e.args else e)
+            sys.stderr.write(f"canary info: {text if job in text else f'{job}: {text}'}\n")
+            rc = 1
+    if json_:
+        if found:
+            value = found if len(jobs) > 1 else next(iter(found.values()))
+            print(json.dumps(value, indent=2, default=str))
+        return rc
+    for i, info in enumerate(found.values()):
+        if i:
+            print()
+        print(f"{info['name']} ({short_id(info['id'])})")
+        parameters = ", ".join(f"{k}={v}" for k, v in info["parameters"].items())
+        deps = ", ".join(f"{d['name']} ({short_id(d['id'])})" for d in info["dependencies"])
+        print_fields(
+            [
+                ("File", info["file"]),
+                ("Keywords", ", ".join(info["keywords"]) or "-"),
+                ("Parameters", parameters or "-"),
+                ("Timeout", "-" if info["timeout"] is None else f"{info['timeout']:g}"),
+                ("Depends on", deps or "-"),
+            ]
+        )
+        print()
+        rows = [("SESSION", "LAUNCHED BY", "OUTCOME", "DURATION", "RC", "REASON")]
+        for run in info["runs"]:
+            launcher = run["launched_by"]
+            by = f"{short_id(launcher['id'])} in {launcher['session']}" if launcher else "-"
+            rows.append(run_cells(run, run["session"], by))
+            for child in run.get("jobs", []):
+                name = f"  {child['name']} ({short_id(child['id'])})"
+                rows.append(run_cells(child, name, child["session"]))
+        print_table(rows)
+    return rc
+
+
+def run_cells(run: dict[str, Any], first: str, second: str) -> tuple[str, ...]:
+    """A table row of *run*: *first* and *second*, then its outcome, duration, exit code and
+    the first line of its reason."""
+    reason = (run["reason"] or "").splitlines()
+    duration = run["duration"]
+    return (
+        first,
+        second,
+        run["outcome"],
+        "-" if duration is None or duration < 0 else f"{duration:.2f}",
+        "-" if run["exit_code"] is None else str(run["exit_code"]),
+        reason[0] if reason else "",
+    )
+
+
+def print_fields(fields: list[tuple[str, str]]) -> None:
+    width = max(len(name) for name, _ in fields)
+    for name, value in fields:
+        print(f"{name:<{width}}  {value}")
+
+
+def print_table(rows: list[tuple[str, ...]]) -> None:
+    from .log import format_table
+    from .log import terminal_width
+
+    print(format_table(rows, width=terminal_width(), cut=(5, 1)))
+
+
+def when(stamp: str | None) -> str:
+    """An ISO time *stamp* to the second, or ``-``."""
+    return stamp.replace("T", " ")[:19] if stamp else "-"
