@@ -72,6 +72,4 @@ Not yet in place
 
 * Tokens (for an HTTP binding) and per-workspace restrictions.
 * A check that refuses to start when others can write the test tree.
-* ``/canary/query/db`` accepts only a single ``SELECT``, but does not yet run on a
-  read-only, sandboxed connection.
 * Caller-supplied text in the server's log is not yet escaped.

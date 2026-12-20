@@ -22,9 +22,10 @@
       "id": "Not a key: the file name is the id (^(?:[a-z][A-Za-z0-9-]*~)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$). A caller who is not an admin must start it with their namespace u<uid>~ (403 in rejected/ otherwise; carl adds it). user is the file's owner (see behavior.access); times are the server's."
     },
     "routes": {
-      "work": "/canary/run, /canary/hpc/run, /canary/add, /canary/select, /canary/selection/{delete,rename}, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
-      "read": "/canary/status, /canary/query/{sessions,session,jobs,job,failures,db}, /canary/help, /canary/schema: concurrently (server:read_workers), limited to server:read_timeout s",
-      "control": "/requests/{id} (a read: the result, or status.json while unfinished), /requests/{id}/cancel and /server/stop: the first two for the request's owner or an admin, stop for an admin; cancel and stop answer at once and are POST only"
+      "work": "/canary/run, /canary/hpc/run, /canary/add, /canary/tag, /canary/annotate, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
+      "read": "/canary/status, /canary/info, /canary/log, /canary/location, /canary/query, /canary/learn/*, /canary/help, /canary/schema: concurrently (server:read_workers), limited to server:read_timeout s",
+      "control": "/requests/{id} (a read: the result, or status.json while unfinished), /requests/{id}/cancel and /server/stop: the first two for the request's owner or an admin, stop for an admin; cancel and stop answer at once and are POST only",
+      "scope": "One route per command, its body the command's long options. A route that names jobs or a session takes job (a list: -j; an ID prefix, a name or a glob pattern) and session (-s: a name, a unique prefix or latest); several jobs answer as an object keyed by each job as named."
     },
     "files": {
       "server.json": "public: version, state, started, heartbeat, beat, canary_version, build (a hash of canary's source files: changes with any edit), running, queued. Alive if beat changes between reads (clocks are never compared).",
@@ -36,7 +37,7 @@
     "behavior": {
       "environment": "Work runs in the server's environment as of `canary server start`; only the envelope's env is added.",
       "workspace_targeting": "Every request works on the server's workspace: run with only=failed and no pathspec reruns its failures; job ids are its jobs.",
-      "protected": "canary rm and canary run -w are refused while the workspace is in use (a server, or any canary run/add/select/rebaseline, holds a shared flock on .canary/run/in-use; it is released when the holder exits, even by SIGKILL). If the workspace disappears the server exits.",
+      "protected": "canary rm and canary run -w are refused while the workspace is in use (a server, or any canary run/add/tag/rebaseline, holds a shared flock on .canary/run/in-use; it is released when the holder exits, even by SIGKILL). If the workspace disappears the server exits.",
       "recovery": "On restart, work a dead server was running ends failed; queued work and inbox files dropped while it was down run in order.",
       "retention": "At start, finished requests and rejected/ entries older than server:retain_days (7) are removed.",
       "allowed_roots": "Paths in a request body (pathspec, roots, from_root, rebaseline targets) must resolve inside the workspace or under server:allowed_roots (name -> path), else 403. Results show the absolute record paths (file_root, exec_dir) relative to the workspace, as name:path under an allowed root, or as \u2026/name; file_path and exec_path are relative and shown as they are.",
@@ -49,7 +50,7 @@
       "principals": "server:principals maps a user name, uid or @group to scopes: read (read routes), work (work routes; includes read), admin (everything: stop the server, read or cancel anyone's request). No scope: 401 and the file goes to rejected/. Missing the route's scope: 403. Non-server callers name ids u<uid>~ID (carl adds it); routes show or cancel a request only to its owner or an admin.",
       "modes": "Private (no server:principals): directories 0700, files 0600. Shared (any server:principals entry): directories 2750 (inbox/ 1770, sticky), status and result files 0640, request.json 0600; every member of the directory's group reads every request's status, result and output. A rejected envelope, env included, is currently group-readable in shared mode.",
       "env_denylist": "A request's env may not set loader, interpreter, shell start-up or search-path variables (LD_*, PYTHON*, PATH, HOME, BASH_ENV, CANARY_*, ...); server:env_deny adds patterns, server:env_allow permits names. Hardening, not a boundary.",
-      "not_yet": "No tokens or HTTP binding; no check that refuses to start in a tree others can write; /canary/query/db accepts one SELECT but not on a read-only sandboxed connection; caller text in the server log is not escaped."
+      "not_yet": "No tokens or HTTP binding; no check that refuses to start in a tree others can write; caller text in the server log is not escaped."
     },
     "limitations": [
       "One work request at a time: hpc run holds the lane while its batches wait on the scheduler.",

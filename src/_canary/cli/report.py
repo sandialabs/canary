@@ -77,7 +77,9 @@ class Report(CanarySubcommand):
 
     def execute(self, args: argparse.Namespace) -> int:
         name = args.report_cmd
-        logger.warning(f"canary report {name} is deprecated; use canary {name}")
+        from ..util.deprecation import deprecated
+
+        deprecated(f"canary report {name}", f"use canary {name}")
         if getattr(args, "report_action", None) == "serve":
             args.serve = True
         return commands()[name].execute(args)

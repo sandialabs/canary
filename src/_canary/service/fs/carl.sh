@@ -32,7 +32,8 @@ start here:
 examples:
   carl POST $WS/canary/run -d '{"pathspec": ["tests"], "only": "all"}'
   carl GET  $WS/canary/status -s           latest result of every job
-  carl GET  $WS/canary/query/failures -s   the latest session's failures
+  carl GET  $WS/canary/status -s -d '{"outcome": "FAILED"}'   the failed jobs
+  carl GET  $WS/canary/log -s -d '{"job": ["ID"], "tail": 50}'   a job's last 50 lines
   carl POST $WS/canary/run -d @req.json -H 'Idempotency-Key: nightly-1' -m 3600
   carl GET  $WS/requests/nightly-1         its result, or its status if unfinished
   carl POST $WS/requests/nightly-1/cancel

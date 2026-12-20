@@ -73,7 +73,7 @@ Breaking changes:
   takes the same arguments: `canary add -k fast --tag fast tests`, then `canary run
   fast`.  `canary collect` still works, with a warning, and is no longer listed in
   `canary -h`; switch scripts to `canary add`.  The server's `/canary/add` returns
-  `{"added": N}`; `/canary/collect` still works and returns `{"collected": N}`.
+  `{"added": N}`; `/canary/collect` is removed (see the request server entry).
   `canary log` lists new operations as `add` (older ones stay `collect`).  In Python,
   `_canary.app.collect` and `CollectOptions` are now `_canary.app.add` and `AddOptions`,
   with no alias.  Progress output says `Scanning DIR for generator files`.
@@ -104,9 +104,41 @@ Breaking changes:
   - `-c` and `-k/--skills`: use `canary learn capabilities` and `canary learn skills`.
   - The `canary_query_subcommand` and `canary_query_execute` plugin hooks.
 
-  The request server's `/canary/query/...` routes are unchanged.
+- **The request server has one route per command, and its body has the command's long
+  options.**  `/canary/status`, `/canary/info`, `/canary/log`, `/canary/location`,
+  `/canary/query`, `/canary/tag` and `/canary/annotate` take `job` (a list, as `-j`: an ID
+  prefix, a name or a glob pattern) and `session` (as `-s`), and answer as the command's
+  `--json` does: one job's value, or an object keyed by each job as named when several
+  are.  A name or prefix that matches several jobs is a 400.  Removed:
+  `/canary/query/job/...`, `/canary/query/session/...`, `/canary/query/sessions`,
+  `/canary/query/jobs`, `/canary/query/failures`, the SQL route `/canary/query/db`,
+  `/canary/location/{id}` (`/canary/location` with `job`), `/canary/collect`
+  (`/canary/add`), `/canary/select` and `/canary/selection/...` (`/canary/tag`).
+  `/canary/status` lists 7-character IDs unless `"full_ids": true`, and no longer lists
+  jobs that never ran.  A work route's data is an object: the tag list is `{"tags": [...]}`.
+
+- **`canary log -j JOB --json` prints the job's output**: `{"id", "name", "file", "text",
+  "omitted"}` (`--tail N`: the last N lines; `omitted`: whether lines were left out), and
+  an object keyed by each job as named when several are, as `canary query` does.  It was
+  a list of `{"id", "name", "file"}` with the lines under `tail` only with `--tail`.
+  `/canary/log` answers the same.
 
 Other changes:
+
+- **`canary info -t TAG` and `canary info` print their values as written.**  Rich
+  coloured the numbers and dates in a tag's metadata, and would have read a `[` in a
+  value, a path or a tag name as markup; a job name with a `[` in a parameter value or
+  its directory lost it in rich output.
+
+- **`canary find -g` no longer draws a `│` under the last entry.**  The dependencies of
+  the last job listed were drawn as `│   └── ...`, as if another entry followed; they are
+  now indented with spaces.
+
+- **Every deprecated form now warns that it will be removed in 2027, and names what to use
+  instead.**  This covers the positional `JOB` of `log`, `location` and `status`,
+  `canary collect`, `canary select`, `canary report`, `--snapshot-inputs`,
+  the deprecated `canary.yaml` keys, and the `-b timeout` and `-b queue_timeout` options
+  of `canary_hpc`.  None of them appears in help.
 
 - **A job's name comes before an ID prefix.**  `-j a` named the job whose ID began with
   `a`, when one did, rather than the job named `a` (one time in sixteen for a one-letter

@@ -259,7 +259,9 @@ class CanaryHPCBatchSpec(argparse.Action):
 class DeprecatedArg(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         arg = option_string or self.option_strings[0]
-        logger.warning("Ignoring deprecated argument: %s", arg)
+        from _canary.util.deprecation import deprecated
+
+        deprecated(arg, "it is ignored; remove it")
 
 
 class CanaryHPCResourceSetter(argparse.Action):
@@ -313,13 +315,17 @@ class CanaryHPCResourceSetter(argparse.Action):
 
         elif match := re.search(r"^timeout[:=](.+)$", values):
             raw = strip_quotes(match.group(1))
-            logger.warning("-b timeout=%s is deprecated and has no effect on batching", raw)
+            from _canary.util.deprecation import deprecated
+
+            deprecated(f"-b timeout={raw}", "it has no effect on batching; remove it")
 
         elif match := re.search(r"^queue[_-]?timeout[:=](.+)$", values):
             # Backward compatibility: -b queue_timeout=T is the deprecated spelling
             # of --timeout queue=T.  Store it in the same `timeout` dict so it flows
             # through config.get_timeout("queue").
-            logger.warning("-b queue_timeout=T is deprecated, use --timeout queue=T instead")
+            from _canary.util.deprecation import deprecated
+
+            deprecated("-b queue_timeout=T", "use --timeout queue=T")
             raw = strip_quotes(match.group(1))
             timeouts = getattr(namespace, "timeout", None) or {}
             timeouts["queue"] = time_in_seconds(raw)

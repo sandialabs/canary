@@ -14,7 +14,7 @@ workspace's ``carl``, which works like curl:
    WS=file:///path/to/ws
 
    $CARL POST $WS/canary/run -d '{"pathspec": ["tests"], "only": "all"}'   # wait, print the result
-   $CARL POST $WS/canary/query/failures -s                                 # a read
+   $CARL POST $WS/canary/status -s -d '{"outcome": "FAILED"}'            # a read: the failed jobs
    $CARL POST $WS/canary/run -d @request.json -H 'Idempotency-Key: nightly-1' -m 3600
    $CARL GET  $WS/requests/nightly-1                                       # its result (or status)
    $CARL POST $WS/requests/nightly-1/cancel
@@ -44,8 +44,8 @@ Without ``carl`` it is still only files.  This is all of it, in POSIX shell:
    tail -f "$S/requests/$id/stdout" &         # optional: watch the output
    result "$id"
 
-   submit s1 '{"path": "/canary/query/failures"}'
-   result s1                                  # the latest session's failed jobs
+   submit s1 '{"path": "/canary/status", "request": {"outcome": "FAILED"}}'
+   result s1                                  # the failed jobs
 
    touch "$S/requests/$id/cancel"             # cancel a request
 

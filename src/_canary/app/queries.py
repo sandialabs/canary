@@ -145,7 +145,7 @@ def session_document(session: str, start: Path | str | None = None) -> dict[str,
 
 
 def session_summaries(start: Path | str | None = None) -> list[dict[str, Any]]:
-    """Every session's summary (``/canary/query/sessions``), by name."""
+    """Every session's summary (``canary info --json``'s sessions), by name."""
     ws = Workspace.load(start) if start else Workspace.load()
     return [session_summary(ws, session) for session in _sessions(ws)]
 

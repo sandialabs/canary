@@ -5,7 +5,9 @@
 """``canary tag`` names workspace tests; the workspace's tests are what a bare run runs."""
 
 import os
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -132,7 +134,10 @@ def test_select_still_works_with_a_deprecation_warning(suite):
 
 def test_collect_still_works_with_a_deprecation_warning(suite):
     cp = canary_cmd("collect", "-k", "slow", "t")
-    assert "canary collect is deprecated: use 'canary add'" in cp.stdout + cp.stderr
+    assert (
+        "canary collect is deprecated and will be removed in 2027: use 'canary add'"
+        in cp.stdout + cp.stderr
+    )
     assert operations(suite)[-1] == ("add", ["canary", "collect", "-k", "slow", "t"])
     canary_cmd("tag", "s")
     assert tag_counts(suite) == {"s": 3}
@@ -180,3 +185,32 @@ def test_a_tag_is_fixed_unless_forced(suite):
     assert families() == {"slow"}
     canary_cmd("tag", "-f", "-k", "fast", "s")
     assert families() == {"fast"}
+
+
+PASS_BODY = """\
+def test():
+    return 0
+"""
+
+
+def test_info_tag_prints_its_metadata_as_written(tmp_path: Path) -> None:
+
+    (tmp_path / "check.pyt").write_text(
+        'import canary\ncanary.directives.keywords("fast")\n' + PASS_BODY
+    )
+
+    def canary(*args: str, **env: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-m", "canary", *args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            env=os.environ | env,
+        )
+
+    assert canary("add", ".").returncode == 0
+    assert canary("tag", "-k", "fast", "fast").returncode == 0
+    run = canary("info", "-t", "fast", FORCE_COLOR="1", CANARY_NO_PAGER="1", COLUMNS="100")
+    assert run.returncode == 0, run.stderr
+    header = run.stdout.split("Test specs")[0]
+    assert "Created on: 20" in header and "\033[" not in header, header

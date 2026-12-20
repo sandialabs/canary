@@ -1,10 +1,11 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""/canary/add, /canary/select and /canary/rebaseline: _canary.app in the worker child."""
+"""/canary/add, /canary/tag, /canary/annotate and /canary/rebaseline: _canary.app in the worker child."""
 
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -17,14 +18,15 @@ from _canary.service.fs.testing import wait_for_server
 from _canary.service.fs.testing import wait_result
 
 
-def _do(root, request_id, path, cwd=".", **body):
-    drop(root, request_id, {"path": path, "request": body, "cwd": cwd})
+def _do(root, request_id, route, /, cwd=".", **body):
+    drop(root, request_id, {"path": route, "request": body, "cwd": cwd})
     return wait_result(root, request_id)
 
 
 def _names(root, request_id):
-    result = _do(root, request_id, "/canary/status")
-    return sorted(v["name"] for v in result["data"])
+    """The directories whose tests are in the workspace (the added jobs have not run)."""
+    roots = _do(root, request_id, "/canary/info")["data"]["test_roots"]
+    return sorted(Path(r).name for r in roots)
 
 
 def test_add_finds_tests_relative_to_the_requests_cwd(root, serving):
@@ -35,10 +37,18 @@ def test_add_finds_tests_relative_to_the_requests_cwd(root, serving):
     assert in_ok["data"]["added"] == 1
 
 
-def test_deprecated_collect_route_still_adds(root, serving):
-    result = _do(root, "c1", "/canary/collect", pathspec=["ok"])
-    assert (result["state"], result["data"]) == ("done", {"collected": 1, "exit_code": 0})
-    assert _names(root, "s1") == ["ok"]
+def test_the_removed_routes_are_unknown(root, serving):
+    for n, path in enumerate(
+        (
+            "/canary/collect",
+            "/canary/select",
+            "/canary/selection/delete",
+            "/canary/selection/rename",
+        )
+    ):
+        result = _do(root, f"c{n}", path, pathspec=["ok"])
+        assert (result["state"], result["status_code"]) == ("rejected", 404), path
+        assert "no endpoint" in result["error"]
 
 
 def test_add_of_a_missing_path_is_rejected_by_the_worker(root, serving):
@@ -47,32 +57,62 @@ def test_add_of_a_missing_path_is_rejected_by_the_worker(root, serving):
     assert "nowhere" in result["error"] and result["data"] == {"exit_code": 2}
 
 
-def test_select_creates_renames_and_deletes_a_selection(root, serving):
+def test_tag_creates_lists_moves_and_deletes_a_tag(root, serving):
     _do(root, "c", "/canary/add", pathspec=["ok", "failing", "slow"])
-    made = _do(root, "s1", "/canary/select", tag="mine", from_root=["ok"])
-    assert (made["state"], made["data"]["selected"]) == ("done", 1)
-    again = _do(root, "s2", "/canary/select", tag="mine")
+    assert _do(root, "l0", "/canary/tag")["data"]["tags"] == []  # no tag: list the tags
+    made = _do(root, "s1", "/canary/tag", tag="mine", from_root=["ok"])
+    assert (made["state"], made["data"]) == ("done", {"tag": "mine", "selected": 1, "exit_code": 0})
+    again = _do(root, "s2", "/canary/tag", tag="mine")
     assert (again["state"], again["status_code"]) == ("rejected", 409)
+    forced = _do(root, "s2f", "/canary/tag", tag="mine", from_root=["failing"], force=True)
+    assert forced["data"]["selected"] == 1
+    _do(root, "s2g", "/canary/tag", tag="mine", from_root=["ok"], force=True)
 
     drop(root, "r", run(["mine"]))
     ran = wait_result(root, "r")
     assert ran["state"] == "done" and ran["data"]["exit_code"] == 0  # only ok/ ran
 
-    renamed = _do(root, "s3", "/canary/selection/rename", old="mine", new="yours")
-    assert renamed["data"]["renamed"] == "mine"
-    assert _do(root, "s4", "/canary/selection/delete", tag="mine")["status_code"] == 404
-    assert _do(root, "s5", "/canary/selection/delete", tag="yours")["state"] == "done"
+    (listed,) = _do(root, "l1", "/canary/tag")["data"]["tags"]
+    assert (listed["tag"], listed["tests"]) == ("mine", 1) and listed["created_on"]
+    info = _do(root, "i", "/canary/info", tag="mine")["data"]
+    assert (info["tag"], info["spec_count"]) == ("mine", 1)
+    assert _do(root, "i2", "/canary/info")["data"]["tags"] == ["mine"]
+
+    renamed = _do(root, "s3", "/canary/tag", tag="yours", move="mine")
+    assert renamed["data"] == {"renamed": "mine", "to": "yours", "exit_code": 0}
+    assert _do(root, "s3b", "/canary/tag", tag="x", move="nope")["status_code"] == 404
+    clash = _do(root, "s3c", "/canary/tag", tag="yours", move="yours")
+    assert clash["status_code"] == 409
+    assert _do(root, "s4", "/canary/tag", tag="mine", delete=True)["status_code"] == 404
+    deleted = _do(root, "s5", "/canary/tag", tag="yours", delete=True)
+    assert (deleted["state"], deleted["data"]) == ("done", {"deleted": "yours", "exit_code": 0})
+    assert _do(root, "l2", "/canary/tag")["data"]["tags"] == []
 
 
-def test_select_from_a_pathspec_adds_it(root, serving):
-    made = _do(root, "s", "/canary/select", tag="fresh", pathspec=["ok"])
+def test_tag_filters_choose_the_tests(root, serving):
+    _do(root, "c", "/canary/add", pathspec=["ok", "failing", "slow"])
+    made = _do(root, "s1", "/canary/tag", tag="named", regex="sys.exit\\(1\\)")
     assert (made["state"], made["data"]["selected"]) == ("done", 1)
+    both = _do(root, "s2", "/canary/tag", tag="derived", from_tag="named", keywords=[":all:"])
+    assert both["data"]["selected"] == 1
+    assert _do(root, "s3", "/canary/tag", tag="x", from_tag="nope")["status_code"] == 404
 
 
-def test_select_refuses_mixed_sources_before_queueing(root, serving):
-    result = _do(root, "s", "/canary/select", tag="t", pathspec=["ok"], from_tag="all")
-    assert (result["state"], result["status_code"]) == ("rejected", 400)
-    assert result["started"] is None  # never reached the worker
+def test_tag_refuses_what_the_command_does(root, serving):
+    _do(root, "c", "/canary/add", pathspec=["ok"])
+    for n, body in enumerate(
+        ({"delete": True}, {"move": "a"}, {"tag": "t", "delete": True, "move": "a"})
+    ):
+        result = _do(root, f"b{n}", "/canary/tag", **body)
+        assert (result["state"], result["status_code"]) == ("rejected", 400), body
+    bad_name = _do(root, "n", "/canary/tag", tag="no good")
+    assert bad_name["status_code"] == 400
+
+
+def test_tag_from_a_root_outside_the_workspace_is_refused(root, serving, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    result = _do(root, "s", "/canary/tag", tag="t", from_root=[str(outside)])
+    assert (result["state"], result["status_code"]) == ("rejected", 403)
 
 
 def test_rebaseline_reports_how_many_jobs_it_rebaselined(root, serving):
@@ -185,7 +225,7 @@ def test_a_session_canary_crashed_in_says_why(root, tmp_path_factory, monkeypatc
     try:
         drop(root, "r", run(["ok"]))
         result = wait_result(root, "r")
-        session = _do(root, "q", "/canary/query/session/latest")
+        session = _do(root, "q", "/canary/query", session="latest")
     finally:
         stop = [sys.executable, "-m", "canary", "server", "stop"]
         assert subprocess.run(stop, cwd=root.parent).returncode == 0
@@ -225,11 +265,11 @@ def test_a_finish_hook_that_raises_shows_in_the_jobs_status(root, serving):
     (root.parent / "ok" / "canaryhooks.py").write_text(hooks)
     drop(root, "r", {**run(["."]), "cwd": "ok"})
     assert wait_result(root, "r")["data"] == {"exit_code": 0, "pass_with_errors": 1}
-    status = _do(root, "q", "/canary/query/job/ok/status")["data"]
+    status = _do(root, "q", "/canary/query", job=["ok"], path="status")["data"]
     assert (status["category"], status["outcome"]) == ("PASS", "PASS_WITH_ERRORS")
     assert "RuntimeError: boom in my hook" in status["reason"]
-    failures = _do(root, "f", "/canary/query/failures", log_tail=5)["data"]
-    assert [f["name"] for f in failures] == ["ok"]  # it needs attention, though it passed
+    (listed,) = _do(root, "f", "/canary/status", outcome=["PASS_WITH_ERRORS"])["data"]
+    assert listed["name"] == "ok"  # it needs attention, though it passed
 
 
 def test_a_canaryhooks_that_does_not_import_fails_the_run(root, serving):
@@ -279,10 +319,10 @@ def test_hpc_run_goes_through_canary_hpcs_application_layer(root, serving):
 def test_annotate_adds_to_a_finished_run(root, serving):
     drop(root, "r", run(["ok"]))
     assert wait_result(root, "r")["data"]["exit_code"] == 0
-    (job,) = _do(root, "q", "/canary/query/jobs")["data"]
+    (job,) = _do(root, "q", "/canary/status", outcome="all", full_ids=True)["data"]
 
     result = _do(
-        root, "a1", "/canary/annotate", job=job["name"], author="Claude",
+        root, "a1", "/canary/annotate", job=[job["name"]], author="Claude",
         records=[{"kind": "note", "record": {"text": "accepted for review"}}],
         measurements={"verdict": "accepted"},
     )  # fmt: skip
@@ -292,21 +332,42 @@ def test_annotate_adds_to_a_finished_run(root, serving):
         "note", "Claude", {"text": "accepted for review"}
     )  # fmt: skip
     assert measured["record"] == {"name": "verdict", "value": "accepted"}
-    stored = _do(root, "q2", f"/canary/query/job/{job['id']}")["data"]
+    stored = _do(root, "q2", "/canary/query", job=[job["id"]])["data"]
     assert stored["measurements"]["verdict"] == "accepted"
-    assert stored["records"][-2:] == [note, measured]
+    assert _do(root, "q2r", "/canary/query", job=[job["id"]], path="records")["data"][-2:] == [
+        note,
+        measured,
+    ]
 
-    again = _do(root, "a2", "/canary/annotate", job=job["id"], measurements={"verdict": "no"})
+    again = _do(root, "a2", "/canary/annotate", job=[job["id"]], measurements={"verdict": "no"})
     assert again["state"] == "done", again  # the recorded value is kept, with a warning
-    stored = _do(root, "q3", f"/canary/query/job/{job['id']}")["data"]
+    stored = _do(root, "q3", "/canary/query", job=[job["id"]])["data"]
     assert stored["measurements"]["verdict"] == "accepted"
-    unknown = _do(root, "a3", "/canary/annotate", job="nope", measurements={"x": 1})
+    unknown = _do(root, "a3", "/canary/annotate", job=["nope"], measurements={"x": 1})
     assert (unknown["state"], unknown["status_code"]) == ("rejected", 404)
     no_job = _do(root, "a4", "/canary/annotate", measurements={"x": 1})
     assert (no_job["state"], no_job["status_code"]) == ("rejected", 400)
     no_session = _do(
-        root, "a5", "/canary/annotate", job=job["id"], session="nope", measurements={"x": 1}
+        root, "a5", "/canary/annotate", job=[job["id"]], session="nope", measurements={"x": 1}
     )
     assert (no_session["state"], no_session["status_code"]) == ("rejected", 404)
-    nothing = _do(root, "a6", "/canary/annotate", job=job["id"])
+    nothing = _do(root, "a6", "/canary/annotate", job=[job["id"]])
     assert (nothing["state"], nothing["status_code"]) == ("rejected", 400)
+    in_session = _do(
+        root, "a7", "/canary/annotate", job=[job["id"]], session="latest", measurements={"y": 2}
+    )
+    assert in_session["state"] == "done", in_session
+
+
+def test_annotate_several_jobs_answers_keyed_by_job_as_named(root, serving):
+    drop(root, "r", run(["ok", "failing"]))
+    wait_result(root, "r")
+    both = _do(root, "a", "/canary/annotate", job=["ok", "failing"], measurements={"seen": True})
+    assert both["state"] == "done", both
+    assert list(both["data"]["jobs"]) == ["ok", "failing"]
+    assert len(both["data"]["records"]) == 2
+    assert all(
+        v[0]["record"] == {"name": "seen", "value": True} for v in both["data"]["jobs"].values()
+    )
+    stored = _do(root, "q", "/canary/query", job=["ok", "failing"], path="measurements.seen")
+    assert stored["data"] == {"ok": True, "failing": True}

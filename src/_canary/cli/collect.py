@@ -32,7 +32,7 @@ class Collect(Add):
     )
 
     def execute(self, args: "argparse.Namespace") -> int:
-        logger.warning(
-            "canary collect is deprecated: use 'canary add', which takes the same arguments"
-        )
+        from ..util.deprecation import deprecated
+
+        deprecated("canary collect", "use 'canary add', which takes the same arguments")
         return super().execute(args)

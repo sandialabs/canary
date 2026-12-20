@@ -555,7 +555,7 @@ def _measurements(measurements: Any) -> dict[str, Any]:
 
 
 def session_summary(workspace: Workspace, session: dict[str, Any]) -> dict[str, Any]:
-    """One line of ``/canary/query/sessions``: the run of *session* (a row of
+    """One line of a session list (``canary info --json``): the run of *session* (a row of
     :meth:`~_canary.persistence.database.WorkspaceDatabase.get_sessions`) and its outcome
     counts."""
     counts = db_outcome_counts_for_session(workspace, session["name"])

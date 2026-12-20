@@ -180,7 +180,9 @@ _warned: set[str] = set()
 def _deprecated(old: str, message: str) -> None:
     if old not in _warned:
         _warned.add(old)
-        logger.warning(f"{old} is deprecated: {message}")
+        from ..util.deprecation import deprecated
+
+        deprecated(old, message)
 
 
 def moved_path(path: str) -> str:

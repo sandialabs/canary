@@ -523,7 +523,6 @@ are those the main file holds, without what the WAL file has not yet checkpointe
 commands that change the workspace take its in-use lock first, which a read-only
 workspace refuses.
 
-``results`` and ``records`` are views over ``job_results``, kept for scripts that read them
-and the API's ``/canary/query/db`` routes.  The database is never migrated: a change that needs one bumps
+``results`` and ``records`` are views over ``job_results``, kept for scripts that read them.  The database is never migrated: a change that needs one bumps
 the workspace's major version (:mod:`~_canary.util.layout`), and a workspace of another
 major version is refused.

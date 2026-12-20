@@ -16,12 +16,18 @@ from typing import Any
 from typing import Callable
 from typing import Generator
 
+from pydantic import BaseModel
+from pydantic import ConfigDict
+from pydantic import Field
+
 from _canary import config
 from _canary.app.add import AddOptions
 from _canary.app.add import add as app_add
 from _canary.app.annotate import AnnotateOptions
+from _canary.app.annotate import AnnotationRecord
 from _canary.app.annotate import RunNotDone
 from _canary.app.annotate import annotate as app_annotate
+from _canary.app.options import description
 from _canary.app.pathspec import ScanPathsRequest
 from _canary.app.pathspec import resolve_pathspec
 from _canary.app.pathspec import resolve_scanpaths
@@ -43,12 +49,12 @@ from _canary.util import logging
 from .dispatch import Context
 from .dispatch import EndpointRegistry
 from .dispatch import RequestError
-from .models import DeleteSelectionRequest
-from .models import RenameSelectionRequest
-from .query import _session
-from .query import resolve_job_id
+from .models import ScopeRequest
 from .roots import check_paths
 from .roots import scanned_paths
+from .scope import named_jobs
+from .scope import resolve_job_id
+from .scope import session_name
 
 logger = logging.get_logger(__name__)
 
@@ -137,37 +143,85 @@ def add(request: AddOptions, ctx: Context) -> dict[str, Any]:
     return {"added": len(app_add(request, ctx.workspace))}
 
 
-def collect(request: AddOptions, ctx: Context) -> dict[str, Any]:
-    """Deprecated: ``/canary/add``, whose ``added`` this returns as ``collected``."""
-    return {"collected": add(request, ctx)["added"]}
+class TagRequest(BaseModel):
+    """Request for /canary/tag: the options of ``canary tag``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tag: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Name the matching tests 'tag' (with delete: the tag to delete; with move: "
+        "its new name) [default: list the tags]",
+    )
+    keywords: list[str] = Field(
+        default_factory=list, description=description(SelectOptions, "keywords")
+    )
+    owners: list[str] = Field(
+        default_factory=list, description=description(SelectOptions, "owners")
+    )
+    parameter: str | None = Field(default=None, description=description(SelectOptions, "parameter"))
+    regex: str | None = Field(default=None, description=description(SelectOptions, "regex"))
+    from_tag: str | None = Field(default=None, description=description(SelectOptions, "from_tag"))
+    from_root: list[str] = Field(
+        default_factory=list, description=description(SelectOptions, "from_root")
+    )
+    force: bool = Field(default=False, description=description(SelectOptions, "force"))
+    delete: bool = Field(default=False, description="Delete the tag")
+    move: str | None = Field(default=None, description="Rename this tag to tag")
 
 
-def select(request: SelectOptions, ctx: Context) -> dict[str, Any]:
-    """Create the selection *tag*: from *pathspec*'s tests, *from_tag*'s, or all tests."""
-    if request.pathspec:
-        try:
-            scanpaths = resolve_scanpaths(request.pathspec)
-        except ValueError as exc:
-            raise RequestError(400, str(exc)) from None
-        check_paths(scanned_paths(scanpaths), ctx)
+def tag(request: TagRequest, ctx: Context) -> Any:
+    """Tag the tests that match the filters, rename or delete a tag, or list the tags: `canary tag`.
+
+    ``tag`` with filters (``keywords``, ``owners``, ``parameter``, ``regex``, ``from_tag``,
+    ``from_root``, ``force``) creates it: ``{"tag", "selected": N}`` (``409`` if it exists
+    and not ``force``).  With ``delete``: ``{"deleted": tag}``; with ``move`` (the old name):
+    ``{"renamed": old, "to": tag}``; ``404`` for a tag that is not there.  Without ``tag``:
+    ``{"tags": [...]}``, each ``{"tag", "tests", "created_on", "metadata"}``.
+    """
+    if request.tag is None:
+        if request.delete or request.move:
+            raise RequestError(400, "name the tag to delete, or the new name of the tag to move")
+        return {"tags": list_tags(ctx)}
+    if request.delete and request.move:
+        raise RequestError(400, "delete and move cannot be combined")
+    if request.delete:
+        with selection_errors():
+            app_delete_selection(request.tag, ctx.workspace)
+        return {"deleted": request.tag}
+    if request.move:
+        with selection_errors():
+            app_rename_selection(request.move, request.tag, ctx.workspace)
+        return {"renamed": request.move, "to": request.tag}
     check_paths([os.path.abspath(p) for p in request.from_root], ctx)
-    with selection_errors():
-        specs = app_select(request, ctx.workspace)
+    try:
+        options = SelectOptions(
+            tag=request.tag,
+            keywords=request.keywords,
+            owners=request.owners,
+            parameter=request.parameter,
+            regex=request.regex,
+            from_tag=request.from_tag,
+            from_root=request.from_root,
+            force=request.force,
+        )
+        with selection_errors():
+            specs = app_select(options, ctx.workspace)
+    except ValueError as exc:
+        raise RequestError(400, str(exc)) from None
     return {"tag": request.tag, "selected": len(specs)}
 
 
-def delete_selection(request: DeleteSelectionRequest, ctx: Context) -> dict[str, Any]:
-    """Delete the selection *tag*."""
-    with selection_errors():
-        app_delete_selection(request.tag, ctx.workspace)
-    return {"deleted": request.tag}
-
-
-def rename_selection(request: RenameSelectionRequest, ctx: Context) -> dict[str, Any]:
-    """Rename the selection *old* to *new*."""
-    with selection_errors():
-        app_rename_selection(request.old, request.new, ctx.workspace)
-    return {"renamed": request.old, "to": request.new}
+def list_tags(ctx: Context) -> list[dict[str, Any]]:
+    """Each tag with the number of tests it names, when it was made, and how."""
+    db = ctx.workspace.db
+    tags = []
+    for name, count in db.tag_counts().items():
+        metadata = dict(db.get_selection_metadata(name))
+        created = metadata.pop("created_on", None)
+        tags.append({"tag": name, "tests": count, "created_on": created, "metadata": metadata})
+    return tags
 
 
 @contextlib.contextmanager
@@ -187,35 +241,56 @@ def rebaseline(request: RebaselineOptions, ctx: Context) -> dict[str, Any]:
     return {"rebaselined": app_rebaseline(request, ctx.workspace)}
 
 
-def annotate(request: AnnotateOptions, ctx: Context) -> dict[str, Any]:
-    """Add records and measurements to *job*'s finished run (its latest, or *session*'s).
+class AnnotateRequest(ScopeRequest):
+    """Request for /canary/annotate: the options of ``canary annotate``, and the jobs."""
 
-    Its data is ``{"records": [...]}``, the records added (a ``measurement`` record for
-    each measurement).  ``400`` without a job or anything to add, ``404`` for an unknown
-    job or a job without a result there, ``409`` for a run that is not done.  A
-    measurement already recorded is kept, unless *replace*, and is not an error.
+    records: list[AnnotationRecord] = Field(
+        default_factory=list, description=description(AnnotateOptions, "records")
+    )
+    measurements: dict[str, Any] = Field(
+        default_factory=dict, description=description(AnnotateOptions, "measurements")
+    )
+    replace: bool = Field(default=False, description=description(AnnotateOptions, "replace"))
+    author: str | None = Field(default=None, description=description(AnnotateOptions, "author"))
+
+
+def annotate(request: AnnotateRequest, ctx: Context) -> dict[str, Any]:
+    """Add records and measurements to the finished run of each *job* (its latest, or *session*'s).
+
+    Its data is ``{"records": [...], "jobs": {...}}``: the records added (a ``measurement``
+    record for each measurement), all together and as ``jobs``, by job as named.  ``400`` without a job or anything to add, ``404`` for an unknown job or a
+    job without a result there, ``409`` for a run that is not done.  A measurement already
+    recorded is kept, unless *replace*, and is not an error.
     """
-    if request.job is None:
-        raise RequestError(400, "give the job whose run to annotate")
-    request.job = resolve_job_id(request.job, ctx)
-    if request.session is not None:
-        request.session = _session(request.session, ctx)
-    try:
-        return {"records": app_annotate(request, ctx.workspace)}
-    except RunNotDone as exc:
-        raise RequestError(409, str(exc)) from None
-    except LookupError as exc:
-        raise RequestError(404, str(exc)) from None
-    except ValueError as exc:  # nothing to add
-        raise RequestError(400, str(exc)) from None
+    if not request.job:
+        raise RequestError(400, "give the jobs whose runs to annotate")
+    session = session_name(request.session, ctx) if request.session is not None else None
+    jobs = named_jobs(request, ctx)
+    ids = {job: resolve_job_id(job, ctx) for job in jobs}
+    added: dict[str, list[dict[str, Any]]] = {}
+    for job, spec_id in ids.items():
+        options = AnnotateOptions(
+            records=request.records,
+            measurements=request.measurements,
+            replace=request.replace,
+            author=request.author,
+            job=spec_id,
+            session=session,
+        )
+        try:
+            added[job] = app_annotate(options, ctx.workspace)
+        except RunNotDone as exc:
+            raise RequestError(409, str(exc)) from None
+        except LookupError as exc:
+            raise RequestError(404, str(exc)) from None
+        except ValueError as exc:  # nothing to add
+            raise RequestError(400, str(exc)) from None
+    return {"records": [r for records in added.values() for r in records], "jobs": added}
 
 
 def register(registry: EndpointRegistry) -> None:
     registry.register("/canary/annotate", annotate, lane="work")
     registry.register("/canary/run", run, lane="work")
     registry.register("/canary/add", add, lane="work")
-    registry.register("/canary/collect", collect, lane="work")
-    registry.register("/canary/select", select, lane="work")
-    registry.register("/canary/selection/delete", delete_selection, lane="work")
-    registry.register("/canary/selection/rename", rename_selection, lane="work")
+    registry.register("/canary/tag", tag, lane="work")
     registry.register("/canary/rebaseline", rebaseline, lane="work")

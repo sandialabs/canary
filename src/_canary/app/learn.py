@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Installed Canary knowledge: the capability and skill trees every provider contributes.
 
-``canary learn`` prints them; ``/canary/query/capability`` and
-``/canary/query/skills`` return them.
+``canary learn`` prints them; ``/canary/learn/capabilities`` and
+``/canary/learn/skills`` return them.
 """
 
 from typing import Any

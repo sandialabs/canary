@@ -63,7 +63,10 @@ def test_positional_job_is_dash_j_with_one_warning(caplog):
     caplog.set_level("WARNING")
     assert scope("a", "b", "-j", "c") == JobScope(("c", "a", "b"))
     (warning,) = [r for r in caplog.records if "deprecated" in r.getMessage()]
-    assert "canary demo JOB is deprecated: use canary demo -j a -j b" in warning.getMessage()
+    assert (
+        "canary demo JOB is deprecated and will be removed in 2027: use canary demo -j a -j b"
+        in warning.getMessage()
+    )
 
 
 def test_positional_job_with_a_session_is_its_run_there(caplog):
@@ -324,7 +327,8 @@ def test_a_pattern_names_every_job_it_matches(workspace):
     run = canary(workspace, "query", "-j", "*", "status.outcome", "--terse")
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout) == {ids["bad"]: "FAILED", ids["good"]: "SUCCESS"}
-    run = canary(workspace, "status", "-j", "b*", "--json")
+    # "b?d", not "b*": a pattern matches IDs too, and "b*" the ID of "good" one time in 16
+    run = canary(workspace, "status", "-j", "b?d", "--json")
     assert [row["name"] for row in json.loads(run.stdout)] == ["bad"]
     # a pattern of ids, as of names
     run = canary(workspace, "status", "-j", ids["good"][:3] + "*", "--json")

@@ -50,7 +50,7 @@ echo "$r" | grep -q '"state": "done"' || fail "run: $r"
 echo "$r" | grep -q '"exit_code": 0' || fail "run exit code: $r"
 grep -q "1 pass" "$S/requests/sh-run/stdout" || fail "run output"
 
-submit sh-status '{"path": "/canary/status"}'
+submit sh-status '{"path": "/canary/status", "request": {"outcome": "all"}}'
 r=$(result sh-status)
 echo "$r" | grep -q '"state": "done"' || fail "status: $r"
 echo "$r" | grep -q '"name": "ok"' || fail "status data: $r"

@@ -153,7 +153,7 @@ AddOptions)``. Plugin commands extend them the same way. For example,
 run``, ``/canary/hpc/run`` and the HPC conductor.
 
 Reads go through :mod:`_canary.app.queries`, which ``canary status``,
-``canary query``, ``/canary/status``, ``/canary/query/...`` and the TUI share.
+``canary query``, the API's routes and the TUI share.
 Reads answer from result rows in the database and never rebuild jobs.
 ``tests/public_api/app_queries.py`` checks this. A command that is a single
 ``Workspace`` call with no logic of its own (``archive``, ``init``, ``rm``,

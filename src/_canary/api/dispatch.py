@@ -9,14 +9,14 @@ commands do through ``canary_addcommand``)::
     @hookimpl(specname="canary_addendpoint")
     def query_endpoints(registry: EndpointRegistry) -> None:
         registry.register("/canary/status", status)
-        registry.register("/canary/select", select, lane="work")
+        registry.register("/canary/tag", tag, lane="work")
 
 The request model comes from the handler's ``request`` annotation: a pydantic model, or
 an app options dataclass, whose model :func:`~_canary.api.options.request_model` derives
 (the handler then gets the dataclass).  A route may hold
 parameters, as FastAPI routes do: ``{name}`` matches one segment and ``{name:path}`` (last)
 the rest of the path.  Each fills the model's field of that name, so
-``/canary/query/job/{job_id}`` takes ``job_id`` from the route and nothing from the body.  A *read* handler runs
+``/files/{name}`` takes ``name`` from the route and nothing from the body.  A *read* handler runs
 in the server (:class:`ReadLane`); a *work* handler runs in a worker child, one at a time
 (:mod:`_canary.service.fs.worker`); a *control* handler (cancel, stop: :mod:`.control`)
 runs in the server at once, and authorizes the caller itself.  Either returns the result's ``data``.  Handlers are
@@ -214,7 +214,7 @@ class EndpointRegistry:
         """The endpoint serving *route*, and the route parameters it fills.
 
         A fixed path wins, then a route of single-segment parameters, then one ending in
-        ``{name:path}``: ``/canary/query/job/{job_id}/log`` before ``.../{path:path}``.
+        ``{name:path}``: ``/files/{name}/log`` before ``/files/{name}/{path:path}``.
         """
         if (endpoint := self._endpoints.get(route)) is not None and endpoint.pattern is None:
             return endpoint, {}

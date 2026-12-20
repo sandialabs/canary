@@ -171,6 +171,41 @@ def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
     }
 
 
+def workspace_info(workspace: Workspace) -> dict[str, Any]:
+    """The workspace as ``canary info --json`` prints it: ``root``, ``version``,
+    ``spec_count``, ``test_roots``, ``session_count``, ``latest_session``, ``tags`` and the
+    ``sessions`` (:func:`workspace_sessions`)."""
+    info = workspace.info()
+    return {
+        "root": info["root"],
+        "version": info["version"],
+        "spec_count": info["spec_count"],
+        "test_roots": info["test_roots"],
+        "session_count": info["session_count"],
+        "latest_session": info["latest_session"],
+        "tags": info["tags"],
+        "sessions": workspace_sessions(workspace),
+    }
+
+
+def tag_info(workspace: Workspace, tag: str) -> dict[str, Any]:
+    """The tag *tag* as ``canary info -t TAG --json`` prints it: ``tag``, ``created_on``,
+    ``metadata`` (how it was made), ``spec_count`` and the ``specs`` in it (``id``, ``name``).
+
+    Raises:
+        ~_canary.persistence.database.NotASelection: If *tag* is not a tag.
+    """
+    info = workspace.tag_info(tag)
+    specs = info["specs"]
+    return {
+        "tag": tag,
+        "created_on": info["created_on"],
+        "metadata": info["metadata"],
+        "spec_count": len(specs),
+        "specs": [{"id": spec.id, "name": spec.display_name(resolve=True)} for spec in specs],
+    }
+
+
 def workspace_sessions(workspace: Workspace) -> list[dict[str, Any]]:
     """Every session of *workspace* whose directory is still there, oldest first: its
     ``name``, the job that launched it (``parent``, or ``None``), ``started_on``,

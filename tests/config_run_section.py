@@ -34,7 +34,10 @@ def warnings(monkeypatch, tmp_path):
         def warning(self, message: str) -> None:
             messages.append(message)
 
+    from _canary.util import deprecation
+
     monkeypatch.setattr(schemas, "logger", Logger())
+    monkeypatch.setattr(deprecation, "logger", Logger())
     monkeypatch.setattr(schemas, "_warned", set())
     monkeypatch.chdir(tmp_path)
     with config.override():
@@ -67,8 +70,8 @@ def test_old_paths_set_and_read_the_new_ones(warnings):
     assert config.get("cache:dir") == "/tmp/c"
     assert config.pop("run:cache:dir") == "/tmp/c"
     assert warnings == [
-        "run:timeout is deprecated: use timeout",
-        "run:cache is deprecated: use cache",
+        "run:timeout is deprecated and will be removed in 2027: use timeout",
+        "run:cache is deprecated and will be removed in 2027: use cache",
     ]
 
 

@@ -150,7 +150,7 @@ Internally, ``canary`` represents each status using two levels:
      - ``PASS_WITH_ERRORS``
      - Job passed, but something after it failed (a post-run hook
        raised); the reason says what.  Like ``XFAIL`` and ``XDIFF`` it counts as a pass
-       (exit code 0), but ``canary status --group`` (and the API's ``/canary/query/failures``)
+       (exit code 0), but ``canary status --group`` (and the API's ``/canary/status`` with ``group``)
        list it.  A job that did not pass keeps its outcome and
        gets the hook's error added to its reason.
    * - ``FAIL``

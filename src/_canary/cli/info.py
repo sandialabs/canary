@@ -112,24 +112,17 @@ class Info(CanarySubcommand):
         return print_session(workspace, scope.session, json_=args.output_json)
 
     def print_tag_info_json(self, tag: str) -> None:
-        """Emit JSON with spec count, creation date, and metadata for *tag* to stdout."""
+        """Emit :func:`~_canary.app.info.tag_info` of *tag* to stdout."""
+        from ..app.info import tag_info
         from ..workspace.workspace import Workspace
 
-        info = Workspace.load().tag_info(tag)
-        specs = info["specs"]
-        out = {
-            "tag": tag,
-            "created_on": info["created_on"],
-            "metadata": info["metadata"],
-            "spec_count": len(specs),
-            "specs": [{"id": spec.id, "name": spec.display_name(resolve=True)} for spec in specs],
-        }
-        json.dump(out, sys.stdout, indent=2)
+        json.dump(tag_info(Workspace.load(), tag), sys.stdout, indent=2)
         sys.stdout.write("\n")
 
     def print_tag_info(self, tag: str) -> None:
         """Print a rich table of tag metadata and the specs it contains."""
         import rich.table
+        import rich.text
 
         from ..workspace.workspace import Workspace
 
@@ -149,37 +142,26 @@ class Info(CanarySubcommand):
         for i, spec in enumerate(specs):
             table.add_row(str(i), spec.short_id, spec.display_name(resolve=True, style="rich"))
         console = rich.console.Console()
-        groups = rich.console.Group(fh.getvalue(), table)
+        # Text, not str: the tag's metadata is data, not rich markup to parse or highlight.
+        groups = rich.console.Group(rich.text.Text(fh.getvalue()), table)
         from .. import config
         from ..util.pager import page_rich
 
         page_rich(console, groups, len(specs), no_pager=config.get("no_pager"))
 
     def print_workspace_info_json(self) -> None:
-        """Emit JSON with root, version, spec count, test roots, tags, and the sessions
-        (:func:`~_canary.app.info.workspace_sessions`) to stdout."""
-        from ..app.info import workspace_sessions
+        """Emit :func:`~_canary.app.info.workspace_info` to stdout."""
+        from ..app.info import workspace_info
         from ..workspace.workspace import Workspace
 
-        workspace = Workspace.load()
-        info = workspace.info()
-        out = {
-            "root": info["root"],
-            "version": info["version"],
-            "spec_count": info["spec_count"],
-            "test_roots": info["test_roots"],
-            "session_count": info["session_count"],
-            "latest_session": info["latest_session"],
-            "tags": info["tags"],
-            "sessions": workspace_sessions(workspace),
-        }
-        json.dump(out, sys.stdout, indent=2)
+        json.dump(workspace_info(Workspace.load()), sys.stdout, indent=2)
         sys.stdout.write("\n")
 
     def print_workspace_info(self) -> None:
         """Print a rich summary table of the current workspace, then a row for each of its
         sessions, a session a job launched (an HPC batch's) indented under its own."""
         import rich.table
+        import rich.text
 
         from ..app.info import workspace_sessions
         from ..workspace.workspace import Workspace
@@ -187,13 +169,18 @@ class Info(CanarySubcommand):
         workspace = Workspace.load()
         info = workspace.info()
         table = rich.table.Table(show_header=False)
-        table.add_row("Workspace", info["root"])
-        table.add_row("Version", info["version"])
-        table.add_row("Specs", str(info["spec_count"]))
-        table.add_row("Test roots", ", ".join(info["test_roots"]))
-        table.add_row("Sessions", str(info["session_count"]))
-        table.add_row("Latest", info["latest_session"])
-        table.add_row("Tags", ", ".join(info["tags"]))
+        rows = [
+            ("Workspace", info["root"]),
+            ("Version", info["version"]),
+            ("Specs", info["spec_count"]),
+            ("Test roots", ", ".join(info["test_roots"])),
+            ("Sessions", info["session_count"]),
+            ("Latest", info["latest_session"]),
+            ("Tags", ", ".join(info["tags"])),
+        ]
+        for label, value in rows:
+            # Text, not str: a path or a tag name is data, not rich markup.
+            table.add_row(label, rich.text.Text(str(value if value is not None else "")))
         rich.print(table)
         if sessions := workspace_sessions(workspace):
             print()

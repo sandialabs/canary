@@ -11,6 +11,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from ..util import logging
+from ..util.deprecation import deprecated
 
 if TYPE_CHECKING:
     from ..app.scope import Scope
@@ -68,7 +69,7 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
     session: str | None = getattr(args, "scope_session", None)
     if legacy:
         named = " ".join(f"-j {job}" for job in legacy)
-        logger.warning(f"canary {command} JOB is deprecated: use canary {command} {named}")
+        deprecated(f"canary {command} JOB", f"use canary {command} {named}")
         jobs.extend(legacy)
     if not jobs:
         return None if session is None else SessionScope(session)

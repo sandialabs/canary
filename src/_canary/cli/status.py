@@ -142,6 +142,7 @@ class Status(CanarySubcommand):
         from ..app.scope import JobScope
         from ..app.scope import SessionScope
         from ..app.scope import resolve_session
+        from ..app.status import job_rows as status_job_rows
         from .scope import scope_from_namespace
 
         try:
@@ -151,25 +152,24 @@ class Status(CanarySubcommand):
             return 2
         workspace = Workspace.load()
         db = workspace.db
+        if getattr(args, "output_json", False):
+            return print_json(workspace, args, scope)
         if isinstance(scope, (JobScope, SessionScope)):
             try:
                 if isinstance(scope, JobScope):
-                    found = job_rows(workspace, list(scope.jobs), scope.session)
+                    found = status_job_rows(workspace, list(scope.jobs), scope.session)
                 else:
                     session = resolve_session(workspace, scope.session)
                     found = {row["id"]: row for row in db.get_results_for_session(session)}
             except (LookupError, ValueError, FileNotFoundError) as e:
                 logger.error(str(e.args[0] if e.args else e))
                 return 1
-            if getattr(args, "output_json", False):
-                self.print_json(attach_options(db, found), args, scope)
-                return 0
             results = attach_hosts(db, attach_options(db, found))
-        elif getattr(args, "output_json", False):
-            self.print_json(attach_options(db, db.get_results()), args, scope)
-            return 0
         else:
             results = attach_hosts(db, attach_options(db, db.get_results(summary=True)))
+
+        from ..app.status import filter_by_outcome
+        from ..app.status import sortkey
 
         all_rows = sorted(results.values(), key=sortkey)
         total = len(all_rows)
@@ -205,34 +205,6 @@ class Status(CanarySubcommand):
             console.print(format_durations(results, args.durations))
         return 0
 
-    def print_json(
-        self, results: dict[str, Any], args: "argparse.Namespace", scope: "Scope" = None
-    ) -> None:
-        """Emit the matching jobs' records (see ``row_to_job_entry``) as a JSON array, or
-        with ``--group`` the groups of the jobs that did not pass."""
-        from ..app.failure_analysis import collect_failure_groups
-        from ..app.failure_analysis import needs_triage
-        from ..app.query_helpers import row_to_job_entry
-        from ..workspace.workspace import Workspace
-
-        rows = sorted(results.values(), key=sortkey)
-        if getattr(args, "group", False):
-            triage = [row for row in rows if needs_triage(row)]
-            json.dump(collect_failure_groups(Workspace.load(), triage), sys.stdout, indent=2)
-            sys.stdout.write("\n")
-            return
-        rows = filter_by_outcome(rows, shown_outcomes(args, scope))
-        workspace = Workspace.load()
-        cache: dict = {}  # the job that launched each session, read once per session
-        out = [row_to_job_entry(workspace, row, cache) for row in rows]
-        for record, row in zip(out, rows):
-            record["options"] = row.get("options")
-        if not getattr(args, "full_ids", False):
-            for record in out:
-                record["id"] = short_id(record["id"])
-        json.dump(out, sys.stdout, indent=2)
-        sys.stdout.write("\n")
-
     def get_status_table_from_rows(self, rows: list[dict], args: "argparse.Namespace") -> "Table":
         """Build a Rich ``Table`` from a pre-filtered list of result rows."""
         from rich import box
@@ -265,31 +237,28 @@ class Status(CanarySubcommand):
         return table
 
 
-def job_rows(
-    workspace: "Workspace", ids: list[str], session: str | None
-) -> dict[str, dict[str, Any]]:
-    """The latest result of each job *ids* names, or with *session* its result there.
+def print_json(workspace: "Workspace", args: "argparse.Namespace", scope: "Scope") -> int:
+    """Emit :func:`~_canary.app.status.status_records` of the jobs *scope* names, as
+    ``/canary/status`` answers them."""
+    from ..app.scope import JobScope
+    from ..app.status import status_records
 
-    Raises:
-        ValueError: If an item names no job, or a job has no result (in *session*).
-    """
-    from ..app.query_helpers import resolve_job_id
-    from ..app.scope import resolve_session
-
-    db = workspace.db
-    only = resolve_session(workspace, session) if session is not None else None
-    found: dict[str, dict[str, Any]] = {}
-    for arg in ids:
-        spec_id = resolve_job_id(workspace, arg)
-        if only is None:
-            row = db.get_results(ids=[spec_id]).get(spec_id)
-        else:
-            row = db.get_result(spec_id, only)
-        if row is None:
-            where = "" if only is None else f" in session {only}"
-            raise ValueError(f"job {short_id(spec_id)} has no result{where}")
-        found[spec_id] = row
-    return found
+    jobs = list(scope.jobs) if isinstance(scope, JobScope) else None
+    try:
+        records = status_records(
+            workspace,
+            jobs=jobs,
+            session=scope.session if scope is not None else None,
+            outcomes=args.outcomes,
+            group=getattr(args, "group", False),
+            full_ids=getattr(args, "full_ids", False),
+        )
+    except (LookupError, ValueError, FileNotFoundError) as e:
+        logger.error(str(e.args[0] if e.args else e))
+        return 1
+    json.dump(records, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
 
 
 def shown_outcomes(args: "argparse.Namespace", scope: "Scope" = None) -> list[str] | None:
@@ -300,16 +269,6 @@ def shown_outcomes(args: "argparse.Namespace", scope: "Scope" = None) -> list[st
     if args.outcomes is not None:
         return args.outcomes
     return ["all"] if isinstance(scope, JobScope) else None
-
-
-def sortkey(row: dict) -> tuple:
-    """Return a sort tuple for a result row: ``(category_rank, outcome, duration)``."""
-    c = 1
-    if row["status"].is_success():
-        c = 0
-    if row["status"].is_failure():
-        c = 2
-    return (c, row["status"].outcome, row["timekeeper"].duration())
 
 
 def _build_summary_line(rows: list[dict]) -> str:
@@ -483,25 +442,16 @@ def _build_failure_summary(groups: list[dict]) -> str:
     return "\n".join(lines)
 
 
-#: What ``--outcome`` takes besides the outcome and category names.
-OUTCOME_WORDS = ("all", "RUNNING")
-
-
 class OutcomeAction(argparse.Action):
     """Validate and store ``--outcome``: comma-separated outcome or category names (any case)."""
 
     def __call__(self, parser, namespace, values, option_string=None):
-        from ..core.status import Category
-        from ..core.status import Outcome
+        from ..app.status import check_outcomes
 
-        known = list(
-            dict.fromkeys([*OUTCOME_WORDS, *(c.name for c in Category), *(o.name for o in Outcome)])
-        )
-        names = []
-        for value in str(values).split(","):
-            if not (name := match_case_insensitive(value.strip(), known)):
-                parser.error(f"--outcome: unknown name {value!r}, choose from {', '.join(known)}")
-            names.append(name)
+        try:
+            names = check_outcomes(str(values).split(","))
+        except ValueError as e:
+            parser.error(f"--outcome: {e}")
         setattr(namespace, self.dest, names)
 
 
@@ -539,29 +489,6 @@ def match_case_insensitive(s: str, choices: list[str]) -> str | None:
         if s.lower() == choice.lower():
             return choice
     return None
-
-
-def filter_by_outcome(rows: list[dict], names: list[str] | None) -> list[dict]:
-    """The *rows* of a job whose outcome, its category, ``RUNNING`` (a job running that has
-    no outcome yet) or ``NOTRUN`` (one waiting to) is one of *names*; ``all`` keeps every row, and ``None`` the rows of
-    the jobs that did not pass."""
-    from ..core.status import Category
-
-    if names is None:
-        return [row for row in rows if row["status"].category != Category.PASS]
-    if "all" in names:
-        return rows
-    wanted = set(names)
-
-    def names_of(row: dict) -> set[str]:
-        status: _Status = row["status"]
-        state: JobState = row["state"]
-        found = {status.outcome.name, status.category.name}
-        if status.is_unset():
-            found.add("RUNNING" if state.is_running() else "NOTRUN")
-        return found
-
-    return [row for row in rows if wanted & names_of(row)]
 
 
 def format_durations(results: dict[str, Any], N: int) -> str:

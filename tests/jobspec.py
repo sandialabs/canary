@@ -349,3 +349,17 @@ def test_a_short_id_keeps_a_batch_ids_backend():
     # Not <name>-<sha256>: an old batch's uuid, or a spec's own id.
     assert short_id("585cc3b1-5497-4cc5-aa3e-d62bb71fa615") == "585cc3b"
     assert short_id("my-test") == "my-test"
+
+
+def test_rich_display_name_shows_brackets_as_written(tmp_path):
+    from rich.text import Text
+
+    spec = JobSpec(
+        file_root=tmp_path,
+        file_path=Path("[dir]/t.pyt"),
+        id="c" * 64,
+        family="t[x]",
+        parameters={"grid": "[1,2]"},
+    )
+    shown = Text.from_markup(spec.display_name(style="rich", resolve=True)).plain
+    assert shown == "[dir]/t[x].grid=[1,2]"

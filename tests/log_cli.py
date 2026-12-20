@@ -85,6 +85,17 @@ def test_log_job_tail_notes_what_it_left_out_on_stderr(logs):
     assert "omitted" not in whole.stderr
 
 
+def test_log_job_json_is_the_output_keyed_when_several(logs):
+    whole = canary(logs, "log", "-j", "loud").stdout
+    one = json.loads(canary(logs, "log", "-j", "loud", "--json").stdout)
+    assert one["name"] == "loud" and one["text"] == whole and not one["omitted"]
+    assert Path(one["file"]).read_text() == whole
+    tail = json.loads(canary(logs, "log", "-j", "loud", "--tail", "2", "--json").stdout)
+    assert tail["text"] == "step 3\nBOOM again\n" and tail["omitted"]
+    several = json.loads(canary(logs, "log", "-j", "loud", "-j", "quiet", "--json").stdout)
+    assert set(several) == {"loud", "quiet"} and several["quiet"]["name"] == "quiet"
+
+
 def test_log_job_ids_from_stdin(logs):
     rows = json.loads(canary(logs, "status", "--json", "--outcome", "all", "--full-ids").stdout)
     ids = [row["id"] for row in rows]

@@ -507,7 +507,7 @@ def test_status_build_summary_reports_running():
 
 def test_status_filter_by_outcome_running_and_not_run():
     """A job with no outcome yet is RUNNING or NOTRUN; both are among the default rows."""
-    from _canary.cli.status import filter_by_outcome
+    from _canary.app.status import filter_by_outcome
     from _canary.core.job import JobPhase
     from _canary.core.job import JobState
     from _canary.core.status import Status as _Status
@@ -526,7 +526,7 @@ def test_status_has_no_report_chars_or_size_threshold(pass_and_fail):
             cp = CanaryCommand("status")(*old, capture_output=True, text=True)
             assert cp.returncode == 2, old
         cp = CanaryCommand("status")("--outcome", "nope", capture_output=True, text=True)
-        assert cp.returncode == 2 and "unknown name 'nope'" in cp.stderr
+        assert cp.returncode == 2 and "unknown outcome 'nope'" in cp.stderr
 
 
 def test_describe(capsys):

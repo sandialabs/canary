@@ -112,3 +112,28 @@ def publish(records: Any, ctx: Context) -> Any:
             published["measurements"] = {**measurements, INPUTS: inputs}
         return published
     return records
+
+
+#: The keys of a document (a job's lock, a session, a workspace) whose values are paths.
+PATH_KEYS = frozenset(
+    {"file_root", "exec_dir", "source", "snapshot", "root_at_creation", "cwd", "file", "root"}
+)
+
+
+def publish_paths(document: Any, ctx: Context) -> Any:
+    """*document* (JSON-like) with the paths its :data:`PATH_KEYS` hold made public, and
+    the ``test_roots`` of a workspace; other values (a command line, an environment) are
+    as recorded."""
+    if isinstance(document, list):
+        return [publish_paths(item, ctx) for item in document]
+    if not isinstance(document, dict):
+        return document
+    published: dict[str, Any] = {}
+    for key, value in document.items():
+        if key in PATH_KEYS and isinstance(value, str):
+            published[key] = public_path(value, ctx)
+        elif key == "test_roots" and isinstance(value, list):
+            published[key] = [public_path(v, ctx) if isinstance(v, str) else v for v in value]
+        else:
+            published[key] = publish_paths(value, ctx)
+    return published

@@ -65,11 +65,13 @@ class Select(CanarySubcommand):
 
     def execute(self, args: "argparse.Namespace") -> int:
         from .. import app
+        from ..util.deprecation import deprecated
         from .options import from_namespace
 
-        logger.warning(
-            "canary select is deprecated: 'canary add [filters] --tag TAG PATH ...' adds "
-            "and tags tests, and 'canary tag [filters] TAG' tags the workspace's tests"
+        deprecated(
+            "canary select",
+            "'canary add [filters] --tag TAG PATH ...' adds and tags tests, and "
+            "'canary tag [filters] TAG' tags the workspace's tests",
         )
         if args.delete_tag:
             app.delete_selection(args.tag, command="select")

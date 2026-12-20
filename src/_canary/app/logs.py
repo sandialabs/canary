@@ -168,3 +168,20 @@ def overlaps(
     if start is not None and op_end is not None and op_end < start:
         return False
     return True
+
+
+def read_tail(path: Path, tail: int | None) -> tuple[str, bool]:
+    """The text of *path*, or its last *tail* lines (found from the end of the file: a log
+    may be gigabytes), and whether earlier lines were left out."""
+    with open(path, "rb") as fh:
+        start = tail_start(fh, tail) if tail is not None else 0
+        fh.seek(start)
+        return fh.read().decode("utf-8", errors="replace"), start > 0
+
+
+def output_entry(id: str, name: str, path: Path, tail: int | None) -> dict[str, Any]:
+    """A job's output as ``canary log -j JOB --json`` prints it: ``id``, ``name``, ``file``
+    (its path), ``text`` (all of it, or its last *tail* lines) and ``omitted`` (whether
+    *tail* left lines out)."""
+    text, omitted = read_tail(path, tail)
+    return {"id": id, "name": name, "file": str(path), "text": text, "omitted": omitted}

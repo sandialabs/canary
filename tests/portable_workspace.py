@@ -151,7 +151,10 @@ def test_snapshot_inputs_is_accepted_and_warns_that_it_does_nothing(tmp_path):
     make_inputs_tree(root)
     run = canary(root, "run", "-w", "--snapshot-inputs", "all", ".")
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "--snapshot-inputs=all is deprecated and does nothing" in run.stdout + run.stderr
+    assert (
+        "--snapshot-inputs=all is deprecated and will be removed in 2027: it does nothing"
+        in run.stdout + run.stderr
+    )
     assert not list(root.glob("TestResults/**/.canary/inputs"))
 
 

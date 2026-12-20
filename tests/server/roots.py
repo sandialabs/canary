@@ -48,9 +48,9 @@ def test_a_run_outside_the_workspace_is_refused(root, outside):
         _forbidden(wait_result(root, "link"))
         drop(root, "add", {"path": "/canary/add", "request": {"pathspec": [str(outside)]}})
         _forbidden(wait_result(root, "add"))
-        select = {"path": "/canary/select", "request": {"tag": "t", "from_root": [str(outside)]}}
-        drop(root, "select", select)
-        _forbidden(wait_result(root, "select"))
+        tag = {"path": "/canary/tag", "request": {"tag": "t", "from_root": [str(outside)]}}
+        drop(root, "tag", tag)
+        _forbidden(wait_result(root, "tag"))
         hpc = {
             "path": "/canary/hpc/run",
             "request": {"pathspec": [str(outside)], "hpc_backend": "local"},
@@ -68,15 +68,17 @@ def test_an_allowed_root_may_be_run_and_is_shown_by_name(root, outside):
     try:
         drop(root, "r", run([str(outside)]))
         assert wait_result(root, "r")["data"] == {"exit_code": 0}
-        drop(root, "s", {"path": "/canary/status"})
+        drop(root, "s", {"path": "/canary/status", "request": {"outcome": "all"}})
         paths = {
             v["name"]: (v["file_root"], v["file_path"]) for v in wait_result(root, "s")["data"]
         }
         assert paths["elsewhere"] == ("src:suite", "elsewhere.pyt")
-        drop(root, "j", {"path": "/canary/query/jobs"})
-        jobs = wait_result(root, "j")["data"]
-        assert {v["name"]: v["file_root"] for v in jobs}["elsewhere"] == "src:suite"
-        assert str(outside) not in str(jobs)
+        drop(
+            root, "j", {"path": "/canary/query", "request": {"job": ["elsewhere"], "path": "spec"}}
+        )
+        spec = wait_result(root, "j")["data"]
+        assert spec["file_root"] == "src:suite"
+        assert str(outside) not in str(spec)
     finally:
         serving.stop()
 
@@ -93,7 +95,7 @@ def test_a_job_from_elsewhere_is_shown_without_its_server_path(root, outside):
     assert done.returncode == 0, done.stderr
     serving = _serve(root)
     try:
-        drop(root, "s", {"path": "/canary/status"})
+        drop(root, "s", {"path": "/canary/status", "request": {"outcome": "all"}})
         data = wait_result(root, "s")["data"]
         record = {v["name"]: v for v in data}["elsewhere"]
         assert (record["file_root"], record["file_path"]) == ("…/suite", "elsewhere.pyt")

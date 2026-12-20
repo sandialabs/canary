@@ -467,9 +467,10 @@ class JobSpec:
                     yield prefix + pointer + dependency.spec.display_name(style=style)
 
         file.write(f"{tee if not end else last}{indent}{self.display_name(style=style)}\n")
-        iterator = inner(self, level=level)
-        for line in iterator:
-            file.write(f"{branch}{indent}{line}\n")
+        # Nothing follows the last entry, so its children hang from spaces, not a "│".
+        stem = space if end else branch
+        for line in inner(self, level=level):
+            file.write(f"{stem}{indent}{line}\n")
 
     def add_artifact(
         self, pattern: str, when: Literal["always", "never", "on_failure", "on_success"] = "always"
@@ -508,7 +509,9 @@ class JobSpec:
     ) -> str:
         if style == "none":
             return self.name if not resolve else self.fullname
-        name = self.family
+        # In rich markup a "[" opens a tag: escape the ones in names, values and paths.
+        esc = (lambda s: str(s).replace("[", "\\[")) if style == "rich" else str
+        name = esc(self.family)
         if self.parameters:
             colors = ["blue", "magenta", "green", "yellow", "cyan", "red"]
             ansi = {"blue": 34, "magenta": 35, "green": 32, "yellow": 33, "cyan": 36, "red": 31}
@@ -520,11 +523,11 @@ class JobSpec:
                 elif style == "ansi":
                     part = f"\033[{ansi[color]}m{key}={value}\033[0m"
                 else:
-                    part = f"[{color}]{key}={value}[/{color}]"
+                    part = f"[{color}]{esc(key)}={esc(value)}[/{color}]"
                 parts.append(part)
             name = f"{name}.{'.'.join(parts)}"
         if resolve:
-            name = f"{self.file_path.parent}/{name}"
+            name = f"{esc(self.file_path.parent)}/{name}"
         return name
 
     def s_params(self, sep: str = ",") -> str | None:

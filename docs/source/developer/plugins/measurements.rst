@@ -108,8 +108,8 @@ dicts and lists for the workspace in the current directory:
    queries.job_document("JOB_ID")["measurements"]["loss"]
    queries.session_document("latest")["measurements"]["campaign"]
 
-The request server serves the same data from ``/canary/query/job/ID/records`` and
-``/canary/query/db`` (:doc:`/automation/server/endpoints`).
+The request server serves the same data from ``/canary/query`` with
+``{"job": ["ID"], "path": "records"}`` (:doc:`/automation/server/endpoints`).
 
 If a hook's measurement is missing
 ----------------------------------

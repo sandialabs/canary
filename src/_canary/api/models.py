@@ -17,156 +17,106 @@ from pydantic import Field
 from pydantic import field_validator
 
 # ==============================================================================
-# Work Endpoint Request Models (worker child, via _canary.app)
+# Request models: one route per command, its fields named as the command's long options
 #
-# /canary/run, /canary/add, /canary/select and /canary/rebaseline take their app
-# options dataclass.
-# Paths are relative to the request's cwd.
+# /canary/run, /canary/add, /canary/rebaseline and /canary/annotate take their app
+# options dataclass; /canary/tag has its model beside its handler (api/work.py).
+# A route that names jobs or a session has ``job`` (a list) and ``session``: ``-j`` and
+# ``-s``.  Paths are relative to the request's cwd.
 # ==============================================================================
 
 
-class DeleteSelectionRequest(BaseModel):
-    """Request for /canary/selection/delete."""
+class ScopeRequest(BaseModel):
+    """A request that names jobs (``job``), a session (``session``), or jobs' runs in one.
+
+    An item of ``job`` is an ID prefix, a name, or a glob pattern (``rod.*``).  With
+    ``session``, the request is about the jobs' runs in it, and without ``job`` about the
+    session.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    tag: str = Field(..., min_length=1, description="The selection to delete")
-
-
-class RenameSelectionRequest(BaseModel):
-    """Request for /canary/selection/rename."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    old: str = Field(..., min_length=1, description="The selection to rename")
-    new: str = Field(..., min_length=1, description="Its new name, which must not exist")
-
-
-# ==============================================================================
-# Read Endpoint Request Models (in-process, via read lane)
-# ==============================================================================
-
-
-class StatusRequest(BaseModel):
-    """Request for /canary/status: the latest result of every job (or of *spec_ids*)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    spec_ids: list[str] | None = Field(
+    job: list[str] | None = Field(
         default=None,
         min_length=1,
-        description="Only these jobs (ID prefixes or names); omit the field for every job",
+        description="Act on these jobs (each an ID prefix, a name, or a glob pattern)",
     )
-
-
-#: The description of a route's trailing ``{path:path}``.
-PATH_INTO = "In the route: keys into the document, by '/' (e.g. measurements/loss); none for all"
-
-
-class QueryJobRequest(BaseModel):
-    """Request for /canary/query/job/{job_id}[/{path}]: one run of a job, or part of it."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    job_id: str = Field(..., min_length=1, description="In the route: job ID (a prefix) or name")
-    path: str = Field(default="", description=PATH_INTO)
-    session_id: str | None = Field(
+    session: str | None = Field(
         default=None,
-        description="The job's run in this session (or 'latest'); default its latest run",
+        min_length=1,
+        description="With job, the jobs' runs in this session; alone, this session "
+        "(a name, a unique prefix, or 'latest')",
     )
 
 
-class QueryJobLogRequest(BaseModel):
-    """Request for /canary/query/job/{job_id}/log: what a run of a job printed."""
+class StatusRequest(ScopeRequest):
+    """Request for /canary/status: job records, or failure groups (as ``canary status --json``)."""
 
-    model_config = ConfigDict(extra="forbid")
-
-    job_id: str = Field(..., min_length=1, description="In the route: job ID (a prefix) or name")
-    session_id: str | None = Field(
+    outcome: str | list[str] | None = Field(
         default=None,
-        description="The job's run in this session (or 'latest'); default its latest run",
+        description="Only jobs of these outcomes or categories (SUCCESS, FAILED, DIFFED, "
+        "TIMEOUT, SKIPPED, ...; PASS, FAIL, ABORTED, NOTRUN; RUNNING), a list or a "
+        "comma-separated string, or 'all' [default: the jobs that did not pass; with job, "
+        "the jobs named]",
     )
-    stream: Literal["stdout", "stderr"] = Field(
-        default="stdout", description="stdout (canary-out.txt; it holds stderr too unless split)"
-    )
-    tail: int | None = Field(default=None, ge=1, description="Only the last this many lines")
-
-
-class QuerySessionRequest(BaseModel):
-    """Request for /canary/query/session/{session_id}[/{path}]: a session, or part of it."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    session_id: str = Field(
-        ..., min_length=1, description="In the route: session name, or 'latest'"
-    )
-    path: str = Field(default="", description=PATH_INTO)
-
-
-class QuerySessionsRequest(BaseModel):
-    """Request for /canary/query/sessions: every session's summary, oldest first."""
-
-    model_config = ConfigDict(extra="forbid")
-
-
-class QueryJobsRequest(BaseModel):
-    """Request for /canary/query/jobs: the latest result of every job."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    session_id: str | None = Field(
-        default=None, description="Only jobs whose latest result is from this session"
-    )
-
-
-class QueryFailuresRequest(BaseModel):
-    """Request for /canary/query/failures: jobs that failed or aborted in a session."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    session_id: str = Field(default="latest", description="Session name, or 'latest'")
-    log_tail: int | None = Field(
-        default=None, ge=1, description="Add each job's last this many lines of output (log_tail)"
-    )
-
-
-class LocationRequest(BaseModel):
-    """Request for /canary/location/{job_id}: where a job's files are."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    job_id: str = Field(..., min_length=1, description="In the route: job ID (a prefix) or name")
-
-
-class QueryDBRequest(BaseModel):
-    """Request for /canary/query/db: one read-only SQL ``SELECT``."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    sql: str = Field(..., description="A single SELECT statement; ? marks a parameter")
-    params: list[str | int | float | bool | None] = Field(
-        default_factory=list, description="The values of the statement's ? parameters, in order"
-    )
-    parse_json: bool = Field(
+    group: bool = Field(
         default=False,
-        description="Return JSON text columns (measurements, timekeeper, specs.data) as objects",
+        description="Group the jobs that did not pass by the failure in their logs, instead "
+        "of listing them",
+    )
+    full_ids: bool = Field(
+        default=False, description="Full 64-character job IDs instead of 7-character prefixes"
     )
 
 
-class QueryDBSchemaRequest(BaseModel):
-    """Request for /canary/query/db/schema[/{path}]: the database's tables and columns."""
+class InfoRequest(ScopeRequest):
+    """Request for /canary/info: the workspace, a tag, a session, or jobs and their runs."""
 
-    model_config = ConfigDict(extra="forbid")
+    tag: str | None = Field(
+        default=None, description="The tag and the specs in it (not with job or session)"
+    )
+
+
+class LogRequest(ScopeRequest):
+    """Request for /canary/log: the operation history, a session's log, or jobs' output."""
+
+    error: bool = Field(
+        default=False, description="With job, the job's stderr (when it is kept apart from stdout)"
+    )
+    tail: int | None = Field(
+        default=None,
+        ge=0,
+        description="Only the last this many lines (with job), records (with session) or "
+        "operations",
+    )
+
+
+class LocationRequest(ScopeRequest):
+    """Request for /canary/location: where jobs' files are, or a session's directory."""
+
+    selector: Literal["workdir", "log", "input", "source"] | None = Field(
+        default=None,
+        description="With job: the job's working directory (workdir, the default), log file "
+        "(log), input file (input) or the directory holding it (source)",
+    )
+    remap: Literal["auto", "none"] = Field(
+        default="auto",
+        description="Where input and source point: auto applies the paths:remap rules and "
+        "moves paths that moved with the workspace; none shows them as recorded",
+    )
+
+
+class QueryRequest(ScopeRequest):
+    """Request for /canary/query: the record of jobs or a session, or part of it."""
 
     path: str = Field(
-        default="", description=PATH_INTO.replace("measurements/loss", "results/columns")
+        default=".",
+        description="The part of the record to return, e.g. status.outcome, measurements.flux, "
+        "or for a job env.KEY (its env.json) [default: the whole record]",
     )
-
-
-class QueryDBStatsRequest(BaseModel):
-    """Request for /canary/query/db/stats (no fields)."""
-
-    model_config = ConfigDict(extra="forbid")
+    clean: bool = Field(default=False, description="Strip __type__ wrappers")
+    # Last: the name shadows the builtin for the annotations that follow it.
+    list: bool = Field(default=False, description="List the keys under path instead of its value")
 
 
 class LearnRequest(BaseModel):

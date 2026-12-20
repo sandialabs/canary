@@ -6,7 +6,11 @@
 import time
 
 import pytest
+from pydantic import BaseModel
+from pydantic import ConfigDict
 
+import canary
+from _canary.api.dispatch import Context
 from _canary.service.fs import server
 from _canary.service.fs.testing import Serving
 from _canary.service.fs.testing import cancel
@@ -15,21 +19,37 @@ from _canary.service.fs.testing import run
 from _canary.service.fs.testing import status
 from _canary.service.fs.testing import wait_for
 from _canary.service.fs.testing import wait_result
+from canary import hookimpl
 
-#: A query that never ends on its own (only an interrupt stops it).
-ENDLESS = {
-    "path": "/canary/query/db",
-    "request": {
-        "sql": "SELECT count(*) FROM (WITH RECURSIVE r(i) AS "
-        "(SELECT 1 UNION ALL SELECT i + 1 FROM r) SELECT i FROM r)"
-    },
-}
+#: A read that never ends on its own (only an interrupt stops it): a test endpoint.
+ENDLESS = {"path": "/test/endless"}
+
+ENDLESS_SQL = (
+    "SELECT count(*) FROM (WITH RECURSIVE r(i) AS "
+    "(SELECT 1 UNION ALL SELECT i + 1 FROM r) SELECT i FROM r)"
+)
+
+
+class Empty(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+def endless(request: Empty, ctx: Context) -> None:
+    ctx.workspace.db.connection.execute(ENDLESS_SQL).fetchall()
+
+
+class EndlessPlugin:
+    @hookimpl(specname="canary_addendpoint")
+    def endless(self, registry):
+        registry.register("/test/endless", endless)
 
 
 @pytest.fixture
 def lane(monkeypatch):
     """Set the read lane's size and time limit, then start a server."""
     servers = []
+    plugin = EndlessPlugin()
+    canary.config.pluginmanager.register(plugin, name="test_endless_endpoint")
 
     def start(root, *, workers=4, timeout=300):
         monkeypatch.setattr(server, "READ_WORKERS", workers)
@@ -40,6 +60,7 @@ def lane(monkeypatch):
     yield start
     for s in servers:
         s.stop()
+    canary.config.pluginmanager.unregister(plugin)
 
 
 def test_a_status_answers_while_a_run_is_in_progress(root, lane):
@@ -59,7 +80,7 @@ def test_a_slow_read_does_not_hold_up_other_reads(root, lane):
     lane(root, workers=2)
     drop(root, "slow", ENDLESS)
     wait_for(lambda: status(root, "slow").get("state") == "running")
-    drop(root, "quick", {"path": "/canary/query/sessions"})
+    drop(root, "quick", {"path": "/canary/log"})
     assert wait_result(root, "quick", timeout=10)["state"] == "done"
     cancel(root, "slow")
     assert wait_result(root, "slow", timeout=10)["state"] == "cancelled"
@@ -86,7 +107,7 @@ def test_a_read_past_its_time_limit_fails_and_frees_its_thread(root, lane):
     result = wait_result(root, "endless", timeout=15)
     assert (result["state"], result["status_code"]) == ("failed", 500)
     assert "time limit" in result["error"] and result["finished"] - result["started"] < 5
-    drop(root, "after", {"path": "/canary/query/sessions"})  # the one thread is free again
+    drop(root, "after", {"path": "/canary/log"})  # the one thread is free again
     assert wait_result(root, "after", timeout=10)["state"] == "done"
 
 
@@ -97,7 +118,7 @@ def test_a_running_read_can_be_cancelled(root, lane):
     cancel(root, "endless")
     result = wait_result(root, "endless", timeout=10)
     assert (result["state"], result["status_code"]) == ("cancelled", 499)
-    drop(root, "after", {"path": "/canary/query/sessions"})
+    drop(root, "after", {"path": "/canary/log"})
     assert wait_result(root, "after", timeout=10)["state"] == "done"
 
 

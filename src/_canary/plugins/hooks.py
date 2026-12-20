@@ -155,7 +155,9 @@ def add_archive_options(parser: Parser) -> None:
 
 
 def _deprecated_snapshot_inputs(arg: str) -> str:
-    logger.warning(f"--snapshot-inputs={arg} is deprecated and does nothing; remove it")
+    from ..util.deprecation import deprecated
+
+    deprecated(f"--snapshot-inputs={arg}", "it does nothing; remove it")
     return arg
 
 

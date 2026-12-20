@@ -127,12 +127,12 @@ order, when one starts.
 Lanes
 -----
 
-Work: ``/canary/run``, ``/canary/hpc/run``, ``/canary/add``, ``/canary/select``, ``/canary/selection/{delete,rename}``, ``/canary/rebaseline``
+Work: ``/canary/run``, ``/canary/hpc/run``, ``/canary/add``, ``/canary/tag``, ``/canary/annotate``, ``/canary/rebaseline``
    Queued and run **one at a time, in arrival order**, each in its own process.  Each run
    gets the whole machine.  ``hpc run`` holds the lane while its batches wait on the
    scheduler.
 
-Reads: ``/canary/status``, ``/canary/query/*``, ``/canary/learn/*``, ``/canary/help``, ``/canary/schema``
+Reads: ``/canary/status``, ``/canary/info``, ``/canary/log``, ``/canary/location``, ``/canary/query``, ``/canary/learn/*``, ``/canary/help``, ``/canary/schema``
    Run at once, beside the work lane, in up to ``server:read_workers`` threads (extras
    wait, ``queued``).  A read that runs longer than ``server:read_timeout`` seconds is
    stopped and ``failed``.  Reads never write to the workspace.

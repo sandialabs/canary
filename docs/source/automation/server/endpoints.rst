@@ -6,10 +6,52 @@ Endpoints
 =========
 
 Each route takes a JSON body (the envelope's ``request``).  Unknown fields are rejected
-with ``400``.  A route may also carry values: ``/canary/query/job/{job_id}`` takes
-``job_id`` from the route (giving it in the body too is ``400``), and a route ending
-``{path:path}`` takes the rest, keys separated by ``/``, as a path into what it returns.  ``/canary/schema`` returns the JSON schema of every body, the envelope and
+with ``400``.  ``/canary/schema`` returns the JSON schema of every body, the envelope and
 the result, so a caller can check a request before sending it.
+
+There is one route for each command, and its fields are the command's long options:
+``canary status --outcome all --full-ids`` is ``/canary/status`` with
+``{"outcome": "all", "full_ids": true}``.  A route that names jobs or a session takes
+``job`` (a list: ``-j``) and ``session`` (``-s``) in the same way as the command:
+
+* each item of ``job`` is an ID prefix, a name, or a glob pattern (``"rod.*"``).  A name or
+  prefix that names more than one job is ``400``; one that names none is ``404``.
+* ``session`` is a name, a unique prefix, or ``"latest"``.  With ``job``, the request is
+  about the jobs' runs in that session; without, about the session.
+* a route that answers for each job (``/canary/info``, ``/canary/log``,
+  ``/canary/location``, ``/canary/query``) answers with the one job's value, or, when
+  ``job`` names more than one, with an object keyed by each job as named (a pattern is keyed
+  by the IDs it matches).
+
+.. list-table::
+   :header-rows: 1
+
+   * - Command
+     - Route and body
+   * - ``canary status [-j ID] [--outcome all] [--group]``
+     - ``/canary/status`` ``{"job": ["ID"], "outcome": "all", "group": true}``
+   * - ``canary info``, ``-t TAG``, ``-s S``, ``-j ID [-s S]``
+     - ``/canary/info`` ``{}``, ``{"tag": "TAG"}``, ``{"session": "S"}``, ``{"job": ["ID"], "session": "S"}``
+   * - ``canary log``
+     - ``/canary/log`` ``{"tail": N}``
+   * - ``canary log -j ID -e --tail N``
+     - ``/canary/log`` ``{"job": ["ID"], "error": true, "tail": N}``
+   * - ``canary log -s S``
+     - ``/canary/log`` ``{"session": "S"}``
+   * - ``canary location -j ID --log``
+     - ``/canary/location`` ``{"job": ["ID"], "selector": "log"}``
+   * - ``canary location -s S``
+     - ``/canary/location`` ``{"session": "S"}``
+   * - ``canary query -j ID PATH``
+     - ``/canary/query`` ``{"job": ["ID"], "path": "PATH"}``
+   * - ``canary query -s S PATH --list``
+     - ``/canary/query`` ``{"session": "S", "path": "PATH", "list": true}``
+   * - ``canary tag [-k EXPR] NAME``, ``tag``, ``tag -d NAME``, ``tag -m OLD NEW``
+     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``
+   * - ``canary annotate -j ID -m x=1``
+     - ``/canary/annotate`` ``{"job": ["ID"], "measurements": {"x": 1}}``
+   * - ``canary run``, ``canary add``, ``canary rebaseline``, ``canary hpc run``
+     - ``/canary/run``, ``/canary/add``, ``/canary/rebaseline``, ``/canary/hpc/run``
 
 Work
 ----
@@ -47,21 +89,19 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    required) to the workspace, with ``on_options`` and ``parsing_policy``, keeping those
    that match ``keywords``, ``owners`` (lists), ``parameter`` and ``regex``.
    ``data``: ``{"added": N}``, the number kept.  A path that does not exist: ``400``.
-   ``/canary/collect`` is its deprecated name, and returns ``{"collected": N}``.
 
-``/canary/select``
-   Create the selection ``tag`` (required), as ``canary tag`` (or, with ``pathspec``,
-   ``canary add`` then ``canary tag``) does: from the tests
-   added from ``pathspec`` (with ``on_options``, ``parsing_policy``), from
-   ``from_tag``'s, or from all tests, filtered by ``from_root`` (paths, not with
-   ``pathspec``), ``keywords``, ``owners`` (lists), ``parameter``, ``regex``:
-   ``{"tag": T, "selected": N}``.  An existing ``tag``: ``409``; a missing ``from_tag``:
-   ``404``.  Run a selection with ``/canary/run`` and ``pathspec: ["tag"]``.
-
-``/canary/selection/delete``, ``/canary/selection/rename``
-   Delete the selection ``tag``, or rename ``old`` to ``new``: ``{"deleted": T}``,
-   ``{"renamed": OLD, "to": NEW}``.  A missing selection: ``404``; an existing ``new``:
-   ``409``.
+``/canary/tag``
+   As ``canary tag``.  With ``tag``, create the tag from all the workspace's tests, or from
+   ``from_tag``'s, filtered by ``from_root`` (paths), ``keywords``, ``owners`` (lists),
+   ``parameter`` and ``regex``; ``force`` replaces a tag that exists:
+   ``{"tag": T, "selected": N}``.  To tag tests not in the workspace yet, ``/canary/add``
+   them with ``tag``.  With ``delete``, delete ``tag``: ``{"deleted": T}``.  With ``move``
+   (the old name), rename it to ``tag``: ``{"renamed": OLD, "to": T}``.  Without ``tag``,
+   list the tags: ``{"tags": [{"tag", "tests", "created_on", "metadata"}, ...]}``.  An
+   existing tag (also the new name of a ``move``) without ``force``: ``409``; a missing
+   ``tag``, ``move`` or ``from_tag``: ``404``; ``delete`` or ``move`` without a tag, or both:
+   ``400``.  It is a work route, so a list waits behind running work; ``/canary/info``
+   lists ``tags`` at once.  Run a tag with ``/canary/run`` and ``pathspec: ["tag"]``.
 
 ``/canary/rebaseline``
    Accept the latest results of ``targets`` (job ids or names, or results directories;
@@ -69,13 +109,13 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    baselines, as ``canary rebaseline`` does: ``{"rebaselined": N}``.
 
 ``/canary/annotate``
-   Add records and measurements to ``job``'s finished run (an ID prefix or a name), its
+   Add records and measurements to the finished run of each of ``job`` (a list), its
    latest or its run in ``session``, as ``canary annotate -j`` does: ``records`` (a list
    of ``{"kind": K, "record": {...}}``), ``measurements`` (name to value), ``replace``
    (replace measurements already recorded) and ``author`` (default: the server's user).
    The run's lock and its database row are updated in place, so the job's latest run does
    not change.  Each measurement also gets a ``measurement`` record.  The data is
-   ``{"records": [...]}``, the records added.  No ``job`` or nothing to add: ``400``; an
+   ``{"records": [...], "jobs": {...}}``, the records added, all together and by job as named.  No ``job`` or nothing to add: ``400``; an
    unknown job or session, or no result there: ``404``; a run that is not done, or a
    measurement already recorded without ``replace``: ``409``.
 
@@ -95,77 +135,68 @@ relative to the workspace, as ``name:path`` under an allowed root, or as ``…/n
 (see ``server:allowed_roots``).
 
 ``/canary/status``
-   The latest record of every job, or of ``spec_ids``, read from the database alone (HPC
-   batch timings and ``last_activity`` are left out; ``/canary/query/jobs`` has them).
-   A job that was added but never ran has category ``NOTRUN`` and an empty ``session``.
-   ``spec_ids`` takes ID prefixes or names; omit it for every job (an empty list is
-   ``400``).  An unknown job: ``404``; an ambiguous prefix: ``400``.
+   The job records as ``canary status --json`` prints them: by default the jobs that did
+   not pass.  ``job`` names jobs (each is listed, whatever its outcome), ``session`` takes
+   the jobs of a session (with ``job``, their runs there), ``outcome`` chooses jobs by
+   outcome or category: a list or a comma-separated string of ``SUCCESS``, ``FAILED``,
+   ``DIFFED``, ``TIMEOUT``, ``SKIPPED``, ``PASS``, ``FAIL``, ``ABORTED``, ``NOTRUN``,
+   ``RUNNING``, ... (any case), or ``"all"``.  ``group`` returns the failure groups of the jobs
+   that did not pass instead (the failure, its frame, the jobs and their outcomes).
+   ``id`` is the 7-character prefix, unless ``full_ids``.  Each record has the ``options``
+   its job was generated with.  A job that was added but never ran is not listed.
+   A job or session that is unknown: ``404``; an ambiguous one, or an unknown ``outcome``:
+   ``400``.
 
-``/canary/query/sessions``
-   Every session's summary, oldest first, as the sessions of ``canary log --json`` show them: ``name``,
-   ``started_on``, ``finished_on``, ``returncode``, ``argv``, ``job_count``, ``outcomes``.
+``/canary/info``
+   As ``canary info --json``.  No fields: the workspace (``root``, ``version``,
+   ``spec_count``, ``test_roots``, ``session_count``, ``latest_session``, ``tags``) and
+   its ``sessions``, oldest first, each with its ``name``, ``parent`` (the job that
+   launched it), ``started_on``, ``finished_on``, ``state``, ``returncode``, ``argv``,
+   ``job_count`` and ``outcomes``.  ``tag``: the tag, ``created_on``, ``metadata``,
+   ``spec_count`` and its ``specs``.  ``session``: the session, how it ran, its
+   ``outcomes`` and the tree of its ``jobs`` (a batch has the jobs it ran under it), and
+   the ``missing_inputs`` whose source is gone.  ``job``: each job's definition (``file``,
+   ``keywords``, ``parameters``, ``timeout``, ``dependencies`` with their outcomes, and what
+   ``blocked_by``) and its ``runs``, oldest first (with ``session``, its run there).
+   ``tag`` with ``job`` or ``session`` is ``400``.  Paths are relative to the workspace.
 
-``/canary/query/session/{session_id}``, ``/canary/query/session/{session_id}/{path:path}``
-   The session (``latest`` for the newest): ``session_id``, ``result_count``,
-   ``outcome_counts``, the fields of its ``session.lock`` (``started_on``,
-   ``finished_on``, ``returncode``, ``argv``, ``config``, ...) and ``jobs``, every job
-   record.  With a path, that part of it (``.../session/latest/outcome_counts``,
-   ``.../session/latest/jobs/0/measurements``).  Unknown session: ``404``.
+``/canary/log``
+   As ``canary log``.  No ``job`` or ``session``: the operation history, as the list
+   ``canary log --json`` prints (``tail``: only the last operations).  ``session``: what
+   canary logged for the session, a list of its log records (``time``, ``level``,
+   ``message``, ...; ``tail``: only the last records).  ``job``: each job's output, ``{"id",
+   "name", "file", "text", "omitted"}``: the file (relative to the workspace), its text
+   (``tail``: only its last lines, read from the end of the file; ``omitted`` says whether
+   earlier lines were left out), keyed by job as named when more than one is named.
+   ``error`` gives the job's stderr (a job that keeps none apart, whose stderr is in its
+   output: ``404``).  ``session`` with ``job`` is the output of the job's run in that
+   session.  A job without output yet: ``404``; ``error`` without ``job``: ``400``.
 
-``/canary/query/jobs``
-   The latest result of every job; with ``session_id``, only those from that session.
-
-``/canary/query/job/{job_id}``, ``/canary/query/job/{job_id}/{path:path}``
-   One run of the job ``job_id`` (a unique prefix or the job's name): its latest, or its
-   run in ``session_id`` (body; a name or ``latest``).  Its job record, plus from its
-   ``testcase.lock`` ``spec`` (parameters, keywords, command, ...), ``dependencies``,
-   ``variables``, ``allocation`` and ``rparameters``.  With a path, that part of it:
-   ``.../job/ID/measurements/loss``, ``.../job/ID/spec/parameters``; ``.../job/ID/env`` is
-   the run's environment (``env.json``), there only when asked for.  A key is taken whole,
-   so one holding a dot needs no quoting; a list takes an index.  An unknown job, no
-   result there, or a missing key (the error lists the keys there): ``404``; an ambiguous
-   prefix: ``400``.  Paths inside ``spec``, ``variables`` and ``env`` are returned as
-   stored.
-
-``/canary/query/job/{job_id}/log``
-   What a run of the job printed, as ``canary log`` shows it: ``{"path", "text",
-   "lines"}``, the file (relative to the workspace), its text and its number of lines.
-   ``tail`` keeps only the last lines; ``stream`` is ``stdout`` (default; ``canary-out.txt``,
-   which holds stderr too unless the job split it off) or ``stderr``; ``session_id`` as
-   for the job.  Nothing written to the stream: ``404``.
-
-``/canary/location/{job_id}``
-   Where the job's files are, as ``canary location`` finds them: ``exec_dir`` (its entry
-   in the view, else its session directory; ``-x``), ``log`` (``-l``), ``input`` (the file
-   that defines it; ``-i``) and ``source_dir`` (``-s``), each relative to the workspace
+``/canary/location``
+   As ``canary location``: where the files of ``job`` are, each relative to the workspace
    (or ``name:path`` under an allowed root), so they open on any machine that mounts it.
-   A job that never ran has no ``exec_dir`` or ``log`` (``null``).
+   ``selector`` is ``workdir`` (the default: the job's directory, with ``session`` its
+   directory in that run), ``log`` (its log file), ``input`` (the file that defines it) or
+   ``source`` (the directory holding it); ``remap`` (``auto`` or ``none``) says whether
+   ``input`` and ``source`` apply the ``paths:remap`` rules.  ``session`` alone: the
+   session's directory.  A path string, or an object keyed by job as named when more than one
+   is named.  Neither ``job`` nor ``session``, or a ``selector`` with a session alone:
+   ``400``.
 
-``/canary/query/failures``
-   The jobs of ``session_id`` (default ``"latest"``) that need attention: category
-   ``FAIL`` or ``ABORTED``, and outcome ``PASS_WITH_ERRORS`` (passed, but a finish hook
-   failed).  With ``log_tail`` (a number of lines), each record also has ``log_tail``: the end of
-   what the job printed (``null`` if nothing), as ``/canary/query/job/{job_id}/log`` gives
-   it with ``tail``.
-
-``/canary/query/db``
-   One read-only SQL ``SELECT`` (``sql``) on the workspace database:
-   ``{"rows": [...], "truncated": bool}``, at most 10 000 rows.  ``params`` holds the
-   values of the statement's ``?`` parameters, in order.  With ``parse_json``, JSON text
-   columns (``measurements``, ``records``, ``timekeeper``, ``specs.data``, the ``records``
-   view's ``record``) come as objects, a
-   ``measurements`` column as in job records.  Anything but a single ``SELECT``, or bad
-   SQL: ``400`` (``PRAGMA`` too: use ``/canary/query/db/schema``).  A column holding an absolute path is shown as a job
-   record's paths are; paths inside JSON columns (``specs.data``) are returned as stored.
-
-``/canary/query/db/schema``, ``/canary/query/db/schema/{path:path}``
-   The database's tables and views, as ``{table: {"columns": [{"name", "type", "notnull",
-   "pk"}], "sql": "CREATE TABLE ..."}}``; with a path, part of it
-   (``.../schema/results/columns``).
-
-``/canary/query/db/stats``
-   ``spec_count``, ``result_count``, ``session_count``,
-   ``latest_session`` and ``outcomes`` (the latest result of each spec, by outcome).
+``/canary/query``
+   As ``canary query``: the record of ``job`` (its latest run's ``testcase.lock``:
+   ``status``, ``state``, ``measurements`` by name, ``timekeeper``, ``spec`` and
+   ``dependencies``, ``variables``, ``allocation``, ...; with ``session``, its run there) or
+   of ``session`` (its ``session.lock``).  ``path`` selects part of it
+   (``status.outcome``, ``measurements.flux``, ``records``, ``spec.parameters``;
+   ``env.KEY`` reads the run's environment, ``env.json``); default ``"."``, the whole.
+   A key holding a dot is quoted as in jq (``measurements."a.b"``), and a list takes an index.
+   ``list`` returns the names of the sections under ``path`` instead, ``clean`` strips the
+   ``__type__`` wrappers.  An object keyed by job as named when more than one is named.
+   The paths a record holds under ``file_root``, ``source``, ``root_at_creation`` and
+   similar keys are shown relative to the workspace; other values (``variables``, a
+   command line) are as recorded.  A missing key (the error lists the keys there), job
+   or session: ``404``.
 
 ``/canary/learn/capabilities``, ``/canary/learn/skills``
    The installed capability and skill data, as ``canary learn capabilities TOPIC`` and

@@ -92,7 +92,7 @@ def test_result_json_is_written_after_all_output(root, serving, monkeypatch):
 
 def test_public_documents_hold_no_path_pid_or_host(root, serving):
     drop(root, "r", run(["ok"]))
-    drop(root, "q", {"path": "/canary/query/jobs"})
+    drop(root, "q", {"path": "/canary/status", "request": {"outcome": "all"}})
     documents = [
         (request_dir(root, "r") / "result.json", wait_result(root, "r")),
         (request_dir(root, "q") / "result.json", wait_result(root, "q")),

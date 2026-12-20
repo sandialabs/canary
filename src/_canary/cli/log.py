@@ -283,7 +283,6 @@ def print_job_output(
     job is named, as grep does for several files.  A job that cannot be shown is an error
     on stderr and makes the exit code 1, after the others are shown.
     """
-    from ..app.failure_analysis import tail_lines
     from ..app.query_helpers import job_row
     from ..app.query_helpers import row_exec_dir
 
@@ -314,13 +313,13 @@ def print_job_output(
             continue
         files.append((name, job, path))
     if args.json:
-        items = []
-        for _, job, path in files:
-            item: dict[str, Any] = {"id": job.id, "name": job.name, "file": str(path)}
-            if args.tail is not None:
-                item["tail"] = tail_lines(path, args.tail)
-            items.append(item)
-        print(json.dumps(items, indent=2))
+        from ..app.logs import output_entry
+
+        items = {name: output_entry(job.id, job.name, path, args.tail) for name, job, path in files}
+        # Keyed by each job as named whenever more than one was, as canary query does.
+        value = items if len(names) > 1 else next(iter(items.values()), None)
+        if value is not None:
+            print(json.dumps(value, indent=2))
     elif is_terminal():
         page_text("\n".join(terminal_text(name, path, args.tail) for name, _, path in files))
     else:

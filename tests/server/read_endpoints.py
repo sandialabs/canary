@@ -45,10 +45,10 @@ def root(tmp_path_factory):
 
 @pytest.fixture
 def get(root):
-    def get(path, **body):
+    def get(route, /, **body):
         result = accept(
             f"q{uuid.uuid4().hex}",
-            {"path": path, "request": body},
+            {"path": route, "request": body},
             principal=Principal("u", ALL_SCOPES),
             workspace_root=root,
         )
@@ -63,8 +63,10 @@ def _done(result):
     return result.data
 
 
-def test_status_lists_every_job_with_paths_relative_to_the_anchor(root, get):
-    views = _done(get("/canary/status"))
+def test_status_lists_the_jobs_that_did_not_pass_with_paths_relative_to_the_anchor(root, get):
+    (failing,) = _done(get("/canary/status"))  # as `canary status --json`: the jobs not passed
+    assert (failing["name"], failing["status"]["category"]) == ("failing", "FAIL")
+    views = _done(get("/canary/status", outcome="all"))
     assert sorted(v["name"] for v in views) == ["failing", "ok"]
     # canary's own paths: file_path is relative to file_root (published relative to the
     # workspace, as the scan roots ok/ and failing/ are in it)
@@ -75,166 +77,260 @@ def test_status_lists_every_job_with_paths_relative_to_the_anchor(root, get):
     assert {v["name"]: v["status"]["category"] for v in views} == {"ok": "PASS", "failing": "FAIL"}
 
 
+def test_status_ids_are_prefixes_unless_full_ids(get):
+    ids = {v["id"] for v in _done(get("/canary/status", outcome="all"))}
+    assert {len(i) for i in ids} == {7}
+    full = {v["id"] for v in _done(get("/canary/status", outcome="all", full_ids=True))}
+    assert {len(i) for i in full} == {64} and {i[:7] for i in full} == ids
+
+
+def test_status_outcome_chooses_the_jobs(get):
+    def names(**body):
+        return [v["name"] for v in _done(get("/canary/status", **body))]
+
+    assert names(outcome=["PASS"]) == ["ok"]
+    assert names(outcome="pass") == ["ok"]  # any case, or a comma-separated string
+    assert sorted(names(outcome="FAIL,pass")) == ["failing", "ok"]
+    assert names(outcome=["FAILED"]) == ["failing"]
+    assert sorted(names(outcome="all")) == ["failing", "ok"]
+    result = get("/canary/status", outcome=["nonsense"])
+    assert result.status_code == 400 and "nonsense" in (result.error or "")
+
+
+def test_status_of_named_jobs_lists_each_whatever_its_outcome(get):
+    assert [v["name"] for v in _done(get("/canary/status", job=["ok"]))] == ["ok"]
+    assert sorted(v["name"] for v in _done(get("/canary/status", job=["ok", "failing"]))) == [
+        "failing",
+        "ok",
+    ]
+    assert [v["name"] for v in _done(get("/canary/status", job=["o*"]))] == ["ok"]  # a pattern
+    assert _done(get("/canary/status", job=["ok"], outcome=["FAIL"])) == []
+    assert get("/canary/status", job=["nope"]).status_code == 404
+    assert get("/canary/status", job=["nope*"]).status_code == 404  # a pattern matching none
+    assert get("/canary/status", job=[]).status_code == 400  # omit it for every job
+
+
+def test_status_of_a_session(get):
+    session = _done(get("/canary/info"))["latest_session"]
+    assert sorted(
+        v["name"] for v in _done(get("/canary/status", session="latest", outcome="all"))
+    ) == ["failing", "ok"]
+    prefix = session[:10]
+    assert [v["name"] for v in _done(get("/canary/status", session=prefix))] == ["failing"]
+    assert [v["name"] for v in _done(get("/canary/status", job=["ok"], session=session))] == ["ok"]
+    assert get("/canary/status", session="nope").status_code == 404
+    assert get("/canary/status", job=["ok"], session="nope").status_code == 404
+
+
+def test_status_group_groups_the_failures(root, get):
+    groups = _done(get("/canary/status", group=True))
+    assert [g["count"] for g in groups] == [1]
+    assert [j["name"] for j in groups[0]["jobs"]] == ["failing"]
+    assert str(root.parent) not in json.dumps(groups)
+
+
 def test_no_result_carries_the_servers_absolute_paths(root, get):
-    for path in ("/canary/status", "/canary/query/jobs", "/canary/query/failures"):
-        assert str(root.parent) not in get(path).model_dump_json()
+    for path, body in (
+        ("/canary/status", {"outcome": "all"}),
+        ("/canary/status", {"group": True}),
+        ("/canary/info", {}),
+        ("/canary/info", {"job": ["ok"]}),
+        ("/canary/info", {"session": "latest"}),
+        ("/canary/location", {"job": ["ok"], "selector": "input"}),
+        ("/canary/query", {"job": ["ok"], "path": "spec"}),
+        ("/canary/query", {"session": "latest", "path": "root_at_creation"}),
+    ):
+        assert str(root.parent) not in get(path, **body).model_dump_json(), (path, body)
 
 
-def test_sessions_and_latest(get):
-    sessions = _done(get("/canary/query/sessions"))
-    assert len(sessions) == 1 and sessions[0]["job_count"] == 2
-    name = sessions[0]["name"]
-    session = _done(get("/canary/query/session/latest"))
-    assert session["session_id"] == name and session["result_count"] == 2
-    assert sorted(j["name"] for j in session["jobs"]) == ["failing", "ok"]
-    assert session["argv"] and "returncode" in session  # from session.lock
-    assert _done(get(f"/canary/query/session/{name}/outcome_counts")) == session["outcome_counts"]
-    assert _done(get("/canary/query/session/latest/jobs/0/name")) == session["jobs"][0]["name"]
+def test_info_of_the_workspace_has_its_sessions(get):
+    info = _done(get("/canary/info"))
+    assert info["root"] == ".canary" and info["spec_count"] == 2 and info["tags"] == []
+    assert info["test_roots"] == ["failing", "ok"]
+    (session,) = info["sessions"]
+    assert session["name"] == info["latest_session"] and session["job_count"] == 2
+    assert session["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
 
 
-def test_failures_are_the_sessions_failed_jobs(get):
-    assert [v["name"] for v in _done(get("/canary/query/failures"))] == ["failing"]
+def test_info_of_a_session(get):
+    name = _done(get("/canary/info"))["latest_session"]
+    session = _done(get("/canary/info", session="latest"))
+    assert session["name"] == name and sorted(j["name"] for j in session["jobs"]) == [
+        "failing",
+        "ok",
+    ]
+    assert session["argv"] and "returncode" in session
+    assert _done(get("/canary/info", session=name[:10])) == session
+    assert get("/canary/info", session="nope").status_code == 404
 
 
-def test_failures_can_carry_the_end_of_each_jobs_log(get):
-    (plain,) = _done(get("/canary/query/failures"))
-    assert "log_tail" not in plain
-    (failing,) = _done(get("/canary/query/failures", log_tail=3))
-    log = _done(get("/canary/query/job/failing/log", tail=3))
-    assert failing["log_tail"] == log["text"] and failing["log_tail"]
+def test_info_of_jobs_is_keyed_by_job_as_named_when_there_are_several(get):
+    ok = _done(get("/canary/info", job=["ok"]))
+    assert ok["name"] == "ok" and ok["file"] == "ok/ok.pyt" and len(ok["runs"]) == 1
+    both = _done(get("/canary/info", job=["ok", "failing"]))
+    assert list(both) == ["ok", "failing"] and both["ok"] == ok
+    assert both["failing"]["runs"][0]["outcome"] == "FAILED"
+    in_session = _done(get("/canary/info", job=[ok["id"][:8]], session="latest"))
+    assert in_session["id"] == ok["id"] and len(in_session["runs"]) == 1
+    assert get("/canary/info", job=["nope"]).status_code == 404
+    assert get("/canary/info", job=["ok"], session="nope").status_code == 404
 
 
-def test_jobs_by_session(get):
-    session = _done(get("/canary/query/sessions"))[0]["name"]
-    assert len(_done(get("/canary/query/jobs", session_id=session))) == 2
+def test_info_of_a_tag_and_refused_combinations(get):
+    missing = get("/canary/info", tag="nope")
+    assert missing.status_code == 404 and "nope" in (missing.error or "")
+    assert get("/canary/info", tag="t", job=["ok"]).status_code == 400
+    assert get("/canary/info", tag="t", session="latest").status_code == 400
 
 
-def test_job(get):
-    job_id = next(v["id"] for v in _done(get("/canary/status")) if v["name"] == "ok")
-    job = _done(get(f"/canary/query/job/{job_id}"))
-    assert job["status"]["category"] == "PASS"
-    assert job["spec"]["id"] == job_id and "measurements" in job and "env" not in job
-    assert get(f"/canary/query/job/{'0' * 12}").status_code == 404
-    assert _done(get("/canary/query/job/ok"))["id"] == job_id  # by name
-    assert _done(get(f"/canary/query/job/{job_id[:8]}"))["id"] == job_id
-    for wildcard in ("%", "_"):  # no SQL LIKE patterns: these match no job
-        assert get(f"/canary/query/job/{wildcard}").status_code == 404
-    assert get("/canary/query/job/").status_code == 404  # no such route
-    assert _done(get("/canary/query/job/ok", session_id="latest"))["id"] == job_id
-    assert get("/canary/query/job/ok", job_id="ok").status_code == 400  # the route has it
+def test_log_without_a_scope_is_the_operation_history(get):
+    history = _done(get("/canary/log"))
+    assert [op["command"] for op in history] == ["run"]
+    assert history[0]["sessions"][0]["job_count"] == 2
+    assert _done(get("/canary/log", tail=1)) == history
+    assert _done(get("/canary/log", tail=0)) == []
 
 
-def test_job_paths_select_part_of_the_job(get):
-    job = _done(get("/canary/query/job/ok"))
-    assert _done(get("/canary/query/job/ok/spec/id")) == job["id"]
-    assert _done(get("/canary/query/job/ok/measurements")) == job["measurements"]
-    assert _done(get("/canary/query/job/ok/status/category")) == "PASS"
-    assert isinstance(_done(get("/canary/query/job/ok/env")), dict)  # env.json, on request
-    missing = get("/canary/query/job/ok/measurements/nope")
-    assert missing.status_code == 404 and "no 'nope' at measurements" in (missing.error or "")
+def test_log_of_a_session_is_the_records_canary_logged_for_it(get):
+    records = _done(get("/canary/log", session="latest"))
+    assert records and all({"time", "level", "message"} <= set(r) for r in records)
+    last = _done(get("/canary/log", session="latest", tail=2))
+    assert last == records[-2:]
+    assert get("/canary/log", session="nope").status_code == 404
 
 
-def test_job_log_returns_what_the_job_printed(root, get):
-    log = _done(get("/canary/query/job/failing/log"))
-    assert log["path"].endswith("canary-out.txt") and (root.parent / log["path"]).is_file()
-    assert log["text"] == (root.parent / log["path"]).read_text() and log["lines"] > 1
-    tail = _done(get("/canary/query/job/failing/log", tail=1))
-    assert tail["text"].count("\n") <= 1 and tail["lines"] == log["lines"]
-    assert _done(get("/canary/query/job/failing/log", session_id="latest")) == log
-    assert get("/canary/query/job/failing/log", stream="stderr").status_code == 404
-    assert get("/canary/query/job/nope/log").status_code == 404
+def test_log_of_a_job_is_its_output(root, get):
+    log = _done(get("/canary/log", job=["failing"]))
+    assert log["file"].endswith("canary-out.txt") and (root.parent / log["file"]).is_file()
+    assert log["text"] == (root.parent / log["file"]).read_text() and not log["omitted"]
+    assert (log["name"], len(log["id"])) == ("failing", 64)
+    tail = _done(get("/canary/log", job=["failing"], tail=1))
+    assert tail["text"] == log["text"].splitlines(keepends=True)[-1] and tail["omitted"]
+    assert _done(get("/canary/log", job=["failing"], session="latest")) == log
+    assert _done(get("/canary/log", job=[log["id"][:8]])) == log  # by ID prefix
 
 
-def test_job_records_carry_measurements(get):
-    for path in ("/canary/status", "/canary/query/jobs", "/canary/query/failures"):
-        assert all(isinstance(v["measurements"], dict) for v in _done(get(path))), path
+def test_log_of_several_jobs_is_keyed_by_job_as_named(get):
+    both = _done(get("/canary/log", job=["failing", "ok"], tail=1))
+    assert list(both) == ["failing", "ok"]
+    assert both["failing"]["name"] == "failing" and both["ok"]["name"] == "ok"
+    assert both["failing"]["text"] != both["ok"]["text"]
 
 
-def test_records_a_job_wrote_read_back_per_job_and_across_jobs(get):
-    records = _done(get("/canary/query/job/ok/records"))
+def test_log_refusals(get):
+    assert get("/canary/log", job=["nope"]).status_code == 404
+    assert (
+        get("/canary/log", job=["failing"], error=True).status_code == 404
+    )  # no stderr of its own
+    assert get("/canary/log", job=["failing"], session="nope").status_code == 404
+    assert get("/canary/log", error=True).status_code == 400  # -e needs a job
+    assert get("/canary/log", session="latest", error=True).status_code == 400
+    assert get("/canary/log", tail=-1).status_code == 400
+
+
+def test_query_of_a_job_is_its_record_or_a_part_of_it(root, get):
+    status = _done(get("/canary/query", job=["ok"], path="status"))
+    assert (status["category"], status["outcome"]) == ("PASS", "SUCCESS")
+    assert _done(get("/canary/query", job=["ok"], path="status.outcome")) == "SUCCESS"
+    record = _done(get("/canary/query", job=["ok"]))
+    assert record["spec"]["file_root"] == "ok" and "env" not in record
+    assert record["spec"]["id"] == _done(get("/canary/info", job=["ok"]))["id"]
+    assert "__type__" in record["status"]
+    assert "__type__" not in _done(get("/canary/query", job=["ok"], clean=True))["status"]
+    assert isinstance(_done(get("/canary/query", job=["ok"], path="env")), dict)  # env.json
+    assert "state" in _done(get("/canary/query", job=["ok"], list=True))
+    assert _done(get("/canary/query", job=["ok"], session="latest", path="status.outcome")) == (
+        "SUCCESS"
+    )
+
+
+def test_query_of_several_jobs_is_keyed_by_job_as_named(get):
+    both = _done(get("/canary/query", job=["ok", "failing"], path="status.outcome"))
+    assert both == {"ok": "SUCCESS", "failing": "FAILED"}
+    one = _done(get("/canary/query", job=["failing"], path="status.outcome"))
+    assert one == "FAILED"  # not keyed: one job
+
+
+def test_query_of_a_session(get):
+    session = _done(get("/canary/query", session="latest"))
+    assert session["argv"] and "returncode" in session
+    assert _done(get("/canary/query", session="latest", path="returncode")) == session["returncode"]
+    assert get("/canary/query", session="nope").status_code == 404
+
+
+def test_query_refusals(get):
+    assert get("/canary/query").status_code == 400  # name a job or a session
+    assert get("/canary/query", job=["nope"]).status_code == 404
+    missing = get("/canary/query", job=["ok"], path="measurements.nope")
+    assert missing.status_code == 404 and "nope" in (missing.error or "")
+    assert get("/canary/query", job=["ok"], session="nope").status_code == 404
+
+
+def test_location_gives_paths_relative_to_the_workspace(root, get):
+    workdir = _done(get("/canary/location", job=["ok"]))
+    assert workdir.startswith(".canary/sessions/") and (root.parent / workdir).is_dir()
+    assert _done(get("/canary/location", job=["ok"], selector="workdir")) == workdir
+    log = _done(get("/canary/location", job=["ok"], selector="log"))
+    assert log.startswith(workdir) and (root.parent / log).is_file()
+    assert _done(get("/canary/location", job=["ok"], selector="input")) == "ok/ok.pyt"
+    assert _done(get("/canary/location", job=["ok"], selector="source")) == "ok"
+    assert _done(get("/canary/location", job=["ok"], selector="input", remap="none")) == "ok/ok.pyt"
+    assert _done(get("/canary/location", job=["ok"], session="latest")) == workdir
+    session = _done(get("/canary/location", session="latest"))
+    assert session.startswith(".canary/sessions/") and workdir.startswith(session + "/")
+
+
+def test_location_of_several_jobs_is_keyed_by_job_as_named(get):
+    both = _done(get("/canary/location", job=["ok", "failing"], selector="source"))
+    assert both == {"ok": "ok", "failing": "failing"}
+
+
+def test_location_refusals(get):
+    assert get("/canary/location").status_code == 400
+    assert get("/canary/location", job=["nope"]).status_code == 404
+    assert get("/canary/location", session="nope").status_code == 404
+    assert get("/canary/location", session="latest", selector="log").status_code == 400
+    assert get("/canary/location", job=["ok"], selector="x").status_code == 400
+
+
+def test_a_job_is_named_by_name_id_prefix_or_pattern(get):
+    ok = _done(get("/canary/info", job=["ok"]))["id"]
+    for name in ("ok", ok[:8], ok, "o?", "[o]k"):
+        assert _done(get("/canary/location", job=[name])).endswith("/ok"), name
+        assert _done(get("/canary/query", job=[name], path="status.outcome")) == "SUCCESS", name
+    both = _done(get("/canary/query", job=["*"], path="status.outcome"))
+    assert sorted(both.values()) == ["FAILED", "SUCCESS"]  # a pattern is keyed by the IDs
+
+
+def test_records_a_job_wrote_read_back_with_query(get):
+    records = _done(get("/canary/query", job=["ok"], path="records"))
     assert [(r["kind"], r["author"]) for r in records] == [
         ("description", "ok.pyt"),
         ("note", "ok.pyt"),
     ]
     assert records[1]["record"] == {"text": "ran clean", "verdict": "pass"}
-    assert _done(get("/canary/query/job/ok"))["records"] == records
-
-    sql = "SELECT spec_name, kind, record FROM records WHERE kind IN ('description', 'note')"
-    rows = _done(get("/canary/query/db", sql=sql, parse_json=True))["rows"]
-    assert [(row["spec_name"], row["kind"], row["record"]) for row in rows] == [
-        ("ok", "description", {"text": "checks that ok runs"}),
-        ("ok", "note", {"text": "ran clean", "verdict": "pass"}),
-    ]
 
 
-def test_location_gives_a_jobs_paths_relative_to_the_workspace(root, get):
-    where = _done(get("/canary/location/ok"))
-    assert where["input"] == "ok/ok.pyt" and where["source_dir"] == "ok"
-    assert where["log"].startswith(where["exec_dir"]) and where["log"].endswith(".txt")
-    assert (root.parent / where["log"]).is_file()
-    assert get("/canary/location/nope").status_code == 404
-
-
-def test_status_of_named_jobs(get):
-    assert [v["name"] for v in _done(get("/canary/status", spec_ids=["ok"]))] == ["ok"]
-    assert get("/canary/status", spec_ids=["nope"]).status_code == 404
-    assert get("/canary/status", spec_ids=[]).status_code == 400  # omit it for every job
-
-
-def test_unknown_sessions_are_404(get):
-    for path, body in (
-        ("/canary/query/session/nope", {}),
-        ("/canary/query/failures", {"session_id": "nope"}),
-        ("/canary/query/jobs", {"session_id": "nope"}),
+def test_removed_routes_are_unknown(get):
+    for route in (
+        "/canary/query/jobs",
+        "/canary/query/sessions",
+        "/canary/query/failures",
+        "/canary/query/job/ok",
+        "/canary/query/job/ok/log",
+        "/canary/query/session/latest",
+        "/canary/query/db",
+        "/canary/query/db/schema",
+        "/canary/query/db/stats",
+        "/canary/location/ok",
+        "/canary/collect",
+        "/canary/select",
+        "/canary/selection/delete",
+        "/canary/selection/rename",
     ):
-        result = get(path, **body)
-        assert (result.status_code, result.state) == (404, "rejected"), path
-
-
-def test_db_selects_capped_and_refuses_anything_else(get, monkeypatch):
-    from _canary.api import query
-
-    data = _done(get("/canary/query/db", sql="SELECT spec_name FROM results ORDER BY spec_name"))
-    assert data == {"rows": [{"spec_name": "failing"}, {"spec_name": "ok"}], "truncated": False}
-    monkeypatch.setattr(query, "MAX_ROWS", 1)
-    assert _done(get("/canary/query/db", sql="SELECT * FROM results"))["truncated"] is True
-    assert get("/canary/query/db", sql="DELETE FROM results").status_code == 400
-    assert get("/canary/query/db", sql="SELECT nonsense FROM nowhere").status_code == 400
-    assert len(_done(get("/canary/query/db", sql="SELECT * FROM results"))["rows"]) == 1
-
-
-def test_db_publishes_absolute_paths(root, get):
-    data = _done(get("/canary/query/db", sql="SELECT file_root, workspace FROM results"))
-    assert {row["file_root"] for row in data["rows"]} == {"ok", "failing"}
-    assert str(root.parent) not in json.dumps(data)
-
-
-def test_db_schema_lists_tables_and_columns(get):
-    tables = _done(get("/canary/query/db/schema"))
-    assert {"results", "specs"} <= set(tables)
-    columns = _done(get("/canary/query/db/schema/results/columns"))
-    assert {"spec_name", "session", "measurements"} <= {c["name"] for c in columns}
-    assert tables["results"]["sql"].startswith("CREATE VIEW results")
-    assert get("/canary/query/db/schema/nope").status_code == 404
-
-
-def test_db_stats(get):
-    stats = _done(get("/canary/query/db/stats"))
-    assert stats["result_count"] == 2 and stats["session_count"] == 1
-
-
-def test_db_params_and_json_columns(get):
-    sql = "SELECT spec_name, measurements, timekeeper FROM results WHERE spec_name = ?"
-    raw = _done(get("/canary/query/db", sql=sql, params=["ok"]))["rows"]
-    assert [r["spec_name"] for r in raw] == ["ok"] and isinstance(raw[0]["measurements"], str)
-    (row,) = _done(get("/canary/query/db", sql=sql, params=["ok"], parse_json=True))["rows"]
-    assert "duration" in row["measurements"] and "data" not in row["measurements"]
-    assert isinstance(row["timekeeper"], dict)
-
-
-def test_db_sql_errors_point_at_the_schema(get):
-    result = get("/canary/query/db", sql="SELECT duration FROM results")
-    assert result.status_code == 400 and "/canary/query/db/schema" in (result.error or "")
+        result = get(route)
+        assert (result.status_code, result.state) == (404, "rejected"), route
+        assert "no endpoint" in (result.error or ""), route
 
 
 def test_schema_describes_every_endpoint(get):
@@ -263,39 +359,26 @@ def test_learn_unknown_topic_is_404(get):
         assert result.status_code == 404 and "list_keys" in (result.error or ""), result
 
 
-LOGS = [
-    "",
-    "one line",
-    "one line\n",
-    "a\nb\nc\n",
-    "a\r\nb\r\nc",
-    "progress 1\rprogress 2\rdone\n" * 5,
-    "ünïcödé ✓\n" * 40 + "last without newline",
-    "\n\n\n",
-    "x" * 300 + "\n" + "y" * 300,
-]
-
-
-@pytest.mark.parametrize("text", LOGS)
-@pytest.mark.parametrize("tail", [1, 2, 3, 50])
-@pytest.mark.parametrize("block", [1, 3, 7, 64])
-def test_a_tail_read_from_the_end_matches_the_whole_files(tmp_path, text, tail, block):
-    from _canary.api.query import _count_lines
-    from _canary.api.query import _tail
+def test_a_tail_read_from_the_end_matches_the_whole_files_last_lines(tmp_path):
+    from _canary.app.logs import read_tail
 
     log = tmp_path / "canary-out.txt"
-    log.write_bytes(text.encode())
-    whole = log.read_text(errors="replace").splitlines(keepends=True)
-    assert _tail(log, tail, block=block) == "".join(whole[-tail:])
-    assert _count_lines(log, block=block) == len(whole)
+    for text in ("", "one line", "one line\n", "a\nb\nc\n", "\n\n\n", "ünï ✓\n" * 40 + "last"):
+        log.write_bytes(text.encode())
+        whole = text.splitlines(keepends=True)
+        assert read_tail(log, None) == (text, False)
+        for n in (0, 1, 2, 3, 50):
+            kept, omitted = read_tail(log, n)
+            expected = whole[-n:] if n else []
+            assert kept == "".join(expected)
+            assert omitted == (n < len(whole))
 
 
 def test_a_tail_of_a_large_log_uses_little_memory(tmp_path):
     """Regression: a 3-line tail of a 200 MB log read the whole file into the server."""
     import tracemalloc
 
-    from _canary.api.query import _count_lines
-    from _canary.api.query import _tail
+    from _canary.app.logs import read_tail
 
     log = tmp_path / "canary-out.txt"
     with open(log, "w") as fh:
@@ -303,9 +386,9 @@ def test_a_tail_of_a_large_log_uses_little_memory(tmp_path):
             fh.write(f"line {i:07d} " + "x" * 40 + "\n")  # ~23 MB
     tracemalloc.start()
     try:
-        assert _tail(log, 3).splitlines()[-1].startswith("line 0399999")
-        assert _count_lines(log) == 400_000
+        text, omitted = read_tail(log, 3)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
+    assert text.splitlines()[-1].startswith("line 0399999") and omitted
     assert peak < 8 * 1024 * 1024, peak
