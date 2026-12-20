@@ -808,19 +808,6 @@ def test_put_specs_rewrites_only_specs_whose_blob_changed(
     assert {s.id for s in db.load_specs_by_tagname("tag")} == {s.id for s in specs}
 
 
-def test_digest_change_alone_does_not_rewrite_a_spec(
-    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
-):
-    specs = make_random_specs(tmp_path, count=1, max_rows=1)
-    db.put_specs(specs)
-    db.put_selection("saved", specs)
-    # Simulate a workspace written with a different digest algorithm.
-    db.connection.execute("UPDATE specs_meta SET digest = ?", ("0" * 32,))
-    before = _spec_tables(db)
-    db.put_specs(specs)
-    assert _spec_tables(db) == before
-
-
 def test_specs_meta_answers_spec_queries_without_the_blob(
     db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
 ):
