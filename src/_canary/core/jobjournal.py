@@ -210,7 +210,7 @@ def time_or_none(value: float) -> float | None:
 
 def _digest(value: Any) -> bytes:
     """A short digest of *value*'s JSON, to tell whether it changed without keeping it."""
-    return hashlib.blake2b(dumps(value).encode("utf-8"), digest_size=16).digest()
+    return hashlib.sha256(dumps(value).encode("utf-8")).digest()[:16]
 
 
 def allocation_of(job: "Job") -> dict[str, Any]:

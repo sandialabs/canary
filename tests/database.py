@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -215,6 +216,20 @@ def test_put_and_get_results(db: WorkspaceDatabase, make_session):
         assert result["status"] is not None
         assert result["timekeeper"] is not None
         assert result["measurements"] is not None
+
+
+def test_store_specs_and_results_without_blake2b(db: WorkspaceDatabase, make_session, monkeypatch):
+    # Some FIPS builds expose OpenSSL's BLAKE2b without a digest_size argument.
+    def unavailable(*args, **kwargs):
+        raise TypeError("'digest_size' is an invalid keyword argument for openssl_blake2b()")
+
+    monkeypatch.setattr(hashlib, "blake2b", unavailable, raising=False)
+    job = make_session(db.path.parent, count=1).jobs[0]
+    job.add_measurement("answer", 42)
+    db.put_specs([job.spec])
+    db.put_results(job)
+    assert db.has_spec(job.id)
+    assert db.get_results()[job.id]["measurements"].data["answer"] == 42
 
 
 def test_listing_reads_answer_from_sql(db: WorkspaceDatabase, make_session):
@@ -791,6 +806,19 @@ def test_put_specs_rewrites_only_specs_whose_blob_changed(
     assert "changed_kw" in db.load_specs([specs[0].id])[0].keywords
     # The upsert keeps the row, so its selection and the others' are untouched.
     assert {s.id for s in db.load_specs_by_tagname("tag")} == {s.id for s in specs}
+
+
+def test_digest_change_alone_does_not_rewrite_a_spec(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, tmp_path: Path
+):
+    specs = make_random_specs(tmp_path, count=1, max_rows=1)
+    db.put_specs(specs)
+    db.put_selection("saved", specs)
+    # Simulate a workspace written with a different digest algorithm.
+    db.connection.execute("UPDATE specs_meta SET digest = ?", ("0" * 32,))
+    before = _spec_tables(db)
+    db.put_specs(specs)
+    assert _spec_tables(db) == before
 
 
 def test_specs_meta_answers_spec_queries_without_the_blob(

@@ -282,7 +282,7 @@ class WorkspaceDatabase:
         rows: dict[str, tuple[JobSpec, str, str]] = {}
         for spec in specs:
             blob = json.dumps_min(spec)
-            digest = hashlib.blake2b(blob.encode(), digest_size=16).hexdigest()
+            digest = hashlib.sha256(blob.encode()).hexdigest()[:32]
             rows[spec.id] = (spec, blob, digest)
         with self._temp_ids(rows) as conn:
             stored = dict(
@@ -290,9 +290,18 @@ class WorkspaceDatabase:
                     "SELECT m.spec_id, m.digest FROM specs_meta m JOIN _ids i ON i.id = m.spec_id"
                 ).fetchall()
             )
-        changed = [row for id, row in rows.items() if stored.get(id) != row[2]]
+        changed = {id: row for id, row in rows.items() if stored.get(id) != row[2]}
+        # Older workspaces used BLAKE2b. Compare blobs only on a digest mismatch so
+        # changing the hash alone doesn't journal the whole suite again.
+        mismatches = [id for id in changed if stored.get(id) is not None]
+        if mismatches:
+            with self._temp_ids(mismatches) as conn:
+                sql = "SELECT spec_id, data FROM specs WHERE spec_id IN (SELECT id FROM _ids)"
+                for id, blob in conn.execute(sql):
+                    if changed[id][1] == blob:
+                        del changed[id]
         if changed:
-            self._journal(lambda op: [_spec_record(op, *row) for row in changed])
+            self._journal(lambda op: [_spec_record(op, *row) for row in changed.values()])
 
     @contextlib.contextmanager
     def dry_run(self) -> Generator[None, None, None]:
