@@ -12,6 +12,7 @@ from typing import Any
 
 from _canary.api.dispatch import Context
 from _canary.api.work import check_run_paths
+from _canary.api.work import preview_result
 from _canary.api.work import run_result
 from _canary.api.work import start_run
 
@@ -25,4 +26,6 @@ def hpc_run(request: app.HPCRunOptions, ctx: Context) -> dict[str, Any]:
     """
     start_run()
     check_run_paths(request.pathspec, ctx)
+    if request.dry_run:
+        return preview_result(request, app.preview)
     return run_result(ctx, lambda: app.run(request))

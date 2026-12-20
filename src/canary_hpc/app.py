@@ -16,7 +16,9 @@ from typing import Any
 import canary
 from _canary.app.options import field
 from _canary.app.options import install
+from _canary.app.run import Preview
 from _canary.app.run import RunOptions
+from _canary.app.run import preview as run_preview
 from _canary.app.run import run as run_session
 from _canary.util import cpu_count
 
@@ -84,6 +86,18 @@ def run(options: HPCRunOptions) -> int:
 
     Returns the session's exit code.
     """
+    setup(options)
+    return run_session(options, command="hpc")
+
+
+def preview(options: HPCRunOptions) -> "Preview":
+    """What :func:`run` would run (``dry_run``), selected against the backend's pool."""
+    setup(options)
+    return run_preview(options)
+
+
+def setup(options: HPCRunOptions) -> None:
+    """Check *options* and install the backend's pool and conductor, as a run needs."""
     backend = options.hpc_backend
     if backend is None:
         raise ValueError("canary hpc run requires --backend")
@@ -103,4 +117,3 @@ def run(options: HPCRunOptions) -> int:
         options.workers = SUBMIT_WORKERS
     conductor = CanaryHPCConductor(backend=backend)
     conductor.register(canary.config.pluginmanager)
-    return run_session(options, command="hpc")

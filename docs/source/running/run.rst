@@ -16,6 +16,21 @@ Basic usage
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary run ./basic", "cwd": "examples"}]
 
+See what a run would run
+------------------------
+
+.. code-block:: console
+
+   canary run --dry-run PATH
+
+prints the jobs ``canary run PATH`` would run, one a line (ID, name, latest outcome, ``-``
+if it never ran), and on stderr why the others are excluded: their previous result (see
+``--only``), a resource the pool lacks, an excluded dependency.  Nothing runs, nothing is
+added to the workspace, and no session is made; the exit code is 0.  It takes every option
+``canary run`` does, so ``canary run --dry-run --only not_run PATH | wc -l`` counts what
+``--only not_run`` would run.  There must be a workspace (``canary find PATH`` lists the
+jobs of a tree without one), and it cannot be combined with ``-w``.
+
 Filter tests to run by keyword
 ------------------------------
 

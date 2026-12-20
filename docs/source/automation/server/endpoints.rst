@@ -70,7 +70,10 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    (lists), ``parameter``, ``regex``, ``only`` (``all``, ``not_pass``, ``failed``,
    ``not_run``, ``changed``), ``on_options``, ``parsing_policy``, ``tag``, ``workers``,
    ``timeout`` (seconds by type, e.g. ``{"session": 600}``), ``fail_fast``, ``empty_ok``,
-   ``copy_all_resources``, ``view`` (e.g. ``{"mode": "copy"}``).  Runs always use the
+   ``copy_all_resources``, ``view`` (e.g. ``{"mode": "copy"}``), ``dry_run``.  With
+   ``dry_run: true`` nothing runs or is stored, and the data is what would run:
+   ``{"exit_code": 0, "jobs": [{"id", "name", "last"}, ...], "excluded": {REASON: N}}``
+   (``last``: the job's latest outcome, ``null`` if it never ran).  Runs always use the
    server's workspace; ``only: "failed"`` with no
    ``pathspec`` reruns its failures.  A path in ``pathspec`` defaults to ``only: not_pass``,
    so rerunning tests that passed runs nothing (exit code 7): pass ``only: "all"``.

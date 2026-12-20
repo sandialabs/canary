@@ -97,6 +97,15 @@ Other changes:
   `a`, when one did, rather than the job named `a` (one time in sixteen for a one-letter
   name).
 
+- **`canary run --dry-run` shows what a run would run, and runs nothing.**  It collects and
+  selects as the run would (pathspec, filters, `--only`, the resource pool) and prints the
+  jobs it would run on stdout, one a line (ID, name, latest outcome or `-`), with the
+  exclusion table on stderr; nothing is added to the workspace, no session is made, and
+  the exit code is 0.  `canary hpc run`, `flux run` and `dist run` take it too (the jobs,
+  not their batches).  The request server's `/canary/run` and `/canary/hpc/run` take
+  `dry_run` and answer `{"exit_code": 0, "jobs": [...], "excluded": {...}}`; in Python,
+  `_canary.app.run.preview(options)`.
+
 - **A job whose upstream a run excludes is listed as excluded**, as `dependency NAME
   excluded: REASON`, NAME being the excluded job its exclusion began from (a job needing
   more nodes than the pool has, say).  Such jobs were left out of both the exclusion table

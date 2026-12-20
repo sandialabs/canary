@@ -9,7 +9,9 @@ derives its arguments from it, the API its request, and the TUI builds one.
 :func:`run` is the one implementation behind all of them.
 """
 
+import dataclasses
 import os
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,6 +28,7 @@ from ..util.misc import paused_gc
 from ..util.rich import bold
 from ..util.string import pluralize
 from ..workspace.view import ViewSettings
+from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 from .add import AddOptions
 from .add import open_workspace
@@ -98,6 +101,71 @@ class RunOptions(AddOptions):
     script_args: list[str] = field(
         default_factory=list, description="Arguments passed to each test script's command line"
     )
+    dry_run: bool = field(
+        default=False,
+        description="Print the jobs the run would run, and why the others are excluded, and "
+        "stop: nothing runs or is stored, and no session is made",
+    )
+
+
+@dataclass
+class Preview:
+    """What a run would do (``canary run --dry-run``): ``jobs``, each it would run, with
+    ``last``, its latest outcome (``None``: it never ran); ``excluded``, how many jobs
+    each reason leaves out."""
+
+    jobs: list[dict[str, Any]]
+    excluded: dict[str, int]
+
+
+def preview(options: RunOptions) -> Preview:
+    """What ``canary run`` with *options* would run, in the workspace enclosing the current
+    directory, as :class:`Preview`.  It collects and selects as the run would, and changes
+    nothing: no spec, tag, operation or session is recorded.
+
+    Raises:
+        ValueError: With ``wipe`` (the run would remove the workspace first), or if there is
+            no workspace here.
+    """
+    if options.wipe:
+        raise ValueError(
+            "--dry-run: -w would remove the workspace; `canary find PATH` lists the jobs under PATH"
+        )
+    apply_settings(options)
+    request = resolve_request(options)
+    kind = None if request is None else request.kind
+    try:
+        workspace = Workspace.load(start=os.getcwd())
+    except NotAWorkspaceError:
+        raise ValueError(
+            "--dry-run: no workspace here; `canary find PATH` lists the jobs under PATH"
+        ) from None
+    only = resolve_only(options.only, kind)
+    with workspace.db.dry_run(), paused_gc():
+        # --tag would save a selection, and say so; a dry run saves nothing.
+        specs = _resolve_specs(workspace, request, dataclasses.replace(options, tag=None))
+        jobs = Engine(workspace).preview(specs, only=only, inplace=kind == "viewpaths")
+    latest = workspace.db.get_results([job.id for job in jobs])
+    chosen = [
+        {
+            "id": job.id,
+            "name": job.display_name(),
+            "last": latest[job.id]["status"].outcome.name if job.id in latest else None,
+        }
+        for job in jobs
+        if not job.mask
+    ]
+    excluded = Counter(job.mask.reason or "masked" for job in jobs if job.mask)
+    return Preview(chosen, dict(excluded))
+
+
+def print_preview(found: Preview) -> None:
+    """The jobs of *found* on stdout, one a line (ID, name, latest outcome or ``-``), and
+    how many on stderr."""
+    for job in found.jobs:
+        print(f"{short_id(job['id'])}  {job['name']}  {job['last'] or '-'}")
+    n, m = len(found.jobs), sum(found.excluded.values())
+    logger.info(f"[bold]Would run[/] {n} {pluralize('job', n)}; {m} excluded")
 
 
 def resolve_only(requested: str | None, kind: str | None) -> str:
@@ -190,8 +258,12 @@ def run(options: RunOptions, *, command: str = "run") -> int:
 
     Opens the workspace enclosing the current directory, or creates one there.  The
     options that are settings (``--timeout``, ``--style``, ``--copy-all-resources``) set
-    them for this run; *command* names the command for ``session.lock``.
+    them for this run; *command* names the command for ``session.lock``.  With
+    ``dry_run``, prints what it would run (:func:`preview`) and returns 0.
     """
+    if options.dry_run:
+        print_preview(preview(options))
+        return 0
     apply_settings(options)
     request = resolve_request(options)
     kind = None if request is None else request.kind

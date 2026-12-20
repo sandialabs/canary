@@ -144,6 +144,13 @@ def add_run_arguments(parser: "Parser") -> None:
     parser.add_argument(
         "-w", dest="wipe", action="store_true", default=False, help=description(RunOptions, "wipe")
     )
+    parser.add_argument(
+        "--dry-run",
+        dest="dry_run",
+        action="store_true",
+        default=False,
+        help=description(RunOptions, "dry_run"),
+    )
 
 
 def parse_timeout(value: str) -> dict[str, float]:

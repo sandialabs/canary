@@ -962,3 +962,18 @@ def test_the_batches_are_the_session_jobs_before_any_is_submitted(tmpdir):
         assert sorted(jobs) == sorted(spec.id for spec in workspace.db.load_specs())
         assert all(job.spec.attributes["hpc"]["child_session"] for job in session.jobs)
         assert not any(job.workspace.dir.exists() for job in session.jobs)
+
+
+def test_an_hpc_dry_run_lists_the_jobs_and_submits_nothing(tmpdir):
+    with working_dir(tmpdir.strpath, create=True):
+        write_basic_tests(4)
+        hpc = CanaryCommand("hpc", in_process=True)
+        assert_success(hpc("run", "-w", "--batch-spec=count=2", "--scheduler=shell", "."))
+        sessions = sorted(os.listdir(".canary/sessions"))
+        argv = ["hpc", "run", "--dry-run", "--only", "all", "--scheduler=shell", "."]
+        cp = subprocess.run([sys.executable, "-m", "canary", *argv], capture_output=True, text=True)
+        assert cp.returncode == 0, cp.stderr
+        assert sorted(line.split()[1] for line in cp.stdout.splitlines()) == [
+            f"test_{i}" for i in range(4)
+        ]
+        assert sorted(os.listdir(".canary/sessions")) == sessions

@@ -266,6 +266,24 @@ class Engine:
         return self.execute(s, view_t=view_t, request=request)
 
     @_in_use
+    def preview(
+        self, specs: list["JobSpec"], *, only: str = "not_pass", inplace: bool = False
+    ) -> list[Job]:
+        """The jobs of *specs*, masked as :meth:`prepare` would mask them (the runtime
+        selection reports what it excludes); nothing is written and no session is made.
+
+        Raises:
+            RuntimeError: If *inplace* is requested but a job's results do not exist, as
+                :meth:`prepare` would.
+        """
+        jobs = construct_jobs(self.workspace, specs, self.workspace.sessions_dir / "dry-run")
+        self._select(jobs, only=only)
+        for job in jobs:
+            if inplace and not job.mask and not job.workspace.dir.exists():
+                raise RuntimeError(f"{job}: requested to run in place but results do not exist")
+        return jobs
+
+    @_in_use
     def prepare(
         self,
         specs: list["JobSpec"],

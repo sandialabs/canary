@@ -33,7 +33,9 @@ from _canary.app.pathspec import resolve_pathspec
 from _canary.app.pathspec import resolve_scanpaths
 from _canary.app.rebaseline import RebaselineOptions
 from _canary.app.rebaseline import rebaseline as app_rebaseline
+from _canary.app.run import Preview
 from _canary.app.run import RunOptions
+from _canary.app.run import preview as app_preview
 from _canary.app.run import run as app_run
 from _canary.app.selection import SelectionExists
 from _canary.app.selection import SelectOptions
@@ -115,6 +117,19 @@ def run_result(ctx: Context, session: Callable[[], int]) -> dict[str, Any]:
     return data
 
 
+def preview_result(
+    request: RunOptions, preview: Callable[[Any], Preview] = app_preview
+) -> dict[str, Any]:
+    """What the run *request* would run (``dry_run``), as *preview* finds it: ``{"exit_code":
+    0, "jobs": [{"id", "name", "last"}, ...], "excluded": {reason: count}}``; nothing runs or
+    is stored."""
+    try:
+        found = preview(request)
+    except ValueError as exc:
+        raise RequestError(400, str(exc)) from None
+    return {"exit_code": 0, "jobs": found.jobs, "excluded": found.excluded}
+
+
 def check_run_paths(pathspec: list[str], ctx: Context) -> None:
     """Refuse a run whose pathspec does not resolve (``400``), or scans outside the
     workspace and the allowed roots (``403``)."""
@@ -130,6 +145,8 @@ def run(request: RunOptions, ctx: Context) -> dict[str, Any]:
     """Run tests, as ``canary run`` does: ``{"exit_code": N}`` (see :func:`run_result`)."""
     start_run()
     check_run_paths(request.pathspec, ctx)
+    if request.dry_run:
+        return preview_result(request)
     return run_result(ctx, lambda: app_run(request))
 
 

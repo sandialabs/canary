@@ -206,6 +206,15 @@ def test_run_reports_canarys_exit_codes(root, serving):
     assert wait_result(root, "r3")["data"]["exit_code"] not in (0, 7)
 
 
+def test_a_dry_run_returns_what_the_run_would_run(root, serving):
+    drop(root, "d1", run(["failing"], dry_run=True))
+    data = wait_result(root, "d1")["data"]
+    assert data["exit_code"] == 0 and data["excluded"] == {}, data
+    assert [job["last"] for job in data["jobs"]] == [None], data
+    drop(root, "d2", run(["failing"]))  # the dry run stored nothing: it runs
+    assert wait_result(root, "d2")["data"]["exit_code"] not in (0, 7)
+
+
 CRASH_PLUGIN = """\
 import canary
 

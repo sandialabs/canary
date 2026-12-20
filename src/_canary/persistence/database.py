@@ -89,6 +89,7 @@ class WorkspaceDatabase:
         #: Whether the database is a copy in memory of one this process cannot write.
         self.in_memory = False
         self._noted_behind = False
+        self._dry_run = False
         #: Each session's parent and root, which never change once journaled.
         self._session_keys: dict[str, tuple[dict[str, str] | None, str | None]] = {}
 
@@ -293,12 +294,26 @@ class WorkspaceDatabase:
         if changed:
             self._journal(lambda op: [_spec_record(op, *row) for row in changed])
 
+    @contextlib.contextmanager
+    def dry_run(self) -> Generator[None, None, None]:
+        """Store nothing while in the context: what would be journaled (specs, tags) is
+        dropped, so a ``canary run --dry-run`` collects and selects as a run would and
+        leaves the workspace as it was."""
+        before, self._dry_run = self._dry_run, True
+        try:
+            yield
+        finally:
+            self._dry_run = before
+
     def _journal(self, make: Callable[[str], list[dict[str, Any]]]) -> None:
         """Journal the records *make* gives for the current operation, or for an operation
         of their own outside one, and write them through to the index.  Raises if they
         cannot be journaled: a change only the index held would be lost by a reindex."""
         from ..util import journal
         from .journal_index import JournalIndex
+
+        if self._dry_run:
+            return
 
         op = jobjournal.current_operation(self.journal_dir)
         own = op is None

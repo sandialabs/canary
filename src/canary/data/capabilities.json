@@ -695,7 +695,8 @@
           "canary run TAG",
           "canary run TAG1 or TAG2 and not TAG3",
           "canary run JOBID",
-          "canary run PATH -- ARGUMENTS_FOR_TEST_SCRIPT"
+          "canary run PATH -- ARGUMENTS_FOR_TEST_SCRIPT",
+          "canary run --dry-run PATH (the jobs it would run, one a line on stdout: ID, name, latest outcome; the exclusions on stderr; runs and stores nothing)"
         ]
       },
       "add": {
@@ -882,7 +883,7 @@
         "Assuming SQLite contains every artifact or full serialized job state.",
         "Changing resource requirements without checking the resource pool.",
         "Calling add_measurement inside the test process instead of a canary_runtest_finish hook (the value is lost).",
-        "Expecting canary run PATH to rerun jobs that already passed (the default is --only not_pass; use --only all)."
+        "Expecting canary run PATH to rerun jobs that already passed (the default is --only not_pass; use --only all; canary run --dry-run PATH shows what would run)."
       ],
       "python_api": [
         "from _canary.api import query, status reads the workspace in the current directory and returns plain dicts and lists.",
