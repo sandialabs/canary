@@ -148,12 +148,15 @@ def _resolve_hook_jobs(
 ) -> list[Any]:
     rows = _result_rows_for_request(workspace, request, session=options.session)
     jobs = _jobs_from_result_rows(workspace, rows)
+    # The selector readies the jobs for a run, which resets what the stored run recorded;
+    # the hook replays on that run, so put it back.
     saved = {
         job.id: (
             copy.deepcopy(job.status),
             copy.deepcopy(job.timekeeper),
             copy.deepcopy(job.measurements),
             copy.deepcopy(job.state),
+            copy.deepcopy(job.records),
         )
         for job in jobs
     }
@@ -161,7 +164,7 @@ def _resolve_hook_jobs(
     selector.add_rule(RerunRule(strategy=options.only or "all"))
     selector.run()
     for job in jobs:
-        job.status, job.timekeeper, job.measurements, job.state = saved[job.id]
+        job.status, job.timekeeper, job.measurements, job.state, job.records = saved[job.id]
     selected = [job for job in jobs if not job.mask]
     return filter_jobs_by_keywords(selected, options.keywords or None)
 

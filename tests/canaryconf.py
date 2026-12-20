@@ -126,6 +126,39 @@ def test_canaryconf_hooks_load_without_collection(tmp_path):
     assert markers(jobs) == {"a": {"a"}, "b": set()}
 
 
+RECORDS_HOOK = """\
+import canary
+
+@canary.hookimpl
+def canary_runteststart(case):
+    case.add_record("description", {"text": "what it is"}, author="study")
+
+@canary.hookimpl
+def canary_runtest_finish(case):
+    case.add_record("note", {"text": "what it means"}, author="study")
+"""
+
+
+def test_replaying_the_finish_hook_keeps_the_runs_records(tmp_path):
+    """``canary runhook`` replays on the stored run: the job's lock keeps the records the
+    run made and adds the hook's.  Readying the jobs for the replay reset them, and the
+    lock was saved with the hook's new record alone."""
+    import json
+
+    write(tmp_path / "a" / "a.pyt", JOB)
+    write(tmp_path / "canaryconf.py", RECORDS_HOOK)
+    with working_dir(tmp_path):
+        with canary.config.override():
+            workspace = Workspace.create(tmp_path)
+            specs = Engine(workspace).collect({str(tmp_path): []})
+            Engine(workspace).run(specs, only="all")
+        with canary.config.override():
+            assert run_finish_hook(RunHookOptions(only="all")) == 0
+            (job,) = Workspace.load().load_jobs()
+    lock = json.loads((Path(job.workspace.dir) / "testcase.lock").read_text())
+    assert [r["kind"] for r in lock["records"]] == ["description", "note", "note"]
+
+
 def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(tmp_path, caplog):
     write(tmp_path / "a" / "a.pyt", JOB)
     write(tmp_path / "b" / "b.pyt", JOB)

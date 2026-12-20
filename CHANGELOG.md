@@ -64,6 +64,11 @@ Other changes:
   the one it should have replaced.  The time is now printed from the run's attempt.  Each
   workspace's index is rebuilt from the journal the first time this version opens it.
 
+- **`canary runhook canary_runtest_finish` keeps the records the run made.**  Readying
+  the jobs for the replay reset them, and each job's lock was saved with the hook's new
+  records alone; the journal kept them all, so `canary query -j ID --history` still
+  showed them.  A lock rewritten this way is put right by the next replay.
+
 ## 26.12.17: canary install-skills, multi-node resource IDs, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
 
 Breaking changes:
