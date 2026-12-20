@@ -93,9 +93,6 @@ Hooks that extend existing commands
    Add options to ``canary run`` and other commands with ``command="run"``; see
    :doc:`/developer/plugins/configuration`.
 
-``canary_query_subcommand`` and ``canary_query_execute``
-   Add a ``canary query`` subcommand.
-
 ``canary_fetch_subcommand`` and ``canary_fetch_execute``
    Add an asset ``canary fetch`` can download.
 

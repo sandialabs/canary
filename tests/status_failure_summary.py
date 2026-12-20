@@ -28,7 +28,6 @@ def test_the_failure_summary_shows_names_and_reasons_as_text_with_aligned_hints(
     assert "[FAILED:1] f" in summary[1], summary  # text, not markup
     hints = [line for line in summary if line.startswith("  T")]
     assert [h.split(":")[0].strip() for h in hints] == [
-        "Triage first",
         "To view a job's output",
         "To rerun failures",
     ]

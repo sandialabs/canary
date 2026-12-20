@@ -331,7 +331,7 @@ def _scheduler_wall_limit_reason(
 
 
 def _update_last_activity(batch: "BatchJob") -> None:
-    """Record when the batch last wrote its output file, for ``canary query job``'s ``last_activity``.
+    """Record when the batch last wrote its output file, for the ``last_activity`` of ``canary status --json``.
 
     A liveness signal canary owns, needing no knowledge of the application's output: one
     ``stat`` per poll.  Nothing is recorded before the file exists, and a failed save is

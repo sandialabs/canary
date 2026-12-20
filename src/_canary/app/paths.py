@@ -64,31 +64,40 @@ def locate(
     show_source_dir: bool = False,
     show_log: bool = False,
     remap: bool = True,
+    session: str | None = None,
     start: Path | str | None = None,
 ) -> list[dict[str, str]]:
     """Return ``{"id", "path"}`` for each of *testspecs* in the current workspace.
 
-    The path is the job's view entry if it exists, else its session directory;
+    The path is the job's view entry if it exists, else its session directory, or with
+    *session* (a name, unique prefix, or ``latest``) its directory in that session's run;
     with *show_log* its first log file; with *show_input* / *show_source_dir* the
     spec's input file or its directory, where it is now (see :func:`source_remapper`)
     unless *remap* is false.  *start* is the workspace root or a path in it (default:
     the current directory).
     """
+    from .query_helpers import job_row
+    from .query_helpers import row_exec_dir
+
     workspace = Workspace.load(start) if start else Workspace.load()
     to_current = source_remapper(workspace)
     items = []
     for testspec in testspecs:
         f: Path | str
+        run = job_row(workspace, testspec, session) if session is not None else None
         if show_input or show_source_dir:
             spec: JobSpec = workspace.find(spec=testspec)
             f = spec.file if show_input else spec.file.parent
             if remap:
-                row = workspace.db.get_results([spec.id]).get(spec.id)
+                row = run or workspace.db.get_results([spec.id]).get(spec.id)
                 f = to_current(f, row["session"] if row else workspace.latest_session())
             items.append({"id": spec.id, "path": str(f)})
         else:
             job: Job = workspace.find(job=testspec)
-            if show_log:
+            if run is not None:
+                exec_dir = row_exec_dir(workspace, run)
+                f = exec_dir / job.stdout if show_log else exec_dir
+            elif show_log:
                 logs = list_existing_logs(job)
                 f = Path(logs[0]["path"]) if logs else job.workspace.joinpath(job.stdout)
             else:

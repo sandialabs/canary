@@ -5,9 +5,7 @@
 """Implements the ``canary fetch`` subcommand for copying bundled assets into the working directory.
 
 Built-in fetchable assets are registered by plugins via the
-``canary_fetch_subcommand`` / ``canary_fetch_execute`` hook pair, which mirrors
-the ``canary_query_subcommand`` / ``canary_query_execute`` pattern used by
-``canary query``.
+``canary_fetch_subcommand`` / ``canary_fetch_execute`` hook pair.
 
 Built-in assets
 ---------------

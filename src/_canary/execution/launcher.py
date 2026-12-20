@@ -356,7 +356,7 @@ def _write_env_json(job: "Job") -> None:
     Set ``CANARY_ENV_JSON=0`` to disable writing it altogether.
 
     The file is a plain ``{"VAR": "value", ...}`` JSON object, queryable via
-    ``canary query job <id> env`` or ``canary query job <id> env.KEY``.
+    ``canary query -j ID env`` or ``canary query -j ID env.KEY``.
     """
     import json as _json
 

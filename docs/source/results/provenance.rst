@@ -66,12 +66,12 @@ The record is saved with the job's other records (see :doc:`/results/measurement
 
    canary query -j JOB_ID records
 
-To find the jobs a given commit produced, query the ``records`` view:
+To find the jobs a given commit produced, read the records of every job and filter them:
 
 .. code-block:: console
 
-   canary query db "SELECT spec_name, session FROM records
-                    WHERE kind = 'file' AND json_extract(record, '$.commit') LIKE '1cb2f00%'"
+   canary status --json -rA --full-ids | jq -r '.[].id' | canary query -j - records \
+     | jq -r 'to_entries[] | select(any(.value[]; .kind == "file" and ((.record.commit // "") | startswith("1cb2f00")))) | .key'
 
 Limitations
 -----------

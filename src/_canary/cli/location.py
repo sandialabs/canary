@@ -34,6 +34,7 @@ examples:
   canary location -j ID --log       its log file
   canary location -j ID --input     its job file, where it is now
   canary location -j ID --source    the directory holding its job file
+  canary location -j ID -s S        its working directory in session S's run
   canary location -s latest         the latest session's directory
 """
 
@@ -45,7 +46,8 @@ examples:
             parser,
             job_help="Locate JOB's files (an ID prefix or a name); repeatable; - reads IDs from "
             "stdin, one per line",
-            session_help='Print the directory of SESSION (a name, a unique prefix, or "latest")',
+            session_help="With -j, locate the jobs' files in SESSION's run; alone, print the "
+            'directory of SESSION (a name, a unique prefix, or "latest")',
         )
         group = parser.add_mutually_exclusive_group()
         for flag, what in (
@@ -97,13 +99,18 @@ examples:
                 )
                 return 1
         else:
-            items = locate(
-                list(scope.jobs),
-                show_input=selector == "input",
-                show_source_dir=selector == "source",
-                show_log=selector == "log",
-                remap=getattr(args, "remap", "auto") != "none",
-            )
+            try:
+                items = locate(
+                    list(scope.jobs),
+                    show_input=selector == "input",
+                    show_source_dir=selector == "source",
+                    show_log=selector == "log",
+                    remap=getattr(args, "remap", "auto") != "none",
+                    session=scope.session,
+                )
+            except ValueError as exc:
+                logger.error(str(exc))
+                return 1
         if getattr(args, "json", False):
             json.dump(items, fp=sys.stdout, indent=2)
             sys.stdout.write("\n")

@@ -55,7 +55,7 @@ session.lock
 The ``session.lock`` file is the session's record.  It is written when the session is
 prepared, so it fixes what was asked for before any job runs, and rewritten as the
 session starts and ends.  Like ``testcase.lock`` for a job, it can be read on its own
-(``canary query session latest``):
+(``canary query -s latest``):
 
 .. code-block:: json
 
@@ -116,7 +116,7 @@ sets only the batch's pool (see :ref:`the HPC execution model <hpc-config-layer>
 The latest session
 ------------------
 
-``latest`` (as in ``canary query --session latest``) names the session that finished
+``latest`` (as in ``canary query -s latest``) names the session that finished
 most recently, read from the ``finished_on`` time in each ``session.lock``.  Nothing
 else is stored.  Sessions still running are skipped, so runs started from several
 terminals at once each leave their finished results reachable as ``latest`` in turn.
@@ -196,7 +196,7 @@ Commands that work on sessions
      - Run jobs in a new session
    * - ``canary status``
      - Show the status of the jobs in the latest session
-   * - ``canary query session``, ``canary query sessions``
+   * - ``canary query -s``, ``canary log --json``
      - Read one session's record, or list all sessions
    * - ``canary junit``, ``canary json``, ``canary html``, ``canary markdown``
      - Write a report of the latest result of every job

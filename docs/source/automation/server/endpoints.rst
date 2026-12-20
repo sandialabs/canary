@@ -83,7 +83,7 @@ Reads
 -----
 
 These answer at once, beside running work.  Jobs come as *job records*, the same as
-``canary query jobs`` prints: ``id``, ``name``, ``fullname``, ``file_root`` (the generator's
+the rows of ``canary status --json -rA``: ``id``, ``name``, ``fullname``, ``file_root`` (the generator's
 root), ``file_path`` (the generator's path relative to ``file_root``; the session directory
 and the view are laid out by the same relative path), ``exec_path`` (the job's directory,
 relative to the session directory), ``exec_dir`` (that directory), ``session``, ``phase``,
@@ -102,7 +102,7 @@ relative to the workspace, as ``name:path`` under an allowed root, or as ``…/n
    ``400``).  An unknown job: ``404``; an ambiguous prefix: ``400``.
 
 ``/canary/query/sessions``
-   Every session's summary, oldest first, as ``canary query sessions`` prints it: ``name``,
+   Every session's summary, oldest first, as the sessions of ``canary log --json`` show them: ``name``,
    ``started_on``, ``finished_on``, ``returncode``, ``argv``, ``job_count``, ``outcomes``.
 
 ``/canary/query/session/{session_id}``, ``/canary/query/session/{session_id}/{path:path}``
@@ -164,12 +164,12 @@ relative to the workspace, as ``name:path`` under an allowed root, or as ``…/n
    (``.../schema/results/columns``).
 
 ``/canary/query/db/stats``
-   ``canary query db stats``: ``spec_count``, ``result_count``, ``session_count``,
+   ``spec_count``, ``result_count``, ``session_count``,
    ``latest_session`` and ``outcomes`` (the latest result of each spec, by outcome).
 
 ``/canary/learn/capabilities``, ``/canary/learn/skills``
    The installed capability and skill data, as ``canary learn capabilities TOPIC`` and
-   ``canary learn skills TOPIC`` print it (``canary query -c`` / ``--skills``): ``topic``
+   ``canary learn skills TOPIC`` print it ``topic``
    (default ``"."``, everything) and ``list_keys`` (the keys below ``topic`` instead of
    its data, as ``--list``).  An unknown topic: ``404``.  Callers without canary installed
    read the reference the skills point to here.

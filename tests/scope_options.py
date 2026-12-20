@@ -42,11 +42,9 @@ def test_session_and_latest():
     assert scope("--session", "2026-12") == SessionScope("2026-12")
 
 
-def test_job_and_session_are_mutually_exclusive(capsys):
-    with pytest.raises(SystemExit) as exc:
-        parser().parse_args(["-j", "a", "-s", "latest"])
-    assert exc.value.code == 2
-    assert "not allowed with argument" in capsys.readouterr().err
+def test_session_with_jobs_names_their_runs_in_it():
+    assert scope("-j", "a", "-s", "latest") == JobScope(("a",), "latest")
+    assert scope("-s", "2026-12", "-j", "a", "-j", "b") == JobScope(("a", "b"), "2026-12")
 
 
 def test_dash_reads_job_ids_from_stdin_one_per_line(monkeypatch):
@@ -67,9 +65,10 @@ def test_positional_job_is_dash_j_with_one_warning(caplog):
     assert "canary demo JOB is deprecated: use canary demo -j a -j b" in warning.getMessage()
 
 
-def test_positional_job_with_a_session_is_an_error():
-    with pytest.raises(ValueError, match="not with -s SESSION"):
-        scope("a", "-s", "latest")
+def test_positional_job_with_a_session_is_its_run_there(caplog):
+    caplog.set_level("WARNING")
+    assert scope("a", "-s", "latest") == JobScope(("a",), "latest")
+    assert any("use canary demo -j a" in r.getMessage() for r in caplog.records)
 
 
 def test_without_positional_a_bare_job_is_rejected(capsys):
@@ -83,10 +82,10 @@ def test_positional_is_hidden_from_the_help():
     assert "scope_positional" not in text
 
 
-def canary(cwd, *args):
+def canary(cwd, *args, input=None):
     cmd = [sys.executable, "-m", "canary", *args]
     env = {**os.environ, "COLUMNS": "400"}  # tables keep a session's name on one line
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env=env)
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env=env, input=input)
 
 
 PASS = 'if __name__ == "__main__":\n    print("ok")\n'
@@ -102,6 +101,13 @@ def workspace(tmp_path_factory):
     assert canary(root, "run", "-w", ".").returncode != 0
     assert canary(root, "run", "--only", "failed", ".").returncode != 0
     return root
+
+
+def session_names(cwd) -> list[str]:
+    """The sessions the operations of ``canary log --json`` ran, oldest first."""
+    operations = json.loads(canary(cwd, "log", "--json").stdout)
+    names = [session["name"] for op in operations for session in op["sessions"]]
+    return list(dict.fromkeys(names))
 
 
 def test_location_selectors(workspace):
@@ -124,7 +130,7 @@ def test_location_selectors_are_exclusive(workspace):
 
 
 def test_location_session_prints_its_directory(workspace):
-    sessions = [s["name"] for s in json.loads(canary(workspace, "query", "sessions").stdout)]
+    sessions = session_names(workspace)
     path = canary(workspace, "location", "-s", "latest").stdout.strip()
     assert path.endswith(sessions[-1])
     (item,) = json.loads(canary(workspace, "location", "-s", sessions[0], "--json").stdout)
@@ -157,7 +163,7 @@ def test_location_needs_a_scope_and_keeps_the_positional(workspace):
 
 
 def test_status_session_and_jobs(workspace):
-    first = json.loads(canary(workspace, "query", "sessions").stdout)[0]["name"]
+    first = session_names(workspace)[0]
     rows = json.loads(canary(workspace, "status", "-s", first, "--json", "-rA").stdout)
     assert sorted(row["name"] for row in rows) == ["bad", "good"]
     rows = json.loads(canary(workspace, "status", "-s", "latest", "--json", "-rA").stdout)
@@ -166,3 +172,131 @@ def test_status_session_and_jobs(workspace):
     assert history.returncode == 0 and history.stdout.count(first) == 1
     legacy = canary(workspace, "status", "bad")
     assert "use canary status -j bad" in legacy.stderr and legacy.stdout == history.stdout
+
+
+# canary query
+
+
+def query(cwd, *args, **kwargs):
+    return canary(cwd, "query", *args, **kwargs)
+
+
+def test_query_a_job_prints_its_value(workspace):
+    run = query(workspace, "-j", "good", "status.outcome")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == "SUCCESS"
+
+
+def test_query_several_jobs_is_keyed_by_each_as_named(workspace):
+    run = query(workspace, "-j", "good", "-j", "bad", "status.outcome", "--terse")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == {"good": "SUCCESS", "bad": "FAILED"}
+
+
+def test_query_job_ids_from_stdin(workspace):
+    rows = json.loads(canary(workspace, "status", "--json", "-rA", "--full-ids").stdout)
+    ids = {row["name"]: row["id"] for row in rows}
+    run = query(workspace, "-j", "-", "status.outcome", input=f"{ids['good']}\n{ids['bad']}\n")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == {ids["good"]: "SUCCESS", ids["bad"]: "FAILED"}
+
+
+def test_query_a_missing_job_is_named_and_the_others_are_printed(workspace):
+    run = query(workspace, "-j", "good", "-j", "nonesuch", "status.outcome")
+    assert run.returncode == 1
+    assert "nonesuch" in run.stderr
+    # keyed by job whenever more than one was named, so the value says whose it is
+    assert json.loads(run.stdout) == {"good": "SUCCESS"}
+    run = query(workspace, "-j", "nonesuch")
+    assert run.returncode == 1 and "nonesuch" in run.stderr and run.stdout == ""
+
+
+def test_query_a_session(workspace):
+    first, second = session_names(workspace)
+    run = query(workspace, "-s", "latest", "name")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == second
+    assert json.loads(query(workspace, "-s", first, "name").stdout) == first
+
+
+def test_query_needs_a_scope(workspace):
+    run = query(workspace)
+    assert run.returncode == 2 and "-j JOB" in run.stderr and "-s SESSION" in run.stderr
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["-s", "latest", "--history"], "not applicable"),
+        (["-s", "latest", "--blockers"], "not applicable"),
+        (["-j", "good", "--recursive"], "--recursive needs --blockers"),
+        (["-j", "good", "--signatures"], "--signatures needs --blockers"),
+        (["-j", "good", "--blockers", "status"], "PATH does not apply"),
+        (["-j", "good", "--history", "--cache"], "cannot be combined"),
+    ],
+)
+def test_query_misused_options_are_usage_errors(workspace, argv, message):
+    run = query(workspace, *argv)
+    assert run.returncode == 2 and message in run.stderr, run.stderr
+
+
+def test_query_history_lists_every_run_of_a_job(workspace):
+    first, second = session_names(workspace)
+    runs = json.loads(query(workspace, "-j", "bad", "--history").stdout)
+    assert [run["session"] for run in runs] == [first, second]  # bad ran in both
+    runs = json.loads(query(workspace, "-j", "good", "--history").stdout)
+    assert [run["session"] for run in runs] == [first]
+
+
+def test_query_has_no_job_subcommand_any_more(workspace):
+    for old in (["job", "good"], ["session", "latest"], ["jobs"], ["failures"], ["db", "schema"]):
+        run = query(workspace, *old)
+        assert run.returncode == 2, old
+        assert run.stdout == ""
+    run = query(workspace, "-c", "overview")
+    assert run.returncode == 2
+
+
+def test_status_group_json_has_the_failed_job(workspace):
+    run = canary(workspace, "status", "--group", "--json")
+    assert run.returncode == 0, run.stderr
+    groups = json.loads(run.stdout)
+    assert "bad" in [job["name"] for group in groups for job in group["jobs"]]
+    assert "good" not in [job["name"] for group in groups for job in group["jobs"]]
+
+
+# -j JOB -s SESSION: the job's run in that session
+
+
+def test_job_and_session_name_the_jobs_run_there(workspace):
+    first, second = session_names(workspace)
+    # bad ran in both sessions, good only in the first
+    for args in (("location",), ("location", "--log")):
+        path = canary(workspace, *args, "-j", "bad", "-s", first).stdout.strip()
+        assert f"/{first}/" in path, path
+    stamps = {
+        s: json.loads(
+            canary(workspace, "query", "-j", "bad", "-s", s, "timekeeper._submitted").stdout
+        )
+        for s in (first, second)
+    }
+    assert stamps[first] != stamps[second]
+    latest = json.loads(canary(workspace, "query", "-j", "bad", "timekeeper._submitted").stdout)
+    assert latest == stamps[second]
+    run = canary(workspace, "log", "-j", "bad", "-s", first)
+    assert run.returncode == 0, run.stderr
+    status = canary(workspace, "status", "-j", "bad", "-s", first)
+    assert status.returncode == 0 and first in status.stdout and second not in status.stdout
+
+
+def test_a_job_that_did_not_run_in_the_session_is_an_error(workspace):
+    for command in ("query", "location", "log"):
+        run = canary(workspace, command, "-j", "good", "-s", "latest")
+        assert run.returncode == 1, (command, run.stderr)
+        assert "has no result in session" in run.stderr, (command, run.stderr)
+
+
+@pytest.mark.parametrize("command", ["query", "log"])
+def test_history_is_not_of_one_run(workspace, command):
+    run = canary(workspace, command, "-j", "bad", "-s", "latest", "--history")
+    assert run.returncode == 2 and "not applicable" in run.stderr

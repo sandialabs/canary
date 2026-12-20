@@ -60,7 +60,7 @@ it was given, and records them.  It is off unless the run turns it on with ``-o 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary -r gpus=4 run -o gpus ./resources/gpus.pyt", "cwd": "examples"}]
-   :script: [{"args": "canary query job gpus.gpus=1 measurements.gpu_ids", "cwd": "examples"}, {"args": "canary query job gpus.gpus=2 measurements.gpu_ids", "cwd": "examples"}]
+   :script: [{"args": "canary query -j gpus.gpus=1 measurements.gpu_ids", "cwd": "examples"}, {"args": "canary query -j gpus.gpus=2 measurements.gpu_ids", "cwd": "examples"}]
 
 Discovering GPUs
 ----------------

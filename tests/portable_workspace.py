@@ -69,7 +69,8 @@ def test_moved_workspace_prints_paths_that_resolve(moved):
     new, first, second = moved
     log = canary(new, "location", "-j", "down", "--log").stdout.strip()
     assert Path(log).is_file() and Path(log).is_relative_to(new)
-    (row,) = json.loads(canary(new, "query", "jobs", "--where", "name==down").stdout)
+    rows = json.loads(canary(new, "status", "--json", "-rA", "--full-ids").stdout)
+    (row,) = [row for row in rows if row["name"] == "down"]
     assert Path(row["exec_dir"]) == second / "down"
 
 
@@ -129,10 +130,10 @@ def test_inputs_of_a_moved_workspace_are_looked_for_where_they_moved(tmp_path):
     run = canary(old, "run", "-w", ".")
     assert run.returncode == 0, run.stdout + run.stderr
     shutil.move(old, new)
-    assert json.loads(canary(new, "query", "job", "t", "--missing-inputs").stdout) == []
+    assert json.loads(canary(new, "query", "-j", "t", "--missing-inputs").stdout) == []
 
     delete_sources(new)
-    missing = json.loads(canary(new, "query", "job", "t", "--missing-inputs").stdout)
+    missing = json.loads(canary(new, "query", "-j", "t", "--missing-inputs").stdout)
     by_dest = {item["dest"]: item for item in missing}
     assert set(by_dest) == {"t.pyt", "a_data.txt", "b_data.txt", "tree", "out.txt"}
     assert by_dest["out.txt"]["kind"] == "baseline"
@@ -141,7 +142,7 @@ def test_inputs_of_a_moved_workspace_are_looked_for_where_they_moved(tmp_path):
         assert item["source"].startswith(str(new)), item  # moved with the workspace
         assert item["snapshot"] is None
 
-    session = json.loads(canary(new, "query", "session", "latest", "--missing-inputs").stdout)
+    session = json.loads(canary(new, "query", "-s", "latest", "--missing-inputs").stdout)
     assert {(item["name"], item["dest"]) for item in session} == {("t", dest) for dest in by_dest}
 
 
@@ -171,4 +172,4 @@ def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
     assert location("--input") == moved / "t.pyt"
     assert location("--source") == moved
     assert location("--input", "--remap", "none") == src / "t.pyt"
-    assert json.loads(canary(ws, "query", "job", "t", "--missing-inputs").stdout) == []
+    assert json.loads(canary(ws, "query", "-j", "t", "--missing-inputs").stdout) == []

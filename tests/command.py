@@ -169,32 +169,54 @@ def run_status(
     return Status().execute(args)
 
 
-def run_query(*, jobid=None, session=None, query=".", terse=False, list_keys=False) -> int:
-    """Compatibility shim: dispatch to the new Query subcommand structure."""
-    if jobid is not None:
-        args = argparse.Namespace(
-            query_subcmd="job",
-            jobid=jobid,
-            path=query,
-            cache=False,
-            all_runs=False,
-            clean=False,
-            terse=terse,
-            list_keys=list_keys,
-        )
-    else:
-        args = argparse.Namespace(
-            query_subcmd="session",
-            session=session,
-            path=query,
-            expand_jobs=False,
-            digest=False,
-            where=None,
-            clean=False,
-            terse=terse,
-            list_keys=list_keys,
-        )
-    return Query().execute(args)
+def query_args(*, jobid=None, session=None, query=".", **options) -> argparse.Namespace:
+    """The namespace ``canary query -j JOB | -s SESSION [PATH]`` parses to."""
+    args = argparse.Namespace(
+        scope_jobs=[jobid] if jobid is not None else None,
+        scope_session=session,
+        scope_positional=[],
+        path=query,
+        list_keys=False,
+        clean=False,
+        terse=False,
+        history=False,
+        blockers=False,
+        recursive=False,
+        signatures=False,
+        missing_inputs=False,
+        cache=False,
+    )
+    for key, value in options.items():
+        assert hasattr(args, key), key
+        setattr(args, key, value)
+    return args
+
+
+def run_query(*, jobid=None, session=None, query=".", **options) -> int:
+    return Query().execute(query_args(jobid=jobid, session=session, query=query, **options))
+
+
+def canary_cli(*argv: str, cwd, input: str | None = None) -> subprocess.CompletedProcess:
+    """Run ``canary ARGV`` in a subprocess."""
+    return subprocess.run(
+        [sys.executable, "-m", "canary", *argv],
+        cwd=cwd,
+        input=input,
+        capture_output=True,
+        text=True,
+    )
+
+
+def status_rows(ns, *, session: str | None = None, meta: bool = False) -> list[dict]:
+    """The jobs' records, as ``canary status --json -rA --full-ids`` prints them."""
+    argv = ["status", "--json", "-rA", "--full-ids"]
+    if session:
+        argv += ["-s", session]
+    if meta:
+        argv.append("--meta")
+    cp = canary_cli(*argv, cwd=ns.tmp_path)
+    assert cp.returncode == 0, cp.stderr
+    return json.loads(cp.stdout)
 
 
 def run_learn_capabilities(*, query=".", terse=False, list_keys=False) -> int:
@@ -205,34 +227,6 @@ def run_learn_capabilities(*, query=".", terse=False, list_keys=False) -> int:
 def run_learn_skills(*, query=".", terse=False, list_keys=False) -> int:
     args = argparse.Namespace(query=query, terse=terse, list_keys=list_keys)
     return Learn().run_skills(args)
-
-
-def run_query_capabilities_shortcut(*, query=".", terse=False, list_keys=False) -> int:
-    args = argparse.Namespace(
-        query_subcmd=None,
-        capabilities_query=query,
-        skills_query=None,
-        job_shortcut=None,
-        session_shortcut=None,
-        clean=False,
-        terse=terse,
-        list_keys=list_keys,
-    )
-    return Query().execute(args)
-
-
-def run_query_skills_shortcut(*, query=".", terse=False, list_keys=False) -> int:
-    args = argparse.Namespace(
-        query_subcmd=None,
-        capabilities_query=None,
-        skills_query=query,
-        job_shortcut=None,
-        session_shortcut=None,
-        clean=False,
-        terse=terse,
-        list_keys=list_keys,
-    )
-    return Query().execute(args)
 
 
 class FakeHook:
@@ -832,20 +826,6 @@ def test_tree():
 # -------------------------------------------------------------------------
 
 
-def test_query_runs_the_builtin_subcommands_last(monkeypatch):
-    """The built-in canary_query_execute handles only its own subcommands, so an extension's
-    (canary_hpc's ``batches``) reaches its plugin."""
-    from _canary.cli import query
-
-    monkeypatch.setattr(query, "_exec_jobs", lambda args: 17)
-    assert query.canary_query_execute(argparse.Namespace(query_subcmd="jobs")) == 17
-    assert query.canary_query_execute(argparse.Namespace(query_subcmd="batches")) is None
-    assert query.canary_query_execute(argparse.Namespace(query_subcmd=None)) is None
-    impls = config_mod.pluginmanager.hook.canary_query_execute.get_hookimpls()
-    builtin = [impl for impl in impls if impl.function is query.canary_query_execute]
-    assert [impl.trylast for impl in builtin] == [True]
-
-
 def test_query_job_whole_lock_file(setup, capsys):
     with working_dir(setup.results_path), canary.config.override():
         rc = run_query(jobid=setup.f_a1_id)
@@ -903,42 +883,18 @@ def test_query_job_list_keys(setup, capsys):
     assert "status" in out
 
 
-def test_query_job_all_runs_returns_list(setup, capsys):
-    from _canary.cli.query import _exec_job
-
-    args = argparse.Namespace(
-        query_subcmd="job",
-        jobid=setup.f_a1_id,
-        path=".",
-        cache=False,
-        all_runs=True,
-        clean=False,
-        terse=False,
-        list_keys=False,
-    )
+def test_query_job_history_returns_list(setup, capsys):
     with working_dir(setup.results_path), canary.config.override():
-        rc = _exec_job(args)
+        rc = run_query(jobid=setup.f_a1_id, history=True)
     assert rc == 0
     rows = json.loads(capsys.readouterr().out)
     assert isinstance(rows, list)
     assert len(rows) >= 1
 
 
-def test_query_job_all_runs_has_expected_fields(setup, capsys):
-    from _canary.cli.query import _exec_job
-
-    args = argparse.Namespace(
-        query_subcmd="job",
-        jobid=setup.f_a1_id,
-        path=".",
-        cache=False,
-        all_runs=True,
-        clean=False,
-        terse=False,
-        list_keys=False,
-    )
+def test_query_job_history_has_expected_fields(setup, capsys):
     with working_dir(setup.results_path), canary.config.override():
-        _exec_job(args)
+        run_query(jobid=setup.f_a1_id, history=True)
     rows = json.loads(capsys.readouterr().out)
     for row in rows:
         assert "id" in row
@@ -951,20 +907,8 @@ def test_query_job_all_runs_has_expected_fields(setup, capsys):
 
 def test_query_job_env_returns_dict(setup, capsys):
     """env.json is written by SubprocessLauncher and queryable as 'env'."""
-    from _canary.cli.query import _exec_job
-
-    args = argparse.Namespace(
-        query_subcmd="job",
-        jobid=setup.f_a1_id,
-        path="env",
-        cache=False,
-        all_runs=False,
-        clean=False,
-        terse=False,
-        list_keys=False,
-    )
     with working_dir(setup.results_path), canary.config.override():
-        rc = _exec_job(args)
+        rc = run_query(jobid=setup.f_a1_id, query="env")
 
     captured = capsys.readouterr()
     assert rc == 0
@@ -976,20 +920,8 @@ def test_query_job_env_returns_dict(setup, capsys):
 
 def test_query_job_env_single_key(setup, capsys):
     """env.KEY drills into the env snapshot exactly like measurements.KEY."""
-    from _canary.cli.query import _exec_job
-
-    args = argparse.Namespace(
-        query_subcmd="job",
-        jobid=setup.f_a1_id,
-        path="env.PATH",
-        cache=False,
-        all_runs=False,
-        clean=False,
-        terse=False,
-        list_keys=False,
-    )
     with working_dir(setup.results_path), canary.config.override():
-        rc = _exec_job(args)
+        rc = run_query(jobid=setup.f_a1_id, query="env.PATH")
 
     captured = capsys.readouterr()
     assert rc == 0
@@ -1041,82 +973,6 @@ def test_query_latest_session_whole_lock_file_is_json(setup, capsys):
     assert rc == 0
     assert "name" in data
     assert "jobs" in data
-
-
-def _run_query_session_digest(setup, *, where=None):
-    args = argparse.Namespace(
-        query_subcmd="session",
-        session=setup.session.name,
-        path=".",
-        expand_jobs=False,
-        digest=True,
-        where=where,
-        clean=False,
-        terse=False,
-        list_keys=False,
-    )
-    return Query().execute(args)
-
-
-def _run_query_session_expand(setup, *, with_fields=None):
-    from _canary.cli.query import _exec_session
-
-    args = argparse.Namespace(
-        query_subcmd="session",
-        session=setup.session.name,
-        path=".",
-        expand_jobs=True,
-        digest=False,
-        where=None,
-        clean=False,
-        terse=False,
-        list_keys=False,
-        with_fields=with_fields,
-    )
-    with working_dir(setup.results_path), canary.config.override():
-        return _exec_session(args)
-
-
-def test_query_session_digest_outputs_one_line_per_job(setup, capsys):
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _run_query_session_digest(setup)
-    assert rc == 0
-    lines = [l for l in capsys.readouterr().out.splitlines() if l.strip()]
-    # Each line should be "name CATEGORY"
-    valid_categories = {"PASS", "FAIL", "ABORTED", "NOTRUN", "NONE"}
-    for line in lines:
-        parts = line.rsplit(" ", 1)
-        assert len(parts) == 2, f"Expected 'name CATEGORY', got {line!r}"
-        _name, category = parts
-        assert category in valid_categories, f"Unexpected category {category!r}"
-
-
-def test_query_session_digest_line_count_matches_job_count(setup, capsys):
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _run_query_session_digest(setup)
-    assert rc == 0
-    digest_lines = [l for l in capsys.readouterr().out.splitlines() if l.strip()]
-    # Should have at least one line per job
-    assert len(digest_lines) > 0
-
-
-def test_query_session_digest_where_filters_jobs(setup, capsys):
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _run_query_session_digest(setup, where="status.category==PASS")
-    assert rc == 0
-    lines = [l for l in capsys.readouterr().out.splitlines() if l.strip()]
-    for line in lines:
-        _, category = line.rsplit(" ", 1)
-        assert category == "PASS"
-
-
-def test_query_session_expand_with_logs_tail(setup, capsys):
-    rc = _run_query_session_expand(setup, with_fields=["logs:2"])
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert len(rows) > 0
-    assert "logs" in rows[0]
-    assert any("tail" in log for log in rows[0]["logs"])
 
 
 def test_query_terse_outputs_single_line_json(setup, capsys):
@@ -1288,47 +1144,6 @@ def test_learn_capability_no_query_with_list_lists_root(capsys):
     out = capsys.readouterr().out.splitlines()
 
     assert "core" in out
-
-
-def test_query_capability_shortcut_command(capsys):
-    rc = run_query_capabilities_shortcut(query="core.overview")
-
-    assert rc == 0
-    out = json.loads(capsys.readouterr().out)
-
-    assert "what_is_canary" in out
-    assert "major_concepts" in out
-
-
-def test_query_capability_shortcut_defaults_to_core_namespace(capsys):
-    rc = run_query_capabilities_shortcut(query="overview")
-
-    assert rc == 0
-    out = json.loads(capsys.readouterr().out)
-
-    assert "what_is_canary" in out
-    assert "major_concepts" in out
-
-
-def test_query_capability_shortcut_list_root(capsys):
-    rc = run_query_capabilities_shortcut(query=".", list_keys=True)
-
-    assert rc == 0
-    out = capsys.readouterr().out.splitlines()
-
-    assert "core" in out
-
-
-def test_query_capability_shortcut_ext_alias_lists_extensions(monkeypatch, capsys):
-    install_fake_learn_plugin(monkeypatch, capabilities=[fake_capabilities_payload("fake")])
-
-    rc = run_query_capabilities_shortcut(query="ext", list_keys=True)
-
-    assert rc == 0
-    out = capsys.readouterr().out.splitlines()
-
-    assert "fake" in out
-    assert "core" not in out
 
 
 # -------------------------------------------------------------------------
@@ -1525,25 +1340,6 @@ def test_learn_skill_terse_prints_compact_json(capsys):
     assert output == '"canary-run-debug"\n'
 
 
-def test_query_skills_shortcut_command(capsys):
-    rc = run_query_skills_shortcut(query="core.canary-run-debug")
-
-    assert rc == 0
-    out = json.loads(capsys.readouterr().out)
-
-    assert out["name"] == "canary-run-debug"
-    assert "# Canary run and debug" in out["body"]
-
-
-def test_query_skills_shortcut_defaults_to_core_namespace(capsys):
-    rc = run_query_skills_shortcut(query="canary-run-debug")
-
-    assert rc == 0
-    out = json.loads(capsys.readouterr().out)
-
-    assert out["name"] == "canary-run-debug"
-
-
 # -------------------------------------------------------------------------
 # Learn command: extension skills
 # -------------------------------------------------------------------------
@@ -1656,7 +1452,7 @@ def test_install_skills_writes_guidance_block_and_skills(tmp_path, target, guida
     assert text.endswith("<!-- END CANARY GUIDANCE -->\n")
     assert f"\n{title}\n" in text
     assert f"installed under `{skills}/`" in text
-    assert "canary query -c TOPIC" in text
+    assert "canary learn capabilities TOPIC" in text
     assert "Do not query the workspace SQLite database directly" in text
     for name in _skill_names():
         skill = (tmp_path / skills / name / "SKILL.md").read_text(encoding="utf-8")
@@ -1953,88 +1749,14 @@ def test_parse_where_invalid_expression_raises():
         _parse_where("not_valid_expression")
 
 
-def _run_query_jobs(
-    setup_ns, *, session=None, where=None, terse=False, digest=False, with_fields=None
-):
-    """Helper: call _exec_jobs via Query().execute() dispatch."""
-    from _canary.cli.query import _exec_jobs
-
-    args = argparse.Namespace(
-        query_subcmd="jobs",
-        session=session,
-        where=where,
-        terse=terse,
-        digest=digest,
-        with_fields=with_fields,
-    )
-    with working_dir(setup_ns.results_path), canary.config.override():
-        return _exec_jobs(args)
-
-
-def _run_query_failures(
-    setup_ns,
-    *,
-    session="latest",
-    where=None,
-    group_by="signature",
-    frame_filter=None,
-    include_pass_with_errors=False,
-    terse=False,
-):
-    from _canary.cli.query import _exec_failures
-
-    args = argparse.Namespace(
-        query_subcmd="failures",
-        session=session,
-        where=where,
-        group_by=group_by,
-        frame_filter=frame_filter,
-        log_names=None,
-        include_pass_with_errors=include_pass_with_errors,
-        terse=terse,
-    )
-    with working_dir(setup_ns.results_path), canary.config.override():
-        return _exec_failures(args)
-
-
-def _run_query_compare(
-    setup_ns,
-    *,
-    base_session,
-    new_session="latest",
-    by="spec_id",
-    signatures=False,
-    digest=False,
-    terse=False,
-):
-    from _canary.cli.query import _exec_compare
-
-    args = argparse.Namespace(
-        query_subcmd="compare",
-        base_session=base_session,
-        new_session=new_session,
-        where=None,
-        by=by,
-        signatures=signatures,
-        digest=digest,
-        terse=terse,
-    )
-    with working_dir(setup_ns.results_path), canary.config.override():
-        return _exec_compare(args)
-
-
-def test_query_jobs_returns_json_list(setup, capsys):
-    rc = _run_query_jobs(setup)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_returns_json_list(setup, capsys):
+    rows = status_rows(setup)
     assert isinstance(rows, list)
     assert len(rows) > 0
 
 
-def test_query_jobs_has_expected_fields(setup, capsys):
-    rc = _run_query_jobs(setup, with_fields=["logs"])
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_has_expected_fields(setup, capsys):
+    rows = status_rows(setup)
     for row in rows:
         assert "id" in row
         assert "name" in row
@@ -2044,32 +1766,31 @@ def test_query_jobs_has_expected_fields(setup, capsys):
         assert "session" in row
         assert "exit_code" in row
         assert "status" in row
-        assert "logs" in row
         assert "category" in row["status"]
         assert "outcome" in row["status"]
         assert "timings" in row
 
 
-def test_query_jobs_logs_include_default_stdout_log(setup, capsys):
-    rc = _run_query_jobs(setup, with_fields=["logs"])
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    target = next(row for row in rows if row["id"] == setup.f_a1_id)
-    assert any(log["name"] == "canary-out.txt" for log in target["logs"])
+def test_location_log_includes_default_stdout_log(setup):
+    cp = canary_cli("location", "-j", setup.f_a1_id, "--log", cwd=setup.tmp_path)
+    assert cp.returncode == 0, cp.stderr
+    log = Path(cp.stdout.strip())
+    assert log.name == "canary-out.txt"
+    assert log.exists()
 
 
-def test_query_jobs_with_logs_tail(setup, capsys):
-    rc = _run_query_jobs(setup, with_fields=["logs:2"])
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    target = next(row for row in rows if row["id"] == setup.f_a1_id)
-    assert any("tail" in log for log in target["logs"])
+def status_groups(ns, *, session: str | None = None) -> list[dict]:
+    """The failure groups, as ``canary status --group --json`` prints them."""
+    argv = ["status", "--group", "--json"]
+    if session:
+        argv += ["-s", session]
+    cp = canary_cli(*argv, cwd=ns.tmp_path)
+    assert cp.returncode == 0, cp.stderr
+    return json.loads(cp.stdout)
 
 
-def test_query_failures_returns_grouped_json(setup, capsys):
-    rc = _run_query_failures(setup, session=setup.session.name)
-    assert rc == 0
-    groups = json.loads(capsys.readouterr().out)
+def test_status_group_json_returns_grouped_json(setup):
+    groups = status_groups(setup, session=setup.session.name)
     assert isinstance(groups, list)
     assert len(groups) > 0
     first = groups[0]
@@ -2077,14 +1798,6 @@ def test_query_failures_returns_grouped_json(setup, capsys):
     assert "signature_normalized" in first
     assert "count" in first
     assert "jobs" in first
-
-
-def test_query_failures_group_by_exception(setup, capsys):
-    rc = _run_query_failures(setup, session=setup.session.name, group_by="exception")
-    assert rc == 0
-    groups = json.loads(capsys.readouterr().out)
-    assert isinstance(groups, list)
-    assert len(groups) > 0
 
 
 def test_status_group_flag(setup, capsys):
@@ -2108,138 +1821,11 @@ def test_status_group_flag(setup, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "Failure summary" in out
-    assert "canary query failures" in out
-
-
-def test_query_compare_detects_fixed_and_regressions(setup, capsys):
-    import _canary.app.query_helpers as query_helpers
-    from _canary.cli.query import _exec_compare
-    from _canary.core.job import JobPhase
-    from _canary.core.job import JobState
-    from _canary.core.status import Status
-    from _canary.workspace.workspace import Workspace
-
-    with working_dir(setup.results_path), canary.config.override():
-        workspace = Workspace.load()
-        base_row = {
-            "id": "same-id",
-            "spec_name": "case_a",
-            "spec_fullname": "suite/case_a",
-            "file_path": "a.pyt",
-            "session": "base",
-            "workspace": "w_case_a",
-            "status": Status.FAILED("old", code=1),
-            "timekeeper": {},
-            "measurements": {},
-            "state": JobState(phase=JobPhase.DONE),
-        }
-        new_row = {
-            "id": "same-id",
-            "spec_name": "case_a",
-            "spec_fullname": "suite/case_a",
-            "file_path": "a.pyt",
-            "session": "new",
-            "workspace": "w_case_a",
-            "status": Status.SUCCESS(),
-            "timekeeper": {},
-            "measurements": {},
-            "state": JobState(phase=JobPhase.DONE),
-        }
-        extra_row = {
-            "id": "new-id",
-            "spec_name": "case_b",
-            "spec_fullname": "suite/case_b",
-            "file_path": "b.pyt",
-            "session": "new",
-            "workspace": "w_case_b",
-            "status": Status.DIFFED("diff", code=64),
-            "timekeeper": {},
-            "measurements": {},
-            "state": JobState(phase=JobPhase.DONE),
-        }
-        original_rows_for_named_session = query_helpers.rows_for_named_session
-        query_helpers.rows_for_named_session = lambda _ws, session: (
-            [base_row] if session == "base" else [new_row, extra_row]
-        )
-        args = argparse.Namespace(
-            query_subcmd="compare",
-            base_session="base",
-            new_session="new",
-            where=None,
-            by="spec_id",
-            signatures=False,
-            digest=False,
-            terse=False,
-        )
-        rc = _exec_compare(args)
-        query_helpers.rows_for_named_session = original_rows_for_named_session
-    assert rc == 0
-    data = json.loads(capsys.readouterr().out)
-    assert data["base"] == "base"
-    assert data["new"] == "new"
-    assert data["summary"]["fixed"] == 1
-    assert data["summary"]["new_jobs"] == 1
-
-
-def test_query_compare_digest(setup, capsys):
-    import _canary.app.query_helpers as query_helpers
-    from _canary.cli.query import _exec_compare
-    from _canary.core.job import JobPhase
-    from _canary.core.job import JobState
-    from _canary.core.status import Status
-    from _canary.workspace.workspace import Workspace
-
-    with working_dir(setup.results_path), canary.config.override():
-        workspace = Workspace.load()
-        row_a = {
-            "id": "same-id",
-            "spec_name": "case_a",
-            "spec_fullname": "suite/case_a",
-            "file_path": "a.pyt",
-            "session": "base",
-            "workspace": "w_case_a",
-            "status": Status.FAILED("old", code=1),
-            "timekeeper": {},
-            "measurements": {},
-            "state": JobState(phase=JobPhase.DONE),
-        }
-        row_b = {
-            "id": "same-id",
-            "spec_name": "case_a",
-            "spec_fullname": "suite/case_a",
-            "file_path": "a.pyt",
-            "session": "new",
-            "workspace": "w_case_a",
-            "status": Status.FAILED("new", code=1),
-            "timekeeper": {},
-            "measurements": {},
-            "state": JobState(phase=JobPhase.DONE),
-        }
-        original_rows_for_named_session = query_helpers.rows_for_named_session
-        query_helpers.rows_for_named_session = lambda _ws, session: (
-            [row_a] if session == "base" else [row_b]
-        )
-        args = argparse.Namespace(
-            query_subcmd="compare",
-            base_session="base",
-            new_session="new",
-            where=None,
-            by="spec_id",
-            signatures=False,
-            digest=True,
-            terse=False,
-        )
-        rc = _exec_compare(args)
-        query_helpers.rows_for_named_session = original_rows_for_named_session
-    assert rc == 0
-    lines = [line for line in capsys.readouterr().out.splitlines() if line.strip()]
-    assert len(lines) > 0
-    assert all("->" in line for line in lines)
+    assert "canary query failures" not in out
 
 
 @pytest.mark.skipif(os.getenv("CI") is not None, reason="Skip in CI")
 def test_query_job_blockers(setup, capsys):
-    from _canary.cli.query import _exec_job
     from _canary.core.status import Status
     from _canary.workspace.workspace import Workspace
 
@@ -2253,20 +1839,7 @@ def test_query_job_blockers(setup, capsys):
             "Dependency g.a=1 finished with 'FAILED'; needed 'on_success'"
         )
         workspace.db.put_results(jobs["g"])
-        args = argparse.Namespace(
-            query_subcmd="job",
-            jobid=jobs["g"].id,
-            path=".",
-            cache=False,
-            all_runs=False,
-            clean=False,
-            terse=False,
-            list_keys=False,
-            blockers=True,
-            recursive=True,
-            signatures=True,
-        )
-        rc = _exec_job(args)
+        rc = run_query(jobid=jobs["g"].id, blockers=True, recursive=True, signatures=True)
     assert rc == 0
     data = json.loads(capsys.readouterr().out)
     assert data["outcome"] == "BLOCKED"
@@ -2275,27 +1848,12 @@ def test_query_job_blockers(setup, capsys):
 
 
 def test_query_job_missing_inputs(setup, capsys):
-    from _canary.cli.query import _exec_job
     from _canary.workspace.workspace import Workspace
 
     with working_dir(setup.results_path), canary.config.override():
         workspace = Workspace.load()
         job = next(job for job in workspace.load_jobs() if job.name == "f.a=1")
-        args = argparse.Namespace(
-            query_subcmd="job",
-            jobid=job.id,
-            path=".",
-            cache=False,
-            all_runs=False,
-            clean=False,
-            terse=False,
-            list_keys=False,
-            blockers=False,
-            recursive=False,
-            signatures=False,
-            missing_inputs=True,
-        )
-        rc = _exec_job(args)
+        rc = run_query(jobid=job.id, missing_inputs=True)
     assert rc == 0
     assert json.loads(capsys.readouterr().out) == []  # its inputs are all there
 
@@ -2311,10 +1869,8 @@ def test_location_json_uses_remapped_path(setup, capsys):
     assert result == "/projects/session/job"
 
 
-def test_query_jobs_with_session_scopes_to_session(setup, capsys):
-    rc = _run_query_jobs(setup, session=setup.session.name)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_with_session_scopes_to_session(setup, capsys):
+    rows = status_rows(setup, session=setup.session.name)
     assert isinstance(rows, list)
     assert len(rows) > 0
     # All rows should belong to this session
@@ -2322,76 +1878,18 @@ def test_query_jobs_with_session_scopes_to_session(setup, capsys):
         assert row["session"] == setup.session.name
 
 
-def test_query_jobs_with_session_latest(setup, capsys):
-    rc = _run_query_jobs(setup, session="latest")
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_with_session_latest(setup, capsys):
+    rows = status_rows(setup, session="latest")
     assert isinstance(rows, list)
     assert len(rows) > 0
 
 
-def test_query_jobs_where_filter(setup, capsys):
-    rc = _run_query_jobs(setup, where="status.category==PASS")
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert isinstance(rows, list)
-    # All returned rows should have category PASS
-    for row in rows:
-        assert row["status"]["category"] == "PASS"
-
-
-def test_query_jobs_where_nonexistent_returns_empty(setup, capsys):
-    # Use a category value that should not exist
-    rc = _run_query_jobs(setup, where="status.category==NONEXISTENT")
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert rows == []
-
-
-def test_query_jobs_digest_outputs_one_line_per_job(setup, capsys):
-    rc = _run_query_jobs(setup, digest=True)
-    assert rc == 0
-    lines = [l for l in capsys.readouterr().out.splitlines() if l.strip()]
-    assert len(lines) > 0
-    valid_categories = {"PASS", "FAIL", "ABORTED", "NOTRUN", "NONE"}
-    for line in lines:
-        parts = line.rsplit(" ", 1)
-        assert len(parts) == 2, f"Expected 'name CATEGORY', got {line!r}"
-        _, category = parts
-        assert category in valid_categories, f"Unexpected category {category!r}"
-
-
-def test_query_jobs_cross_session_returns_latest_per_spec(setup, capsys):
+def test_status_json_cross_session_returns_latest_per_spec(setup, capsys):
     """Cross-session default: each spec_name appears at most once."""
-    rc = _run_query_jobs(setup)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+    rows = status_rows(setup)
     names = [r["name"] for r in rows]
     # No duplicates — latest per spec
-    assert len(names) == len(set(names)), "Duplicate spec names in query jobs output"
-
-
-def test_query_jobs_via_query_command(setup, capsys):
-    """Test the full dispatch path: Query().execute() -> canary_query_execute hook."""
-    args = argparse.Namespace(
-        query_subcmd="jobs", session=None, where=None, terse=False, digest=False
-    )
-    with working_dir(setup.results_path), canary.config.override():
-        rc = Query().execute(args)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert isinstance(rows, list)
-    assert len(rows) > 0
-
-
-def test_query_jobs_terse_outputs_single_line(setup, capsys):
-    rc = _run_query_jobs(setup, terse=True)
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert out.endswith("\n")
-    assert "\n" not in out.rstrip("\n")
-    rows = json.loads(out)
-    assert isinstance(rows, list)
+    assert len(names) == len(set(names)), "Duplicate spec names in status --json output"
 
 
 def test_batch_timings_fallback_no_batch_dir(setup):
@@ -2476,22 +1974,18 @@ def test_batch_timings_fallback_from_the_launching_job(setup, tmp_path):
     assert timings["_stopped_at"] == pytest.approx(t_stopped, abs=0.01)
 
 
-def test_query_jobs_timings_keys_present(setup, capsys):
-    """All job entries from query jobs have the five standard timing keys."""
-    rc = _run_query_jobs(setup)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_timings_keys_present(setup, capsys):
+    """All job entries from status --json have the five standard timing keys."""
+    rows = status_rows(setup)
     for row in rows:
         timings = row["timings"]
         for key in ("pending", "setup", "running", "teardown", "total"):
             assert key in timings, f"Missing timings key {key!r} in row {row['name']!r}"
 
 
-def test_query_jobs_has_last_activity_field(setup, capsys):
-    """Every job entry from query jobs carries a last_activity field (may be null)."""
-    rc = _run_query_jobs(setup)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_has_last_activity_field(setup, capsys):
+    """Every job entry from status --json carries a last_activity field (may be null)."""
+    rows = status_rows(setup)
     assert len(rows) > 0
     for row in rows:
         assert "last_activity" in row, f"Missing last_activity in row {row['name']!r}"
@@ -2499,22 +1993,18 @@ def test_query_jobs_has_last_activity_field(setup, capsys):
         assert row["last_activity"] is None
 
 
-def test_query_jobs_has_started_at_stopped_at_fields(setup, capsys):
-    """Every job entry from query jobs carries started_at and stopped_at fields."""
-    rc = _run_query_jobs(setup)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_has_started_at_stopped_at_fields(setup, capsys):
+    """Every job entry from status --json carries started_at and stopped_at fields."""
+    rows = status_rows(setup)
     assert len(rows) > 0
     for row in rows:
         assert "started_at" in row, f"Missing started_at in {row['name']!r}"
         assert "stopped_at" in row, f"Missing stopped_at in {row['name']!r}"
 
 
-def test_query_jobs_started_at_is_epoch_float_for_completed_jobs(setup, capsys):
+def test_status_json_started_at_is_epoch_float_for_completed_jobs(setup, capsys):
     """started_at and stopped_at are positive floats for jobs that ran successfully."""
-    rc = _run_query_jobs(setup)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+    rows = status_rows(setup)
     # At least the passing jobs (a=1) should have real timestamps
     passing = [r for r in rows if r["status"]["category"] == "PASS"]
     assert len(passing) > 0
@@ -2526,10 +2016,9 @@ def test_query_jobs_started_at_is_epoch_float_for_completed_jobs(setup, capsys):
         assert row["stopped_at"] >= row["started_at"]
 
 
-def test_query_jobs_last_activity_from_the_launching_job(setup, tmp_path, capsys):
+def test_job_entry_last_activity_from_the_launching_job(setup, tmp_path, capsys):
     """last_activity is the measurement of the job that launched the session."""
 
-    from _canary.cli.query import _exec_jobs
     from _canary.workspace.workspace import Workspace
 
     with working_dir(setup.results_path), canary.config.override():
@@ -2549,16 +2038,18 @@ def test_query_jobs_last_activity_from_the_launching_job(setup, tmp_path, capsys
         expected_mtime = 1_700_010_000.0
         _journal_batch(workspace, "testbatch1" * 7, {}, {"last_activity": expected_mtime})
 
-        args = argparse.Namespace(
-            query_subcmd="jobs", session=session_name, where=None, terse=False, digest=False
-        )
+        from _canary.app.query_helpers import row_to_job_entry
+
         try:
-            rc = _exec_jobs(args)
+            workspace.db.connect()
+            try:
+                session_rows = workspace.db.get_results_for_session(session_name)
+            finally:
+                workspace.db.close()
+            rows_out = [row_to_job_entry(workspace, row) for row in session_rows]
         finally:
             _launched_by_a_batch(workspace, session_name, None)
 
-    assert rc == 0
-    rows_out = json.loads(capsys.readouterr().out)
     matching = [r for r in rows_out if r["id"] == job_id]
     assert matching, "Expected at least one row matching the job id"
     assert matching[0]["last_activity"] == pytest.approx(expected_mtime)
@@ -2627,20 +2118,16 @@ def test_failure_signature_captures_bare_testfailed(tmp_path):
     assert analysis["exception_type"] == "_canary.core.error.TestFailed"
 
 
-def test_query_failures_reports_testfailed_from_pyt(setup, capsys):
+def test_status_group_json_reports_testfailed_from_pyt(setup):
     """e.pyt a=3 raises an empty TestFailed; triage should name the exception."""
-    rc = _run_query_failures(setup, session=setup.session.name)
-    assert rc == 0
-    groups = json.loads(capsys.readouterr().out)
+    groups = status_groups(setup, session=setup.session.name)
     failed = [g for g in groups if "FAILED" in g["outcomes"]]
     assert failed
     assert any(g["exception_type"] and g["exception_type"].endswith("TestFailed") for g in failed)
 
 
-def test_query_jobs_reports_duration(setup, capsys):
-    rc = _run_query_jobs(setup)
-    assert rc == 0
-    rows = json.loads(capsys.readouterr().out)
+def test_status_json_reports_duration(setup, capsys):
+    rows = status_rows(setup)
     target = next(row for row in rows if row["id"] == setup.f_a1_id)
     assert target["duration"] == target["timings"]["running"]
     assert target["duration"] > 0
@@ -2673,31 +2160,9 @@ if __name__ == "__main__":
     )
 
 
-def _query_job(ns, path=".", session=None):
-    from _canary.cli.query import _exec_job
-
-    args = argparse.Namespace(
-        query_subcmd="job",
-        jobid=ns.job_id[:7],
-        path=path,
-        session=session,
-        cache=False,
-        all_runs=False,
-        clean=False,
-        terse=True,
-        list_keys=False,
-    )
+def _query_job(ns, path="."):
     with working_dir(ns.root), canary.config.override():
-        return _exec_job(args)
-
-
-def test_query_job_session_selects_that_sessions_lock(two_session_setup, capsys):
-    ns = two_session_setup
-    assert ns.first != ns.second
-    assert _query_job(ns, "workspace.session", session=ns.first) == 0
-    assert json.loads(capsys.readouterr().out) == ns.first
-    assert _query_job(ns, "workspace.session", session=ns.second) == 0
-    assert json.loads(capsys.readouterr().out) == ns.second
+        return run_query(jobid=ns.job_id[:7], query=path, terse=True)
 
 
 def test_query_job_without_session_notes_superseded_runs(two_session_setup, capsys):
@@ -2705,25 +2170,13 @@ def test_query_job_without_session_notes_superseded_runs(two_session_setup, caps
     assert _query_job(ns, "workspace.session") == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out) == ns.second
-    assert "results from 2 sessions" in captured.err
-    assert ns.first in captured.err
+    assert "ran in 2 sessions" in captured.err
+    assert ns.second in captured.err
+    assert "--history" in captured.err
 
 
-def test_query_job_session_without_result_raises(two_session_setup, tmp_path):
-    ns = two_session_setup
-    bogus = ns.workspace.sessions_dir / "1999-01-01T00-00-00.000000"
-    bogus.mkdir()
-    try:
-        with pytest.raises(ValueError, match="has no result in session"):
-            _query_job(ns, session=bogus.name)
-    finally:
-        bogus.rmdir()
-
-
-def test_query_failures_lists_jobs_that_passed_with_errors(tmp_path):
-    """As /canary/query/failures does: a pass whose finish hook failed needs attention."""
-    import subprocess
-    import sys
+def test_status_group_lists_jobs_that_passed_with_errors(tmp_path):
+    """A pass whose finish hook failed needs attention: status --group lists it."""
 
     (tmp_path / "t.pyt").write_text('import sys\nif __name__ == "__main__":\n    sys.exit(0)\n')
     (tmp_path / "canaryhooks.py").write_text(
@@ -2732,8 +2185,9 @@ def test_query_failures_lists_jobs_that_passed_with_errors(tmp_path):
     )
     run = subprocess.run([sys.executable, "-m", "canary", "run", "-w", "."], cwd=tmp_path)
     assert run.returncode == 0  # it passed
-    query = [sys.executable, "-m", "canary", "query", "failures"]
-    out = subprocess.run(query, cwd=tmp_path, capture_output=True, text=True, check=True).stdout
+    cp = canary_cli("status", "--group", "--json", cwd=tmp_path)
+    assert cp.returncode == 0, cp.stderr
+    out = cp.stdout
     (group,) = json.loads(out)
     assert group["outcomes"] == {"PASS_WITH_ERRORS": 1}
     assert "boom in my hook" in group["signature"]

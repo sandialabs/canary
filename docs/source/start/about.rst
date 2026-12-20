@@ -24,10 +24,10 @@ Resource-aware scheduling
    Jobs run concurrently without oversubscribing the machine.  Each job states the CPUs, GPUs, and nodes it needs, and Canary starts it when they are free.  See :ref:`basics-resource` and :doc:`/running/gpus`.
 
 Persisted results
-   Each run is a :ref:`session <basics-session>` stored in a :ref:`workspace <basics-workspace>`.  Status, logs, measurements, and timings stay there after the run, and you read them back with ``canary status`` and ``canary query``.
+   Each run is a :ref:`session <basics-session>` stored in a :ref:`workspace <basics-workspace>`.  Status, logs, measurements, and timings stay there after the run, and you read them back with ``canary status``, ``canary log`` and ``canary query``.
 
 Rerun and triage
-   ``canary run`` runs only the jobs that did not pass last time.  ``canary query`` groups failures and compares sessions.  See :doc:`/running/rerun` and :doc:`/results/query`.
+   ``canary run`` runs only the jobs that did not pass last time.  ``canary status --group`` groups the failures by cause.  See :doc:`/running/rerun` and :doc:`/results/query`.
 
 Other job formats
    Canary runs the tests of a CMake/CTest project and ``vvtest`` ``.vvt`` suites without rewriting them.  See :doc:`/integrations/index`.

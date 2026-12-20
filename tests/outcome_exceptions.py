@@ -55,6 +55,6 @@ def run_script(tmp_path, body):
     (tmp_path / "t.pyt").write_text(f'if __name__ == "__main__":\n{main}')
     run = [sys.executable, "-m", "canary", "run", "-w", "."]
     subprocess.run(run, cwd=tmp_path, capture_output=True)
-    query = [sys.executable, "-m", "canary", "query", "job", "t", "status"]
+    query = [sys.executable, "-m", "canary", "query", "-j", "t", "status"]
     out = subprocess.run(query, cwd=tmp_path, capture_output=True, text=True, check=True).stdout
     return json.loads(out)

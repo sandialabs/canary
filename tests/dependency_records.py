@@ -32,6 +32,13 @@ def canary(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return run_in_process(cwd, *args)
 
 
+def select(cwd: Path, sql: str) -> list[dict]:
+    """The rows of the SQL SELECT *sql* on the workspace of *cwd*."""
+    from _canary.workspace.workspace import Workspace
+
+    return Workspace.load(cwd).db.select(sql)
+
+
 def test_a_rerun_records_the_earlier_session_its_upstream_ran_in(tmp_path):
     (tmp_path / "a.pyt").write_text(A)
     (tmp_path / "b.pyt").write_text(B.format(body="raise SystemExit(1)"))
@@ -44,9 +51,7 @@ def test_a_rerun_records_the_earlier_session_its_upstream_ran_in(tmp_path):
         "JOIN results AS a ON a.spec_name = 'a' "
         "WHERE r.spec_name = 'b' AND r.kind = 'dependency' ORDER BY r.session"
     )
-    cp = canary(tmp_path, "query", "db", "--terse", sql)
-    assert cp.returncode == 0, cp.stderr
-    first, second = json.loads(cp.stdout)  # one per session: none carried over
+    first, second = select(tmp_path, sql)  # one per session: none carried over
     assert first["session"] != second["session"]
     assert first["a_session"] == second["a_session"] == first["session"]
     for row in (first, second):

@@ -56,19 +56,24 @@ def canary(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return run_in_process(cwd, *args)
 
 
+def select(cwd: Path, sql: str) -> list[dict]:
+    """The rows of the SQL SELECT *sql* on the workspace of *cwd*."""
+    from _canary.workspace.workspace import Workspace
+
+    return Workspace.load(cwd).db.select(sql)
+
+
 def query_jobs(cwd: Path, *args: str) -> list[dict]:
-    cp = canary(cwd, "query", "jobs", "--terse", *args)
+    cp = canary(cwd, "status", "--json", "-rA", "--full-ids", *args)
     assert cp.returncode == 0, cp.stderr
     return json.loads(cp.stdout)
 
 
 def results(cwd: Path) -> list[dict]:
     sql = "SELECT session, measurements, records FROM results ORDER BY session"
-    cp = canary(cwd, "query", "db", "--terse", sql)
-    assert cp.returncode == 0, cp.stderr
     return [
         {**r, "measurements": json.loads(r["measurements"]), "records": json.loads(r["records"])}
-        for r in json.loads(cp.stdout)
+        for r in select(cwd, sql)
     ]
 
 
@@ -112,7 +117,7 @@ def test_annotate_a_finished_run(tmp_path):
     assert (measured["kind"], measured["author"]) == ("measurement", "Tim Fuller")
     assert measured["record"] == {"name": "verdict", "value": "accepted"}
 
-    (job,) = query_jobs(tmp_path, "--session", first["session"])
+    (job,) = query_jobs(tmp_path, "-s", first["session"])
     lock = json.loads((Path(job["exec_dir"]) / "testcase.lock").read_text())
     assert lock["records"] == old["records"]
 
@@ -126,7 +131,7 @@ def test_annotate_a_finished_run(tmp_path):
     assert cp.returncode == 0, cp.stderr
     old, _ = results(tmp_path)
     assert old["measurements"]["verdict"] == "rejected"
-    cp = canary(tmp_path, "query", "job", "case", "--all-runs", "--terse")
+    cp = canary(tmp_path, "query", "-j", "case", "--history", "--terse")
     history = json.loads(cp.stdout)
     assert [run["records"] for run in history] == [old["records"], latest["records"]]
     assert old["records"][-1]["record"] == {

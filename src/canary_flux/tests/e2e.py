@@ -104,7 +104,7 @@ def test_flux_run_runs_each_jobs_command_in_the_allocation(tmp_path):
         "slow": "TIMEOUT",
         "wide.cpus=2.nodes=2": "SUCCESS",
     }, p.stdout
-    p = run(*canary, "query", "job", "a", "measurements.command_line")
+    p = run(*canary, "query", "-j", "a", "measurements.command_line")
     assert "flux run --nodes=1" in p.stdout, p.stdout + p.stderr
     assert run(*canary, "verify").returncode == 0
     (slow,) = work.glob(".canary/sessions/*/slow")

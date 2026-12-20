@@ -68,8 +68,8 @@ together:
      2 Test exceeded timeout of <float> s [TIMEOUT:2] timeout, timeout
      1 error: this test intentionally fails [FAILED:1] willfail
 
-For the same grouping as structured data, see ``canary query failures`` in
-:doc:`/results/query`.
+For the same grouping as structured data, use ``canary status --group --json``;
+see :doc:`/results/query`.
 
 Other output
 ------------

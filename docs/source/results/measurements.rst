@@ -91,7 +91,7 @@ A ``.pyt`` file runs it as a job.  After the run, the values are saved with the 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./measurements/annotate.pyt", "cwd": "examples"}]
-   :script: [{"args": "canary query job annotate measurements.max_stress", "cwd": "examples"}, {"args": "canary query job annotate records", "cwd": "examples"}]
+   :script: [{"args": "canary query -j annotate measurements.max_stress", "cwd": "examples"}, {"args": "canary query -j annotate records", "cwd": "examples"}]
 
 ``-m NAME=VALUE`` adds a measurement.  The value is parsed as JSON and kept as a string
 if it is not JSON.  ``-r KIND`` adds a record, with fields given as ``KEY=VALUE`` (always
@@ -157,7 +157,7 @@ and the loaded modules, compilers, and machine in a ``configuration`` record.  A
 ``alegra`` 18 with three modules loaded should say so in its records, not leave it to
 be rebuilt from logs.  ``-p canary_git`` adds the commit of each job's file
 (:doc:`/results/provenance`), and every job also keeps a raw snapshot of its
-environment, ``canary query job JOB_ID env``, but neither replaces records that name
+environment, ``canary query -j JOB_ID env``, but neither replaces records that name
 what the result depends on.
 
 Canary adds a ``dependency`` record for each upstream job when a job starts.  It says
@@ -191,32 +191,33 @@ A job's measurements and records are under ``measurements`` and ``records``:
    $ canary query -j JOB_ID measurements.max_stress
    412.5
    $ canary query -j JOB_ID records
-   $ canary query job JOB_ID --all-runs
+   $ canary query -j JOB_ID --history
 
-``--all-runs`` shows every run of the job, oldest first.  A session has measurements
+``--history`` shows every run of the job, oldest first.  A session has measurements
 too; ``canary query -s latest measurements`` shows them.  Quote a name that contains
 dots:
 
 .. code-block:: console
 
    $ canary query -j JOB_ID 'measurements."solver.iterations"'
-   $ canary query jobs --session latest --where 'measurements."solver.iterations">20'
+   $ canary status --json -rA -s latest | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
 
-To compare across jobs and sessions, use SQL.  The ``results`` table has one row per job
-per session, with its ``measurements`` as JSON.  The ``records`` view has one row per
-record, with the columns ``spec_id``, ``spec_name``, ``session``, ``id``, ``author``,
-``date``, ``kind``, and ``record``.  Records and measurements stay in the database after
-a session's lock files are removed.
+To compare across jobs, read the ``measurements`` of ``canary status --json`` rows; each row
+is a job's latest result.  ``-s SESSION`` limits it to one session:
 
 .. code-block:: console
 
-   $ canary query db "SELECT spec_name, session, json_extract(measurements, '$.max_stress') AS max_stress
-                      FROM results WHERE max_stress IS NOT NULL ORDER BY session"
-   $ canary query db "SELECT spec_name, session FROM records
-                      WHERE kind = 'software' AND json_extract(record, '$.version') = '2026.2'"
+   $ canary status --json -rA | jq '.[] | select(.measurements.max_stress != null) | [.name, .session, .measurements.max_stress]'
 
-SQLite quotes a dotted name as ``'$."solver.iterations"'``.  To see how two sessions
-differ, use ``canary query compare`` (:ref:`query-compare-sessions`).
+To compare across sessions, ``canary query -j JOB_ID --history`` shows every run of one job,
+each with its measurements and records.  Records across jobs come in one call, an object
+keyed by job ID:
+
+.. code-block:: console
+
+   $ canary status --json -rA --full-ids | jq -r '.[].id' | canary query -j - records
+
+Records and measurements stay in the database after a session's lock files are removed.
 
 .. warning::
 

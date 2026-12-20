@@ -66,10 +66,10 @@ Every job passed, because the code ran.  The verdicts say more:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}]
-   :script: [{"args": "canary query db \"SELECT spec_name, json_extract(record, '$.verdict') AS verdict, json_extract(record, '$.text') AS text FROM records WHERE kind = 'note' ORDER BY spec_name\"", "cwd": "examples"}, {"args": "canary query job rod.n=40 'measurements.\"analysis.error\"'", "cwd": "examples"}, {"args": "canary query session latest 'measurements.\"analysis.order\"'", "cwd": "examples"}]
+   :script: [{"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 records | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, rs in json.load(sys.stdin).items() for r in rs if r['kind'] == 'note']\"", "cwd": "examples"}, {"args": "canary query -j rod.n=40 'measurements.\"analysis.error\"'", "cwd": "examples"}, {"args": "canary query -s latest 'measurements.\"analysis.order\"'", "cwd": "examples"}]
 
 The coarsest job misses the requirement, and the observed order is 2, as expected for
-the midpoint rule.  ``canary query job rod.n=10 records`` lists all of a job's records,
+the midpoint rule.  ``canary query -j rod.n=10 records`` lists all of a job's records,
 including the software and configuration it ran with.
 
 Change the analysis, not the run
@@ -82,11 +82,12 @@ hook is replayed:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}, {"args": "python3 -c \"import pathlib; p = pathlib.Path('analysis/canaryconf.py'); p.write_text(p.read_text().replace('TOLERANCE = 1e-3', 'TOLERANCE = 5e-4'))\"", "cwd": "examples"}]
-   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query db \"SELECT spec_name, json_extract(record, '$.verdict') AS verdict, json_extract(record, '$.text') AS text FROM records WHERE kind = 'note' ORDER BY spec_name, date\"", "cwd": "examples"}]
+   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 --history | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, runs in json.load(sys.stdin).items() for run in runs for r in run['records'] if r['kind'] == 'note']\"", "cwd": "examples"}]
 
 The measurement is replaced, because the hook passes ``replace=True``.  Records are
-never replaced, so each job now has a second ``note``, and the latest one is the current
-verdict: the 20-element job no longer passes.
+never replaced, so each job now has a second ``note`` (``--history`` shows the job's runs
+with all their records), and the latest one is the current verdict: the 20-element job no
+longer passes.
 
 This is how a study grows.  The first look at a result can be a script you run by
 hand.  As soon as you run it a second time, or cite its number, move it into a

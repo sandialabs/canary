@@ -51,6 +51,17 @@ def query(cwd, *args):
     return json.loads(canary(cwd, "query", *args).stdout)
 
 
+def groups(cwd, *args):
+    """The failure groups: ``canary status --group --json``."""
+    return json.loads(canary(cwd, "status", "--group", "--json", *args).stdout)
+
+
+def run_in(history, session):
+    """The run of a job in *session*, from its ``query -j JOB --history``."""
+    (run,) = [run for run in history if run["session"] == session]
+    return run
+
+
 @pytest.fixture(scope="module")
 def triage(tmp_path_factory):
     """A session with FAILED, TIMEOUT, INVALID, BLOCKED and PASS-with-traceback jobs, then a
@@ -71,11 +82,11 @@ def groups_by_job(groups):
 
 
 def test_every_job_that_did_not_pass_is_in_one_group(triage):
-    groups = query(triage.root, "failures", "--session", triage.first)
-    by_job = groups_by_job(groups)
-    jobs = [job["name"] for group in groups for job in group["jobs"]]
+    found = groups(triage.root, "-s", triage.first)
+    by_job = groups_by_job(found)
+    jobs = [job["name"] for group in found for job in group["jobs"]]
     assert sorted(jobs) == ["after_fail", "after_skip", "bad", "fail", "slow"]
-    assert sum(group["count"] for group in groups) == len(jobs)
+    assert sum(group["count"] for group in found) == len(jobs)
     assert by_job["after_fail"] is by_job["fail"]
     assert by_job["after_fail"]["signature"] == "RuntimeError: real failure"
     assert by_job["after_skip"]["signature"] == "blocked: no failing upstream"
@@ -85,20 +96,11 @@ def test_every_job_that_did_not_pass_is_in_one_group(triage):
     assert by_job["slow"]["exception_type"].endswith(".TestTimedOut")
 
 
-def test_include_pass_with_errors_adds_only_passes_that_logged_errors(triage):
-    args = ("failures", "--session", triage.first, "--include-pass-with-errors")
-    by_job = groups_by_job(query(triage.root, *args))
-    assert "ok" not in by_job
-    assert by_job["noisy"]["signature_normalized"] == "ValueError: handled but noisy <int>"
-    assert by_job["noisy"]["outcomes"] == {"SUCCESS": 1}
-
-
-def test_blocked_jobs_follow_group_by(triage):
-    args = ("failures", "--session", triage.first, "--group-by", "reason")
-    by_job = groups_by_job(query(triage.root, *args))
-    assert by_job["after_fail"] is not by_job["fail"]
-    assert by_job["after_fail"]["reason"].startswith("Dependency fail finished with 'FAILED'")
-    assert by_job["fail"]["reason"] == "RuntimeError: real failure"
+def test_a_pass_that_logged_errors_is_not_a_failure_group(triage):
+    """It has a warning record (below), but did not fail: only a PASS_WITH_ERRORS outcome,
+    set when a finish hook fails, puts a pass in a group."""
+    by_job = groups_by_job(groups(triage.root, "-s", triage.first))
+    assert "noisy" not in by_job and "ok" not in by_job
 
 
 def test_status_group_counts_the_jobs_it_lists(triage):
@@ -129,20 +131,18 @@ def test_status_summary_reads_no_job_lock_or_log(triage, tmp_path):
 
 
 def test_a_failed_job_records_what_its_log_held_when_it_finished(triage):
-    entry = query(triage.root, "job", "fail", "--session", triage.first)
+    entry = query(triage.root, "-j", "fail")
     failure = entry["measurements"]["failure"]
     assert failure["signature"] == "RuntimeError: real failure"
     assert failure["exception_type"] == "RuntimeError"
     assert failure["log"] == "canary-out.txt"
     assert failure["frames"]
-    assert "failure" not in query(triage.root, "job", "ok", "--session", triage.first).get(
-        "measurements", {}
-    )
+    assert "failure" not in query(triage.root, "-j", "ok").get("measurements", {})
 
 
 def test_pass_that_logged_a_traceback_gets_a_warning_record(triage):
     def warnings(name):
-        entry = query(triage.root, "job", name, "--session", triage.first)
+        entry = run_in(query(triage.root, "-j", name, "--history"), triage.first)
         return [r["record"] for r in entry["records"] if r["kind"] == "warning"]
 
     (warning,) = warnings("noisy")
@@ -151,23 +151,14 @@ def test_pass_that_logged_a_traceback_gets_a_warning_record(triage):
     assert warnings("ok") == []
 
 
-def test_compare_reports_a_warning_that_went_away(triage):
-    data = query(triage.root, "compare", triage.first, triage.second, "--by", "name")
-    assert data["summary"]["warnings_changed"] == 1
-    (row,) = data["warnings_changed"]
-    assert row["name"] == "noisy"
-    assert row["base_warning"] == "ValueError: handled but noisy <int>"
-    assert row["new_warning"] is None
-
-
 def test_query_job_blockers_counts_skipped_upstreams(triage):
-    data = query(triage.root, "job", "after_skip", "--session", triage.first, "--blockers")
+    data = query(triage.root, "-j", "after_skip", "--blockers")
     blocked_by = data["blocked_by"]
     assert (blocked_by["failed"], blocked_by["blocked"], blocked_by["skipped"]) == (0, 0, 1)
 
 
 @pytest.mark.parametrize("flag", ["--recursive", "--signatures"])
 def test_query_job_blocker_flags_need_blockers(triage, flag):
-    run = canary(triage.root, "query", "job", "after_skip", flag, check=False)
+    run = canary(triage.root, "query", "-j", "after_skip", flag, check=False)
     assert run.returncode == 2
-    assert f"{flag} requires --blockers" in run.stderr
+    assert f"{flag} needs --blockers" in run.stderr

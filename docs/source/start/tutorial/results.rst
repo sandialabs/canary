@@ -35,12 +35,12 @@ failing test:
    :script: [{"args": "canary log -j fail", "cwd": "examples"}]
 
 ``canary query`` returns the same data as JSON for scripts and agents. For
-example, ``canary query job NAME status`` returns a job's status, and
-``canary query failures`` groups failures by their error:
+example, ``canary query -j NAME status`` returns a job's status.  To group the failures
+by their error, use ``canary status --group``:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary query job fail status", "cwd": "examples"}]
+   :script: [{"args": "canary query -j fail status", "cwd": "examples"}]
 
 Rerun what did not pass
 -----------------------

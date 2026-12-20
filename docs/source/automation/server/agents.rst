@@ -58,7 +58,7 @@ Practical notes:
   ``inbox/``.
 * Look before you leap: ``/canary/help`` lists every route, what it does and its fields;
   ``/canary/schema`` has each body's JSON schema.
-* The skills say ``canary query -c TOPIC`` and ``canary learn skills SKILL``; without
+* The skills say ``canary learn capabilities TOPIC`` and ``canary learn skills SKILL``; without
   canary, ``/canary/learn/capabilities`` and ``/canary/learn/skills`` (``{"topic":
   ...}``) return the same data.  The ``canary-server`` skill maps the other commands to
   routes.

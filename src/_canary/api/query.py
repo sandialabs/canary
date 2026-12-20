@@ -147,7 +147,7 @@ def session(request: QuerySessionRequest, ctx: Context) -> Any:
 
 
 def sessions(request: QuerySessionsRequest, ctx: Context) -> list[dict[str, Any]]:
-    """Every session's summary (as `canary query sessions`), oldest first."""
+    """Every session's summary (as `canary log --json` lists them), oldest first."""
     return session_summaries(start=ctx.workspace_root)
 
 
@@ -280,16 +280,16 @@ def location(request: LocationRequest, ctx: Context) -> dict[str, Any]:
     open from any machine that mounts it.
     """
     job_id = resolve_job_id(request.job_id, ctx)
-    kinds = {
-        "exec_dir": {},
-        "log": {"show_log": True},
-        "input": {"show_input": True},
-        "source_dir": {"show_source_dir": True},
-    }
     found: dict[str, Any] = {"id": job_id}
-    for key, kind in kinds.items():
+    for key in ("exec_dir", "log", "input", "source_dir"):
         try:
-            (item,) = locate([job_id], start=ctx.workspace_root, **kind)
+            (item,) = locate(
+                [job_id],
+                start=ctx.workspace_root,
+                show_log=key == "log",
+                show_input=key == "input",
+                show_source_dir=key == "source_dir",
+            )
         except ValueError:  # e.g. a job that was added but never ran has no directory
             found[key] = None
             continue

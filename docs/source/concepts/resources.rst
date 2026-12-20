@@ -109,7 +109,7 @@ many CPUs it got on each; it is off unless the run turns it on with ``-o nodes``
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary -r nodes=2 -r cpus=4 run -o nodes ./resources/nodes.pyt", "cwd": "examples"}]
-   :script: [{"args": "canary query job nodes measurements.cpus_per_node", "cwd": "examples"}]
+   :script: [{"args": "canary query -j nodes measurements.cpus_per_node", "cwd": "examples"}]
 
 A parameter that does not name a resource type in the pool is an ordinary
 parameter. To make ``fpgas`` a resource, so that jobs asking for them do not

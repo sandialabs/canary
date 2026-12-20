@@ -71,12 +71,12 @@ def test():
 
 **Results stick around and answer questions.** Every run is written to a
 persistent workspace and database. You can ask things like "what failed in the
-last session," "which jobs ran longer than a minute," or run SQL directly:
+last session," "which jobs ran longer than a minute," or pipe the JSON to your own tools:
 
 ```console
-canary status
-canary query jobs --where status.category==FAIL
-canary query jobs --session latest
+canary status --group
+canary status --json -rA | jq '.[] | select(.timings.running > 60) | .name'
+canary query -j JOB status
 ```
 
 **It fits your toolchain.** Built-in integrations cover CMake/CTest, CDash, and

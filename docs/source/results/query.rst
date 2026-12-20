@@ -7,10 +7,9 @@
 Querying results
 ================
 
-``canary query`` returns structured data about the jobs, sessions, and failures in a
-workspace.  Use it instead of ``canary status`` and ``canary log`` when a script or an
-agent will read the output, or when you want to filter or compare across sessions.  It
-prints JSON.
+``canary query`` prints the record of one job or one session as JSON, or part of it.  Use
+it instead of ``canary status`` and ``canary log`` when a script or an agent will read
+the output.  It takes no subcommands: ``-j`` names the job, ``-s`` the session.
 
 :Commands: :ref:`canary query <canary-query>`
 :See also: :doc:`/results/status`, :doc:`/results/debugging`, :doc:`/results/measurements`, :doc:`/automation/learn`
@@ -18,97 +17,104 @@ prints JSON.
 Inspect one job
 ---------------
 
-``canary query job`` takes a job ID and, optionally, a dotted path into the job's
-data:
+``-j JOB`` takes a job ID, an ID prefix, or a name, and optionally a dotted path into
+the job's record: its ``testcase.lock``, with measurements by name and, under ``env``, its
+``env.json``.  Without ``PATH`` the whole record is printed.
 
 .. code-block:: console
 
-   canary query job JOB_ID
-   canary query job JOB_ID status.outcome
-   canary query job JOB_ID measurements
-   canary query job JOB_ID env.CUDA_VISIBLE_DEVICES
+   canary query -j JOB_ID
+   canary query -j JOB_ID status.outcome
+   canary query -j JOB_ID measurements
+   canary query -j JOB_ID env.CUDA_VISIBLE_DEVICES
 
-``--list`` shows which keys exist at the path you gave.  Other options:
+``--list`` shows which keys exist at ``PATH`` instead of printing it, ``--terse`` prints
+compact single-line JSON, and ``--clean`` strips the ``__type__`` wrappers.  A missing job
+is an error on stderr with exit status 1; running ``canary query`` with neither ``-j`` nor
+``-s`` exits with status 2.
 
-``--all-runs``
-   Show every run of the job, from every session.
+``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line.  With more than
+one job the output is an object keyed by each job as you named it:
+
+.. code-block:: console
+
+   canary query -j rod.n=10 -j rod.n=20 measurements.error
+
+Options that read something of a job other than its record (give at most one):
+
+``--history``
+   Show every run of the job, from every session, oldest first, each with its session,
+   status, timings, measurements, and records.
 ``--blockers``
-   Explain which failed dependencies kept the job from running.
+   Explain which failed dependencies kept the job from running.  ``--recursive`` includes
+   transitive upstream dependencies and ``--signatures`` adds the grouped root failure
+   signatures.
+``--cache``
+   Show the job's timing cache entry.
 ``--missing-inputs``
-   List the inputs whose source files are gone (see :ref:`moving-a-workspace`).
-
-``-j JOB_ID [PATH]`` is a shorthand for ``canary query job``.
+   List the inputs whose source files are gone (see :ref:`moving-a-workspace`).  With
+   ``-s`` it covers the jobs of the session.
 
 Inspect a session
 -----------------
 
-``canary query session`` shows a session's record: what was asked for, its environment,
-its measurements, its jobs, and its outcome counts.  ``latest`` names the most recent session.
-For a row per job, use ``canary query jobs --session`` (below).
+``-s SESSION`` alone shows a session's record: what was asked for, its environment, its
+measurements, its jobs, and its outcome counts.  ``latest`` names the most recent
+session; otherwise give its name or a unique prefix.  ``PATH`` and ``--list`` work as for
+a job.
 
 .. code-block:: console
 
-   canary query session latest
-   canary query session latest --list
+   canary query -s latest
+   canary query -s latest --list
+   canary query -s latest --missing-inputs
 
-``-s SESSION [PATH]`` is a shorthand.  ``canary query sessions`` lists every session
-with summary counts.
-
-List jobs across sessions
--------------------------
-
-``canary query jobs`` lists the latest result of each job in the workspace.  Restrict
-it to one session with ``--session``, and filter with ``--where``:
+With both, ``-j JOB -s SESSION`` shows the job's record from that session's run of it, as
+the job looked then:
 
 .. code-block:: console
 
-   canary query jobs --where status.category==FAIL
-   canary query jobs --where timings.running>60
-   canary query jobs --session latest --digest
-   canary query jobs --with logs:40
+   canary query -j JOB_ID -s SESSION status
 
-``--with logs:40`` adds the last 40 lines of each job's log to its row.
+Lists and filters
+-----------------
 
-Group failures
---------------
+``canary query`` shows one record at a time.  For lists, use the commands that print rows,
+and filter their JSON with ``jq`` or a short script.
 
-``canary query failures`` collapses many failed jobs into the few distinct causes behind
-them:
-
-.. code-block:: console
-
-   canary query failures --session latest
-   canary query failures --group-by exception --terse
-
-Each failed job (including ``TIMEOUT`` and ``INVALID``), blocked job, and
-``PASS_WITH_ERRORS`` job is in exactly one group.  A job with no traceback, known
-error line, or status reason goes to the ``unattributed`` group.  A blocked job takes
-the most common signature of its failed upstream jobs, or goes to ``blocked: no failing
-upstream`` when none failed, for example when an upstream was skipped.
-``--include-pass-with-errors`` adds the passing jobs whose logs hold a traceback or a
-known error line.
-
-.. _query-compare-sessions:
-
-Compare two sessions
---------------------
-
-``canary query compare BASE NEW`` compares two sessions job by job and reports which
-jobs changed result:
+A row per job comes from ``canary status --json -rA`` (every result; ``-s SESSION``
+limits it to one session, ``--failed`` to the failures, ``--meta`` to batches).  Job IDs
+are shortened to seven characters unless you add ``--full-ids``.
 
 .. code-block:: console
 
-   canary query compare 2026-11-04T11-34 latest --digest
+   canary status --json -rA | jq '.[] | select(.timings.running > 60) | .name'
+   canary status --json -rA -s latest | jq -r '.[] | select(.status.category=="FAIL") | .id'
 
-Name sessions by their full name, a prefix, or ``latest``.  ``--digest`` prints one line
-per job; without it the output is JSON.  ``--signatures`` adds the failure signature of
-jobs that newly fail or still fail.  ``--where EXPR`` filters the rows, and ``--by
-name`` matches jobs by name instead of by ID, which helps when a job's ID changed
-between the sessions.
+A row per session comes from ``canary log --json``: the operations in the workspace, each
+run with the ``sessions`` it created.
 
-When a passing job's log holds a traceback, Canary adds a ``warning`` record to its
-result.  The comparison lists the passing jobs whose warning appeared or went away under
-``warnings_changed``.
+.. code-block:: console
+
+   canary log --json | jq -r '.[].sessions[]?.name'
+
+Failed jobs grouped by their cause come from ``canary status --group``, and
+``canary status --group --json`` prints the same groups as JSON.  Each failed job
+(including ``TIMEOUT`` and ``INVALID``) and blocked job is in exactly one group.  A job
+with no traceback, known error line, or status reason goes to the ``unattributed`` group.
+A blocked job takes the most common signature of its failed upstream jobs.
+
+To feed a list into ``canary query``, write the IDs to stdin.  This prints the records of
+every job in the latest results as one object keyed by ID:
+
+.. code-block:: console
+
+   canary status --json -rA --full-ids | jq -r '.[].id' | canary query -j - records
+
+Measurements of many jobs are already in the ``measurements`` field of the
+``canary status --json`` rows.  The runs of one job across sessions, with their
+measurements and records, are ``canary query -j JOB_ID --history``.  To read the logs of
+the failed jobs, see :doc:`/results/logs`.
 
 .. _moving-a-workspace:
 
@@ -134,34 +140,3 @@ Canary finds them.  Otherwise, say where they went in the workspace's
 
 ``canary location --input`` and ``--source`` use these rules, as does ``--missing-inputs``.
 ``canary location --remap none`` shows paths as recorded.
-
-Query the database
-------------------
-
-``canary query db`` runs SQL against the workspace database:
-
-.. code-block:: console
-
-   canary query db stats
-   canary query db schema
-   canary query db "SELECT spec_name, status_outcome FROM results LIMIT 10"
-   canary query db "SELECT spec_name, session, author, record FROM records WHERE kind = 'note'"
-
-``results`` has one row per job per session.  ``records`` has one row per record added to
-a run (see :ref:`extending-measurements`).  Use it when no other ``canary query``
-subcommand has what you need.
-
-Capabilities and skills
------------------------
-
-``canary query -c TOPIC`` and ``canary query --skills NAME`` are shorthands for
-``canary learn capabilities`` and ``canary learn skills``, which describe what the
-installed Canary can do.  Each needs a query argument, and ``--list`` lists the
-available keys:
-
-.. code-block:: console
-
-   canary query -c overview
-   canary query --skills . --list
-
-See :doc:`/automation/learn`.

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""What a command acts on: the jobs it names, or a session.
+"""What a command acts on: the jobs it names, their runs in one session, or a session.
 
 The CLI builds one from ``-j/--job`` and ``-s/--session``
 (:func:`_canary.cli.scope.add_scope_arguments`); ``None`` means the command's default.
@@ -16,9 +16,11 @@ from .query_helpers import resolve_session_dir
 
 @dataclass(frozen=True)
 class JobScope:
-    """The jobs named by ID (a unique prefix) or name, in the order given."""
+    """The jobs named by ID (a unique prefix) or name, in the order given: their latest
+    runs or, with *session* (a name, unique prefix, or ``latest``), their runs in it."""
 
     jobs: tuple[str, ...]
+    session: str | None = None
 
 
 @dataclass(frozen=True)

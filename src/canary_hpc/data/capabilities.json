@@ -56,7 +56,7 @@
       "batch_log": "canary log -j <BATCH_ID>  -- the batch's stdout (canary-out.txt)",
       "batch_runs": "canary log -j <BATCH_ID> --history  -- each run of the batch",
       "batch_session_log": "canary log -s SESSION  -- what the batch's canary logged, for the session the batch launched",
-      "batch_record": "canary query job <BATCH_ID> measurements.batch  -- the batch's record: scheduler, times, summary"
+      "batch_record": "canary query -j <BATCH_ID> measurements.batch  -- the batch's record: scheduler, times, summary"
     },
     "resource_model": {
       "summary": "The conductor uses backend node resource counts to generate a topology-aware resource pool for each batch.",

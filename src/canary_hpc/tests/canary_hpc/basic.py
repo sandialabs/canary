@@ -716,9 +716,13 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         assert_success(cp)
         assert one[:13] in cp.stdout, cp.stdout
         # The session the batch launched: what its canary logged is in canary-events.log.
-        query = CanaryCommand("query")
-        cp = query("sessions", capture_output=True, text=True)
-        (child, *_) = [s["name"] for s in json.loads(cp.stdout) if s["parent"]]
+        cp = log("--json", capture_output=True, text=True)
+        (child, *_) = [
+            child["name"]
+            for operation in json.loads(cp.stdout)
+            for session in operation["sessions"]
+            for child in session.get("children", [])
+        ]
         cp = log("-s", child, "--json", capture_output=True, text=True)
         assert_success(cp)
         records = json.loads(cp.stdout)
@@ -728,7 +732,7 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         assert len(cp.stdout.splitlines()) == len(records), cp.stdout
 
         query = CanaryCommand("query")
-        cp = query("job", one[:13], "measurements.batch.status", capture_output=True, text=True)
+        cp = query("-j", one[:13], "measurements.batch.status", capture_output=True, text=True)
         assert_success(cp)
         assert "SUCCESS" in cp.stdout, cp.stdout
 
@@ -843,8 +847,8 @@ def test_a_job_its_dead_batch_left_unfinished_gets_the_batchs_reason(
         run("-w", "-b", "spec=count:1", "-b", "backend=shell", ".")
         (killer,) = Path(".canary/sessions").glob("*/killer/killer.pyt")
         child = killer.parent.parent.name
-        query = CanaryCommand("query", in_process=True)
-        cp = query("jobs", "--session", child, stdout=subprocess.PIPE)
+        status = CanaryCommand("status", in_process=True)
+        cp = status("--json", "-rA", "-s", child, stdout=subprocess.PIPE)
         (row,) = json.loads(cp.stdout)
         assert row["status"]["outcome"] == "BROKEN"
         assert "Batch finished before job produced a final result" in row["status"]["reason"]
@@ -887,8 +891,8 @@ def test_a_session_lists_this_runs_of_its_batches_jobs_not_earlier_ones(tmpdir):
         first = {p.name for p in Path(".canary/sessions").iterdir()}
         cp = run("--fail-fast", "--workers=1", "--only=all", *args)
         assert cp.returncode != 0
-        query = CanaryCommand("query", in_process=True)
-        cp = query("jobs", "--session", "latest", stdout=subprocess.PIPE)
+        status = CanaryCommand("status", in_process=True)
+        cp = status("--json", "-rA", "-s", "latest", stdout=subprocess.PIPE)
         rows = json.loads(cp.stdout)
         assert len(rows) == 4
         # Fail-fast stopped batches before they launched their jobs: those jobs are
@@ -913,8 +917,8 @@ def test_a_batch_whose_jobs_were_never_journaled_is_reported_as_itself(tmpdir, m
             "-w", "--fail-fast", "--workers=1", "-b", "spec=count:4", "-b", "backend=shell", "."
         )
         assert cp.returncode != 0
-        query = CanaryCommand("query", in_process=True)
-        cp = query("jobs", "--session", "latest", stdout=subprocess.PIPE)
+        status = CanaryCommand("status", in_process=True)
+        cp = status("--json", "-rA", "-s", "latest", stdout=subprocess.PIPE)
         rows = json.loads(cp.stdout)
         # The batches fail-fast stopped are shown, not lost with their jobs.
         assert {row["name"] for row in rows} & {"batch"}

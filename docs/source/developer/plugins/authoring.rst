@@ -79,7 +79,7 @@ Capabilities and skills
 -----------------------
 
 Implement ``canary_capabilities`` and ``canary_skills`` to make the plugin readable
-through ``canary learn`` and ``canary query -c``/``--skills`` (see
+through ``canary learn`` (see
 :doc:`/automation/learn`):
 
 .. code-block:: python

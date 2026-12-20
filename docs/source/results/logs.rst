@@ -11,7 +11,8 @@ Logs and job locations
 the workspace's history.  ``canary location`` prints where a job's directories and files
 are, or a session's directory, so you can ``cd`` to them or hand them to another tool.
 Both name a job with ``-j JOB`` (its name or the ID that ``canary status`` prints) and a
-session with ``-s SESSION`` (its name, a unique prefix, or ``latest``).
+session with ``-s SESSION`` (its name, a unique prefix, or ``latest``).  Together, ``-j JOB -s SESSION``
+pick the job's run in that session.
 
 :Commands: :ref:`canary log <canary-log>`, :ref:`canary location <canary-location>`
 :See also: :doc:`/results/status`, :doc:`/results/query`, :doc:`/results/debugging`
@@ -46,11 +47,12 @@ Options:
 
 ``-j`` can be given more than once, and ``-j -`` reads job IDs from stdin, one per line.
 A job that does not exist is an error on stderr, and ``canary log`` exits 1 after showing
-the others.  To read the logs of many jobs from a script, ``canary query jobs --with
-logs:40`` (the last 40 lines of each log) is one call.
+the others.  To read the logs of many jobs from a script, give their IDs on stdin, for example the
+last 40 lines of every failed job: ``canary status --json --failed --full-ids | jq -r
+'.[].id' | canary log -j - --tail 40``.
 
 Any other file of the job is in its directory: ``cat "$(canary location -j ID)/PATH"``.
-``canary query job ID`` prints its ``testcase.lock``.
+``canary query -j ID`` prints its ``testcase.lock``.
 
 ``--history`` is the job's runs.  It is not ``canary run --history-mode``, which says
 whether a run reads and writes the timing history the scheduler orders jobs by.
@@ -76,7 +78,7 @@ With more than one job, each line starts with the job as it was named, ``JOB:``,
    $ canary log -j solver.np=4 -j solver.np=8 | grep 'converged in'
    solver.np=4:converged in 12 iterations
    solver.np=8:converged in 15 iterations
-   $ canary query jobs --where status.category==FAIL | jq -r '.[].id' | canary log -j - | grep Traceback
+   $ canary status --json --failed --full-ids | jq -r '.[].id' | canary log -j - | grep Traceback
 
 The file is read a chunk at a time, ``--tail`` reads back from its end, and ``canary
 log`` stops quietly when the reader closes the pipe (``| head``).

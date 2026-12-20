@@ -17,7 +17,7 @@ The job's ``command_line`` measurement is the command Canary ran in the allocati
 
 .. code-block:: console
 
-   canary query job JOB measurements.command_line
+   canary query -j JOB measurements.command_line
 
 Run it from the job's directory inside a Flux allocation, or run the job again with
 ``canary flux run`` and a selection that names it.

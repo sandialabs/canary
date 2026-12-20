@@ -198,9 +198,9 @@ def test_helpformatter_fill_text_preserves_pad_paragraphs(monkeypatch: pytest.Mo
     monkeypatch.setattr(ap, "terminal_size", lambda: (24, 60))
 
     fmt = HelpFormatter(prog="x")
-    text = fmt._fill_text("Examples:\n\n[pad]canary query jobs", width=20, indent="")
+    text = fmt._fill_text("Examples:\n\n[pad]canary status --json", width=20, indent="")
     assert "Examples:" in text
-    assert "\n\n  canary query jobs" in text
+    assert "\n\n  canary status --json" in text
 
 
 import re
@@ -223,18 +223,27 @@ def test_helpformatter_usage_renders():
     assert _usage_has_short_flag(usage, "q")
 
 
-def test_query_shortcut_args_parse_without_subcommands():
+def test_query_args_parse_a_scope_and_a_path():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["query", "-c", "overview"])
+    args = parser.parse_args(["query", "-j", "a", "-j", "b", "status.outcome", "--history"])
     assert args.command == "query"
-    assert args.query_subcmd is None
-    assert args.capabilities_query == "overview"
+    assert args.scope_jobs == ["a", "b"]
+    assert args.scope_session is None
+    assert args.path == "status.outcome"
+    assert args.history
 
-    args = parser.parse_args(["query", "-s", "latest", "measurements"])
-    assert args.command == "query"
-    assert args.query_subcmd is None
-    assert args.session_shortcut == ["latest", "measurements"]
+    args = parser.parse_args(["query", "-s", "latest", "--missing-inputs"])
+    assert args.scope_session == "latest"
+    assert args.path == "."
+    assert args.missing_inputs
+
+
+@pytest.mark.parametrize("old", [["query", "job", "a"], ["query", "-c", "overview"]])
+def test_query_has_no_subcommands_or_capability_options(old, capsys):
+    with pytest.raises(SystemExit) as exc:
+        make_cli_parser().parse_args(old)
+    assert exc.value.code == 2
 
 
 def test_install_skills_args_parse():

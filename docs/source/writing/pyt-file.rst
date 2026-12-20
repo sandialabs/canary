@@ -265,7 +265,7 @@ After the run, the job's workspace holds both files and the answer is saved with
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./pyt_file/setup_teardown.pyt", "cwd": "examples"}]
-   :script: [{"args": "ls $(canary location -j setup_teardown_example)", "cwd": "examples"}, {"args": "canary query job setup_teardown_example measurements.answer", "cwd": "examples"}]
+   :script: [{"args": "ls $(canary location -j setup_teardown_example)", "cwd": "examples"}, {"args": "canary query -j setup_teardown_example measurements.answer", "cwd": "examples"}]
 
 For setup that several jobs share, make the setup a job and have the others depend on
 it (see :doc:`/writing/dependencies`).

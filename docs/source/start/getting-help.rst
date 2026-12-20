@@ -19,15 +19,15 @@ Getting help
 
 ``canary help`` covers topics that are not a single command, such as the format of a pathspec file (``canary help --pathfile``).  ``canary docs open`` opens this manual in a browser.
 
-To look at results rather than run jobs, ``canary query`` answers most questions about a workspace.  These are the ones to try first when something fails:
+To look at results rather than run jobs, ``canary status``, ``canary log`` and ``canary query`` answer most questions about a workspace.  These are the ones to try first when something fails:
 
 .. code-block:: console
 
-   canary query failures                    # failures grouped by signature
-   canary query compare                     # compare sessions to find regressions
-   canary query job JOBID --blockers        # why a job was blocked
-   canary query job JOBID --missing-inputs  # which staged inputs are missing
+   canary status --group                    # failures grouped by signature
+   canary log -j JOBID                      # a job's output
+   canary query -j JOBID --blockers         # why a job was blocked
+   canary query -j JOBID --missing-inputs   # which staged inputs are missing
 
-``canary learn`` prints the capability and skill documentation that agents read.
+``canary learn capabilities TOPIC`` and ``canary learn skills SKILL`` print the capability and skill documentation that agents read; ``--list`` shows the topics.  ``canary learn capabilities overview`` is a good start.
 
 See also: :doc:`/results/query`, :doc:`/automation/learn`, :doc:`/automation/agents`.

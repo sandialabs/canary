@@ -33,10 +33,19 @@ def logs(tmp_path_factory):
     return new
 
 
-def test_query_jobs_with_logs_gives_paths_where_they_are_now(logs):
-    rows = json.loads(canary(logs, "query", "jobs", "--with", "logs").stdout)
-    paths = [Path(log["path"]) for row in rows for log in row["logs"]]
-    assert paths and all(p.is_file() and p.is_relative_to(logs) for p in paths)
+def test_location_log_gives_paths_where_they_are_now(logs):
+    paths = [Path(canary(logs, "location", "-j", job, "--log").stdout.strip()) for job in JOBS]
+    assert all(p.is_file() and p.is_relative_to(logs) for p in paths)
+
+
+JOBS = ("loud", "quiet")
+
+
+def session_names(cwd) -> list[str]:
+    """The sessions the operations of ``canary log --json`` ran, oldest first."""
+    operations = json.loads(canary(cwd, "log", "--json").stdout)
+    names = [session["name"] for op in operations for session in op["sessions"]]
+    return list(dict.fromkeys(names))
 
 
 def test_log_job_piped_is_the_output_alone(logs):
@@ -77,7 +86,8 @@ def test_log_job_tail_notes_what_it_left_out_on_stderr(logs):
 
 
 def test_log_job_ids_from_stdin(logs):
-    ids = [row["id"] for row in json.loads(canary(logs, "query", "jobs").stdout)]
+    rows = json.loads(canary(logs, "status", "--json", "-rA", "--full-ids").stdout)
+    ids = [row["id"] for row in rows]
     run = subprocess.run(
         [sys.executable, "-m", "canary", "log", "-j", "-"],
         cwd=logs,
@@ -118,20 +128,21 @@ def test_log_positional_job_is_deprecated_for_dash_j(logs):
     assert run.stdout == canary(logs, "log", "-j", "loud", "-j", "quiet").stdout
 
 
-def test_log_job_and_session_are_exclusive(logs):
+def test_log_job_and_session_is_the_jobs_output_from_that_run(logs):
     run = canary(logs, "log", "-j", "loud", "-s", "latest")
-    assert run.returncode == 2 and "not allowed with argument" in run.stderr
-    run = canary(logs, "log", "loud", "-s", "latest")
-    assert run.returncode != 0 and "not with -s SESSION" in run.stderr
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == canary(logs, "log", "-j", "loud").stdout
+    run = canary(logs, "log", "-j", "loud", "-s", "nonesuch")
+    assert run.returncode == 1 and "nonesuch" in run.stderr
 
 
 @pytest.mark.parametrize(
     "removed, replacement",
     [
-        (["-l"], "canary query job ID"),
-        (["--lock"], "canary query job ID"),
+        (["-l"], "canary query -j ID"),
+        (["--lock"], "canary query -j ID"),
         (["-f", "x"], "canary location -j ID"),
-        (["--list"], "canary query jobs --with logs"),
+        (["--list"], "canary location -j ID --log"),
         (["--events"], "canary log -s SESSION"),
         (["--raw"], "canary log -s SESSION --json"),
         (["--stat"], "canary log -j ID --history"),
@@ -270,8 +281,7 @@ def test_log_history_text_and_tail(sessions):
 
 
 def test_log_session_shows_what_canary_logged_for_it(sessions):
-    sessions_list = json.loads(canary(sessions, "query", "sessions").stdout)
-    first, second = (s["name"] for s in sessions_list)
+    first, second = session_names(sessions)
     run = canary(sessions, "log", "-s", second)
     assert run.returncode == 0, run.stderr
     lines = run.stdout.splitlines()
@@ -286,7 +296,7 @@ def test_log_session_shows_what_canary_logged_for_it(sessions):
 
 
 def test_each_session_keeps_its_own_log(sessions):
-    first, second = (s["name"] for s in json.loads(canary(sessions, "query", "sessions").stdout))
+    first, second = session_names(sessions)
     for name in (first, second):
         own = sessions / ".canary/sessions" / name / "canary-events.log"
         records = [json.loads(line) for line in own.read_text().splitlines()]

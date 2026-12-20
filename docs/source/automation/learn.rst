@@ -41,19 +41,7 @@ A key below a branch, such as ``core.hooks``, prints everything under it.  Add
 ``--terse`` to ``canary learn capabilities`` for compact JSON.  Without a key it prints
 a short description of how to query.
 
-From a query command
---------------------
-
-``canary query`` accepts the same lookups as options, which is handy when you are
-already running queries:
-
-.. code-block:: console
-
-   canary query -c core.overview
-   canary query --skills core.canary-orientation
-
-``-c`` is ``--capabilities``, and ``-k`` is ``--skills``.  ``canary query -c overview``
-works without the ``core.`` prefix.
+``canary learn capabilities overview`` works without the ``core.`` prefix.
 
 Add your own
 ------------
@@ -65,4 +53,4 @@ See also
 --------
 
 * :doc:`/automation/agents` for writing these files into a project for an agent.
-* :doc:`/results/query` for the other query commands.
+* :doc:`/results/query` for reading a job's or a session's record.

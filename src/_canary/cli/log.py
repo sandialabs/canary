@@ -68,7 +68,8 @@ canary run --history-mode is how the scheduler uses past durations, not this.
             parser,
             job_help="Show JOB's output (an ID prefix or a name); repeatable; - reads IDs from "
             "stdin, one per line",
-            session_help='Show what canary logged for SESSION (a name, a unique prefix, or "latest")',
+            session_help="With -j, show the jobs' output from SESSION's run; alone, show what "
+            'canary logged for SESSION (a name, a unique prefix, or "latest")',
         )
         parser.add_argument(
             "-e",
@@ -123,15 +124,20 @@ canary run --history-mode is how the scheduler uses past durations, not this.
         if args.history:
             if args.error:
                 return usage_error("canary log: -e and --history cannot be combined")
+            if scope.session is not None:
+                return usage_error(
+                    "canary log -j JOB -s SESSION --history: not applicable; --history lists "
+                    "the job's runs in every session"
+                )
             return print_job_history(workspace, list(scope.jobs), args)
-        return print_job_output(workspace, list(scope.jobs), args)
+        return print_job_output(workspace, list(scope.jobs), args, session=scope.session)
 
 
 #: Options ``canary log`` no longer has, each with what to use instead.
 REMOVED_OPTIONS: list[tuple[tuple[str, ...], str, int]] = [
-    (("-l", "--lock"), "canary query job ID (the lock's contents)", 0),
+    (("-l", "--lock"), "canary query -j ID (the lock's contents)", 0),
     (("-f", "--file"), 'cat "$(canary location -j ID)/PATH"', 1),
-    (("--list",), "canary query jobs --with logs", 0),
+    (("--list",), "canary location -j ID --log", 0),
     (("--events",), "canary log -s SESSION", 0),
     (("--raw",), "canary log -s SESSION --json", 0),
     (("--stat",), "canary log -j ID --history", 0),
@@ -324,8 +330,15 @@ def _history_row(
     )
 
 
-def print_job_output(workspace: "Workspace", names: list[str], args: argparse.Namespace) -> int:
-    """``canary log -j JOB ...``: each job's stdout (``-e``: stderr), streamed.
+def print_job_output(
+    workspace: "Workspace",
+    names: list[str],
+    args: argparse.Namespace,
+    *,
+    session: str | None = None,
+) -> int:
+    """``canary log -j JOB ...``: each job's stdout (``-e``: stderr), streamed: of its latest
+    run or, with *session*, of its run in that session.
 
     On a terminal each file gets a ``<path>:`` header and the whole is paged.  Otherwise
     the bytes are copied as they are, with each line prefixed ``JOB:`` when more than one
@@ -333,13 +346,19 @@ def print_job_output(workspace: "Workspace", names: list[str], args: argparse.Na
     on stderr and makes the exit code 1, after the others are shown.
     """
     from ..app.failure_analysis import tail_lines
+    from ..app.query_helpers import job_row
+    from ..app.query_helpers import row_exec_dir
 
     files: list[tuple[str, Any, Path]] = []
     failed = False
     for name in names:
         try:
             job = workspace.find(job=name)
-        except ValueError as exc:  # its message names the job: "ID: no matching test job ..."
+            # its message names the job: "ID: no matching test job ..."
+            run_dir = (
+                row_exec_dir(workspace, job_row(workspace, name, session)) if session else None
+            )
+        except ValueError as exc:
             logger.error(str(exc))
             failed = True
             continue
@@ -349,7 +368,8 @@ def print_job_output(workspace: "Workspace", names: list[str], args: argparse.Na
             )
             failed = True
             continue
-        path = job.workspace.joinpath(job.stderr if args.error else job.stdout)
+        file = job.stderr if args.error else job.stdout
+        path = run_dir / file if run_dir is not None else job.workspace.joinpath(file)
         if not path.exists():
             logger.error(f"{name}: no {'stderr' if args.error else 'output'} yet ({path})")
             failed = True

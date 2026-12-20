@@ -102,7 +102,7 @@ the batch's jobs run there.  The checkout is held for the batch's queue timeout 
 its time limit, times the timeout multiplier (``--timeout multiplier=X``), then released
 by the server if Canary has not given it back.  A batch is a
 job of the session: ``canary status --meta`` lists the batches, and ``canary status``,
-``canary log`` and ``canary query job`` take a batch's id (``dist-3f2a91c``).
+``canary log`` and ``canary query -j`` take a batch's id (``dist-3f2a91c``).
 
 How a batch runs
 ----------------

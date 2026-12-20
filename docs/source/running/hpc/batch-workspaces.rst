@@ -48,7 +48,7 @@ The batch record
 ----------------
 
 The record is the ``batch`` measurement of the batch's job.  Canary journals it on every
-state change, so ``canary query job BATCH_ID measurements.batch`` reads it while the batch
+state change, so ``canary query -j BATCH_ID measurements.batch`` reads it while the batch
 waits, runs, and after it finishes.  This example is abbreviated:
 
 .. code-block:: json

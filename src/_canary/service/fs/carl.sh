@@ -26,7 +26,7 @@ start here:
   carl GET $WS/canary/schema -s   the JSON schema of every request body
   carl GET $WS/server             is a server running? (server.json)
   carl GET $WS/canary/learn/capabilities -s -d '{"topic": "ext.pyt.parameters"}'
-                                  canary's reference (as canary query -c TOPIC);
+                                  canary's reference (as canary learn capabilities TOPIC);
                                   /canary/learn/skills has the skills
 
 examples:

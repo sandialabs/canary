@@ -69,14 +69,6 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - yes
      - per kind
      - Name the request of one pathspec item (a test-list file, say)
-   * - ``canary_query_subcommand``
-     - no
-     -
-     - Add a ``canary query`` subcommand
-   * - ``canary_query_execute``
-     - yes
-     -
-     - Execute a ``canary query`` subcommand
    * - ``canary_fetch_subcommand``
      - no
      -

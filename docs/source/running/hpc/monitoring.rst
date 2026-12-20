@@ -36,15 +36,15 @@ summary line then counts batches.
 Examining one batch
 -------------------
 
-``canary query job BATCH_ID`` prints the batch's record, read from the index, so it is
+``canary query -j BATCH_ID`` prints the batch's record, read from the index, so it is
 current while the batch waits and runs.  Its ``batch`` measurement holds what changes as
 the batch runs: its scheduler state and job ID, its times, and once it ends the jobs that
 did not pass:
 
 .. code-block:: console
 
-   canary query job slurm-3f2a91c status
-   canary query job slurm-3f2a91c measurements.batch --list
+   canary query -j slurm-3f2a91c status
+   canary query -j slurm-3f2a91c measurements.batch --list
 
 :doc:`/running/hpc/batch-workspaces` describes the record.
 
@@ -74,7 +74,7 @@ Start from the jobs, then work toward the scheduler:
    batch hit its wall limit.  Both are covered in :doc:`/running/hpc/timeouts`.
 4. For anything else, find the job's batch with ``canary log -j JOB --history``, which names
    the batch each run of the job ran in, then read ``canary log -j BATCH_ID`` and
-   ``canary query job BATCH_ID measurements.batch``.
+   ``canary query -j BATCH_ID measurements.batch``.
 5. If the batch never started, check the scheduler's own tools with the scheduler job ID
    from step 4.
 

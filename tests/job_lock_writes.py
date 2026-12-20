@@ -43,6 +43,13 @@ def git(cwd: Path, *args: str) -> None:
     subprocess.run([*cmd, *args], cwd=cwd, check=True, capture_output=True)
 
 
+def select(cwd: Path, sql: str) -> list[dict]:
+    """The rows of the SQL SELECT *sql* on the workspace of *cwd*."""
+    from _canary.workspace.workspace import Workspace
+
+    return Workspace.load(cwd).db.select(sql)
+
+
 def canary(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     argv = [sys.executable, "-m", "canary", *args]
     return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=120)
@@ -60,10 +67,10 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
     git(tmp_path, "commit", "-q", "-m", "init")
 
     canary(tmp_path, "-p", "canary_git", "run", ".")
-    cp = canary(tmp_path, "query", "jobs", "--terse")
+    cp = canary(tmp_path, "status", "--json", "-rA", "--full-ids")
     assert cp.returncode == 0, cp.stderr
     (job,) = json.loads(cp.stdout)
-    cp = canary(tmp_path, "query", "job", job["id"], "--clean")
+    cp = canary(tmp_path, "query", "-j", job["id"], "--clean")
     assert cp.returncode == 0, cp.stderr
     doc = json.loads(cp.stdout)
 
@@ -79,9 +86,7 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
     assert len({r["id"] for r in doc["records"]}) == 3
 
     sql = "SELECT kind, author FROM records ORDER BY kind"
-    cp = canary(tmp_path, "query", "db", "--terse", sql)
-    assert cp.returncode == 0, cp.stderr
-    assert json.loads(cp.stdout) == [
+    assert select(tmp_path, sql) == [
         {"kind": "file", "author": "canary_git"},
         {"kind": "note", "author": "Claude"},
         {"kind": "software", "author": getpass.getuser()},
@@ -117,7 +122,7 @@ def test_a_job_with_dependencies_writes_its_lock(tmp_path):
     (tmp_path / "down.pyt").write_text(DOWNSTREAM)
     cp = canary(tmp_path, "run", ".")
     assert cp.returncode == 0, cp.stdout + cp.stderr
-    cp = canary(tmp_path, "query", "jobs", "--terse")
+    cp = canary(tmp_path, "status", "--json", "-rA", "--full-ids")
     (down,) = [j for j in json.loads(cp.stdout) if j["name"] == "down"]
-    cp = canary(tmp_path, "query", "job", down["id"], "--clean")
+    cp = canary(tmp_path, "query", "-j", down["id"], "--clean")
     assert json.loads(cp.stdout)["measurements"]["combined"] == 7

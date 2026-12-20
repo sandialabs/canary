@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""``-j/--job`` and ``-s/--session``: the one way a command names jobs or a session."""
+"""``-j/--job`` and ``-s/--session``: the one way a command names jobs or a session.
+
+``-s`` with ``-j`` picks the jobs' runs in that session; alone it names the session."""
 
 import argparse
 import sys
@@ -24,19 +26,19 @@ def add_scope_arguments(
     *,
     job_help: str = "Act on JOB (an ID prefix or a name); repeatable; - reads IDs from stdin, "
     "one per line",
-    session_help: str = 'Act on SESSION (a name, a unique prefix, or "latest")',
+    session_help: str = "With -j, the jobs' runs in SESSION; alone, act on SESSION (a name, "
+    'a unique prefix, or "latest")',
     positional: bool = True,
 ) -> None:
-    """Add ``-j/--job JOB`` (repeatable) and ``-s/--session SESSION``, mutually exclusive.
+    """Add ``-j/--job JOB`` (repeatable) and ``-s/--session SESSION``.
 
     With *positional*, a bare ``JOB ...`` is still accepted: it is the deprecated spelling
     of ``-j JOB``, hidden from the help.  Read the result with :func:`scope_from_namespace`.
     """
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument(
+    parser.add_argument(
         "-j", "--job", dest="scope_jobs", action="append", metavar="JOB", help=job_help
     )
-    group.add_argument(
+    parser.add_argument(
         "-s", "--session", dest="scope_session", metavar="SESSION", help=session_help
     )
     if positional:
@@ -47,10 +49,11 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
     """The :data:`~_canary.app.scope.Scope` that *args* name for ``canary COMMAND``.
 
     ``-j -`` is replaced by the IDs on stdin, one per line (blank lines skipped).  A bare
-    positional job is taken as ``-j`` with one warning naming the replacement.
+    positional job is taken as ``-j`` with one warning naming the replacement.  ``-s`` with
+    jobs is the session of their runs.
 
     Raises:
-        ValueError: A positional job together with ``-s``, or ``-j -`` with nothing on stdin.
+        ValueError: ``-j -`` with nothing on stdin.
     """
     from ..app.scope import JobScope
     from ..app.scope import SessionScope
@@ -59,18 +62,14 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
     legacy: list[str] = list(getattr(args, LEGACY_DEST, None) or [])
     session: str | None = getattr(args, "scope_session", None)
     if legacy:
-        if session is not None:
-            raise ValueError(f"canary {command}: give jobs with -j JOB, not with -s SESSION")
         named = " ".join(f"-j {job}" for job in legacy)
         logger.warning(f"canary {command} JOB is deprecated: use canary {command} {named}")
         jobs.extend(legacy)
-    if session is not None:
-        return SessionScope(session)
     if not jobs:
-        return None
+        return None if session is None else SessionScope(session)
     if "-" in jobs:
         jobs = expand_stdin(jobs, command)
-    return JobScope(tuple(jobs))
+    return JobScope(tuple(jobs), session)
 
 
 def expand_stdin(jobs: list[str], command: str) -> list[str]:

@@ -49,13 +49,12 @@ What the agent is told
 
 The guidance tells the agent to ask Canary rather than read its files:
 
-* ``canary query`` and ``canary status`` for results.  They answer from the workspace
+* ``canary status``, ``canary log`` and ``canary query`` for results.  They answer from the workspace
   database, so the agent does not parse ``testcase.lock`` or ``session.lock`` or open
   the SQLite file.
-* ``canary query -c TOPIC`` for how a feature works, and ``canary query --skills
-  SKILL`` for a task playbook.  Both read the same data as ``canary learn``; see
-  :doc:`/automation/learn`.
-* ``canary query failures`` first when a session has failures, since it groups the
+* ``canary learn capabilities TOPIC`` for how a feature works, and ``canary learn skills
+  SKILL`` for a task playbook; see :doc:`/automation/learn`.
+* ``canary status --group`` first when a session has failures, since it groups the
   failed jobs by failure signature.
 
 An agent working in a workspace on a machine without Canary can use the workspace's

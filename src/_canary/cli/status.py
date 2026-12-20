@@ -119,7 +119,8 @@ class Status(CanarySubcommand):
             "--group",
             action="store_true",
             default=False,
-            help="Group non-pass jobs by normalized failure signature after the main table summary",
+            help="Group the jobs that did not pass by the failure in their logs (the exception "
+            "and the frame it came from), after the table; with --json, print the groups",
         )
         group = parser.add_mutually_exclusive_group()
         group.add_argument(
@@ -150,8 +151,9 @@ class Status(CanarySubcommand):
             parser,
             job_help="Show the result history of JOB (an ID prefix or a name); repeatable; "
             "- reads IDs from stdin, one per line",
-            session_help='Show the results of SESSION (a name, a unique prefix, or "latest") '
-            "instead of each job's latest",
+            session_help="With -j, show the jobs' results in SESSION only; alone, show the "
+            'results of SESSION (a name, a unique prefix, or "latest") instead of each '
+            "job's latest",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
@@ -178,7 +180,7 @@ class Status(CanarySubcommand):
 
         scope = scope_from_namespace(args, command="status")
         if isinstance(scope, JobScope):
-            self.print_spec_status_history(list(scope.jobs), args)
+            self.print_spec_status_history(list(scope.jobs), args, session=scope.session)
             return 0
         workspace = Workspace.load()
         db = workspace.db
@@ -233,24 +235,44 @@ class Status(CanarySubcommand):
             getattr(args, "group", False) or (not show_all and total > _AUTO_EXPAND_THRESHOLD)
         ) and not getattr(args, "output_json", False)
         if show_failure_summary:
+            from ..app.failure_analysis import collect_failure_groups
+            from ..app.failure_analysis import group_failures_by_reason
             from ..app.failure_analysis import needs_triage
 
             if triage := [r for r in all_rows if needs_triage(r)]:
-                console.print("\n" + _build_failure_summary(triage), highlight=False)
+                # --group reads the logs; the summary a large run gets uses the reasons only.
+                group = (
+                    collect_failure_groups
+                    if getattr(args, "group", False)
+                    else group_failures_by_reason
+                )
+                summary = _build_failure_summary(
+                    group(Workspace.load(), triage), triage_hint=group is not collect_failure_groups
+                )
+                console.print("\n" + summary, highlight=False)
 
         if args.durations:
             console.print(format_durations(results, args.durations))
         return 0
 
     def print_json(self, results: dict[str, Any], args: "argparse.Namespace") -> None:
-        """Emit the matching jobs' records (see ``row_to_job_entry``) as a JSON array."""
+        """Emit the matching jobs' records (see ``row_to_job_entry``) as a JSON array, or
+        with ``--group`` the groups of the jobs that did not pass."""
+        from ..app.failure_analysis import collect_failure_groups
+        from ..app.failure_analysis import needs_triage
         from ..app.query_helpers import row_to_job_entry
         from ..workspace.workspace import Workspace
 
         rows = sorted(results.values(), key=sortkey)
+        if getattr(args, "group", False):
+            triage = [row for row in rows if needs_triage(row)]
+            json.dump(collect_failure_groups(Workspace.load(), triage), sys.stdout, indent=2)
+            sys.stdout.write("\n")
+            return
         rows = filter_by_status(rows, _shown_statuses(args, len(rows)))
         workspace = Workspace.load()
-        out = [row_to_job_entry(workspace, row, details=False) for row in rows]
+        cache: dict = {}  # the job that launched each session, read once per session
+        out = [row_to_job_entry(workspace, row, cache) for row in rows]
         for record, row in zip(out, rows):
             record["options"] = row.get("options")
         if not getattr(args, "full_ids", False):
@@ -296,9 +318,12 @@ class Status(CanarySubcommand):
             table.add_row(*r)
         return table
 
-    def print_spec_status_history(self, ids: list[str], args: "argparse.Namespace") -> None:
+    def print_spec_status_history(
+        self, ids: list[str], args: "argparse.Namespace", *, session: str | None = None
+    ) -> None:
         """Print the history of results across sessions of each job *ids* names (an id
-        prefix or a name, as for ``canary log -j``)."""
+        prefix or a name, as for ``canary log -j``), or with *session* only its result
+        there."""
         from rich import box
         from rich.console import Console
         from rich.table import Table
@@ -318,15 +343,21 @@ class Status(CanarySubcommand):
         for col in columns:
             table.add_column(col)
         from ..app.query_helpers import resolve_job_id
+        from ..app.scope import resolve_session
 
         workspace = Workspace.load()
         db = workspace.db
+        only = resolve_session(workspace, session) if session is not None else None
         for arg in ids:
             # Every job an id prefix matches (``canary status -j slurm``: every Slurm batch),
             # else the job a name names.
             results = db.get_result_history(arg) or db.get_result_history(
                 resolve_job_id(workspace, arg)
             )
+            if only is not None:
+                results = [entry for entry in results if entry["session"] == only]
+                if not results:
+                    raise ValueError(f"job {arg!r} has no result in session {only!r}")
             results.sort(key=lambda entry: (entry["spec_name"], entry["session"]))
             rows: list[tuple[dict[str, Any], str]] = []
             for entry in results:
@@ -504,20 +535,13 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
     raise AttributeError(attr)
 
 
-def _build_failure_summary(rows: list[dict]) -> str:
-    """Return a Rich-markup failure-summary block for the failed and blocked jobs of *rows*.
-
-    Groups them by their status reason (reading no job's lock or logs; ``canary query
-    failures`` reads the logs for more) and shows the job names in each group.  Includes
-    hint lines for the next actions an analyst should take.
+def _build_failure_summary(groups: list[dict], *, triage_hint: bool = True) -> str:
+    """Return a Rich-markup failure-summary block for *groups*, the failure groups of
+    ``failure_analysis``, with the job names in each and hint lines for the next actions
+    an analyst should take.
     """
     from rich.markup import escape
 
-    from ..app.failure_analysis import group_failures_by_reason
-    from ..workspace.workspace import Workspace
-
-    workspace = Workspace.load()
-    groups = group_failures_by_reason(workspace, rows)
     total = sum(group["count"] for group in groups)
     noun = "job" if total == 1 else "jobs"
 
@@ -534,7 +558,7 @@ def _build_failure_summary(rows: list[dict]) -> str:
         lines.append(f"  [red]{count}[/red] {text}")
 
     hints = [
-        ("Triage first:", "[bold]canary query failures[/bold]"),
+        *([("Triage first:", "[bold]canary status --group[/bold]")] if triage_hint else []),
         ("To view a job's output:", "[bold]canary log -j[/bold] [dim]<ID>[/dim]"),
         ("To rerun failures:", "[bold]canary run --only failed[/bold]"),
     ]

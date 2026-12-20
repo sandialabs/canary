@@ -211,7 +211,7 @@ alone, its jobs and summary from the jobs' rows.  A session that ran nothing is 
 with its journal.
 
 ``testcase.lock`` is rendered by ``Job.save()`` when the job has none (it is being set up)
-and when it is done; in between it is not rewritten, so ``canary query job`` is the live
+and when it is done; in between it is not rewritten, so ``canary query -j`` is the live
 answer.  It is a view: ``jobjournal.job_from_journal`` rebuilds a run, with the runs of its
 upstreams that it used (its ``dependency`` records), from the journal alone, and
 ``tests/journal_render.py`` checks that what it renders is the lock.  A done job's lock shows
@@ -503,8 +503,7 @@ and :class:`~_canary.workspace.reconstruction.JobReconstructor` all read through
 
 Sessions are read from ``sessions`` and ``session_latest``, never from ``session.lock``:
 the latest finished session (``latest_session``), a session's parent and root (read for
-every session at once and kept, since they never change), ``canary log``, ``canary query
-session(s)``, the API, ``canary runhook canary_sessionfinish`` and the closers.  A
+every session at once and kept, since they never change), ``canary log``, ``canary query -s``, the API, ``canary runhook canary_sessionfinish`` and the closers.  A
 session's directory is still what names it on the command line.  ``canary log`` lists
 ``operations``, each with the sessions that name it, and sessions no operation or job
 prepared as operations of their own.
@@ -524,7 +523,7 @@ are those the main file holds, without what the WAL file has not yet checkpointe
 commands that change the workspace take its in-use lock first, which a read-only
 workspace refuses.
 
-``results`` and ``records`` are views over ``job_results``, kept for ``canary query db``
-and scripts that read them.  The database is never migrated: a change that needs one bumps
+``results`` and ``records`` are views over ``job_results``, kept for scripts that read them
+and the API's ``/canary/query/db`` routes.  The database is never migrated: a change that needs one bumps
 the workspace's major version (:mod:`~_canary.util.layout`), and a workspace of another
 major version is refused.

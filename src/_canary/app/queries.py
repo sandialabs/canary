@@ -145,7 +145,7 @@ def session_document(session: str, start: Path | str | None = None) -> dict[str,
 
 
 def session_summaries(start: Path | str | None = None) -> list[dict[str, Any]]:
-    """Every session's summary (``canary query sessions``), by name."""
+    """Every session's summary (``/canary/query/sessions``), by name."""
     ws = Workspace.load(start) if start else Workspace.load()
     return [session_summary(ws, session) for session in _sessions(ws)]
 
@@ -340,7 +340,7 @@ def failure_groups(
     include_pass_with_errors: bool = False,
     log_names: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """The failures of *session*'s jobs (``canary query failures``), grouped by signature.
+    """The failures of *session*'s jobs (``canary status --group``), grouped by signature.
 
     *where* filters the jobs first (see :func:`~.query_helpers.parse_where`); *group_by*,
     *frame_filter*, *include_pass_with_errors* and *log_names* go to

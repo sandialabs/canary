@@ -1,14 +1,15 @@
 # Changelog
 
-## 26.12.19: canary add, -j/--job and -s/--session, canary log for pipes
+## 26.12.19: canary add, -j/--job and -s/--session, canary log for pipes, canary query of one job or session
 
 Breaking changes:
 
-- **`canary log`, `canary location` and `canary status` name a job with `-j/--job JOB`
-  and a session with `-s/--session SESSION`.**  `-j` is repeatable and `-j -` reads job
-  IDs from stdin, one per line; `-s` takes a name, a unique prefix, or `latest`.  The bare
-  `canary log JOB` (and `location JOB`, `status JOB`) still works, with a warning naming
-  `-j`.
+- **`canary log`, `canary location`, `canary query` and `canary status` name a job with
+  `-j/--job JOB` and a session with `-s/--session SESSION`.**  `-j` is repeatable and
+  `-j -` reads job IDs from stdin, one per line; `-s` takes a name, a unique prefix, or
+  `latest`.  Together, `-j JOB -s SESSION` is the job's run in that session (its output,
+  its directory, its record, its result); `-s` alone is the session.  The bare `canary log
+  JOB` (and `location JOB`, `status JOB`) still works, with a warning naming `-j`.
 - **`canary log` does one thing per scope.**  With no scope it is the operation history
   (`--tail N`: the last N).  `-j JOB` is the job's output (`-e` its stderr, `--tail N` its
   last N lines), and `--history` every run of the job across sessions.  `-s SESSION` is
@@ -44,10 +45,26 @@ Breaking changes:
   `_canary.app.collect` and `CollectOptions` are now `_canary.app.add` and `AddOptions`,
   with no alias.  Progress output says `Scanning DIR for generator files`.
 
-- **`canary query session` and `canary query jobs` no longer take `--watch`.**  The poll
-  loop predates the workspace's request server: to wait for a run, send it through the
-  server (its `/canary/run` request returns when the run ends), or run `canary query
-  jobs --session latest --digest` again.  `--watch` is now an unknown option.
+- **`canary query` prints the record of one job or one session, and has no subcommands.**
+  `canary query -j JOB [PATH]` is what `canary query job JOB [PATH]` was (`-s SESSION` for
+  the job's run there, as `--session` was; `--history` for `--all-runs`; `--blockers`,
+  `--cache`, `--missing-inputs`, `--list` as before), and `canary query -s SESSION [PATH]`
+  what `canary query session SESSION [PATH]` was.  With several `-j` the output is an
+  object keyed by job.  The rest is gone, with no replacement option:
+  - `jobs` and `sessions`: use `canary status --json -rA` (`-s SESSION` for one session's)
+    and `canary log --json`, and filter with jq or a script; `--where`, `--digest`,
+    `--with` and `session --expand-jobs` went with them.
+  - `failures`: `canary status --group` now groups by the failure in the jobs' logs, as
+    `failures` did, and `--json` prints the groups.  `--group-by`, `--frame-filter`,
+    `--log` and `--include-pass-with-errors` are gone.
+  - `compare` and `db`: a comparison is a short script over `canary status --json`, or
+    `_canary.app.queries`.  SQL over the index is no longer offered.
+  - `--watch`: the poll loop predates the workspace's request server, whose
+    `/canary/run` request returns when the run ends.
+  - `-c` and `-k/--skills`: use `canary learn capabilities` and `canary learn skills`.
+  - The `canary_query_subcommand` and `canary_query_execute` plugin hooks.
+
+  The request server's `/canary/query/...` routes are unchanged.
 
 Other changes:
 

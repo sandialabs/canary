@@ -307,91 +307,63 @@
       }
     },
     "query": {
-      "summary": "canary query inspects workspace data as JSON via subcommands: job, session, sessions, jobs, db.",
-      "subcommands": {
-        "job": {
-          "summary": "Query a single job testcase.lock by ID.",
-          "flags": {
-            "JOBID": "Job ID (7-char prefix or full 64-char SHA256).",
-            "path": "Optional dot-notation JSON path (default: whole document). Use 'env' or 'env.KEY' to query the runtime environment snapshot.",
-            "--session": "Read the testcase.lock written by this session's run of the job (name, prefix, or \"latest\"). Without it the job's most recent run is shown, and a note on stderr lists earlier sessions that hold results for the same job ID.",
-            "--cache": "Show per-job timing cache statistics (mean/min/max runtime history).",
-            "--all-runs": "Show all historical runs of this job across all sessions (oldest first), each with session, exit_code, status, and timings. Flag-gated because the same spec_id across code rebuilds may not represent the same computation.",
-            "--clean": "Strip __type__ wrappers; normalise legacy enum dicts to plain strings.",
-            "--terse": "Compact single-line JSON.",
-            "--list": "List immediate child keys at the selected path."
-          },
-          "env_query": {
-            "summary": "Every job workspace contains an env.json snapshot of the exact environment the test subprocess inherited. Use 'env' as the path argument to query it \u2014 works identically to the 'measurements' path.",
-            "written_by": "SubprocessLauncher.context in _canary/launcher.py, immediately after job.set_runtime_env() injects the job's variables into os.environ and before the subprocess starts. Written for all backends: local, HPC child process, Flux.",
-            "contents": "Plain {VAR: value} JSON object. Includes all inherited env vars plus CANARY_* vars, PATH/PYTHONPATH with workspace prepended, resource vars (CANARY_CPU_IDS etc.), and any spec-declared environment keys.",
-            "note": "Kept as a sidecar file (not inlined into testcase.lock) so the lock file stays compact and grep-based access remains fast."
-          },
-          "examples": [
-            "canary query job abc1234",
-            "canary query job abc1234 status.outcome",
-            "canary query job abc1234 spec.file_path",
-            "canary query job abc1234 timekeeper",
-            "canary query job abc1234 env",
-            "canary query job abc1234 env.CUDA_VISIBLE_DEVICES",
-            "canary query job abc1234 env.PATH",
-            "canary query job abc1234 --cache",
-            "canary query job abc1234 --all-runs",
-            "canary query job abc1234 measurements --session 2026-11-11T16-21-16",
-            "canary query job abc1234 --clean --terse"
-          ]
+      "summary": "canary query prints the record of a job (-j) or a session (-s), or the part of it at PATH, as JSON. It has no subcommands and no filters: lists come from canary status --json (jobs) and canary log --json (operations and their sessions), and are filtered with jq or a short script.",
+      "usage": "canary query -j JOB ... [-s SESSION] [PATH] | canary query -s SESSION [PATH]  (with --list, --clean, --terse)",
+      "targets": {
+        "-j JOB": "A job ID prefix or a name.  Repeatable; -j - reads IDs from stdin, one per line.  With one job the output is its value; with more, an object keyed by each job as it was named.  A job that does not exist is an error on stderr, and the exit code is 1 after the others are printed.",
+        "-s SESSION": "A session name, a unique prefix, or \"latest\".  With -j, the jobs' runs in that session (an error for a job that did not run there); alone, the session itself."
+      },
+      "job": {
+        "summary": "The job's latest run, or with -s SESSION its run there: its testcase.lock, with measurements by name.  Without -s, a note on stderr says when the job ran in more than one session.",
+        "flags": {
+          "PATH": "Dot-notation path into the record (default: the whole record).  'env' or 'env.KEY' reads the job's env.json.",
+          "--history": "Every run of the job across sessions, oldest first, each with its session, exit_code, status, timings, measurements and records.  Runs across code rebuilds may not be the same computation.  Not with -s.",
+          "--blockers": "Which dependency failures kept the job from running; --recursive adds transitive upstreams, --signatures their grouped failure signatures.  Not with -s.",
+          "--cache": "The job's timing cache entry (runtime history).  Not with -s.",
+          "--missing-inputs": "The job's staged inputs whose source is missing now.",
+          "--list": "List the keys under PATH.",
+          "--clean": "Strip __type__ wrappers.",
+          "--terse": "Compact single-line JSON."
         },
-        "session": {
-          "summary": "Query a session.lock or expand its jobs to DB result rows.",
-          "flags": {
-            "SESSION": "Session name, prefix, or \"latest\".",
-            "path": "JSON path expression (only without --expand-jobs).",
-            "--expand-jobs": "Join session job_ids to DB result rows; emit JSON array with id, name, file_root, file_path, exec_path, exec_dir, status, timings, session.",
-            "--digest": "Print a compact one-line-per-job summary: name CATEGORY (implies --expand-jobs). Combine with --where to filter.",
-            "--where": "Filter predicate for --expand-jobs and --digest. String: status.outcome==FAILED or status.category==FAIL. Numeric: timings.running>60. Operators: == != > < >= <=. None values: ordered ops return False, != returns True.",
-            "--clean": "Strip __type__ wrappers.",
-            "--terse": "Compact single-line JSON.",
-            "--list": "List immediate child keys."
-          },
-          "examples": [
-            "canary query session latest",
-            "canary query session latest argv",
-            "canary query session latest --expand-jobs",
-            "canary query session latest --expand-jobs --where status.outcome==FAILED",
-            "canary query session latest --expand-jobs --where status.category==FAIL --terse",
-            "canary query session latest --digest",
-            "canary query session latest --digest --where status.category==PASS"
-          ]
+        "env_query": {
+          "summary": "Every job workspace contains an env.json snapshot of the exact environment the test subprocess inherited. Use 'env' as the path argument to query it \u2014 works identically to the 'measurements' path.",
+          "written_by": "SubprocessLauncher.context in _canary/launcher.py, immediately after job.set_runtime_env() injects the job's variables into os.environ and before the subprocess starts. Written for all backends: local, HPC child process, Flux.",
+          "contents": "Plain {VAR: value} JSON object. Includes all inherited env vars plus CANARY_* vars, PATH/PYTHONPATH with workspace prepended, resource vars (CANARY_CPU_IDS etc.), and any spec-declared environment keys.",
+          "note": "Kept as a sidecar file (not inlined into testcase.lock) so the lock file stays compact and grep-based access remains fast."
         },
-        "sessions": {
-          "summary": "List all sessions with per-outcome counts and metadata.",
-          "flags": {
-            "--where": "Filter predicate, e.g. returncode==0.",
-            "--terse": "Compact single-line JSON."
-          },
-          "output_fields": [
-            "name",
-            "started_on",
-            "finished_on",
-            "returncode",
-            "argv",
-            "job_count",
-            "outcomes"
-          ],
-          "examples": [
-            "canary query sessions",
-            "canary query sessions --where returncode==0"
-          ]
+        "examples": [
+          "canary query -j abc1234",
+          "canary query -j abc1234 status.outcome",
+          "canary query -j abc1234 spec.file_path",
+          "canary query -j abc1234 measurements --list",
+          "canary query -j abc1234 env.CUDA_VISIBLE_DEVICES",
+          "canary query -j abc1234 -s 2026-11-11T16-21-16 measurements",
+          "canary query -j abc1234 --history",
+          "canary query -j abc1234 --blockers --recursive --signatures",
+          "canary query -j abc1234 --cache",
+          "canary status --json --failed | jq -r '.[].id' | canary query -j - status.reason"
+        ]
+      },
+      "session": {
+        "summary": "The session's record: its request, environment, measurements, jobs (id and name) and summary (outcome counts and the jobs that did not pass).",
+        "flags": {
+          "PATH": "Dot-notation path into the record.",
+          "--missing-inputs": "The staged inputs missing across the session's jobs.",
+          "--list": "List the keys under PATH.",
+          "--clean": "Strip __type__ wrappers.",
+          "--terse": "Compact single-line JSON."
         },
+        "examples": [
+          "canary query -s latest",
+          "canary query -s latest summary.outcomes",
+          "canary query -s latest summary.not_passed",
+          "canary query -s 2026-09-03T18-10-19 argv"
+        ]
+      },
+      "lists": {
         "jobs": {
-          "summary": "List jobs as a JSON array. Default: latest run per distinct job across ALL sessions with session provenance. Use --session to scope to a single session.",
-          "flags": {
-            "--session": "Session name, prefix, or \"latest\". Default: cross-session latest-per-spec-id mode.",
-            "logs": "With --with logs (or --with logs:N for tails), each job record includes a `logs` array with name, path, size, and mtime for known workspace logs. Without it, records have no `logs`.",
-            "--where": "Filter predicate. String: status.outcome==FAILED, status.category==PASS. Numeric: timings.running>60, timings.total<300. Operators: == != > < >= <=.",
-            "--terse": "Compact single-line JSON.",
-            "--digest": "Print a compact one-line-per-job summary: name CATEGORY. Combine with --where to filter."
-          },
+          "command": "canary status --json -rA [--full-ids] [-s SESSION] [--meta]",
+          "summary": "One row per job: the latest run of each, or with -s that session's.  -r selects outcomes (A for all) and --failed only the jobs that did not pass; ids are 7 characters unless --full-ids.  Batches are listed with --meta.",
           "output_fields": [
             "id",
             "name",
@@ -409,37 +381,28 @@
             "started_at (unix epoch float, null if unavailable; absolute start of job execution)",
             "stopped_at (unix epoch float, null if unavailable; absolute end of job execution)",
             "last_activity (unix epoch float, null for local-worker jobs; HPC batch I/O liveness signal)",
-            "logs (workspace log files with path, size, mtime)"
+            "options"
           ],
           "timings_note": "For local worker jobs, timings reflect the fine-grained per-phase lifecycle. For HPC one-job-per-batch Slurm jobs (where the child job's own timekeeper has no phase data), timings fall back to the batch job's batch measurement: pending=queue_wait, running=batch_compute_wall, total=batch_total_wall. setup and teardown are -1.0 in this case.",
           "started_stopped_note": "started_at and stopped_at are absolute unix epoch floats. For local workers they come from timekeeper._started/_stopped. For HPC batch jobs they fall back to the batch Slurm start/stop times. Use these for overlap and concurrency analysis \u2014 e.g. to find jobs that were running simultaneously, filter where started_at <= T <= stopped_at for a given epoch T.",
-          "refinement_a_note": "Default cross-session behaviour returns the LATEST run of each distinct job (keyed by spec_id). Each record carries a session provenance field. Use --session S to scope to one session (equivalent to session --expand-jobs).",
-          "refinement_b_note": "Use canary query job JOBID --all-runs for the per-job full run history across sessions.",
-          "examples": [
-            "canary query jobs",
-            "canary query jobs --where status.category==FAIL",
-            "canary query jobs --where timings.running>60",
-            "canary query jobs --session latest",
-            "canary query jobs --session 2026-09-03T18-10-19",
-            "canary query jobs --digest",
-            "canary query jobs --digest --where status.category==PASS"
-          ],
           "last_activity_note": "last_activity is a unix epoch float, the last_activity measurement of the batch job that launched the job's session, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
           "notes": [
             "Paths are canary's own: file_root is the generator's absolute root, file_path the generator's path relative to it (the session directory and the view use the same relative layout), exec_path the job's directory relative to the session directory (default: file_path's directory plus the job name), exec_dir that directory, absolute. A CMake test's process runs in the build's binary directory (its ctest_exec_dir attribute); exec_dir still holds its canary logs."
+          ],
+          "examples": [
+            "canary status --json -rA",
+            "canary status --json --failed --full-ids",
+            "canary status -s latest --json -rA",
+            "canary status --json -rA | jq '.[] | select(.timings.running > 60) | .name'"
           ]
         },
+        "sessions": {
+          "command": "canary log --json",
+          "summary": "Every operation that changed the workspace, oldest first; a run lists its sessions (name, times, returncode, argv, environment, job_count, outcomes) and, as children, the sessions its batches launched."
+        },
         "failures": {
+          "command": "canary status --group --json [-s SESSION]",
           "summary": "Group every failed, blocked and PASS_WITH_ERRORS job by normalized log-derived failure signature; each such job is in exactly one group.",
-          "flags": {
-            "--session": "Session name, prefix, or \"latest\".",
-            "--where": "Optional job filter predicate applied before log analysis.",
-            "--group-by": "Choose signature, exception, frame, reason, or file_path grouping.",
-            "--frame-filter": "Regex used to prefer the most relevant traceback frame.",
-            "--log": "Override which workspace log files are scanned. May be repeated.",
-            "--include-pass-with-errors": "Also include other PASS jobs whose logs contain a traceback or known error line; clean passes are never listed.",
-            "--terse": "Compact single-line JSON."
-          },
           "output_fields": [
             "signature",
             "signature_normalized",
@@ -450,78 +413,26 @@
             "jobs",
             "secondary_errors"
           ],
-          "signature_sources": "Python tracebacks (including canary.TestFailed/TestDiffed raised by .pyt scripts, with the raising frame), shell command-not-found, segfaults, MPI aborts, and exodiff/vdiff messages; otherwise the job's status reason, else the group \"unattributed\". A BLOCKED job takes the most common signature of its failed upstreams, else \"blocked: no failing upstream\". --group-by applies to BLOCKED jobs too; --group-by reason groups by status.reason.",
+          "signature_sources": "Python tracebacks (including canary.TestFailed/TestDiffed raised by .pyt scripts, with the raising frame), shell command-not-found, segfaults, MPI aborts, and exodiff/vdiff messages; otherwise the job's status reason, else the group \"unattributed\". A BLOCKED job takes the most common signature of its failed upstreams, else \"blocked: no failing upstream\".",
           "examples": [
-            "canary query failures",
-            "canary query failures --group-by frame",
-            "canary query failures --where status.category==FAIL",
-            "canary query failures --include-pass-with-errors"
-          ]
-        },
-        "compare": {
-          "summary": "Compare two sessions job-by-job and report fixed jobs, regressions, still-failing signature changes, and passing jobs whose logged warning (traceback) appeared or went away.",
-          "flags": {
-            "BASE_SESSION": "Baseline session name or prefix.",
-            "NEW_SESSION": "New session name or prefix. Defaults to latest.",
-            "--where": "Optional compare-row filter, evaluated against the compare output objects.",
-            "--by": "Match jobs by spec_id or by name.",
-            "--signatures": "Include normalized failure signatures for new and still-failing jobs.",
-            "--digest": "Print one line per compared job as name BASE->NEW.",
-            "--terse": "Compact single-line JSON."
-          },
-          "output_fields": [
-            "base",
-            "new",
-            "summary",
-            "fixed",
-            "new_failures",
-            "still_failing",
-            "warnings_changed",
-            "missing_in_new",
-            "new_jobs"
-          ],
-          "examples": [
-            "canary query compare OLD latest",
-            "canary query compare OLD NEW --signatures",
-            "canary query compare OLD NEW --digest",
-            "canary query compare OLD NEW --by name"
-          ]
-        },
-        "workspace_portability": {
-          "summary": "Canary records the workspace root at session creation and can remap host-style paths when a workspace is inspected from a different mount point.",
-          "fields": {
-            "session.lock.root_at_creation": "Absolute workspace anchor path recorded when the session was created. Lock files name no path inside the workspace (sessions by name, jobs by exec path), so a moved workspace resolves; source paths under this root are moved with it.",
-            "measurements.inputs": "Per-job staged input inventory captured during setup: source (absolute), dest (relative to the job directory), kind (link, copy or baseline), size, and sha256. --missing-inputs checks each source when asked, where it is now (paths:remap rules, else moved with the workspace when it was inside the source tree), and gives exists_now, recorded_source, the snapshot path, and the job and session.",
-            "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/etc/config.json) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location --input/--source (--remap none shows paths as recorded)."
-          },
-          "commands": [
-            "canary location -j ID --json",
-            "canary query job JOBID --missing-inputs",
-            "canary query session SESSION --missing-inputs"
-          ]
-        },
-        "db": {
-          "summary": "Query the workspace SQLite database directly.",
-          "modes": {
-            "schema": "Emit CREATE TABLE DDL for all tables as JSON.",
-            "stats": "Emit spec count, result count, session count, latest session, and per-outcome counts.",
-            "SELECT ...": "Execute a read-only SQL SELECT and return JSON rows."
-          },
-          "tables": {
-            "specs": "(spec_id, t, rid, data) \u2014 full serialised JobSpec blobs, folded from the journal's spec records.",
-            "specs_meta": "(spec_id, t, rid, digest, file_root, file_path, exec_dir, options, stdout, assets, source, view, deps) \u2014 what is read of a stored spec without loading its blob; digest is that of the blob, deps a JSON array of dependency ids.",
-            "spec_deps": "(spec_id, dep_id) \u2014 dependency edges, kept from specs_meta.deps.",
-            "results": "(spec_id, spec_name, spec_fullname, file_root, file_path, session, workspace, job_state, status_category, status_outcome, status_reason, status_code, timekeeper, measurements)",
-            "selections": "(tag, spec_id) \u2014 named tag sets, kept from tags.members.",
-            "tags": "(tag, t, rid, members, payload) \u2014 each tag's latest record: members a JSON array of spec ids (NULL once deleted), payload how it was made; t is when."
-          },
-          "examples": [
-            "canary query db stats",
-            "canary query db schema",
-            "canary query db \"SELECT spec_name, status_outcome, status_reason FROM results WHERE status_outcome != 'SUCCESS' ORDER BY session DESC LIMIT 20\"",
-            "canary query db \"SELECT COUNT(*) as n, status_outcome FROM results GROUP BY status_outcome ORDER BY n DESC\""
+            "canary status --group",
+            "canary status --group --json",
+            "canary status -s latest --group --json"
           ]
         }
+      },
+      "workspace_portability": {
+        "summary": "Canary records the workspace root at session creation and can remap host-style paths when a workspace is inspected from a different mount point.",
+        "fields": {
+          "session.lock.root_at_creation": "Absolute workspace anchor path recorded when the session was created. Lock files name no path inside the workspace (sessions by name, jobs by exec path), so a moved workspace resolves; source paths under this root are moved with it.",
+          "measurements.inputs": "Per-job staged input inventory captured during setup: source (absolute), dest (relative to the job directory), kind (link, copy or baseline), size, and sha256. --missing-inputs checks each source when asked, where it is now (paths:remap rules, else moved with the workspace when it was inside the source tree), and gives exists_now, recorded_source, the snapshot path, and the job and session.",
+          "paths.remap": "Config rules [{from: OLD, to: NEW}] (e.g. in .canary/etc/config.json) giving where source paths moved to; applied on path boundaries by --missing-inputs and canary location --input/--source (--remap none shows paths as recorded)."
+        },
+        "commands": [
+          "canary location -j ID --json",
+          "canary query -j ID --missing-inputs",
+          "canary query -s SESSION --missing-inputs"
+        ]
       },
       "syntax": {
         ".": "Return the whole selected object.",
@@ -530,22 +441,7 @@
         "array[0]": "Access list index.",
         "object[\"key with spaces\"]": "Access quoted key."
       },
-      "where_predicate": {
-        "summary": "--where filters are supported on session --expand-jobs, session --digest, sessions, jobs. String and numeric types are both handled.",
-        "string_examples": [
-          "status.outcome==FAILED",
-          "status.category==PASS",
-          "status.category!=FAIL"
-        ],
-        "numeric_examples": [
-          "timings.queue_wait>3600",
-          "timings.running<60",
-          "timings.total>=300"
-        ],
-        "none_handling": "If the actual field value is None (e.g. a batch that has not yet completed), ordered comparisons (>, <, >=, <=) return False. != returns True. == returns False.",
-        "operators": "== != > < >= <="
-      },
-      "not_jq": "The query language is intentionally small. It does not support filters, pipes, or transformations."
+      "not_jq": "PATH only selects; it does not filter or transform.  Pipe the JSON to jq or a script for that."
     },
     "hooks": {
       "summary": "Canary extensions use pluggy hooks to add commands, generators, resource behavior, launchers, runtime behavior, reports, measurements, lifecycle actions, capabilities, and skills.",
@@ -600,7 +496,7 @@
           },
           "example": "import canary\n@canary.hookimpl(trylast=True)\ndef canary_runtest_finish(case):\n    # cwd is the job's working directory\n    import pathlib\n    out = pathlib.Path('result.dat')\n    if out.exists():\n        value = float(out.read_text().strip())\n        case.add_measurement('my_metric', value)\n    return None  # let built-in run"
         },
-        "query_measurements": "canary query job JOBID measurements.<name>"
+        "query_measurements": "canary query -j JOBID measurements.<name>"
       },
       "query_data": {
         "canary_capabilities": "Return an extension capability document inserted under capabilities.ext.<extension>.",
@@ -741,7 +637,7 @@
         ]
       },
       "query_data": {
-        "purpose": "Expose extension-specific capabilities and skills through canary query.",
+        "purpose": "Expose extension-specific capabilities and skills through canary learn.",
         "interfaces": [
           "canary_capabilities",
           "canary_skills"
@@ -830,12 +726,13 @@
         ]
       },
       "log": {
-        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr), --tail N its last N lines; --history every run of the job across sessions (session, the batch that ran it, outcome, duration, exit code). -s SESSION (or latest): what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed.",
+        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr) from its latest run, or with -s SESSION from its run there, --tail N its last N lines; --history every run of the job across sessions (session, the batch that ran it, outcome, duration, exit code). -s SESSION (or latest) alone: what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed.",
         "typical": [
           "canary log",
           "canary log --tail 5 --json",
           "canary log -j JOBID",
           "canary log -j JOBID --tail 50",
+          "canary log -j JOBID -s SESSION",
           "canary log -j JOBID | grep REGEX",
           "canary log -j JOB1 -j JOB2 | grep REGEX",
           "canary log -j JOBID --history",
@@ -844,24 +741,22 @@
         ]
       },
       "location": {
-        "purpose": "Print where a job's files are (-j JOB: --workdir, the default, --log, --input, or --source) or a session's directory (-s SESSION, or latest). The old positional JOB still works with a warning; -i, -l, -x and the old -s (source) were removed.",
+        "purpose": "Print where a job's files are (-j JOB: --workdir, the default, --log, --input, or --source; with -s SESSION, in that session's run) or, with -s SESSION alone (or latest), a session's directory. The old positional JOB still works with a warning; -i, -l, -x and the old -s (source) were removed.",
         "typical": [
           "canary location -j JOBID",
           "canary location -j JOBID --log",
           "canary location -j JOBID --source",
+          "canary location -j JOBID -s SESSION",
           "canary location -s latest"
         ]
       },
       "query": {
-        "purpose": "Query workspace data as structured JSON (job locks, session locks, DB, timing cache).",
+        "purpose": "Print the record of a job or a session, or part of it, as JSON.",
         "typical": [
-          "canary query job JOBID",
-          "canary query job JOBID status.outcome",
-          "canary query session latest --expand-jobs --where status.outcome==FAILED",
-          "canary query sessions",
-          "canary query db stats",
-          "canary query db schema",
-          "canary query db \"SELECT spec_name, status_outcome FROM results LIMIT 10\""
+          "canary query -j JOBID",
+          "canary query -j JOBID status.outcome",
+          "canary query -j JOBID --history",
+          "canary query -s latest summary.outcomes"
         ]
       },
       "reports": {
@@ -881,7 +776,7 @@
         ]
       },
       "status": {
-        "purpose": "Print test result summary. Use --json for machine-readable output. Always prints a one-line summary. Auto-expands to full table for small runs (\u226420 jobs). Use --all to force full table; --failed for failures-only. -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable) shows the job's results across sessions.",
+        "purpose": "Print test result summary. Use --json for machine-readable output. Always prints a one-line summary. Auto-expands to full table for small runs (\u226420 jobs). Use --all to force full table; --failed for failures-only. -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable) shows the job's results across sessions, and with -s SESSION only its result there.",
         "typical": [
           "canary status",
           "canary status --all",
@@ -893,12 +788,13 @@
           "canary status -o ID,Name,FilePath,Status,Details",
           "canary status --durations 20",
           "canary status -s SESSION",
-          "canary status -j JOBID"
+          "canary status -j JOBID",
+          "canary status -j JOBID -s SESSION"
         ],
         "flags": {
           "--all / -a": "Show all jobs regardless of status (forces full table for large runs).",
           "--failed": "Show only failed/not-pass jobs (failures-only, even for small runs). Mutually exclusive with --all.",
-          "--group": "Print grouped failure triage after the main table using normalized log-derived signatures.",
+          "--group": "Group the jobs that did not pass by the failure in their logs (normalized signature: exception and frame) after the table; with --json, print the groups instead of the rows.",
           "-r CHARS": "Status-character filter: p=passed, t=timeout, d=diffed, f=failed, n=not-run, s=skipped, a=all-except-passed, A=all. Default: dftns.",
           "--json": "Emit results as a JSON array instead of a terminal table.",
           "--full-ids": "Show full 64-character spec IDs instead of 7-character prefixes.",
@@ -976,13 +872,12 @@
         "Decide the next action and rerun with canary run --only failed PATH, or canary run JOBID."
       ],
       "recommended_queries": [
-        "canary query -c overview",
-        "canary query -c hooks.post",
+        "canary learn capabilities overview",
+        "canary learn capabilities hooks.post",
         "canary status --json",
         "canary query -j JOBID measurements",
         "canary query -s latest measurements",
-        "canary query jobs --where status.category==FAIL --digest",
-        "canary query compare BASE_SESSION NEW_SESSION --digest"
+        "canary status --group --json"
       ],
       "common_mistakes": [
         "Scraping canary-out.txt for data that could be emitted as a structured measurement.",
@@ -1004,7 +899,7 @@
         "Callers need no canary: .canary/share/carl POST file://<workspace>/canary/run -d '{...}' submits, waits and prints the result (state, status_code, data.exit_code); without carl, write inbox/<id>.json.tmp, rename it to <id>.json, and wait for requests/<id>/result.json.",
         "Work requests run one at a time; reads (/canary/status, /canary/query/*) answer at once. /canary/help lists every route and its fields, /canary/schema every body's JSON schema; see ext.server for the protocol.",
         "Requests run in the server's environment as of server start; nothing from the caller's is carried (an envelope's \"env\" adds variables).",
-        "Details: canary query -c ext.server, skill server.canary-server."
+        "Details: canary learn capabilities ext.server, skill server.canary-server."
       ]
     },
     "apis": {

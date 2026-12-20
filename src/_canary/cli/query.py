@@ -2,76 +2,40 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""canary query — structured workspace inspection.
-
-Subcommands
------------
-job <ID> [path]          Query a single job's testcase.lock
-job <ID> env             Show the runtime environment snapshot (env.json)
-job <ID> env.KEY         Show a single environment variable (e.g. env.CUDA_VISIBLE_DEVICES)
-job <ID> --cache         Show per-job timing cache statistics
-job <ID> --all-runs      Show all historical runs across sessions (oldest first)
-session <S> [path]       Query a session's session.lock
-session <S> --expand-jobs  Join session job_ids to DB result rows
-session <S> --digest     One-line-per-job summary: name CATEGORY (implies --expand-jobs)
-sessions                 List all sessions with summary statistics
-jobs                     List all jobs — latest run per job across all sessions by default
-jobs --session S         Scope to a single session (same data as session --expand-jobs)
-db schema                Emit workspace database DDL as JSON
-db stats                 Emit per-outcome counts and session summary
-db "<SQL>"               Execute a read-only SQL query, return JSON rows
-
-The built-in subcommands are run by this module's ``canary_query_execute``
-(``trylast``).  Extension subcommands are registered via the
-``canary_query_subcommand`` hook and dispatched via ``canary_query_execute``, which
-reaches the extensions first.
-
-Common flags
-------------
+"""canary query: the record of a job or a session, as JSON.
 
 .. code-block:: text
 
-   --clean     Strip __type__ wrappers and normalise enum values to strings
-   --terse     Compact single-line JSON output
-   --list      List immediate child keys at the selected query path
-   --digest    One-line-per-job compact summary (session and jobs subcommands)
-   --where     Filter predicate for --expand-jobs / sessions / jobs / batches
-               String fields:  status.outcome==FAILED  status.category==PASS
-               Numeric fields: timings.queue_wait>3600  timings.running<60
-               Operators: == != > < >= <=  (None fields: ordered ops -> False, != -> True)
+   canary query -j JOB [PATH]       The job's record: its latest run's testcase.lock, with
+                                    measurements by name and, under "env", its env.json
+   canary query -j JOB -s S [PATH]  The record of the job's run in session S
+   canary query -s SESSION [PATH]   The session's record
 
-Agent shortcuts:
-
-.. code-block:: text
-
-   -c QUERY     Shortcut for ``canary learn capabilities QUERY``
-   --skills Q   Shortcut for ``canary learn skills Q``
-   -j JOB [P]   Shortcut for ``canary query job JOB [P]``
-   -s SES [P]   Shortcut for ``canary query session SES [P]``
+PATH selects part of the record (``status.outcome``, ``measurements.flux``, ``env.HOME``).
+``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line; with more than
+one job the output is an object keyed by each job as it was named.  Lists of jobs and
+sessions come from ``canary status --json`` and ``canary log --json``.
 """
 
 import argparse
 import json
-import sqlite3
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
 from ..core.job import unnest_measurements
 from ..plugins.hookspec import hookimpl
+from ..util import logging
 from .base import CanarySubcommand
-from .learn import execute_capabilities_query
-from .learn import execute_skills_query
 
 if TYPE_CHECKING:
     from ..workspace.workspace import Workspace
     from .argparsing import Parser
 
+logger = logging.get_logger(__name__)
 
-# ---------------------------------------------------------------------------
-# Entry point hook
-# ---------------------------------------------------------------------------
+#: The options that read something of a job other than its record; at most one is given.
+JOB_MODES = ("history", "blockers", "missing_inputs", "cache")
 
 
 @hookimpl
@@ -79,464 +43,241 @@ def canary_addcommand(parser: "Parser") -> None:
     parser.add_command(Query())
 
 
-@hookimpl(trylast=True)
-def canary_query_execute(args: argparse.Namespace) -> int | None:
-    """Run a built-in ``canary query`` subcommand; ``None`` for an extension's."""
-    builtin = {
-        "job": _exec_job,
-        "session": _exec_session,
-        "sessions": _exec_sessions,
-        "db": _exec_db,
-        "jobs": _exec_jobs,
-        "failures": _exec_failures,
-        "compare": _exec_compare,
-    }
-    if run := builtin.get(getattr(args, "query_subcmd", None)):
-        return run(args)
-    return None
-
-
-# ---------------------------------------------------------------------------
-# Top-level command
-# ---------------------------------------------------------------------------
-
-
 class Query(CanarySubcommand):
-    """Structured inspection of Canary workspace data via job, session, sessions, jobs, compare, failures, and db subcommands."""
+    """The record of a job (``-j``) or a session (``-s``), or part of it, as JSON."""
 
     name = "query"
     group = "results"
-    description = "Query workspace data"
+    description = "Print the record of a job or a session as JSON"
     epilog = (
-        "Agent shortcuts: -c QUERY, --skills QUERY, -j JOBID [PATH], -s SESSION [PATH]\n\n"
-        "Subcommands: job, session, sessions, jobs, compare, failures, db\n\n"
+        "Lists of jobs and sessions: canary status --json, canary log --json\n\n"
         "Examples:\n\n"
-        "[pad]canary query -c overview\n\n"
-        "[pad]canary query --skills core.canary-orientation\n\n"
-        "[pad]canary query -j abc1234 measurements\n\n"
-        "[pad]canary query -s latest measurements\n\n"
-        "[pad]canary query job abc1234\n\n"
-        "[pad]canary query job abc1234 status.outcome\n\n"
-        "[pad]canary query job abc1234 env\n\n"
-        "[pad]canary query job abc1234 env.CUDA_VISIBLE_DEVICES\n\n"
-        "[pad]canary query job abc1234 --cache\n\n"
-        "[pad]canary query job abc1234 --all-runs\n\n"
-        "[pad]canary query session latest --expand-jobs\n\n"
-        "[pad]canary query session latest --expand-jobs --where status.outcome==FAILED\n\n"
-        "[pad]canary query session latest --digest\n\n"
-        "[pad]canary query session latest --digest --where status.category==PASS\n\n"
-        "[pad]canary query jobs\n\n"
-        "[pad]canary query jobs --where status.category==FAIL\n\n"
-        "[pad]canary query jobs --where timings.running>60\n\n"
-        "[pad]canary query jobs --session latest\n\n"
-        "[pad]canary query jobs --digest\n\n"
-        "[pad]canary query sessions\n\n"
-        "[pad]canary query db stats\n\n"
-        "[pad]canary query db schema\n\n"
-        '[pad]canary query db "SELECT spec_name, status_outcome FROM results LIMIT 10"'
+        "[pad]canary query -j abc1234\n\n"
+        "[pad]canary query -j abc1234 status.outcome\n\n"
+        "[pad]canary query -j abc1234 measurements --list\n\n"
+        "[pad]canary query -j abc1234 env.CUDA_VISIBLE_DEVICES\n\n"
+        "[pad]canary query -j abc1234 --history\n\n"
+        "[pad]canary query -j abc1234 -s 2026-11-11T16-21-16 measurements\n\n"
+        "[pad]canary query -j abc1234 --blockers --recursive\n\n"
+        "[pad]canary query -s latest summary.outcomes\n\n"
+        "[pad]canary status --json --failed | jq -r '.[].id' | canary query -j - status.reason"
     )
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register built-in and extension subparsers under ``canary query``."""
-        import canary
+        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``PATH`` and the options."""
+        from .scope import add_scope_arguments
 
-        parser.add_argument(
-            "-c",
-            "--capabilities",
-            dest="capabilities_query",
-            metavar="QUERY",
-            help="Shortcut for 'canary learn capabilities QUERY'",
+        add_scope_arguments(
+            parser,
+            job_help="Print JOB's record (an ID prefix or a name); repeatable; - reads IDs "
+            "from stdin, one per line",
+            session_help="With -j, the jobs' records from SESSION's run; alone, SESSION's record "
+            '(a name, a unique prefix, or "latest")',
+            positional=False,
         )
         parser.add_argument(
-            "-k",
-            "--skills",
-            dest="skills_query",
-            metavar="QUERY",
-            help="Shortcut for 'canary learn skills QUERY'",
+            "path",
+            nargs="?",
+            default=".",
+            metavar="PATH",
+            help="The part of the record to print, e.g. status.outcome, measurements.flux, or "
+            "for a job env.KEY (its env.json) [default: the whole record]",
         )
         parser.add_argument(
-            "-j",
-            "--job",
-            dest="job_shortcut",
-            nargs="+",
-            metavar="ARG",
-            help="Shortcut for 'canary query job JOBID [PATH]'",
-        )
-        parser.add_argument(
-            "-s",
-            "--session",
-            dest="session_shortcut",
-            nargs="+",
-            metavar="ARG",
-            help="Shortcut for 'canary query session SESSION [PATH]'",
+            "--list",
+            dest="list_keys",
+            action="store_true",
+            help="List the keys under PATH instead of printing it",
         )
         parser.add_argument("--clean", action="store_true", help="Strip __type__ wrappers")
         parser.add_argument("--terse", action="store_true", help="Compact single-line JSON")
         parser.add_argument(
-            "--list",
-            dest="list_keys",
+            "--history",
             action="store_true",
-            help="List queryable child keys at the selected path",
+            help="With -j: every run of the job, oldest first, each with its session, status, "
+            "timings, measurements and records",
         )
-        sub = parser.add_subparsers(dest="query_subcmd", metavar="SUBCMD")
-
-        # ---- job ----
-        p_job = sub.add_parser("job", help="Query a job's testcase.lock")
-        p_job.add_argument("jobid", metavar="JOBID", help="Job ID (prefix or full 64-char)")
-        p_job.add_argument(
-            "path",
-            nargs="?",
-            default=".",
-            help=(
-                "JSON path expression (default: whole document). "
-                "Use 'env' or 'env.KEY' to query the runtime environment snapshot "
-                "(e.g. 'env.CUDA_VISIBLE_DEVICES')."
-            ),
-        )
-        p_job.add_argument(
-            "--session",
-            metavar="SESSION",
-            default=None,
-            help=(
-                'Read the job\'s testcase.lock from this session (name, prefix, or "latest") '
-                "instead of the job's most recent run"
-            ),
-        )
-        p_job.add_argument("--cache", action="store_true", help="Show timing cache for this job")
-        p_job.add_argument("--clean", action="store_true", help="Strip __type__ wrappers")
-        p_job.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-        p_job.add_argument(
-            "--list",
-            dest="list_keys",
-            action="store_true",
-            help="List queryable child keys at the selected path",
-        )
-        p_job.add_argument(
-            "--all-runs",
-            action="store_true",
-            help=(
-                "Show all historical runs of this job across all sessions "
-                "(oldest first), each with session, exit_code, status, and timings. "
-                "Useful for retried or re-run jobs. "
-                "Note: runs across code rebuilds may not represent the same computation."
-            ),
-        )
-        p_job.add_argument(
+        parser.add_argument(
             "--blockers",
             action="store_true",
-            help="Explain which dependency failures blocked this job from running",
+            help="With -j: which dependency failures kept the job from running",
         )
-        p_job.add_argument(
+        parser.add_argument(
             "--recursive",
             action="store_true",
-            help="When used with --blockers, include transitive upstream dependencies",
+            help="With --blockers: include transitive upstream dependencies",
         )
-        p_job.add_argument(
+        parser.add_argument(
             "--signatures",
             action="store_true",
-            help="When used with --blockers, include grouped root failure signatures",
+            help="With --blockers: include the grouped root failure signatures",
         )
-        p_job.add_argument(
+        parser.add_argument(
             "--missing-inputs",
             action="store_true",
-            help="Summarize missing staged inputs for this job",
+            help="The staged inputs that are missing, of the job or across the session",
         )
-
-        # ---- session ----
-        p_ses = sub.add_parser("session", help="Query a session lock or its jobs")
-        p_ses.add_argument("session", metavar="SESSION", help='Session name, prefix, or "latest"')
-        p_ses.add_argument(
-            "path",
-            nargs="?",
-            default=".",
-            help="JSON path expression (only used without --expand-jobs)",
+        parser.add_argument(
+            "--cache", action="store_true", help="With -j: the job's timing cache entry"
         )
-        p_ses.add_argument(
-            "--expand-jobs",
-            action="store_true",
-            help="Join session job_ids to DB result rows and return a JSON array",
-        )
-        p_ses.add_argument(
-            "--where",
-            metavar="EXPR",
-            help=(
-                "Filter predicate for --expand-jobs, e.g. "
-                '"status.outcome==FAILED" or "status.category==FAIL"'
-            ),
-        )
-        p_ses.add_argument("--clean", action="store_true", help="Strip __type__ wrappers")
-        p_ses.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-        p_ses.add_argument(
-            "--digest",
-            action="store_true",
-            help=(
-                "Print a compact one-line-per-job summary: name CATEGORY "
-                "(e.g. TJO=1800 PASS).  Implies --expand-jobs.  "
-                "Combine with --where to filter."
-            ),
-        )
-        p_ses.add_argument(
-            "--list",
-            dest="list_keys",
-            action="store_true",
-            help="List queryable child keys at the selected path",
-        )
-        p_ses.add_argument(
-            "--with",
-            dest="with_fields",
-            action="append",
-            default=None,
-            metavar="FIELD",
-            help="Augment expanded job rows with extra projections, e.g. logs or logs:40",
-        )
-        p_ses.add_argument(
-            "--missing-inputs",
-            action="store_true",
-            help="Summarize missing staged inputs across the session",
-        )
-
-        # ---- sessions ----
-        p_sessions = sub.add_parser("sessions", help="List all sessions with summary statistics")
-        p_sessions.add_argument(
-            "--where", metavar="EXPR", help='Filter predicate, e.g. "returncode==0"'
-        )
-        p_sessions.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-
-        # ---- jobs ----
-        p_jobs = sub.add_parser(
-            "jobs",
-            help=(
-                "List jobs across all sessions — latest run per job by default; "
-                "use --session to scope to one session"
-            ),
-        )
-        p_jobs.add_argument(
-            "--session",
-            metavar="SESSION",
-            default=None,
-            help=(
-                'Session name, prefix, or "latest".  '
-                "Default: latest run per job across ALL sessions "
-                "(each record includes a session provenance field)"
-            ),
-        )
-        p_jobs.add_argument(
-            "--where",
-            metavar="EXPR",
-            help=(
-                "Filter predicate, e.g. "
-                '"status.outcome==FAILED", "status.category==FAIL", '
-                '"timings.running>60"'
-            ),
-        )
-        p_jobs.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-        p_jobs.add_argument(
-            "--digest",
-            action="store_true",
-            help="Print a compact one-line-per-job summary: name CATEGORY",
-        )
-        p_jobs.add_argument(
-            "--with",
-            dest="with_fields",
-            action="append",
-            default=None,
-            metavar="FIELD",
-            help="Augment rows with extra projections, e.g. logs or logs:40",
-        )
-
-        # ---- compare ----
-        p_compare = sub.add_parser("compare", help="Compare two sessions job-by-job")
-        p_compare.add_argument("base_session", metavar="BASE_SESSION", help="Baseline session")
-        p_compare.add_argument(
-            "new_session", nargs="?", default="latest", metavar="NEW_SESSION", help="New session"
-        )
-        p_compare.add_argument("--where", metavar="EXPR", help="Optional compare-row predicate")
-        p_compare.add_argument(
-            "--by",
-            choices=("spec_id", "name"),
-            default="spec_id",
-            help="How to match jobs between sessions",
-        )
-        p_compare.add_argument(
-            "--signatures",
-            action="store_true",
-            help="Include failure signatures for new and still-failing jobs",
-        )
-        p_compare.add_argument(
-            "--digest", action="store_true", help="Print one line per compared job instead of JSON"
-        )
-        p_compare.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-
-        # ---- failures ----
-        p_failures = sub.add_parser("failures", help="Group failures by normalized log signature")
-        p_failures.add_argument(
-            "--session",
-            metavar="SESSION",
-            default="latest",
-            help='Session name, prefix, or "latest"',
-        )
-        p_failures.add_argument("--where", metavar="EXPR", help="Optional job filter predicate")
-        p_failures.add_argument(
-            "--group-by",
-            choices=("signature", "exception", "frame", "reason", "file_path"),
-            default="signature",
-            help="Grouping key for failure buckets",
-        )
-        p_failures.add_argument(
-            "--frame-filter",
-            metavar="REGEX",
-            default=None,
-            help="Regex used to choose the most relevant traceback frame",
-        )
-        p_failures.add_argument(
-            "--log",
-            action="append",
-            default=None,
-            dest="log_names",
-            metavar="FILE",
-            help="Workspace log file to scan; may be passed more than once",
-        )
-        p_failures.add_argument(
-            "--include-pass-with-errors",
-            action="store_true",
-            help=(
-                "Also include other PASS jobs whose logs contain a traceback or known error line "
-                "(failed, blocked and PASS_WITH_ERRORS jobs are always included)"
-            ),
-        )
-        p_failures.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-
-        # ---- db ----
-        p_db = sub.add_parser("db", help="Query the workspace SQLite database")
-        p_db.add_argument(
-            "db_args",
-            nargs=argparse.REMAINDER,
-            metavar="ARG",
-            help=(
-                'One of: "schema", "stats", or a SQL SELECT statement '
-                '(e.g. "SELECT * FROM results LIMIT 5")'
-            ),
-        )
-        p_db.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-
-        # ---- extension subcommands (registered by plugins via canary_query_subcommand) ----
-        canary.config.pluginmanager.hook.canary_query_subcommand(subparsers=sub)
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Dispatch to the first plugin that handles ``args.query_subcmd``."""
-        import canary
+        from ..app.scope import JobScope
+        from ..workspace.workspace import Workspace
+        from .scope import scope_from_namespace
 
-        shortcut = _query_shortcut_mode(args)
-        if shortcut is not None:
-            return shortcut
-        result = canary.config.pluginmanager.hook.canary_query_execute(args=args)
-        if result is not None:
-            return result
-        epilog = (self.epilog or "").replace("[pad]", "  ")
-        print(f"{self.description}\n\n{epilog}")
-        return 1
-
-
-def _query_shortcut_mode(args: argparse.Namespace) -> int | None:
-    shortcuts = {
-        "capabilities": getattr(args, "capabilities_query", None),
-        "skills": getattr(args, "skills_query", None),
-        "job": getattr(args, "job_shortcut", None),
-        "session": getattr(args, "session_shortcut", None),
-    }
-    active = [name for name, value in shortcuts.items() if value is not None]
-
-    if not active:
-        return None
-
-    if len(active) > 1:
-        sys.stderr.write(
-            "canary query: choose only one shortcut mode from -c/--capabilities, "
-            "-k/--skills, -j/--job, or -s/--session\n"
-        )
-        return 2
-
-    if getattr(args, "query_subcmd", None) is not None:
-        sys.stderr.write("canary query: shortcut options cannot be combined with subcommands\n")
-        return 2
-
-    if active[0] == "capabilities":
-        return execute_capabilities_query(
-            args.capabilities_query,
-            terse=getattr(args, "terse", False),
-            list_keys=getattr(args, "list_keys", False),
-        )
-
-    if active[0] == "skills":
-        return execute_skills_query(
-            args.skills_query,
-            terse=getattr(args, "terse", False),
-            list_keys=getattr(args, "list_keys", False),
-        )
-
-    if active[0] == "job":
-        shortcut_args = _parse_shortcut_target(args.job_shortcut, "job")
-        if shortcut_args is None:
-            return 2
-        jobid, path = shortcut_args
-        return _exec_job(
-            argparse.Namespace(
-                jobid=jobid,
-                path=path,
-                cache=False,
-                all_runs=False,
-                blockers=False,
-                recursive=False,
-                signatures=False,
-                missing_inputs=False,
-                clean=getattr(args, "clean", False),
-                terse=getattr(args, "terse", False),
-                list_keys=getattr(args, "list_keys", False),
+        try:
+            scope = scope_from_namespace(args, command="query")
+        except ValueError as e:
+            return usage_error(str(e))
+        if scope is None:
+            return usage_error("canary query: name a job with -j JOB or a session with -s SESSION")
+        modes = [mode for mode in JOB_MODES if getattr(args, mode, False)]
+        if len(modes) > 1:
+            flags = " and ".join("--" + mode.replace("_", "-") for mode in modes)
+            return usage_error(f"canary query: {flags} cannot be combined")
+        for flag in ("recursive", "signatures"):
+            if getattr(args, flag) and not args.blockers:
+                return usage_error(f"canary query: --{flag} needs --blockers")
+        if modes and modes[0] in ("blockers", "missing_inputs"):
+            flag = "--" + modes[0].replace("_", "-")
+            if args.path != ".":
+                return usage_error(f"canary query: PATH does not apply to {flag}")
+            if args.list_keys:
+                return usage_error(f"canary query: --list does not apply to {flag}")
+        workspace = Workspace.load()
+        if not isinstance(scope, JobScope):
+            if modes and modes != ["missing_inputs"]:
+                flag = "--" + modes[0].replace("_", "-")
+                return usage_error(f"canary query: {flag} is not applicable to a session")
+            value = session_value(workspace, scope.session, args)
+            return emit(args, {scope.session: value}, keyed=False)
+        if scope.session is not None and modes and modes != ["missing_inputs"]:
+            flag = "--" + modes[0].replace("_", "-")
+            return usage_error(
+                f"canary query -j JOB -s SESSION {flag}: not applicable; {flag} is of the job, "
+                "not of one run"
             )
-        )
-
-    shortcut_args = _parse_shortcut_target(args.session_shortcut, "session")
-    if shortcut_args is None:
-        return 2
-    session, path = shortcut_args
-    return _exec_session(
-        argparse.Namespace(
-            session=session,
-            path=path,
-            expand_jobs=False,
-            digest=False,
-            where=None,
-            clean=getattr(args, "clean", False),
-            terse=getattr(args, "terse", False),
-            list_keys=getattr(args, "list_keys", False),
-            with_fields=None,
-            missing_inputs=False,
-        )
-    )
+        values: dict[str, Any] = {}
+        rc = 0
+        for job in scope.jobs:
+            try:
+                warn = len(scope.jobs) == 1 and scope.session is None
+                values[job] = job_value(workspace, job, args, session=scope.session, warn=warn)
+            except (LookupError, ValueError, FileNotFoundError) as e:
+                text = message(e)
+                sys.stderr.write(f"canary query: {text if job in text else f'{job}: {text}'}\n")
+                rc = 1
+        if values:
+            # Keyed whenever more than one job was named, so a reader can tell which value is
+            # whose even when one of them failed.
+            emit(args, values, keyed=len(scope.jobs) > 1)
+        return rc
 
 
-def _parse_shortcut_target(values: list[str], kind: str) -> tuple[str, str] | None:
-    if len(values) > 2:
-        sys.stderr.write(
-            f"canary query: shortcut '-{kind[0]}' expects {kind.upper()} [PATH], got: {' '.join(values)}\n"
-        )
-        return None
-    target = values[0]
-    path = values[1] if len(values) == 2 else "."
-    return target, path
+def usage_error(text: str) -> int:
+    """Report *text*, a misuse of the options, and return the usage exit code."""
+    logger.error(text)
+    return 2
 
 
-# ---------------------------------------------------------------------------
-# Helpers (also used by canary_hpc and tests)
-# ---------------------------------------------------------------------------
+def message(e: Exception) -> str:
+    if isinstance(e, FileNotFoundError):
+        return f"no such file: {e.filename or e}"
+    return str(e.args[0]) if e.args else str(e)
 
 
-def _warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
-    """Note on stderr when a job has results from more than one session.
+def emit(args: argparse.Namespace, values: dict[str, Any], *, keyed: bool) -> int:
+    """Print the value of each target, keyed by target with *keyed*, else the one alone."""
+    from ..app.query_helpers import clean
+    from ..util.query_data import print_json
+    from ..util.query_data import print_query_paths
 
-    ``canary query job`` without ``--session`` shows the latest run; earlier
-    sessions' results for the same job ID are easy to mistake for it.
-    """
+    if args.clean:
+        values = {key: clean(value) for key, value in values.items()}
+    if not keyed:
+        (value,) = values.values()
+        if args.list_keys:
+            print_query_paths(value)
+        else:
+            print_json(value, terse=args.terse)
+        return 0
+    print_json(values, terse=args.terse)
+    return 0
+
+
+def select(data: Any, args: argparse.Namespace) -> Any:
+    """The part of *data* at ``args.path``, or with ``--list`` the keys under it."""
+    from ..util.query_data import list_json_object_paths
+    from ..util.query_data import query_json
+
+    if args.list_keys:
+        return list_json_object_paths(data, args.path)
+    return query_json(data, args.path)
+
+
+def job_value(
+    workspace: "Workspace", job: str, args: argparse.Namespace, *, session: str | None, warn: bool
+) -> Any:
+    """What ``canary query -j JOB`` prints for *job*: of its latest run or, with *session*,
+    of its run in that session.  With *warn*, a note on stderr says when the job ran in more
+    than one session."""
+    from ..app import query_helpers as qh
+    from ..app.queries import job_history
+
+    if args.blockers:
+        return qh.job_blockers(workspace, job, recursive=args.recursive, signatures=args.signatures)
+    if args.missing_inputs:
+        return qh.missing_inputs(workspace, qh.job_row(workspace, job, session))
+    if args.history:
+        if history := job_history(job):
+            return select(history, args)
+        raise LookupError("no run history")
+    if args.cache:
+        cache_path = qh.find_cache_path(workspace.find_job(job))
+        if cache_path is None:
+            raise LookupError("no timing cache entry")
+        return select(json.loads(cache_path.read_text()), args)
+
+    lockfile = qh.job_lockfile(workspace, job, session=session)
+    if warn:
+        warn_if_superseded(workspace, job)
+    data = json.loads(lockfile.read_text())
+    # By name, also from an older lock (which stored them under "data").
+    if isinstance(measurements := data.get("measurements"), dict):
+        data["measurements"] = unnest_measurements(measurements)
+    # env.json is read only for a PATH under "env".
+    path = args.path.lstrip(".")
+    if path == "env" or path.startswith(("env.", "env[")):
+        env_file = lockfile.parent / "env.json"
+        if not env_file.exists():
+            raise FileNotFoundError(2, "no env.json", str(env_file))
+        data["env"] = json.loads(env_file.read_text())
+    return select(data, args)
+
+
+def session_value(workspace: "Workspace", session: str, args: argparse.Namespace) -> Any:
+    """What ``canary query -s SESSION`` prints for *session*."""
+    from ..app.paths import source_remapper
+    from ..app.query_helpers import db_results_for_session
+    from ..app.query_helpers import missing_inputs
+    from ..app.query_helpers import resolve_session_dir
+    from ..workspace.session import lock_from_index
+
+    session_dir = resolve_session_dir(workspace, session)
+    if args.missing_inputs:
+        remap = source_remapper(workspace)
+        rows = db_results_for_session(workspace, session_dir.name)
+        return [item for row in rows for item in missing_inputs(workspace, row, remap)]
+    data = lock_from_index(workspace.db, session_dir.name)
+    if data is None:
+        raise FileNotFoundError(2, "no session record", str(session_dir / "session.lock"))
+    return select(data, args)
+
+
+def warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
+    """Note on stderr when a job has results from more than one session: the record is the
+    latest run's, and an earlier session's is easy to mistake for it."""
     from ..app.query_helpers import job_result_history
 
     try:
@@ -546,382 +287,7 @@ def _warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
         return
     if len(sessions) < 2:
         return
-    earlier = ", ".join(sessions[:-1])
     sys.stderr.write(
-        f"note: job {job.short_id} has results from {len(sessions)} sessions; "
-        f"showing the latest ({sessions[-1]}). Earlier: {earlier}. "
-        "Use --session S to select one, or --all-runs for the history.\n"
+        f"note: job {job.short_id} ran in {len(sessions)} sessions; this is the latest "
+        f"({sessions[-1]}).  --history lists every run.\n"
     )
-
-
-# ---------------------------------------------------------------------------
-# --where predicate parser
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Built-in subcommands, run by canary_query_execute
-# ---------------------------------------------------------------------------
-
-
-def _exec_job(args: argparse.Namespace) -> int:
-    """Query a single job's ``testcase.lock``, timing cache, or run history."""
-    from ..app.queries import job_history
-    from ..app.query_helpers import clean
-    from ..app.query_helpers import find_cache_path
-    from ..app.query_helpers import job_blockers
-    from ..app.query_helpers import job_lockfile
-    from ..util.query_data import list_json_object_paths
-    from ..util.query_data import print_json
-    from ..util.query_data import print_query_paths
-    from ..util.query_data import query_json
-    from ..workspace.workspace import Workspace
-
-    blockers = getattr(args, "blockers", False)
-    for flag in ("recursive", "signatures"):
-        if getattr(args, flag, False) and not blockers:
-            sys.stderr.write(f"canary query job: --{flag} requires --blockers\n")
-            return 2
-
-    workspace = Workspace.load()
-
-    if blockers:
-        info = job_blockers(
-            workspace,
-            args.jobid,
-            recursive=getattr(args, "recursive", False),
-            signatures=getattr(args, "signatures", False),
-        )
-        print_json(info, terse=args.terse)
-        return 0
-
-    session = getattr(args, "session", None)
-
-    if getattr(args, "missing_inputs", False):
-        from ..app.query_helpers import job_row
-        from ..app.query_helpers import missing_inputs
-
-        print_json(
-            missing_inputs(workspace, job_row(workspace, args.jobid, session)), terse=args.terse
-        )
-        return 0
-
-    if getattr(args, "all_runs", False):
-        history = job_history(args.jobid)
-        if not history:
-            sys.stderr.write(f"No run history found for job {args.jobid!r}\n")
-            return 1
-        print_json(history, terse=args.terse)
-        return 0
-
-    if args.cache:
-        job = workspace.find_job(args.jobid)
-        cache_path = find_cache_path(job)
-        if cache_path is None:
-            sys.stderr.write(f"No cache entry found for job {args.jobid!r}\n")
-            return 1
-        data = json.loads(cache_path.read_text())
-        print_json(data, terse=args.terse)
-        return 0
-
-    lockfile = job_lockfile(workspace, args.jobid, session=session)
-    if session is None:
-        _warn_if_superseded(workspace, args.jobid)
-    data = json.loads(lockfile.read_text())
-    # By name, also from an older lock (which stored them under "data").
-    if isinstance(measurements := data.get("measurements"), dict):
-        data["measurements"] = unnest_measurements(measurements)
-
-    # Merge env.json as a top-level "env" key so that path expressions like
-    # "env" and "env.CUDA_VISIBLE_DEVICES" work identically to "measurements"
-    # and "measurements.flux".  The file is loaded lazily — only when the
-    # query path starts with "env" — so queries that don't touch env pay no
-    # filesystem cost.
-    path = args.path.lstrip(".")
-    if path == "env" or path.startswith(("env.", "env[")):
-        env_file = lockfile.parent / "env.json"
-        if env_file.exists():
-            data["env"] = json.loads(env_file.read_text())
-        else:
-            sys.stderr.write(
-                f"No env.json found for job {args.jobid!r} (file not present at {env_file})\n"
-            )
-            return 1
-
-    if args.list_keys:
-        print_query_paths(list_json_object_paths(data, args.path))
-        return 0
-
-    result = query_json(data, args.path)
-    if args.clean:
-        result = clean(result)
-    print_json(result, terse=args.terse)
-    return 0
-
-
-def _exec_session(args: argparse.Namespace) -> int:
-    """Query a session lock file or expand its jobs into result rows."""
-    from ..app.query_helpers import clean
-    from ..app.query_helpers import db_results_for_session
-    from ..app.query_helpers import resolve_session_dir as _resolve_session_dir
-    from ..util.query_data import list_json_object_paths
-    from ..util.query_data import print_json
-    from ..util.query_data import print_query_paths
-    from ..util.query_data import query_json
-    from ..workspace.session import lock_from_index
-    from ..workspace.workspace import Workspace
-
-    workspace = Workspace.load()
-    session_dir = _resolve_session_dir(workspace, args.session)
-
-    if args.expand_jobs or getattr(args, "digest", False):
-        return _exec_session_expand(workspace, session_dir, args)
-
-    data = lock_from_index(workspace.db, session_dir.name)
-    if data is None:
-        raise FileNotFoundError(session_dir / "session.lock")
-
-    if args.list_keys:
-        print_query_paths(list_json_object_paths(data, args.path))
-        return 0
-
-    result = query_json(data, args.path)
-    if getattr(args, "missing_inputs", False):
-        rows = db_results_for_session(workspace, session_dir.name)
-        from ..app.paths import source_remapper
-        from ..app.query_helpers import missing_inputs
-
-        remap = source_remapper(workspace)
-        result = [item for row in rows for item in missing_inputs(workspace, row, remap)]
-    if args.clean:
-        result = clean(result)
-    print_json(result, terse=args.terse)
-    return 0
-
-
-def _exec_session_expand(
-    workspace: "Workspace", session_dir: Path, args: argparse.Namespace
-) -> int:
-    """Join session job_ids to DB result rows and emit as a JSON array."""
-    from ..app.query_helpers import apply_with_fields
-    from ..app.query_helpers import db_results_for_session
-    from ..app.query_helpers import parse_where
-    from ..app.query_helpers import row_to_job_entry
-    from ..util.query_data import print_json
-
-    predicate = parse_where(args.where) if args.where else None
-    out: list[dict[str, Any]] = []
-    for row in db_results_for_session(workspace, session_dir.name):
-        entry = row_to_job_entry(workspace, row)
-        apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
-        if predicate is None or predicate(entry):
-            out.append(entry)
-
-    if getattr(args, "digest", False):
-        _emit_digest(out)
-        return 0
-
-    print_json(out, terse=args.terse)
-    return 0
-
-
-def _exec_sessions(args: argparse.Namespace) -> int:
-    """List all sessions with per-outcome job counts as a JSON array."""
-    from ..app.queries import session_summaries
-    from ..app.query_helpers import parse_where
-    from ..util.query_data import print_json
-
-    predicate = parse_where(args.where) if args.where else None
-    out = [entry for entry in session_summaries() if not predicate or predicate(entry)]
-    print_json(out, terse=args.terse)
-    return 0
-
-
-def _emit_digest(out: list[dict[str, Any]]) -> None:
-    """Write one line per job entry: ``name CATEGORY``."""
-    for entry in out:
-        category = entry.get("status", {}).get("category", "UNKNOWN")
-        sys.stdout.write(f"{entry['name']} {category}\n")
-
-
-def _exec_jobs(args: argparse.Namespace) -> int:
-    """List jobs as a JSON array.
-
-    Default behaviour (no ``--session``): returns the **latest run** of each
-    distinct job (keyed by spec_id) across **all sessions**, with a ``session``
-    provenance field on each record.
-
-    With ``--session S``: scopes to that single session only, equivalent to
-    ``canary query session S --expand-jobs``.
-    """
-    from ..app.query_helpers import apply_with_fields
-    from ..app.query_helpers import db_results_for_session
-    from ..app.query_helpers import parse_where
-    from ..app.query_helpers import resolve_session_dir as _resolve_session_dir
-    from ..app.query_helpers import row_to_job_entry
-    from ..util.query_data import print_json
-    from ..workspace.workspace import Workspace
-
-    workspace = Workspace.load()
-    predicate = parse_where(args.where) if args.where else None
-    session_arg = getattr(args, "session", None)
-    if session_arg is not None:
-        session_dir = _resolve_session_dir(workspace, session_arg)
-        rows = db_results_for_session(workspace, session_dir.name)
-    else:
-        workspace.db.connect()
-        try:
-            rows = sorted(workspace.db.get_results().values(), key=lambda r: r.get("spec_name", ""))
-        finally:
-            workspace.db.close()
-
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        entry = row_to_job_entry(workspace, row)
-        apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
-        if predicate is None or predicate(entry):
-            out.append(entry)
-
-    if getattr(args, "digest", False):
-        _emit_digest(out)
-        return 0
-
-    print_json(out, terse=args.terse)
-    return 0
-
-
-def _exec_failures(args: argparse.Namespace) -> int:
-    from ..app.queries import failure_groups
-    from ..util.query_data import print_json
-
-    groups = failure_groups(
-        session=args.session,
-        where=args.where,
-        group_by=args.group_by,
-        frame_filter=args.frame_filter,
-        include_pass_with_errors=getattr(args, "include_pass_with_errors", False),
-        log_names=getattr(args, "log_names", None),
-    )
-    print_json(groups, terse=args.terse)
-    return 0
-
-
-def _exec_compare(args: argparse.Namespace) -> int:
-    from ..app.query_helpers import build_compare_row
-    from ..app.query_helpers import compare_digest
-    from ..app.query_helpers import parse_where
-    from ..app.query_helpers import rows_for_named_session
-    from ..util.query_data import print_json
-    from ..workspace.workspace import Workspace
-
-    workspace = Workspace.load()
-    base_rows = rows_for_named_session(workspace, args.base_session)
-    new_rows = rows_for_named_session(workspace, args.new_session)
-    by_name = getattr(args, "by", "spec_id") == "name"
-    include_signatures = getattr(args, "signatures", False)
-
-    def key_for(row: dict[str, Any]) -> str:
-        return row["spec_name"] if by_name else row["id"]
-
-    base_map = {key_for(row): row for row in base_rows}
-    new_map = {key_for(row): row for row in new_rows}
-    all_keys = sorted(set(base_map) | set(new_map))
-    predicate = parse_where(args.where) if args.where else None
-
-    result: dict[str, Any] = {
-        "base": args.base_session,
-        "new": args.new_session,
-        "summary": {
-            "fixed": 0,
-            "new_failures": 0,
-            "still_failing": 0,
-            "still_failing_signature_changed": 0,
-            "warnings_changed": 0,
-            "missing_in_new": 0,
-            "new_jobs": 0,
-        },
-        "fixed": [],
-        "new_failures": [],
-        "still_failing": [],
-        "warnings_changed": [],
-        "missing_in_new": [],
-        "new_jobs": [],
-    }
-    digest_rows: list[str] = []
-
-    for key in all_keys:
-        base_row = base_map.get(key)
-        new_row = new_map.get(key)
-        compare_row = build_compare_row(
-            workspace, base_row, new_row, include_signatures=include_signatures
-        )
-        if predicate and not predicate(compare_row):
-            continue
-        bucket = compare_row["kind"]
-        if bucket == "fixed":
-            result["summary"]["fixed"] += 1
-            result["fixed"].append(compare_row)
-        elif bucket == "new_failures":
-            result["summary"]["new_failures"] += 1
-            result["new_failures"].append(compare_row)
-        elif bucket == "still_failing":
-            result["summary"]["still_failing"] += 1
-            if compare_row.get("signature_changed"):
-                result["summary"]["still_failing_signature_changed"] += 1
-            result["still_failing"].append(compare_row)
-        elif bucket == "warnings_changed":
-            result["summary"]["warnings_changed"] += 1
-            result["warnings_changed"].append(compare_row)
-        elif bucket == "missing_in_new":
-            result["summary"]["missing_in_new"] += 1
-            result["missing_in_new"].append(compare_row)
-        elif bucket == "new_jobs":
-            result["summary"]["new_jobs"] += 1
-            result["new_jobs"].append(compare_row)
-        if getattr(args, "digest", False):
-            digest_rows.append(compare_digest(compare_row))
-
-    if getattr(args, "digest", False):
-        for line in digest_rows:
-            sys.stdout.write(line + "\n")
-        return 0
-
-    print_json(result, terse=args.terse)
-    return 0
-
-
-def _exec_db(args: argparse.Namespace) -> int:
-    """Dispatch to ``schema``, ``stats``, or an arbitrary SQL SELECT statement."""
-    from ..util.query_data import print_json
-    from ..workspace.workspace import Workspace
-
-    workspace = Workspace.load()
-    db_args: list[str] = args.db_args or []
-
-    if not db_args:
-        sys.stderr.write("canary query db: expected 'schema', 'stats', or a SQL SELECT statement\n")
-        return 1
-
-    keyword = db_args[0].lower().strip()
-
-    if keyword == "schema":
-        print_json(workspace.db.get_schema(), terse=args.terse)
-        return 0
-
-    if keyword == "stats":
-        print_json(workspace.db.get_stats(), terse=args.terse)
-        return 0
-
-    # Arbitrary SELECT
-    sql = " ".join(db_args)
-    try:
-        out_sql = workspace.db.select(sql)
-    except ValueError:
-        sys.stderr.write("canary query db: only SELECT statements are permitted\n")
-        return 1
-    except sqlite3.Error as e:
-        sys.stderr.write(f"canary query db: SQL error: {e}\n")
-        return 1
-
-    print_json(out_sql, terse=args.terse)
-    return 0

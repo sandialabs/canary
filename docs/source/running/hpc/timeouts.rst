@@ -97,7 +97,7 @@ Which limit stopped the run
    * - Batch wall limit
      - Jobs that had not finished get the status ``BROKEN`` with a reason that starts
        ``Did not complete: the scheduler ended the allocation at its time limit``.
-       ``canary query job BATCH_ID measurements.batch.scheduler`` shows the scheduler's termination
+       ``canary query -j BATCH_ID measurements.batch.scheduler`` shows the scheduler's termination
        reason when it reports one.
    * - Queue timeout
      - The batch never starts, and its error reads ``Batch ID exceeded queue timeout
