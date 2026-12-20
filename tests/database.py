@@ -801,7 +801,7 @@ def test_specs_meta_answers_spec_queries_without_the_blob(
     db.put_specs(specs)
     ids = [s.id for s in specs]
     assert db.spec_files(ids[:2]) == {s.id: (s.file_root, s.file_path) for s in specs[:2]}
-    assert db.spec_exec_paths() == {str(s.exec_dir): (s.id, s.file) for s in specs}
+    assert db.spec_exec_paths() == {str(s.exec_dir): [(s.id, s.file)] for s in specs}
     assert db.spec_options() == {specs[1].id: ["dbg"]}
     assert db.spec_options([specs[0].id]) == {}
     assert db.spec_stdout(specs[2].id) == specs[2].stdout

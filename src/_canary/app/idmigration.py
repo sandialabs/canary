@@ -78,7 +78,8 @@ def plan(workspace: Workspace) -> Plan:
     for record in records:
         if record["kind"] == jobrecords.SPEC:
             specs[record["payload"]["id"]] = json_helper.loads(record["payload"]["data"])
-    place = _placer(workspace, records)
+    rules = [(rule["from"], rule["to"]) for rule in config.get("paths:remap") or []]
+    place = workspace.db.placer(workspace.root.parent, rules)
     _GlobalSpecCache.clear()
     new = {
         old: build_spec_id(spec.family, place(spec.file), **spec.id_parameters())
@@ -106,31 +107,6 @@ def plan(workspace: Workspace) -> Plan:
 def _records(workspace: Workspace):
     for path in journal.segments(workspace.journal_dir):
         yield from journal.read_segment(path).records
-
-
-def _placer(workspace: Workspace, records: list[dict[str, Any]]):
-    """Where a recorded file is in the workspace here: moved by a ``paths:remap`` rule, or
-    from under the longest root the workspace had when a session was created to under its
-    root now."""
-    here = workspace.root.parent
-    roots = {str(here)}
-    for record in records:
-        if record["kind"] == jobrecords.SESSION_CREATED and (root := record["payload"].get("root")):
-            roots.add(str(root))
-    by_length = sorted(roots, key=len, reverse=True)
-    rules = [(rule["from"], rule["to"]) for rule in config.get("paths:remap") or []]
-
-    def place(path: Path) -> Path:
-        text = str(path)
-        for old, to in rules:
-            if text == old or text.startswith(old.rstrip("/") + "/"):
-                return Path(to + text[len(old) :])
-        for root in by_length:
-            if text.startswith(root.rstrip("/") + "/"):
-                return here / text[len(root.rstrip("/")) + 1 :]
-        return path
-
-    return place
 
 
 def _histories(

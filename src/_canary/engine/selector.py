@@ -297,11 +297,18 @@ class RuntimeSelector:
         job_map: dict[str, "Job"] = {job.id: job for job in self.jobs}
         graph = make_job_graph(self.jobs)
         dependents = graph.dependents_by_id
+        # Each job masked here is excluded for the excluded job its masking began from.
+        cause: dict[str, "Job"] = {job.id: job for job in queue}
         while queue:
             excluded = queue.popleft()
             for child_id in dependents[excluded.id]:
                 child = job_map[child_id]
                 if not child.mask:
-                    child.mask = Mask.masked(reason="One or more dependencies do not have results")
+                    root = cause[child.id] = cause[excluded.id]
+                    reason = root.mask.reason or "excluded"
+                    child.mask = Mask.masked(
+                        reason=f"dependency {root.display_name()} excluded: {reason}"
+                    )
+                    self.masked.add(child.id)
                     queue.append(child)
         return

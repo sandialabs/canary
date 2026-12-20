@@ -16,13 +16,16 @@ Breaking changes:
   and the jobs that were one file on two hosts, which merge, with each one's runs and the
   run that will be the merged job's latest; `canary rm -s SESSION` sets a run aside first.
   `canary reindex --ids` then rewrites the journal with the new IDs, keeping the old one
-  beside it, and the old IDs still name the jobs in `-j`.
+  beside it, and the old IDs still name the jobs in `-j`.  Until then `canary run` refuses
+  a job file collected before under another ID from another path, naming both IDs and
+  files, where it collected it a third time.
 - **`-j JOB` names one job, and a pattern names many.**  An ID prefix, a name, or a job
   file that names more than one job is an error that lists them, in every command that
   takes `-j`: `canary status -j slurm` and `canary log -j rod` no longer pick (status: all,
   log: the first).  A glob pattern names every job whose ID, name or full name it matches:
   `canary status -j 'slurm-*'`, `canary log -j 'rod.*' | grep REGEX`.  A pattern that
-  matches nothing is an error, and the exit code is 1.
+  matches nothing is an error, and the exit code is 1.  The error lists each job the name
+  matches by ID and file, which tell apart two jobs of one name.
 - **`canary status --outcome NAME[,NAME...]` chooses the jobs to list, and the size of the
   run no longer does.**  The table lists the jobs that did not pass, in a run of any size,
   and `--json` the same jobs; `--outcome` takes the names the Status column shows: an
@@ -93,6 +96,11 @@ Other changes:
 - **A job's name comes before an ID prefix.**  `-j a` named the job whose ID began with
   `a`, when one did, rather than the job named `a` (one time in sixteen for a one-letter
   name).
+
+- **A job whose upstream a run excludes is listed as excluded**, as `dependency NAME
+  excluded: REASON`, NAME being the excluded job its exclusion began from (a job needing
+  more nodes than the pool has, say).  Such jobs were left out of both the exclusion table
+  and the results, so the counts did not add up.
 
 - **`canary query -j JOB` notes a job's earlier runs without counting removed ones**, and
   `canary run` names an excluded job's previous result `PASS` rather than

@@ -32,11 +32,14 @@ if __name__ == "__main__":
 
 
 #: Runs canary as one before the workspace anchor: a file outside a checkout is anchored at
-#: ``/``, so its ID hashes the path the workspace is mounted at.
+#: ``/``, so its ID hashes the path the workspace is mounted at, and nothing checks that a file
+#: was collected from another path.
 OLD_CANARY = """\
 import runpy, sys
 from _canary.core.jobspec import _GlobalSpecCache
+from _canary.engine import collection
 _GlobalSpecCache._dir_workspace_root = classmethod(lambda cls, d: None)
+collection.check_stored_exec_paths = lambda *args: None
 sys.argv[0] = "canary"
 runpy.run_module("canary", run_name="__main__")
 """
@@ -171,3 +174,27 @@ def test_no_jobs_to_move(tmp_path: Path):
     assert canary(tmp_path, "run", "-w", ".").returncode == 0
     run = canary(tmp_path, "reindex", "--ids")
     assert run.returncode == 0 and run.stdout.strip() == "Every job has its ID.", run.stderr
+
+
+def test_a_name_of_two_jobs_lists_each_by_id_and_file(two_mounts):
+    root = two_mounts["root"]
+    run = canary(root, "info", "-j", "build")
+    assert run.returncode == 1, run.stderr
+    builds = [id for id, (name, _) in jobs(root).items() if name == "build"]
+    assert "build: ambiguous, names 2 jobs: " in run.stderr, run.stderr
+    for id in builds:
+        assert f"{id[:7]} build (" in run.stderr, run.stderr
+    assert str(root / "Inputs" / "build.pyt") in run.stderr
+    assert str(root.parent.parent / "host" / "ASB" / "Inputs" / "build.pyt") in run.stderr
+
+
+def test_a_run_refuses_a_file_collected_from_another_path(two_mounts):
+    root = two_mounts["root"]
+    run = canary(root, "run", "--only", "all", "Inputs")
+    assert run.returncode != 0
+    assert "Test files already collected under other IDs, from another path" in run.stderr
+    assert "canary reindex --ids" in run.stderr, run.stderr
+    assert len(jobs(root)) == 4, "the refused run added no job"
+    assert canary(root, "reindex", "--ids").returncode == 0
+    run = canary(root, "run", "--only", "all", "Inputs")
+    assert run.returncode == 0, run.stderr

@@ -467,10 +467,37 @@ class WorkspaceDatabase:
         rows = self.connection.execute("SELECT spec_id, file_root, file_path FROM specs_meta")
         return [(id, Path(root), Path(path)) for id, root, path in rows if root and path]
 
-    def spec_exec_paths(self) -> dict[str, tuple[str, Path]]:
-        """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to its ID and source file."""
+    def spec_exec_paths(self) -> dict[str, list[tuple[str, Path]]]:
+        """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to the ID
+        and source file of each stored spec that has it."""
         rows = self.connection.execute("SELECT spec_id, exec_dir, source FROM specs_meta")
-        return {exec_dir: (id, Path(source)) for id, exec_dir, source in rows if exec_dir}
+        paths: dict[str, list[tuple[str, Path]]] = {}
+        for id, exec_dir, source in rows:
+            if exec_dir:
+                paths.setdefault(exec_dir, []).append((id, Path(source)))
+        return paths
+
+    def placer(self, here: Path, rules: list[tuple[str, str]]) -> Callable[[Path], Path]:
+        """Where a file recorded in the workspace is in it now, the workspace's directory
+        being *here*: moved by the first of *rules* (``paths:remap``'s ``(from, to)``) that
+        matches, or from under the longest root a session recorded for the workspace to
+        under *here*.  A file under none is where it was."""
+        self.catch_up()
+        roots = {str(here)}
+        roots.update(row[0] for row in self.connection.execute("SELECT root FROM sessions"))
+        by_length = sorted((root.rstrip("/") for root in roots if root), key=len, reverse=True)
+
+        def place(path: Path) -> Path:
+            text = str(path)
+            for old, to in rules:
+                if text == old or text.startswith(old.rstrip("/") + "/"):
+                    return Path(to + text[len(old) :])
+            for root in by_length:
+                if text.startswith(root + "/"):
+                    return here / text[len(root) + 1 :]
+            return path
+
+        return place
 
     def spec_options(self, spec_ids: list[str] | None = None) -> dict[str, list[str]]:
         """The ``-o`` options of each stored spec that has any, by ID (of *spec_ids*, or all)."""
@@ -498,19 +525,15 @@ class WorkspaceDatabase:
         """
         self.catch_up()
         rows = self.connection.execute(
-            "SELECT DISTINCT spec_id, spec_fullname FROM job_results "
-            "WHERE spec_name = ? OR spec_fullname = ?",
+            "SELECT spec_id, MIN(spec_fullname), MIN(file_root), MIN(file_path) "
+            "FROM job_results WHERE spec_name = ? OR spec_fullname = ? GROUP BY spec_id",
             (name, name),
         ).fetchall()
         if exact := [row for row in rows if row[1] == name]:
             rows = exact  # a full name is a job's own
-        if len({row[0] for row in rows}) > 1:
-            names = sorted({row[1] for row in rows})
-            listed = ", ".join(names[:5]) + (", ..." if len(names) > 5 else "")
-            raise ValueError(
-                f"{name}: ambiguous, names {len(names)} jobs ({listed}); name one by its ID, "
-                f"or all with a pattern ('{name}*')"
-            )
+        if len(rows) > 1:
+            jobs = [(id, fullname, Path(root) / path) for id, fullname, root, path in rows]
+            raise ValueError(jobspec.ambiguous(name, sorted(jobs, key=lambda j: (j[1], j[0]))))
         return rows[0][0] if rows else None
 
     def match_job_ids(self, pattern: str) -> list[str]:

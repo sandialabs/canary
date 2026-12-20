@@ -829,6 +829,18 @@ def build_spec_id(*args: Any, **kwargs: Any) -> str:
     return hasher.hexdigest()
 
 
+def ambiguous(name: str, jobs: list[tuple[str, str, Any]]) -> str:
+    """The error for a *name* that names more than one of *jobs* (``(id, name, file)``):
+    each is listed by ID and file, which tell apart jobs of one name."""
+    shown = [f"{short_id(id)} {job} ({file})" for id, job, file in jobs[:5]]
+    if len(jobs) > 5:
+        shown.append("...")
+    return (
+        f"{name.strip()}: ambiguous, names {len(jobs)} jobs: {', '.join(shown)}; name one by "
+        f"its ID, or all with a pattern ('{name.strip()}*')"
+    )
+
+
 def short_id(id: str) -> str:
     """*id* as shown: its first 7 characters or, for an id ``<name>-<sha256>`` (a batch's),
     the name and the first 7 characters of the hash (``slurm-3f2a91c``)."""

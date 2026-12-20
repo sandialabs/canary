@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING
 from typing import Callable
 from typing import Literal
 
+from .. import config
 from ..core.jobspec import Mask
+from ..core.jobspec import short_id
 from ..generation.collect import Collector
 from ..generation.generate import Generator
 from ..util import logging
@@ -64,7 +66,7 @@ def collect_specs(
         stored_files=db.spec_files,
     )
     resolved = generator.run()
-    check_stored_exec_paths(resolved, db)
+    check_stored_exec_paths(resolved, db, root)
     if generator.borrowed:
         # A borrowed upstream with no result has nothing to supply, so it runs too.
         never_run = {
@@ -86,21 +88,47 @@ def collect_specs(
     return resolved
 
 
-def check_stored_exec_paths(specs: list["JobSpec"], db: "WorkspaceDatabase") -> None:
+def check_stored_exec_paths(
+    specs: list["JobSpec"], db: "WorkspaceDatabase", workspace: Path | str
+) -> None:
     """Fail if a spec would run in the directory of a different stored spec.
 
     The generator only compares the specs it generated; a job collected earlier through
     another root can hold the same default directory (``A/spam.pyt`` named from ``A``
     and ``A/B/C/spam.pyt`` named from ``A/B/C``).  Stored specs regenerated here, or
     whose file is gone, do not count.
+
+    A stored spec whose file is the spec's own, recorded at another path (*workspace*, the
+    ``.canary`` directory, mounted elsewhere by a canary whose IDs depended on it), is the
+    same job under another ID: collecting it would leave its name naming both.
     """
     ids = {spec.id for spec in specs}
     stored = db.spec_exec_paths()
+    rules = [(rule["from"], rule["to"]) for rule in config.get("paths:remap") or []]
+    place = db.placer(Path(workspace).parent, rules)
     clashes: list[tuple["JobSpec", Path]] = []
+    others: list[tuple["JobSpec", str, Path]] = []
     for spec in specs:
-        hit = stored.get(str(spec.exec_dir))
-        if hit is not None and hit[0] not in ids and hit[1].exists():
-            clashes.append((spec, hit[1]))
+        for id, source in stored.get(str(spec.exec_dir), []):
+            if id in ids:
+                continue
+            if place(source) == Path(spec.file) or _same_file(source, Path(spec.file)):
+                others.append((spec, id, source))
+            elif source.exists():
+                clashes.append((spec, source))
+    if others:
+        logger.error("Test files already collected under other IDs, from another path")
+        for spec, id, source in others:
+            logger.log(
+                logging.EMIT,
+                f"  - {spec.display_name()} ({short_id(spec.id)}): {spec.file}\n"
+                f"    was {short_id(id)}: {source}",
+                extra={"prefix": ""},
+            )
+        raise ValueError(
+            "the workspace's job IDs depended on where it was mounted; give them one ID with "
+            "`canary reindex --ids` (see --dry-run first), then run again"
+        )
     if not clashes:
         return
     logger.error("Test exec paths already used by previously collected tests")
@@ -109,6 +137,13 @@ def check_stored_exec_paths(specs: list["JobSpec"], db: "WorkspaceDatabase") -> 
         logger.log(logging.EMIT, f"  - {spec.display_name()}: {spec.file}", extra={"prefix": ""})
         logger.log(logging.EMIT, f"  - {other}", extra={"prefix": ""})
     raise ValueError("Duplicate test exec paths in test suite")
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return a.samefile(b)
+    except OSError:
+        return False
 
 
 #: The start of a stale spec's mask reason.

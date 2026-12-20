@@ -206,7 +206,8 @@ never fit in the pool, and prints the reason:
 
    Cannot accommodate request requiring 1 node(s) from resource pool with 1 node(s)
 
-The job asks for more of some resource than any node has. Lower its
+The job asks for more of some resource than any node has; the jobs that
+depend on it are left out too, as ``dependency NAME excluded: REASON``. Lower its
 parameters, or enlarge the pool with ``-r`` (for example ``canary -r cpus=32
 run .``).
 

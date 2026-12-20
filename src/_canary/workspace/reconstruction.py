@@ -203,11 +203,11 @@ def only_match(root: str, items: list[T], spec_of: Callable[[T], "JobSpec"], mis
         if len(found) == 1:
             return found[0]
         if found:
-            names = sorted(spec_of(item).display_name() for item in found)
-            listed = ", ".join(names[:5]) + (", ..." if len(names) > 5 else "")
+            specs = sorted(
+                (spec_of(item) for item in found), key=lambda s: (s.display_name(), s.id)
+            )
             raise ValueError(
-                f"{root}: ambiguous, names {len(found)} jobs ({listed}); name one by its ID, "
-                f"or all with a pattern ('{name}*')"
+                jobspec.ambiguous(root, [(s.id, s.display_name(), s.file) for s in specs])
             )
     raise ValueError(f"{root}: {missing}")
 
