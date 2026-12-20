@@ -182,6 +182,27 @@ def test_annotate_a_run_whose_lock_is_gone_submitted_on_a_half_microsecond(tmp_p
     assert row["records"][-1]["record"] == {"text": "lock lost"}
 
 
+@pytest.mark.parametrize("submitted", [1797721401.3417885, 1797724303.9848815])
+def test_a_job_read_from_the_index_names_its_run(tmp_path, submitted):
+    """A job loaded from the index gives back its run's attempt.  Its submission time was
+    printed from the REAL, and on a half microsecond rounded the other way: a status set on
+    the loaded job then went to an older run, behind the one it replaced."""
+    from _canary.core.job import attempt_of
+    from _canary.util.filesystem import working_dir
+    from _canary.workspace.workspace import Workspace
+
+    (tmp_path / "case.pyt").write_text(PASS)
+    canary(tmp_path, "run", ".")
+    (job,) = query_jobs(tmp_path)
+    resubmit(tmp_path, job["id"], submitted)
+    with working_dir(tmp_path):
+        workspace = Workspace.load()
+        (loaded,) = workspace.load_jobs()
+        indexed = workspace.db.run_attempt(job["id"], job["session"])
+    assert indexed == attempt_of(submitted)
+    assert attempt_of(loaded.timekeeper._submitted) == indexed
+
+
 def test_annotate_outside_a_job_needs_job(tmp_path, monkeypatch):
     monkeypatch.delenv("CANARY_LOCKFILE", raising=False)
     cp = canary(tmp_path, "annotate", "-r", "note", "text=hi")

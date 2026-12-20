@@ -105,8 +105,10 @@ _DERIVED_DDL = (
 _DERIVED_TABLES = ("spec_deps", "selections")
 
 #: The rows of ``results``, by the same column names, from the index.  Times are printed to
-#: the microsecond: some SQLite builds render a REAL in JSON with 15 digits, which changes
-#: the attempt (``attempt_of``) of a job read back.
+#: the microsecond: some SQLite builds render a REAL in JSON with 15 digits.  A submission
+#: time that is its run's attempt (``attempt_of``) is printed from the attempt, in integers,
+#: so that ``attempt_of`` of the job read back is that attempt: printed from the REAL, a time
+#: on a half microsecond can round the other way.
 RESULTS_SELECT = """SELECT
   l.spec_id AS spec_id,
   json_extract(r.payload, '$.name') AS spec_name,
@@ -121,7 +123,10 @@ RESULTS_SELECT = """SELECT
   COALESCE(l.reason, '') AS status_reason,
   l.exit_code AS status_code,
   json_object(
-    '_submitted', json(printf('%.6f', COALESCE(l.submitted, -1.0))),
+    '_submitted', json(CASE
+      WHEN l.attempt > 0 AND abs(l.submitted * 1000000.0 - l.attempt) < 1.0
+      THEN printf('%d.%06d', l.attempt / 1000000, l.attempt % 1000000)
+      ELSE printf('%.6f', COALESCE(l.submitted, -1.0)) END),
     '_staged', json(printf('%.6f', COALESCE(l.staged, -1.0))),
     '_started', json(printf('%.6f', COALESCE(l.started, -1.0))),
     '_stopped', json(printf('%.6f', COALESCE(l.stopped, -1.0))),

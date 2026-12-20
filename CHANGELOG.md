@@ -53,6 +53,11 @@ Other changes:
   `canary reindex`.  The run's recorded attempt is used now.  An annotation already lost
   this way is still in the journal, under the wrong attempt, and is not shown.
 
+- **A job read back from the index names its own run.**  Its submission time was printed
+  from the stored REAL, and a time on a half microsecond rounded to a different attempt,
+  so a status or result written through the loaded job went to an older run and lost to
+  the one it should have replaced.  The time is now printed from the run's attempt.
+
 ## 26.12.17: canary install-skills, multi-node resource IDs, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
 
 Breaking changes:
