@@ -13,6 +13,8 @@ import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Callable
+from typing import TypeVar
 
 from ..core import jobspec
 from ..core.execspace import ExecutionSpace
@@ -25,6 +27,9 @@ if TYPE_CHECKING:
     from ..persistence.database import WorkspaceDatabase
 
 logger = logging.get_logger(__name__)
+
+
+T = TypeVar("T")
 
 
 class JobReconstructor:
@@ -117,19 +122,12 @@ class JobReconstructor:
             elif job := self._job_from_journal(id):
                 return job
             raise ValueError(f"{id}: no matching test job found in {self.root}")
-        named: list[Job] = []
-        candidates: list[Job] = []
+        if (id := self.db.spec_id_for_name(root.strip())) is not None:
+            return self.find_job(id)
         jobs = self.load_jobs()
-        for job in jobs:
-            if job.spec.matches(root):
-                return job
-            elif job.spec.matches(root, fuzzy=True):
-                # A job named *root* beats one whose family or file it matches: the
-                # children of ``rod`` (``rod.N=1``, ...) are of family ``rod`` too.
-                (named if job.spec.name == root.strip() else candidates).append(job)
-        if named or candidates:
-            return (named or candidates)[0]
-        raise ValueError(f"{root}: no matching test job found in {self.root}")
+        return only_match(
+            root, jobs, lambda job: job.spec, f"no matching test job found in {self.root}"
+        )
 
     def _job_from_journal(self, id: str) -> Job | None:
         """The latest run of *id*, a job canary made (a batch) that was never collected."""
@@ -159,10 +157,7 @@ class JobReconstructor:
             except IndexError as exc:
                 raise ValueError(f"{id}: no matching spec found in {self.root}") from exc
         specs = self.db.load_specs()
-        for spec in specs:
-            if spec.matches(root):
-                return spec
-        raise ValueError(f"{root}: no matching spec found in {self.root}")
+        return only_match(root, specs, lambda spec: spec, f"no matching spec found in {self.root}")
 
     def find_specids(self, ids: list[str]) -> list[str | None]:
         """Resolve partial IDs or names to full spec IDs.
@@ -191,6 +186,31 @@ class JobReconstructor:
             else:
                 found.append(None)
         return found
+
+
+def only_match(root: str, items: list[T], spec_of: Callable[[T], "JobSpec"], missing: str) -> T:
+    """The one of *items* whose spec *root* names: the spec *root* matches (its id, name or
+    file), else the one named *root*, else the one whose family or file it matches.
+
+    Raises:
+        ValueError: If none matches, or more than one at the first of those that any do: a
+            name or file that is not unique names no job (``-j 'rod.*'`` names them all).
+    """
+    name = root.strip()
+    exact = [item for item in items if spec_of(item).matches(root)]
+    named = [item for item in items if spec_of(item).name == name]
+    fuzzy = [item for item in items if spec_of(item).matches(root, fuzzy=True)]
+    for found in (exact, named, fuzzy):
+        if len(found) == 1:
+            return found[0]
+        if found:
+            names = sorted(spec_of(item).display_name() for item in found)
+            listed = ", ".join(names[:5]) + (", ..." if len(names) > 5 else "")
+            raise ValueError(
+                f"{root}: ambiguous, names {len(found)} jobs ({listed}); name one by its ID, "
+                f"or all with a pattern ('{name}*')"
+            )
+    raise ValueError(f"{root}: {missing}")
 
 
 def job_from_result(

@@ -143,7 +143,7 @@ class Status(CanarySubcommand):
 
         add_scope_arguments(
             parser,
-            job_help="Show the status of JOB (an ID prefix, every job it begins, or a name); "
+            job_help="Show the status of JOB (an ID prefix, a name, or a glob pattern); "
             "repeatable; - reads IDs from stdin, one per line",
             session_help="Show the status of the jobs in SESSION instead of each job's latest "
             '(a name, a unique prefix, or "latest"); with -j, of their runs there',
@@ -171,15 +171,23 @@ class Status(CanarySubcommand):
         from ..app.scope import resolve_session
         from .scope import scope_from_namespace
 
-        scope = scope_from_namespace(args, command="status")
+        try:
+            scope = scope_from_namespace(args, command="status")
+        except ValueError as e:
+            logger.error(str(e))
+            return 2
         workspace = Workspace.load()
         db = workspace.db
         if isinstance(scope, (JobScope, SessionScope)):
-            if isinstance(scope, JobScope):
-                found = job_rows(workspace, list(scope.jobs), scope.session)
-            else:
-                session = resolve_session(workspace, scope.session)
-                found = {row["id"]: row for row in db.get_results_for_session(session)}
+            try:
+                if isinstance(scope, JobScope):
+                    found = job_rows(workspace, list(scope.jobs), scope.session)
+                else:
+                    session = resolve_session(workspace, scope.session)
+                    found = {row["id"]: row for row in db.get_results_for_session(session)}
+            except (LookupError, ValueError, FileNotFoundError) as e:
+                logger.error(str(e.args[0] if e.args else e))
+                return 1
             if getattr(args, "output_json", False):
                 self.print_json(attach_options(db, found), args)
                 return 0
@@ -311,9 +319,7 @@ class Status(CanarySubcommand):
 def job_rows(
     workspace: "Workspace", ids: list[str], session: str | None
 ) -> dict[str, dict[str, Any]]:
-    """The latest result of each job *ids* names, or with *session* its result there.  An ID
-    prefix names every job it begins (``canary status -j slurm``: every Slurm batch), and
-    otherwise a name names one job.
+    """The latest result of each job *ids* names, or with *session* its result there.
 
     Raises:
         ValueError: If an item names no job, or a job has no result (in *session*).
@@ -325,16 +331,15 @@ def job_rows(
     only = resolve_session(workspace, session) if session is not None else None
     found: dict[str, dict[str, Any]] = {}
     for arg in ids:
-        spec_ids = sorted({row["id"] for row in db.get_result_history(arg)})
-        for spec_id in spec_ids or [resolve_job_id(workspace, arg)]:
-            if only is None:
-                row = db.get_results(ids=[spec_id]).get(spec_id)
-            else:
-                row = db.get_result(spec_id, only)
-            if row is None:
-                where = "" if only is None else f" in session {only}"
-                raise ValueError(f"job {short_id(spec_id)} has no result{where}")
-            found[spec_id] = row
+        spec_id = resolve_job_id(workspace, arg)
+        if only is None:
+            row = db.get_results(ids=[spec_id]).get(spec_id)
+        else:
+            row = db.get_result(spec_id, only)
+        if row is None:
+            where = "" if only is None else f" in session {only}"
+            raise ValueError(f"job {short_id(spec_id)} has no result{where}")
+        found[spec_id] = row
     return found
 
 

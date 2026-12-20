@@ -41,3 +41,26 @@ def resolve_session(workspace: Workspace, session: str) -> str:
         FileNotFoundError: For ``latest`` when no session has finished.
     """
     return resolve_session_dir(workspace, session).name
+
+
+#: The characters that make a ``-j`` item a pattern of job ids and names.
+GLOB_CHARS = frozenset("*?[")
+
+
+def expand_job_patterns(workspace: Workspace, jobs: list[str]) -> list[str]:
+    """*jobs* with each glob pattern (an item holding ``*``, ``?`` or ``[``) replaced by the
+    ids of the jobs whose id, name or full name it matches, each once.  Any other item is
+    kept: it names one job.
+
+    Raises:
+        ValueError: If a pattern matches no job.
+    """
+    expanded: list[str] = []
+    for job in jobs:
+        if not GLOB_CHARS.intersection(job):
+            expanded.append(job)
+            continue
+        if not (ids := workspace.db.match_job_ids(job)):
+            raise ValueError(f"no job matches {job!r}")
+        expanded.extend(i for i in ids if i not in expanded)
+    return expanded

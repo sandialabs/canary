@@ -12,6 +12,12 @@ Breaking changes:
   its directory, its record, its result, the run to annotate or replay the hook on); `-s`
   alone is the session.  The bare `canary log
   JOB` (and `location JOB`, `status JOB`) still works, with a warning naming `-j`.
+- **`-j JOB` names one job, and a pattern names many.**  An ID prefix, a name, or a job
+  file that names more than one job is an error that lists them, in every command that
+  takes `-j`: `canary status -j slurm` and `canary log -j rod` no longer pick (status: all,
+  log: the first).  A glob pattern names every job whose ID, name or full name it matches:
+  `canary status -j 'slurm-*'`, `canary log -j 'rod.*' | grep REGEX`.  A pattern that
+  matches nothing is an error, and the exit code is 1.
 - **`canary log` does one thing per scope.**  With no scope it is the operation history
   (`--tail N`: the last N).  `-j JOB` is the job's output (`-e` its stderr, `--tail N` its
   last N lines); its runs are `canary info -j JOB`.  `-s SESSION` is
@@ -36,8 +42,8 @@ Breaking changes:
   job says to use `-j JOB --source`).
 - **`canary status` shows the status of jobs, and nothing else.**  `-s SESSION` lists that
   session's results instead of each job's latest.  `-j JOB` is the job's latest result
-  (`-j JOB -s SESSION` its result there), in the same table; an ID prefix names every job
-  it begins, so `canary status -j slurm` is every Slurm batch's latest run.  `canary
+  (`-j JOB -s SESSION` its result there), in the same table; `canary status -j 'slurm-*'`
+  is every Slurm batch's latest run.  `canary
   status JOB` was every run of the job, with a batch's jobs under it: that is now `canary
   info -j JOB`.  `--meta` is gone, with no replacement option: a session's batches, with
   the jobs each ran, are `canary info -s SESSION`.

@@ -21,17 +21,16 @@ Each batch is a job of the session you started.  Its id is the backend's name fo
 the sha256 of its jobs' sorted ids, so the same jobs batched again give the same id, and
 it is shown as the backend's name and the first seven characters of that hash
 (``slurm-3f2a91c``).  ``canary status`` and the summary list the jobs a batch ran, not the
-batch; name the batch, or its backend, to see it:
+batch; ``canary info -s SESSION`` shows each batch of a session with the jobs it ran:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary hpc run --backend shell --batch-spec count=2 ./basic", "cwd": "examples"}, {"args": "canary status -j local", "cwd": "examples"}]
+   :script: [{"args": "canary hpc run --backend shell --batch-spec count=2 ./basic", "cwd": "examples"}, {"args": "canary info -s latest", "cwd": "examples"}]
 
-``canary status -j BACKEND`` lists every batch of that backend in the workspace, each run of
-it with the jobs that run started beneath it.  The ``shell`` backend's name is ``local``.
-Name one batch (``canary status -j local-3f2a91c``) to see only its runs.  To see the
-batches of one session, with the jobs each ran beneath it, use ``canary info -s SESSION``
-(``latest`` names the most recent session).
+``latest`` names the most recent session.  A batch's ID begins with its backend's name
+(the ``shell`` backend's is ``local``), so ``canary status -j 'local-*'`` is the latest run of
+every batch of that backend in the workspace.  ``canary info -j local-3f2a91c`` shows each run
+of one batch, with the jobs that run started beneath it.
 
 Examining one batch
 -------------------

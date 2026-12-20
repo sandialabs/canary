@@ -62,7 +62,7 @@ Piped, the output is the file's bytes: no header, no pager.  A job's runs: canar
 
         add_scope_arguments(
             parser,
-            job_help="Show JOB's output (an ID prefix or a name); repeatable; - reads IDs from "
+            job_help="Show JOB's output (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs from "
             "stdin, one per line",
             session_help="With -j, show the jobs' output from SESSION's run; alone, show what "
             'canary logged for SESSION (a name, a unique prefix, or "latest")',

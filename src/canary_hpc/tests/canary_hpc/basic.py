@@ -702,6 +702,8 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
 
         status = CanaryCommand("status")
         cp = status("-j", "local", capture_output=True, text=True)
+        assert cp.returncode == 1 and "ambiguous" in cp.stderr  # a prefix names one job
+        cp = status("-j", "local-*", capture_output=True, text=True)
         assert_success(cp)
         names = {f"test_{i}" for i in range(4)}
         for lock in locks:
@@ -753,13 +755,13 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         for lock in locks:
             assert lock["spec"]["id"][:13] in cp.stdout, cp.stdout
 
-        # The same jobs make the same batches, so each batch has two runs; status -j BACKEND
+        # The same jobs make the same batches, so each batch has two runs; status -j 'BACKEND-*'
         # lists each batch's later one.
         # Without the first run's timings, so they are batched as the first run batched them.
         shutil.rmtree(".canary/var/cache/jobs", ignore_errors=True)
         first = {Path(d).parent.name for d in batch_dirs()}
         assert_success(hpc("run", "--only=all", "--batch-spec=count=2", "--scheduler=shell", "."))
-        cp = status("-j", "local", "--json", capture_output=True, text=True)
+        cp = status("-j", "local-*", "--json", capture_output=True, text=True)
         assert_success(cp)
         entries = json.loads(cp.stdout)
         assert sorted(entry["id"] for entry in entries) == sorted(

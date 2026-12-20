@@ -64,7 +64,7 @@ class Info(CanarySubcommand):
 
         add_scope_arguments(
             parser,
-            job_help="Show JOB (an ID prefix or a name) and its runs; repeatable; - reads IDs "
+            job_help="Show JOB (an ID prefix, a name, or a glob pattern) and its runs; repeatable; - reads IDs "
             "from stdin, one per line",
             session_help="With -j, the jobs' runs in SESSION only; alone, SESSION and the tree "
             'of its jobs (a name, a unique prefix, or "latest")',

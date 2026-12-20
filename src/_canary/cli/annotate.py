@@ -80,7 +80,7 @@ string.  A measurement added to a finished run also gets a `measurement` record.
 
         add_scope_arguments(
             parser,
-            job_help="Annotate JOB's finished run (an ID prefix or a name); repeatable; - reads "
+            job_help="Annotate JOB's finished run (an ID prefix, a name, or a glob pattern); repeatable; - reads "
             "IDs from stdin, one per line",
             session_help="With -j, annotate the jobs' runs in SESSION (a name, a unique prefix, "
             'or "latest") [default: each job\'s latest run]',

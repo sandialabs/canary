@@ -44,7 +44,7 @@ examples:
 
         add_scope_arguments(
             parser,
-            job_help="Locate JOB's files (an ID prefix or a name); repeatable; - reads IDs from "
+            job_help="Locate JOB's files (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs from "
             "stdin, one per line",
             session_help="With -j, locate the jobs' files in SESSION's run; alone, print the "
             'directory of SESSION (a name, a unique prefix, or "latest")',

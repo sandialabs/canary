@@ -17,6 +17,7 @@ from _canary.app.scope import SessionScope
 from _canary.cli.argparsing import Parser
 from _canary.cli.scope import add_scope_arguments
 from _canary.cli.scope import scope_from_namespace
+from _canary.stop import StopExecution
 
 
 def parser(positional: bool = True) -> Parser:
@@ -54,7 +55,7 @@ def test_dash_reads_job_ids_from_stdin_one_per_line(monkeypatch):
 
 def test_dash_with_nothing_on_stdin_is_an_error(monkeypatch):
     monkeypatch.setattr(sys, "stdin", io.StringIO("\n"))
-    with pytest.raises(ValueError, match="no job IDs on stdin"):
+    with pytest.raises(StopExecution, match="no job IDs on stdin"):
         scope("-j", "-")
 
 
@@ -309,3 +310,38 @@ def test_a_job_that_did_not_run_in_the_session_is_an_error(workspace):
 def test_info_with_a_tag_and_a_scope_is_a_usage_error(workspace):
     run = canary(workspace, "info", "-t", "x", "-s", "latest")
     assert run.returncode == 2 and "-t TAG" in run.stderr
+
+
+# -j names one job; a pattern names many
+
+
+def test_a_pattern_names_every_job_it_matches(workspace):
+    rows = json.loads(canary(workspace, "status", "--json", "-rA", "--full-ids").stdout)
+    ids = {row["name"]: row["id"] for row in rows}
+    run = canary(workspace, "query", "-j", "*", "status.outcome", "--terse")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == {ids["bad"]: "FAILED", ids["good"]: "SUCCESS"}
+    run = canary(workspace, "status", "-j", "b*", "--json")
+    assert [row["name"] for row in json.loads(run.stdout)] == ["bad"]
+    # a pattern of ids, as of names
+    run = canary(workspace, "status", "-j", ids["good"][:3] + "*", "--json")
+    assert "good" in [row["name"] for row in json.loads(run.stdout)]
+
+
+@pytest.mark.parametrize("command", ["status", "log", "query", "info", "location"])
+def test_a_pattern_that_matches_nothing_is_an_error(workspace, command):
+    run = canary(workspace, command, "-j", "nonesuch*")
+    assert run.returncode == 1 and "no job matches 'nonesuch*'" in run.stderr, run.stderr
+
+
+def test_a_name_two_jobs_share_names_neither(tmp_path):
+    for d in ("one", "two"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "same.pyt").write_text(PASS)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    for command in ("status", "log", "query", "info", "location"):
+        run = canary(tmp_path, command, "-j", "same")
+        assert run.returncode == 1, (command, run.stderr)
+        assert "ambiguous, names 2 jobs" in run.stderr, (command, run.stderr)
+    run = canary(tmp_path, "query", "-j", "same*", "status.outcome")
+    assert run.returncode == 0 and sorted(json.loads(run.stdout).values()) == ["SUCCESS"] * 2

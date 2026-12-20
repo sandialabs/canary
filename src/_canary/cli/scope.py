@@ -24,8 +24,8 @@ LEGACY_DEST = "scope_positional"
 def add_scope_arguments(
     parser: "Parser",
     *,
-    job_help: str = "Act on JOB (an ID prefix or a name); repeatable; - reads IDs from stdin, "
-    "one per line",
+    job_help: str = "Act on JOB (an ID prefix, a name, or a glob pattern); repeatable; "
+    "- reads IDs from stdin, one per line",
     session_help: str = "With -j, the jobs' runs in SESSION; alone, act on SESSION (a name, "
     'a unique prefix, or "latest")',
     positional: bool = True,
@@ -48,15 +48,20 @@ def add_scope_arguments(
 def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
     """The :data:`~_canary.app.scope.Scope` that *args* name for ``canary COMMAND``.
 
-    ``-j -`` is replaced by the IDs on stdin, one per line (blank lines skipped).  A bare
+    ``-j -`` is replaced by the IDs on stdin, one per line (blank lines skipped), and a
+    glob pattern (``-j 'rod.*'``) by the ids of the jobs it matches.  Any other item names
+    one job: an ID prefix, a name or a file that is not unique is an error.  A bare
     positional job is taken as ``-j`` with one warning naming the replacement.  ``-s`` with
     jobs is the session of their runs.
 
     Raises:
-        ValueError: ``-j -`` with nothing on stdin.
+        StopExecution: ``-j -`` with nothing on stdin (exit code 2), or a pattern that
+            matches no job (exit code 1).
     """
+    from ..app.scope import GLOB_CHARS
     from ..app.scope import JobScope
     from ..app.scope import SessionScope
+    from ..app.scope import expand_job_patterns
 
     jobs: list[str] = list(getattr(args, "scope_jobs", None) or [])
     legacy: list[str] = list(getattr(args, LEGACY_DEST, None) or [])
@@ -67,8 +72,20 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
         jobs.extend(legacy)
     if not jobs:
         return None if session is None else SessionScope(session)
+    from ..stop import StopExecution
+
     if "-" in jobs:
-        jobs = expand_stdin(jobs, command)
+        try:
+            jobs = expand_stdin(jobs, command)
+        except ValueError as e:
+            raise StopExecution(str(e), 2) from None
+    if any(GLOB_CHARS.intersection(job) for job in jobs):
+        from ..workspace.workspace import Workspace
+
+        try:
+            jobs = expand_job_patterns(Workspace.load(), jobs)
+        except ValueError as e:
+            raise StopExecution(f"canary {command} -j: {e}", 1) from None
     return JobScope(tuple(jobs), session)
 
 

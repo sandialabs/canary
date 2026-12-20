@@ -343,7 +343,9 @@ class WorkspaceDatabase:
             self.catch_up()
             rows = self.connection.execute(sql, args).fetchall()
         if len(rows) > 1:
-            raise ValueError(f"Ambiguous spec ID {id!r}")
+            raise ValueError(
+                f"{id}: ambiguous ID prefix; give more of it, or all with a pattern ('{id}*')"
+            )
         return rows[0][0] if rows else None
 
     def has_spec(self, id: str) -> bool:
@@ -382,7 +384,9 @@ class WorkspaceDatabase:
             if row is None:
                 raise ValueError(f"No match for spec ID {id!r}")
             if cur.fetchone():
-                raise ValueError(f"Ambiguous spec ID {id!r}")
+                raise ValueError(
+                    f"{id}: ambiguous ID prefix; give more of it, or all with a pattern ('{id}*')"
+                )
             ids[i] = row[0]
 
     def load_specs(
@@ -477,14 +481,39 @@ class WorkspaceDatabase:
         return None if row is None else row[0]
 
     def spec_id_for_name(self, name: str) -> str | None:
-        """The id of the job last run under the name or full name *name*, if any."""
+        """The id of the one job run under the name or full name *name*, if any.
+
+        Raises:
+            ValueError: If jobs of more than one id ran under *name*.
+        """
         self.catch_up()
-        row = self.connection.execute(
-            "SELECT spec_id FROM job_results WHERE spec_name = ? OR spec_fullname = ? "
-            "ORDER BY attempt DESC LIMIT 1",
+        rows = self.connection.execute(
+            "SELECT DISTINCT spec_id, spec_fullname FROM job_results "
+            "WHERE spec_name = ? OR spec_fullname = ?",
             (name, name),
-        ).fetchone()
-        return None if row is None else row[0]
+        ).fetchall()
+        if exact := [row for row in rows if row[1] == name]:
+            rows = exact  # a full name is a job's own
+        if len({row[0] for row in rows}) > 1:
+            names = sorted({row[1] for row in rows})
+            listed = ", ".join(names[:5]) + (", ..." if len(names) > 5 else "")
+            raise ValueError(
+                f"{name}: ambiguous, names {len(names)} jobs ({listed}); name one by its ID, "
+                f"or all with a pattern ('{name}*')"
+            )
+        return rows[0][0] if rows else None
+
+    def match_job_ids(self, pattern: str) -> list[str]:
+        """The ids of the jobs with a result whose id, name or full name matches the glob
+        *pattern* (``*``, ``?``, ``[...]``, case-sensitive), ordered by full name."""
+        self.catch_up()
+        rows = self.connection.execute(
+            "SELECT spec_id, MIN(spec_fullname) FROM job_results "
+            "WHERE spec_id GLOB ?1 OR spec_name GLOB ?1 OR spec_fullname GLOB ?1 "
+            "GROUP BY spec_id ORDER BY 2, 1",
+            (pattern,),
+        ).fetchall()
+        return [row[0] for row in rows]
 
     def load_specs_by_tagname(self, tag: str) -> list["JobSpec"]:
         """Load specs that belong to the named selection *tag*.

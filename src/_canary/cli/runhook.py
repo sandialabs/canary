@@ -57,7 +57,7 @@ class RunHook(CanarySubcommand):
 
         add_scope_arguments(
             finish,
-            job_help="Replay the hook on JOB (an ID prefix or a name); repeatable; - reads IDs "
+            job_help="Replay the hook on JOB (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs "
             "from stdin, one per line",
             session_help="Replay it on the runs in SESSION (a name, a unique prefix, or "
             '"latest") [default: latest]',

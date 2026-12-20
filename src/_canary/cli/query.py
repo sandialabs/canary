@@ -70,7 +70,7 @@ class Query(CanarySubcommand):
 
         add_scope_arguments(
             parser,
-            job_help="Print JOB's record (an ID prefix or a name); repeatable; - reads IDs "
+            job_help="Print JOB's record (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs "
             "from stdin, one per line",
             session_help="With -j, the jobs' records from SESSION's run; alone, SESSION's record "
             '(a name, a unique prefix, or "latest")',

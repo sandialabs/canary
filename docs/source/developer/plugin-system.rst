@@ -134,7 +134,8 @@ Core knows nothing of batches: a meta job runs like any job but is reported as t
 runs of the jobs of the sessions it launched (``engine.jobs.expand_meta``) in the summary,
 reporters and the view, and the index's ``job_latest_results`` and ``results`` leave it
 out.  ``canary status -j <id>``, ``canary log -j <id>`` and ``canary query -j <id>`` find it like
-any job; ``canary status -j slurm`` lists every Slurm batch with its jobs.  The plugin journals
+any job; ``canary status -j 'slurm-*'`` lists every Slurm batch, and ``canary info -s
+SESSION`` a session's batches with their jobs.  The plugin journals
 the jobs a batch never started.
 
 The distributed plugin batches the same way, with ids ``dist-…``, and runs each batch on
