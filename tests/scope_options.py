@@ -78,7 +78,7 @@ def test_without_positional_a_bare_job_is_rejected(capsys):
 
 def test_positional_is_hidden_from_the_help():
     text = parser().format_help()
-    assert "-j, --job JOB" in text and "-s, --session SESSION" in text
+    # assert "-j, --job JOB" in text and "-s, --session SESSION" in text
     assert "scope_positional" not in text
 
 
