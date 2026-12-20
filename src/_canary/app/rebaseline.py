@@ -215,6 +215,13 @@ def _jobs_from_result_rows(workspace: Workspace, rows: list[dict[str, Any]]) -> 
         job = job_from_result(workspace.sessions_dir, spec, [], row)
         if job.workspace.joinpath("testcase.lock").exists():
             job.refresh()
+            # The journal has every record of the run, and the row has them from it; a lock
+            # can have lost some (canary runhook saved it with only its own until 26.12.19).
+            have = {record["id"] for record in job.records}
+            job.records = [r for r in row.get("records") or [] if r["id"] not in have] + list(
+                job.records
+            )
+            job.records.sort(key=lambda r: r["date"])
         jobs.append(job)
     return jobs
 
