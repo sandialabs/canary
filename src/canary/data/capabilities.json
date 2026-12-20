@@ -351,8 +351,7 @@
             "--where": "Filter predicate for --expand-jobs and --digest. String: status.outcome==FAILED or status.category==FAIL. Numeric: timings.running>60. Operators: == != > < >= <=. None values: ordered ops return False, != returns True.",
             "--clean": "Strip __type__ wrappers.",
             "--terse": "Compact single-line JSON.",
-            "--list": "List immediate child keys.",
-            "--watch": "Poll and re-render the job list every SECONDS (default 10). Implies --expand-jobs. Exits automatically when every job has reached a terminal status category (not NONE). Ctrl-C exits cleanly with code 0. With --terse, emits one NDJSON document per cycle."
+            "--list": "List immediate child keys."
           },
           "examples": [
             "canary query session latest",
@@ -361,10 +360,7 @@
             "canary query session latest --expand-jobs --where status.outcome==FAILED",
             "canary query session latest --expand-jobs --where status.category==FAIL --terse",
             "canary query session latest --digest",
-            "canary query session latest --digest --where status.category==PASS",
-            "canary query session latest --expand-jobs --watch",
-            "canary query session latest --expand-jobs --watch=30",
-            "canary query session latest --digest --watch"
+            "canary query session latest --digest --where status.category==PASS"
           ]
         },
         "sessions": {
@@ -394,8 +390,7 @@
             "logs": "With --with logs (or --with logs:N for tails), each job record includes a `logs` array with name, path, size, and mtime for known workspace logs. Without it, records have no `logs`.",
             "--where": "Filter predicate. String: status.outcome==FAILED, status.category==PASS. Numeric: timings.running>60, timings.total<300. Operators: == != > < >= <=.",
             "--terse": "Compact single-line JSON.",
-            "--digest": "Print a compact one-line-per-job summary: name CATEGORY. Combine with --where to filter.",
-            "--watch": "Poll and re-render the job list every SECONDS (default 10). Exits automatically when every job has reached a terminal status category (not NONE). Ctrl-C exits cleanly with code 0. With --terse, emits one NDJSON document per cycle."
+            "--digest": "Print a compact one-line-per-job summary: name CATEGORY. Combine with --where to filter."
           },
           "output_fields": [
             "id",
@@ -427,10 +422,7 @@
             "canary query jobs --session latest",
             "canary query jobs --session 2026-09-03T18-10-19",
             "canary query jobs --digest",
-            "canary query jobs --digest --where status.category==PASS",
-            "canary query jobs --watch",
-            "canary query jobs --watch=30",
-            "canary query jobs --session latest --watch"
+            "canary query jobs --digest --where status.category==PASS"
           ],
           "last_activity_note": "last_activity is a unix epoch float, the last_activity measurement of the batch job that launched the job's session, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
           "notes": [
@@ -553,20 +545,7 @@
         "none_handling": "If the actual field value is None (e.g. a batch that has not yet completed), ordered comparisons (>, <, >=, <=) return False. != returns True. == returns False.",
         "operators": "== != > < >= <="
       },
-      "not_jq": "The query language is intentionally small. It does not support filters, pipes, or transformations.",
-      "watch_mode": {
-        "summary": "Poll and re-render a query on an interval until all jobs reach a terminal state.",
-        "supported_subcommands": [
-          "session (with --expand-jobs or --digest)",
-          "jobs"
-        ],
-        "flag": "--watch [SECONDS]  (default 10 s; accepts --watch alone or --watch=30)",
-        "terminal_condition": "All jobs have status.category != NONE",
-        "ctrl_c": "Exits cleanly with code 0; final render is emitted before exit.",
-        "terse_mode": "With --terse, emits one compact JSON document per cycle (NDJSON format for piping).",
-        "digest_mode": "With --digest, emits one \"name CATEGORY\" line per job per cycle.",
-        "monitoring_recipe": "canary query session latest --expand-jobs --watch  # auto-exits when all jobs are done"
-      }
+      "not_jq": "The query language is intentionally small. It does not support filters, pipes, or transformations."
     },
     "hooks": {
       "summary": "Canary extensions use pluggy hooks to add commands, generators, resource behavior, launchers, runtime behavior, reports, measurements, lifecycle actions, capabilities, and skills.",

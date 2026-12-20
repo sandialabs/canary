@@ -193,7 +193,6 @@ def run_query(*, jobid=None, session=None, query=".", terse=False, list_keys=Fal
             clean=False,
             terse=terse,
             list_keys=list_keys,
-            watch=None,
         )
     return Query().execute(args)
 
@@ -1055,7 +1054,6 @@ def _run_query_session_digest(setup, *, where=None):
         clean=False,
         terse=False,
         list_keys=False,
-        watch=None,
     )
     return Query().execute(args)
 
@@ -1073,7 +1071,6 @@ def _run_query_session_expand(setup, *, with_fields=None):
         clean=False,
         terse=False,
         list_keys=False,
-        watch=None,
         with_fields=with_fields,
     )
     with working_dir(setup.results_path), canary.config.override():
@@ -1968,7 +1965,6 @@ def _run_query_jobs(
         where=where,
         terse=terse,
         digest=digest,
-        watch=None,
         with_fields=with_fields,
     )
     with working_dir(setup_ns.results_path), canary.config.override():
@@ -2378,7 +2374,7 @@ def test_query_jobs_cross_session_returns_latest_per_spec(setup, capsys):
 def test_query_jobs_via_query_command(setup, capsys):
     """Test the full dispatch path: Query().execute() -> canary_query_execute hook."""
     args = argparse.Namespace(
-        query_subcmd="jobs", session=None, where=None, terse=False, digest=False, watch=None
+        query_subcmd="jobs", session=None, where=None, terse=False, digest=False
     )
     with working_dir(setup.results_path), canary.config.override():
         rc = Query().execute(args)
@@ -2554,12 +2550,7 @@ def test_query_jobs_last_activity_from_the_launching_job(setup, tmp_path, capsys
         _journal_batch(workspace, "testbatch1" * 7, {}, {"last_activity": expected_mtime})
 
         args = argparse.Namespace(
-            query_subcmd="jobs",
-            session=session_name,
-            where=None,
-            terse=False,
-            digest=False,
-            watch=None,
+            query_subcmd="jobs", session=session_name, where=None, terse=False, digest=False
         )
         try:
             rc = _exec_jobs(args)
@@ -2584,162 +2575,6 @@ def test_batch_last_activity_no_batch_dir(setup):
         workspace = Workspace.load()
         result = _batch_last_activity_for_job(workspace, "nonexistent", "nonexistent_session")
     assert result is None
-
-
-def test_watch_all_terminal_detects_terminal():
-    """_all_terminal returns True when all entries have non-NONE status categories."""
-    from _canary.cli.query import _all_terminal
-
-    all_pass = [{"status": {"category": "PASS"}}, {"status": {"category": "PASS"}}]
-    assert _all_terminal(all_pass) is True
-
-
-def test_watch_all_terminal_detects_none_status():
-    """_all_terminal returns False when any entry has NONE category."""
-    from _canary.cli.query import _all_terminal
-
-    mixed = [{"status": {"category": "PASS"}}, {"status": {"category": "NONE"}}]
-    assert _all_terminal(mixed) is False
-
-
-def test_watch_all_terminal_empty_list():
-    """_all_terminal returns False (keep polling) for an empty result set."""
-    from _canary.cli.query import _all_terminal
-
-    assert _all_terminal([]) is False
-
-
-def test_watch_loop_exits_when_terminal(setup, capsys):
-    """_watch_loop exits immediately when all jobs already have terminal status."""
-
-    # All jobs in setup fixture have completed status — watch should exit after 1 cycle
-    call_count = 0
-
-    def counting_fetch():
-        nonlocal call_count
-        call_count += 1
-        # Build the real job list from the DB
-        from _canary.cli.query import _watch_loop  # noqa: F401
-        from _canary.workspace.workspace import Workspace
-
-        workspace = Workspace.load()
-        from _canary.app.query_helpers import db_results_for_session as _db_results_for_session
-        from _canary.app.query_helpers import row_to_job_entry as _row_to_job_entry
-
-        session_dir = workspace.sessions_dir / setup.session.name
-        rows = _db_results_for_session(workspace, setup.session.name)
-        out = [_row_to_job_entry(workspace, row) for row in rows]
-        return out, 0
-
-    from _canary.cli.query import _watch_loop
-
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _watch_loop(0.0, fetch=counting_fetch, terse=False, digest=False)
-    assert rc == 0
-    assert call_count == 1  # terminal on first poll → only one fetch
-
-
-def test_watch_loop_terse_emits_ndjson(setup, capsys):
-    """In --terse mode, _watch_loop emits one compact JSON line per cycle."""
-    from _canary.cli.query import _watch_loop
-    from _canary.workspace.workspace import Workspace
-
-    def fetch():
-        workspace = Workspace.load()
-        from _canary.app.query_helpers import db_results_for_session as _db_results_for_session
-        from _canary.app.query_helpers import row_to_job_entry as _row_to_job_entry
-
-        rows = _db_results_for_session(workspace, setup.session.name)
-        out = [_row_to_job_entry(workspace, row) for row in rows]
-        return out, 0
-
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _watch_loop(0.0, fetch=fetch, terse=True, digest=False)
-    assert rc == 0
-    out = capsys.readouterr().out
-    # terse: one compact JSON line ending with \n
-    lines = [l for l in out.splitlines() if l.strip()]
-    assert len(lines) == 1
-    rows = json.loads(lines[0])
-    assert isinstance(rows, list)
-
-
-def test_watch_loop_digest_mode(setup, capsys):
-    """In --digest mode, _watch_loop emits one 'name CATEGORY' line per job per cycle."""
-    from _canary.cli.query import _watch_loop
-    from _canary.workspace.workspace import Workspace
-
-    def fetch():
-        workspace = Workspace.load()
-        from _canary.app.query_helpers import db_results_for_session as _db_results_for_session
-        from _canary.app.query_helpers import row_to_job_entry as _row_to_job_entry
-
-        rows = _db_results_for_session(workspace, setup.session.name)
-        out = [_row_to_job_entry(workspace, row) for row in rows]
-        return out, 0
-
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _watch_loop(0.0, fetch=fetch, terse=False, digest=True)
-    assert rc == 0
-    lines = [l for l in capsys.readouterr().out.splitlines() if l.strip()]
-    assert len(lines) > 0
-    for line in lines:
-        parts = line.rsplit(" ", 1)
-        assert len(parts) == 2
-
-
-def test_watch_flag_in_query_jobs_namespace(setup, capsys):
-    """--watch=0.0 in args namespace exits immediately for a completed session."""
-    from _canary.cli.query import _exec_jobs
-
-    args = argparse.Namespace(
-        query_subcmd="jobs",
-        session=setup.session.name,
-        where=None,
-        terse=False,
-        digest=False,
-        watch=0.0,
-    )
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _exec_jobs(args)
-    assert rc == 0
-    out = capsys.readouterr().out
-    # Human watch mode: header line + JSON block
-    assert "---" in out
-    rows = None
-    for line in out.splitlines():
-        if line.strip().startswith("["):
-            rows = json.loads(line + out[out.index(line) + len(line) :].split("\n---")[0])
-            break
-    # Just verify output is non-empty and contains valid data
-    assert out.strip() != ""
-
-
-def test_watch_flag_in_query_session_namespace(setup, capsys):
-    """--watch=0.0 on session subcommand expands jobs and exits on terminal state."""
-    from _canary.cli.query import _exec_session
-
-    args = argparse.Namespace(
-        query_subcmd="session",
-        session=setup.session.name,
-        path=".",
-        expand_jobs=False,
-        digest=False,
-        where=None,
-        clean=False,
-        terse=True,
-        list_keys=False,
-        watch=0.0,
-    )
-    with working_dir(setup.results_path), canary.config.override():
-        rc = _exec_session(args)
-    assert rc == 0
-    out = capsys.readouterr().out
-    # terse watch: one compact JSON line per cycle
-    lines = [l for l in out.splitlines() if l.strip()]
-    assert len(lines) >= 1
-    rows = json.loads(lines[0])
-    assert isinstance(rows, list)
 
 
 def test_failure_signature_captures_testfailed_message(tmp_path):

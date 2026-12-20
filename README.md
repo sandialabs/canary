@@ -76,7 +76,7 @@ last session," "which jobs ran longer than a minute," or run SQL directly:
 ```console
 canary status
 canary query jobs --where status.category==FAIL
-canary query session latest --expand-jobs --watch
+canary query jobs --session latest
 ```
 
 **It fits your toolchain.** Built-in integrations cover CMake/CTest, CDash, and

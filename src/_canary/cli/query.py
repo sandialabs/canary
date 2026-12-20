@@ -14,11 +14,9 @@ job <ID> --all-runs      Show all historical runs across sessions (oldest first)
 session <S> [path]       Query a session's session.lock
 session <S> --expand-jobs  Join session job_ids to DB result rows
 session <S> --digest     One-line-per-job summary: name CATEGORY (implies --expand-jobs)
-session <S> --watch[=N]  Poll and re-render every N seconds until all jobs are terminal
 sessions                 List all sessions with summary statistics
 jobs                     List all jobs — latest run per job across all sessions by default
 jobs --session S         Scope to a single session (same data as session --expand-jobs)
-jobs --watch[=N]         Poll and re-render every N seconds until all jobs are terminal
 db schema                Emit workspace database DDL as JSON
 db stats                 Emit per-outcome counts and session summary
 db "<SQL>"               Execute a read-only SQL query, return JSON rows
@@ -41,10 +39,6 @@ Common flags
                String fields:  status.outcome==FAILED  status.category==PASS
                Numeric fields: timings.queue_wait>3600  timings.running<60
                Operators: == != > < >= <=  (None fields: ordered ops -> False, != -> True)
-   --watch     Poll and re-render the query every N seconds (default 10).  Exits
-               automatically when every job in the selection has reached a terminal
-               status category (i.e. not NONE).  Ctrl-C exits cleanly with code 0.
-               In --terse mode emits one NDJSON document per cycle.
 
 Agent shortcuts:
 
@@ -60,7 +54,6 @@ import argparse
 import json
 import sqlite3
 import sys
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -132,14 +125,11 @@ class Query(CanarySubcommand):
         "[pad]canary query session latest --expand-jobs --where status.outcome==FAILED\n\n"
         "[pad]canary query session latest --digest\n\n"
         "[pad]canary query session latest --digest --where status.category==PASS\n\n"
-        "[pad]canary query session latest --expand-jobs --watch\n\n"
-        "[pad]canary query session latest --expand-jobs --watch=30\n\n"
         "[pad]canary query jobs\n\n"
         "[pad]canary query jobs --where status.category==FAIL\n\n"
         "[pad]canary query jobs --where timings.running>60\n\n"
         "[pad]canary query jobs --session latest\n\n"
         "[pad]canary query jobs --digest\n\n"
-        "[pad]canary query jobs --watch\n\n"
         "[pad]canary query sessions\n\n"
         "[pad]canary query db stats\n\n"
         "[pad]canary query db schema\n\n"
@@ -292,21 +282,6 @@ class Query(CanarySubcommand):
             help="List queryable child keys at the selected path",
         )
         p_ses.add_argument(
-            "--watch",
-            nargs="?",
-            const=10,
-            default=None,
-            type=float,
-            metavar="SECONDS",
-            help=(
-                "Poll and re-render every SECONDS (default 10). "
-                "Implies --expand-jobs. "
-                "Exits automatically when every job has reached a terminal status. "
-                "Ctrl-C exits cleanly with code 0. "
-                "With --terse, emits one NDJSON document per cycle."
-            ),
-        )
-        p_ses.add_argument(
             "--with",
             dest="with_fields",
             action="append",
@@ -359,20 +334,6 @@ class Query(CanarySubcommand):
             "--digest",
             action="store_true",
             help="Print a compact one-line-per-job summary: name CATEGORY",
-        )
-        p_jobs.add_argument(
-            "--watch",
-            nargs="?",
-            const=10,
-            default=None,
-            type=float,
-            metavar="SECONDS",
-            help=(
-                "Poll and re-render every SECONDS (default 10). "
-                "Exits automatically when every job has reached a terminal status. "
-                "Ctrl-C exits cleanly with code 0. "
-                "With --terse, emits one NDJSON document per cycle."
-            ),
         )
         p_jobs.add_argument(
             "--with",
@@ -548,7 +509,6 @@ def _query_shortcut_mode(args: argparse.Namespace) -> int | None:
             clean=getattr(args, "clean", False),
             terse=getattr(args, "terse", False),
             list_keys=getattr(args, "list_keys", False),
-            watch=None,
             with_fields=None,
             missing_inputs=False,
         )
@@ -714,11 +674,7 @@ def _exec_session(args: argparse.Namespace) -> int:
     workspace = Workspace.load()
     session_dir = _resolve_session_dir(workspace, args.session)
 
-    if (
-        args.expand_jobs
-        or getattr(args, "digest", False)
-        or getattr(args, "watch", None) is not None
-    ):
+    if args.expand_jobs or getattr(args, "digest", False):
         return _exec_session_expand(workspace, session_dir, args)
 
     data = lock_from_index(workspace.db, session_dir.name)
@@ -753,30 +709,15 @@ def _exec_session_expand(
     from ..app.query_helpers import row_to_job_entry
     from ..util.query_data import print_json
 
-    session_name = session_dir.name
     predicate = parse_where(args.where) if args.where else None
-    digest = getattr(args, "digest", False)
-    watch_interval = getattr(args, "watch", None)
-
-    def _fetch() -> tuple[list[dict[str, Any]], int]:
-        rows = db_results_for_session(workspace, session_name)
-        out: list[dict[str, Any]] = []
-        for row in rows:
-            entry = row_to_job_entry(workspace, row)
-            apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
-            if predicate and not predicate(entry):
-                continue
+    out: list[dict[str, Any]] = []
+    for row in db_results_for_session(workspace, session_dir.name):
+        entry = row_to_job_entry(workspace, row)
+        apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
+        if predicate is None or predicate(entry):
             out.append(entry)
-        return out, 0
 
-    if watch_interval is not None:
-        return _watch_loop(
-            float(watch_interval), fetch=_fetch, terse=getattr(args, "terse", False), digest=digest
-        )
-
-    out, _ = _fetch()
-
-    if digest:
+    if getattr(args, "digest", False):
         _emit_digest(out)
         return 0
 
@@ -803,65 +744,6 @@ def _emit_digest(out: list[dict[str, Any]]) -> None:
         sys.stdout.write(f"{entry['name']} {category}\n")
 
 
-def _all_terminal(out: list[dict[str, Any]]) -> bool:
-    """Return True when every job entry has a non-NONE status category."""
-    for entry in out:
-        cat = entry.get("status", {}).get("category", "NONE")
-        if cat == "NONE" or cat is None:
-            return False
-    return bool(out)  # empty list → keep polling (nothing to watch yet)
-
-
-def _watch_render(out: list[dict[str, Any]], *, terse: bool, digest: bool) -> None:
-    """Render one cycle of --watch output to stdout."""
-    from ..util.query_data import print_json
-
-    if digest:
-        _emit_digest(out)
-    elif terse:
-        # NDJSON: one compact JSON document per cycle
-        print_json(out, terse=True)
-    else:
-        # Human mode: emit a separator header so successive renders are distinct
-        now_str = time.strftime("%Y-%m-%dT%H:%M:%S")
-        sys.stdout.write(f"--- {now_str} ---\n")
-        print_json(out, terse=False)
-    sys.stdout.flush()
-
-
-def _watch_loop(interval: float, *, fetch: Any, terse: bool, digest: bool) -> int:
-    """Drive the ``--watch`` poll loop.
-
-    *fetch* is a zero-argument callable that returns ``(out, rc)`` where *out*
-    is the current list of job-entry dicts and *rc* is the exit code to return
-    if an error occurs.  The loop re-calls *fetch* every *interval* seconds.
-
-    Terminal condition: every job in *out* has a non-NONE status category.
-    The final render is always emitted before returning so the caller sees a
-    clean terminal state.
-
-    Returns 0 on success, non-zero if *fetch* returns an error rc.
-    """
-    try:
-        while True:
-            out, rc = fetch()
-            if rc != 0:
-                return rc
-            _watch_render(out, terse=terse, digest=digest)
-            if _all_terminal(out):
-                return 0
-            time.sleep(interval)
-    except KeyboardInterrupt:
-        # Final render with current state, then exit cleanly
-        try:
-            out, _ = fetch()
-            _watch_render(out, terse=terse, digest=digest)
-        except Exception:  # nosec B110 — best-effort final render on Ctrl-C; errors are ignored
-            pass
-        sys.stdout.flush()
-        return 0
-
-
 def _exec_jobs(args: argparse.Namespace) -> int:
     """List jobs as a JSON array.
 
@@ -883,39 +765,24 @@ def _exec_jobs(args: argparse.Namespace) -> int:
     workspace = Workspace.load()
     predicate = parse_where(args.where) if args.where else None
     session_arg = getattr(args, "session", None)
-    digest = getattr(args, "digest", False)
-    watch_interval = getattr(args, "watch", None)
+    if session_arg is not None:
+        session_dir = _resolve_session_dir(workspace, session_arg)
+        rows = db_results_for_session(workspace, session_dir.name)
+    else:
+        workspace.db.connect()
+        try:
+            rows = sorted(workspace.db.get_results().values(), key=lambda r: r.get("spec_name", ""))
+        finally:
+            workspace.db.close()
 
-    def _fetch() -> tuple[list[dict[str, Any]], int]:
-        if session_arg is not None:
-            session_dir = _resolve_session_dir(workspace, session_arg)
-            rows = db_results_for_session(workspace, session_dir.name)
-        else:
-            workspace.db.connect()
-            try:
-                result_map = workspace.db.get_results()
-            finally:
-                workspace.db.close()
-            rows = list(result_map.values())
-            rows.sort(key=lambda r: r.get("spec_name", ""))
-
-        out: list[dict[str, Any]] = []
-        for row in rows:
-            entry = row_to_job_entry(workspace, row)
-            apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
-            if predicate and not predicate(entry):
-                continue
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        entry = row_to_job_entry(workspace, row)
+        apply_with_fields(workspace, row, entry, getattr(args, "with_fields", None))
+        if predicate is None or predicate(entry):
             out.append(entry)
-        return out, 0
 
-    if watch_interval is not None:
-        return _watch_loop(
-            float(watch_interval), fetch=_fetch, terse=getattr(args, "terse", False), digest=digest
-        )
-
-    out, _ = _fetch()
-
-    if digest:
+    if getattr(args, "digest", False):
         _emit_digest(out)
         return 0
 

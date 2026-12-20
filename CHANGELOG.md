@@ -44,6 +44,11 @@ Breaking changes:
   `_canary.app.collect` and `CollectOptions` are now `_canary.app.add` and `AddOptions`,
   with no alias.  Progress output says `Scanning DIR for generator files`.
 
+- **`canary query session` and `canary query jobs` no longer take `--watch`.**  The poll
+  loop predates the workspace's request server: to wait for a run, send it through the
+  server (its `/canary/run` request returns when the run ends), or run `canary query
+  jobs --session latest --digest` again.  `--watch` is now an unknown option.
+
 Other changes:
 
 - **`canary annotate` of a run whose lock file is gone keeps the annotation.**  It

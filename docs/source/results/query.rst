@@ -42,19 +42,17 @@ data:
 Inspect a session
 -----------------
 
-``canary query session`` shows a session's metadata, or, with ``--expand-jobs``, one
-row for every job in it.  ``latest`` names the most recent session:
+``canary query session`` shows a session's record: what was asked for, its environment,
+its measurements, its jobs, and its outcome counts.  ``latest`` names the most recent session.
+For a row per job, use ``canary query jobs --session`` (below).
 
 .. code-block:: console
 
    canary query session latest
-   canary query session latest --expand-jobs --where status.outcome==FAILED
-   canary query session latest --digest
-   canary query session latest --watch
+   canary query session latest --list
 
-``--digest`` prints one line per job.  ``--watch`` keeps updating while the session
-runs.  ``-s SESSION [PATH]`` is a shorthand.  ``canary query sessions`` lists every
-session with summary counts.
+``-s SESSION [PATH]`` is a shorthand.  ``canary query sessions`` lists every session
+with summary counts.
 
 List jobs across sessions
 -------------------------
