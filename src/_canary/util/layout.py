@@ -12,6 +12,11 @@ stays at the top: it holds the job directories people open.
 
 from pathlib import Path
 
+#: The workspace directory, in the directory it belongs to (the workspace root).
+DIRECTORY = ".canary"
+#: The file that marks :data:`DIRECTORY` as a workspace.
+TAG = "WORKSPACE.TAG"
+
 #: The layout's version, in the workspace's ``VERSION`` file.  A workspace of another major
 #: version is not read.
 VERSION = (5, 0, 0)

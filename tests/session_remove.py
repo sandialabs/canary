@@ -199,3 +199,12 @@ def test_force_goes_with_hard(broken):
     root, second = broken
     run = canary(root, "rm", "-s", second, "--force")
     assert run.returncode == 2 and "-f/--force goes with --hard" in run.stderr, run.stderr
+
+
+def test_query_counts_no_removed_run_as_the_latest(broken):
+    root, second = broken
+    run = canary(root, "query", "-j", "build", "status")
+    assert f"this is the latest ({second})" in run.stderr, run.stderr
+    assert canary(root, "rm", "-s", second).returncode == 0
+    run = canary(root, "query", "-j", "build", "status")
+    assert run.returncode == 0 and "note:" not in run.stderr, run.stderr

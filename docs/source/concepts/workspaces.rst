@@ -161,3 +161,45 @@ Workspace best practices
 1. Create one workspace per project root
 2. Commit ``.canary/etc/config.json`` to version control for team-wide settings
 3. Back up ``.canary/var/lib/`` if historical result data is important
+
+.. _canary-reindex-ids:
+
+Giving jobs new IDs
+~~~~~~~~~~~~~~~~~~~
+
+A job's ID hashes its file's path from an anchor (see :ref:`spec-id-anchor`).  A canary
+before 26.12.20 anchored a file in no checkout at ``/``, so a workspace used from two hosts
+that mount it at different places got two IDs for each file, and a run on the second host
+ran again what the first had run.  ``canary reindex --ids`` gives every job of the
+workspace the ID this canary computes.  Each file's recorded path is placed under the
+workspace as the session that recorded it saw it (its ``root``), so jobs added on both
+hosts become one job: they *merge*, and their runs become that job's runs, with their
+records and annotations.
+
+First look at what it would do:
+
+.. code-block:: console
+
+   $ canary reindex --ids --dry-run
+   4 job(s) get new IDs:
+     f29c61f -> f6015eb  build
+     fa23d98 -> f6015eb  build
+     ...
+
+   build (f6015eb) merges 2 jobs:
+     2026-12-20T06-41-57.164773  f29c61f  SUCCESS
+     2026-12-20T06-41-59.394642  fa23d98  FAILED
+     latest after: FAILED (session 2026-12-20T06-41-59.394642, was fa23d98)
+     to set that run aside first: canary rm -s 2026-12-20T06-41-59.394642
+
+A merged job's latest result is its latest run's, whichever host ran it.  When that run
+should not count (here, a build that ran again by mistake), remove its session first with
+``canary rm -s SESSION`` (see :ref:`session-remove`) and look again.  Then run
+``canary reindex --ids``.  It keeps the old journal beside the new one
+(``var/lib/journal.before-ids-<time>``), rewrites the journal with the new IDs, and
+rebuilds the index, the seals, the lock files, the timing cache and the view.  The old
+IDs stay names of the jobs: ``canary info -j f29c61f`` shows ``build (f6015eb)``.
+
+It refuses while a canary is running in the workspace, and when two of the jobs it would
+merge both ran in one session.  The ``env.json`` of each run is left as it was: it is the
+environment the job ran in, old ID included.

@@ -329,6 +329,10 @@ defines the kinds and a function that builds each:
        on) and the fields read without the blob (``digest``, ``file_root``,
        ``file_path``, ``exec_dir``, ``options``, ``stdout``, ``assets``, ``source``,
        ``view``).  Filed under the operation that stored it (``op``).
+   * - ``spec.alias``
+     - ``old`` and ``new``: an ID a job had before ``canary reindex --ids`` gave it
+       ``new``.  ``-j OLD`` (a prefix too) resolves to ``new`` when no job has an ID
+       starting with it.  Filed under ``op``.
    * - ``tag``
      - ``tag``, ``members`` (its spec ids, sorted, or ``null`` once deleted) and ``meta``
        (how they were chosen, with the ``op`` that chose them).  Filed under ``op``.
@@ -361,6 +365,8 @@ key, the table's rule decides which is kept, looking only at the two rows:
    The latest removal record (by ``t``, then id) says whether the session is removed.  A run
    in a removed session is never its job's latest result, and does not hide the job's run
    before it.
+``max`` (``spec_aliases``)
+   The latest alias of an old ID (by ``t``, then id) names its new one.
 ``max`` (``specs``, ``specs_meta``, ``tags``)
    The latest record of a spec or a tag (by ``t``, then id) is the one kept.  ``spec_deps``
    is kept from ``specs_meta.deps`` and ``selections`` from ``tags.members`` by triggers,
@@ -428,6 +434,8 @@ in the workspace beside ``results``:
      - Each session's latest seal.
    * - ``session_removals``
      - Whether each session that ``canary rm -s`` touched is removed.
+   * - ``spec_aliases``
+     - Each old ID's new one (``canary reindex --ids``).
    * - ``operations``
      - Each operation's latest record: command, times, return code, error, payload.
    * - ``journal_watermarks``

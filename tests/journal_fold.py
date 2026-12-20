@@ -30,7 +30,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             [J.JOB_STATE, J.JOB_STATE, J.JOB_MEASUREMENT, J.JOB_MEASUREMENT, J.JOB_RECORD]
             + [J.JOB_ANNOTATION, J.JOB_CREATED, J.JOB_ALLOCATION, J.DEFINITION]
             + [J.SESSION_CREATED, J.SESSION_STATE, J.SESSION_SEAL, J.SESSION_REMOVE]
-            + [J.OP_BEGIN, J.OP_END]
+            + [J.OP_BEGIN, J.OP_END, J.SPEC_ALIAS]
         )
         if kind == J.DEFINITION:
             spec = {
@@ -51,6 +51,10 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
         if kind == J.SESSION_REMOVE:
             removal = J.session_remove(session, removed=rng.choice([True, False]))
             records.append({**removal, "id": rid, "t": t})
+            continue
+        if kind == J.SPEC_ALIAS:
+            alias = J.spec_alias(job, rng.choice(["new1", "new2"]), op=f"{session}.reindex")
+            records.append({**alias, "id": rid, "t": t})
             continue
         if kind in (J.OP_BEGIN, J.OP_END):
             fields = {"command": rng.choice(["run", "rm"]), "started_on": "2026-12-14T00:00:00"}
@@ -165,6 +169,7 @@ def test_python_and_sql_folds_agree_on_any_delivery():
         ("operations", "excluded.rank, excluded.t", "excluded.t, excluded.rank"),
         ("session_seals", "(excluded.t, excluded.rid) >", "(excluded.t, excluded.rid) <"),
         ("session_removals", "(excluded.t, excluded.rid) >", "(excluded.t, excluded.rid) <"),
+        ("spec_aliases", "(excluded.t, excluded.rid) >", "(excluded.t, excluded.rid) <"),
     ],
 )
 def test_the_equivalence_test_detects_a_changed_rule(table, old, new):

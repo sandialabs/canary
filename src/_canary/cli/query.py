@@ -210,7 +210,9 @@ def warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
 
     try:
         job = workspace.find_job(jobid)
-        sessions = [row["session"] for row in job_result_history(workspace, job.id)]
+        removed = workspace.db.removed_sessions()
+        rows = job_result_history(workspace, job.id)
+        sessions = [row["session"] for row in rows if row["session"] not in removed]
     except Exception:  # nosec B110 — the note is advisory; never fail the query over it
         return
     if len(sessions) < 2:

@@ -8,8 +8,10 @@ workspace from a path.  Nothing here reads or writes workspace contents.
 
 from pathlib import Path
 
-workspace_path = ".canary"
-workspace_tag = "WORKSPACE.TAG"
+from ..util import layout
+
+workspace_path = layout.DIRECTORY
+workspace_tag = layout.TAG
 workspace_breadcrumbs = (
     workspace_tag,
     "VERSION",

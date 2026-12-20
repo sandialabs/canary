@@ -169,7 +169,7 @@ class _NotRun(Strategy):
     def should_run(self, job: "Job") -> RunDecision:
         if job.status.is_unset():
             return RunDecision(True)
-        return RunDecision(False, reason=f"previous result = {job.status.category!r}")
+        return RunDecision(False, reason=f"previous result = {job.status.category.name}")
 
 
 def _newest_mtime(path: Path) -> float | None:

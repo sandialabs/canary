@@ -158,6 +158,7 @@
         "info": "canary info",
         "reindex": "canary reindex",
         "close": "canary reindex --close SESSION",
+        "new_ids": "canary reindex --ids --dry-run, then canary reindex --ids (gives jobs recorded by a canary before 26.12.20 their mount-independent IDs; jobs that were one file on two hosts merge; old IDs still resolve in -j)",
         "verify": "canary verify"
       }
     },

@@ -62,10 +62,12 @@ SESSION_REMOVE = "session.remove"
 OP_BEGIN = "op.begin"
 OP_END = "op.end"
 SPEC = "spec"
+SPEC_ALIAS = "spec.alias"
 TAG = "tag"
 KINDS = frozenset(
     (
         SPEC,
+        SPEC_ALIAS,
         TAG,
         DEFINITION,
         JOB_CREATED,
@@ -278,6 +280,11 @@ SPECS_META = Table(
     rule="max",
     version=("t", "rid"),
 )
+#: The IDs jobs had before ``canary reindex --ids`` gave them new ones, so that an old ID
+#: still names its job.
+SPEC_ALIASES = Table(
+    "spec_aliases", ("old", "t", "rid", "new"), key=("old",), rule="max", version=("t", "rid")
+)
 #: A tag's members (a JSON array of spec ids, ``NULL`` once deleted) and how it was made.
 TAGS = Table(
     "tags",
@@ -302,6 +309,7 @@ TABLES: tuple[Table, ...] = (
     OPERATIONS,
     SPECS,
     SPECS_META,
+    SPEC_ALIASES,
     TAGS,
 )
 
@@ -428,6 +436,11 @@ def session_remove(session: str, *, removed: bool = True, op: str | None = None)
     """Remove *session* from view (``canary rm -s``), or with *removed* false restore it; *op* names
     the operation that did it."""
     return make_record(SESSION_REMOVE, {"removed": removed, "op": op}, session=session)
+
+
+def spec_alias(old: str, new: str, *, op: str) -> dict[str, Any]:
+    """The job once *old* is *new* now (``canary reindex --ids``)."""
+    return make_record(SPEC_ALIAS, {"old": old, "new": new}, op=op)
 
 
 def seal(jobs: Iterable[tuple]) -> str:
@@ -585,6 +598,11 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         return [(OPERATIONS, _op_row(record, rid, t, payload))]
     if kind == SPEC:
         return _spec_rows(record, rid, t, payload)
+    if kind == SPEC_ALIAS:
+        old, new = payload.get("old"), payload.get("new")
+        if not (isinstance(old, str) and old and isinstance(new, str) and new):
+            raise _invalid(record, "an alias needs an old and a new id")
+        return [(SPEC_ALIASES, (old, t, rid, new))]
     if kind == TAG:
         return [(TAGS, _tag_row(record, rid, t, payload))]
 

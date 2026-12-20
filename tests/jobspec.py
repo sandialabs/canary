@@ -213,6 +213,34 @@ def test_build_spec_id_anchors_at_marker(tmp_path, marker):
     )
 
 
+def test_build_spec_id_without_a_checkout_anchors_at_the_workspace(tmp_path):
+    """A tree with no checkout is anchored at the workspace around it: the same workspace
+    reached by two paths (a bind mount, a symlinked parent) gives its files the same IDs."""
+    from _canary.core.jobspec import _GlobalSpecCache
+    from _canary.core.jobspec import build_spec_id
+
+    workspace = tmp_path / "host" / "ASB"
+    (workspace / ".canary").mkdir(parents=True)
+    (workspace / ".canary" / "WORKSPACE.TAG").write_text("")
+    (workspace / "Inputs").mkdir()
+    (workspace / "Inputs" / "build.pyt").write_text("# test")
+    (tmp_path / "container").mkdir()
+    (tmp_path / "container" / "projects").symlink_to(workspace)
+    _GlobalSpecCache.clear()
+    here = build_spec_id("build", workspace / "Inputs" / "build.pyt")
+    _GlobalSpecCache.clear()
+    there = build_spec_id("build", tmp_path / "container" / "projects" / "Inputs" / "build.pyt")
+    assert here == there
+
+    # a directory named .canary that is not a workspace is no anchor
+    (workspace / ".canary" / "WORKSPACE.TAG").unlink()
+    _GlobalSpecCache.clear()
+    here = build_spec_id("build", workspace / "Inputs" / "build.pyt")
+    _GlobalSpecCache.clear()
+    there = build_spec_id("build", tmp_path / "container" / "projects" / "Inputs" / "build.pyt")
+    assert here != there
+
+
 def test_build_spec_id_anchors_at_outermost_marker(tmp_path, monkeypatch):
     """A checkout nested in another anchors at the outer one."""
     from _canary.core.jobspec import _GlobalSpecCache

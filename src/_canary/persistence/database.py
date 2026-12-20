@@ -342,6 +342,10 @@ class WorkspaceDatabase:
         if not rows:
             self.catch_up()
             rows = self.connection.execute(sql, args).fetchall()
+        if not rows:
+            # An ID a job had before ``canary reindex --ids`` still names it.
+            alias = "SELECT DISTINCT new FROM spec_aliases WHERE old >= ? AND old < ? LIMIT 2"
+            rows = self.connection.execute(alias, args).fetchall()
         if len(rows) > 1:
             raise ValueError(
                 f"{id}: ambiguous ID prefix; give more of it, or all with a pattern ('{id}*')"
@@ -871,6 +875,19 @@ class WorkspaceDatabase:
         self.catch_up()
         rows = self.connection.execute("SELECT session FROM session_removals WHERE removed = 1")
         return {row[0] for row in rows}
+
+    def run_order(self, id: str) -> list[tuple[str, int, float]]:
+        """Each run of the job *id* outside removed sessions, as ``(session, attempt, t)``:
+        the latest of a job's runs is the one with the greatest ``(attempt, t)``."""
+        self.catch_up()
+        from .journal_index import in_removed_session
+
+        rows = self.connection.execute(
+            f"SELECT session, attempt, t FROM job_latest AS l "  # nosec B608 - alias is ours
+            f"WHERE spec_id = ? AND NOT {in_removed_session('l')}",
+            (id,),
+        )
+        return [(row[0], row[1], row[2]) for row in rows]
 
     def latest_session(self) -> str | None:
         """The session that finished last and is not removed, or ``None`` if none has."""

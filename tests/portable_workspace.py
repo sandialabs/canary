@@ -176,3 +176,13 @@ def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
     assert location("--source") == moved
     assert location("--input", "--remap", "none") == src / "t.pyt"
     assert json.loads(canary(ws, "info", "-j", "t", "--json").stdout)["missing_inputs"] == []
+
+
+def test_a_moved_workspace_keeps_its_jobs_ids(moved):
+    new, first, second = moved
+    before = json.loads(canary(new, "info", "-j", "down", "--json").stdout)
+    run = canary(new, "run", "--only", "all", "down.pyt")
+    assert run.returncode == 0, run.stdout + run.stderr
+    after = json.loads(canary(new, "info", "-j", "down", "--json").stdout)
+    assert after["id"] == before["id"]
+    assert len(after["runs"]) == len(before["runs"]) + 1 == 3

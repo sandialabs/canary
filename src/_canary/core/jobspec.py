@@ -23,6 +23,7 @@ from typing import TextIO
 
 from .. import config
 from ..util import cpu_count
+from ..util import layout
 from ..util import logging
 from ..util.string import stringify
 
@@ -295,11 +296,7 @@ class JobSpec:
         self.options = normalize_options(self.options)
         validate_options(self.options, family=self.family)
         if not self.id:
-            kwds = self.parameters | self.meta_parameters
-            kwds.pop("runtime", None)
-            if self.options:
-                kwds["__consumed_options__"] = self.options
-            self.id = build_spec_id(self.family, self.file_root / self.file_path, **kwds)
+            self.id = build_spec_id(self.family, self.file, **self.id_parameters())
         else:
             validate_spec_id(self.id)
         # Explicit exec/view paths (from generators or plugins) must be relative and
@@ -471,6 +468,15 @@ class JobSpec:
         for line in inner(self, level=level):
             file.write(f"{stem}{indent}{line}\n")
 
+    def id_parameters(self) -> dict[str, Any]:
+        """What the ID hashes besides the family and the file: the parameters, but not the
+        runtime, and the ``-o`` options the job consumed."""
+        kwds = self.parameters | self.meta_parameters
+        kwds.pop("runtime", None)
+        if self.options:
+            kwds["__consumed_options__"] = self.options
+        return kwds
+
     def add_artifact(
         self, pattern: str, when: Literal["always", "never", "on_failure", "on_success"] = "always"
     ) -> None:
@@ -625,6 +631,8 @@ class _GlobalSpecCache:
     _dir_root: dict[Path, Path] = {}
     """Maps a directory to its nearest anchor"""
     _dir_outer: dict[Path, Path | None] = {}
+    _dir_workspace: dict[Path, Path | None] = {}
+    """Maps a directory to the workspace root around it, if any"""
     """Maps a directory to its outermost anchor below the climb stops, if any"""
     _home: frozenset[Path] | None = None
     _lstat: dict[Path, os.stat_result | None] = {}
@@ -634,14 +642,36 @@ class _GlobalSpecCache:
     @classmethod
     def clear(cls) -> None:
         caches = (cls._key, cls._file_hash, cls._repo_root, cls._rel_repo, cls._dir_root)
-        for cache in (*caches, cls._dir_outer, cls._lstat, cls._marked):
+        for cache in (*caches, cls._dir_outer, cls._dir_workspace, cls._lstat, cls._marked):
             cache.clear()
         cls._home = None
 
     @classmethod
     def _compute_repo_root(cls, path: Path) -> Path:
         d = path.parent
-        return cls._dir_outer_root(d) or cls._dir_repo_root(d)
+        return cls._dir_outer_root(d) or cls._dir_workspace_root(d) or cls._dir_repo_root(d)
+
+    @classmethod
+    def _dir_workspace_root(cls, d: Path) -> Path | None:
+        """Nearest of *d* and its ancestors that is a workspace root (holds a ``.canary``
+        workspace), or ``None``.
+
+        A tree with no checkout is anchored at the workspace around it, so the same file has
+        the same ID wherever the workspace is mounted.  Cached per directory.
+        """
+        try:
+            return cls._dir_workspace[d]
+        except KeyError:
+            pass
+        root: Path | None
+        if (d / layout.DIRECTORY / layout.TAG).exists():
+            root = d
+        elif d.parent == d:
+            root = None
+        else:
+            root = cls._dir_workspace_root(d.parent)
+        cls._dir_workspace[d] = root
+        return root
 
     @classmethod
     def _home_dirs(cls) -> frozenset[Path]:

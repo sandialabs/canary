@@ -100,5 +100,11 @@ checkout of the home directory itself (for dotfiles) does not anchor the checkou
 If no checkout is found below those stops, the nearest one is used, even if it is ``$HOME``.
 
 The anchor depends only on where the file is, not on how a command names it, so the same checkout
-gives the same IDs on every machine.  If no anchor is found the filesystem root ``/`` is used,
-which makes IDs depend on the file's absolute path: moving the tree changes them.
+gives the same IDs on every machine.  A file in no checkout is anchored at the workspace around
+it, the nearest directory holding a ``.canary`` workspace, so a workspace mounted at
+``/rnfs01/.../ASB`` on one host and at ``/projects`` on another gives its jobs the same IDs on
+both.  If neither is found the filesystem root ``/`` is used, which makes IDs depend on the
+file's absolute path: moving the tree changes them.
+
+A canary before 26.12.20 anchored a file in no checkout at ``/``.  ``canary reindex --ids``
+gives a workspace's jobs the IDs this canary computes (see :ref:`canary-reindex-ids`).

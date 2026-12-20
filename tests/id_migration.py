@@ -1,0 +1,173 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+"""``canary reindex --ids``: give jobs recorded with a mount-dependent ID the ID that does
+not depend on where the workspace is mounted, merging the jobs that were one file."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+BUILD = """\
+import os, sys
+def test():
+    return 1 if os.getenv("BREAK") else 0
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+SMOKE = """\
+import sys
+import canary_pyt
+canary_pyt.directives.depends_on("build")
+def test():
+    return 0
+if __name__ == "__main__":
+    sys.exit(test())
+"""
+
+
+#: Runs canary as one before the workspace anchor: a file outside a checkout is anchored at
+#: ``/``, so its ID hashes the path the workspace is mounted at.
+OLD_CANARY = """\
+import runpy, sys
+from _canary.core.jobspec import _GlobalSpecCache
+_GlobalSpecCache._dir_workspace_root = classmethod(lambda cls, d: None)
+sys.argv[0] = "canary"
+runpy.run_module("canary", run_name="__main__")
+"""
+
+
+def canary(cwd: Path, *args: str, old: bool = False, **env: str) -> subprocess.CompletedProcess:
+    prefix = ["-c", OLD_CANARY] if old else ["-m", "canary"]
+    return subprocess.run(
+        [sys.executable, *prefix, *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        env=os.environ | env,
+    )
+
+
+def jobs(cwd: Path) -> dict[str, tuple[str, str]]:
+    """Each job's full ID by name, with its latest outcome; one name may have two IDs."""
+    run = canary(cwd, "status", "--json", "--outcome", "all", "--full-ids")
+    assert run.returncode == 0, run.stderr
+    return {row["id"]: (row["name"], row["status"]["outcome"]) for row in json.loads(run.stdout)}
+
+
+@pytest.fixture
+def two_mounts(tmp_path: Path) -> dict:
+    """A workspace whose jobs ran at one path, then (the build failing) at another: two IDs
+    for each file, as on two hosts mounting it at different places."""
+    host = tmp_path / "host" / "ASB"
+    (host / "Inputs").mkdir(parents=True)
+    (host / "Inputs" / "build.pyt").write_text(BUILD)
+    (host / "Inputs" / "smoke.pyt").write_text(SMOKE)
+    assert canary(host, "run", "-w", "Inputs", old=True).returncode == 0
+    first = jobs(host)
+    smoke = next(id for id, (name, _) in first.items() if name == "smoke")
+    assert (
+        canary(
+            host, "annotate", "-j", smoke[:7], "-r", "note", "decision=keep", old=True
+        ).returncode
+        == 0
+    )
+    (tmp_path / "container").mkdir()
+    root = tmp_path / "container" / "projects"
+    host.rename(root)
+    run = canary(root, "run", "--only", "not_run", "Inputs", old=True, BREAK="1")
+    assert run.returncode != 0, run.stderr
+    every = jobs(root)
+    assert len(every) == 4, every
+    second = {id: job for id, job in every.items() if id not in first}
+    session = json.loads(canary(root, "info", "--json").stdout)["sessions"][-1]["name"]
+    return {"root": root, "first": first, "second": second, "session": session, "smoke": smoke}
+
+
+def test_a_dry_run_lists_the_merges_and_changes_nothing(two_mounts):
+    root = two_mounts["root"]
+    journal = sorted(p.name for p in (root / ".canary").rglob("*.jsonl"))
+    run = canary(root, "reindex", "--ids", "--dry-run")
+    assert run.returncode == 0, run.stderr
+    assert "4 job(s) get new IDs:" in run.stdout
+    for id, (name, outcome) in {**two_mounts["first"], **two_mounts["second"]}.items():
+        assert f"{id[:7]}  {outcome}" in run.stdout, run.stdout
+    assert "build (" in run.stdout and "merges 2 jobs:" in run.stdout
+    assert f"latest after: FAILED (session {two_mounts['session']}" in run.stdout
+    assert f"to set that run aside first: canary rm -s {two_mounts['session']}" in run.stdout
+    assert sorted(p.name for p in (root / ".canary").rglob("*.jsonl")) == journal
+    assert len(jobs(root)) == 4
+
+
+def test_dry_run_needs_ids(two_mounts):
+    run = canary(two_mounts["root"], "reindex", "--dry-run")
+    assert run.returncode == 2 and "--ids" in run.stderr, run.stderr
+
+
+def test_a_removed_session_is_shown_and_not_the_latest(two_mounts):
+    root, session = two_mounts["root"], two_mounts["session"]
+    assert canary(root, "rm", "-s", session).returncode == 0
+    run = canary(root, "reindex", "--ids", "--dry-run")
+    assert "FAILED (removed)" in run.stdout, run.stdout
+    assert "latest after: SUCCESS" in run.stdout and "FAILED (session" not in run.stdout
+    assert "to set that run aside first" not in run.stdout
+
+
+def test_migrating_merges_the_runs_of_each_file(two_mounts):
+    root, session = two_mounts["root"], two_mounts["session"]
+    assert canary(root, "rm", "-s", session).returncode == 0
+    run = canary(root, "reindex", "--ids")
+    assert run.returncode == 0, run.stderr
+    assert "Gave 4 job(s) new IDs; the old journal is in" in run.stderr
+    assert next((root / ".canary").rglob("journal.before-ids-*")).is_dir()
+    after = jobs(root)
+    assert sorted(after.values()) == [("build", "SUCCESS"), ("smoke", "SUCCESS")]
+    assert not set(after) & {**two_mounts["first"], **two_mounts["second"]}.keys()
+    # nothing reruns: the jobs added at the second path have the first path's results
+    run = canary(root, "run", "--only", "not_run", "Inputs")
+    assert "no jobs to run" in run.stderr, run.stderr
+    # stable: a second migration finds nothing to do, and the journal verifies
+    assert canary(root, "reindex", "--ids").stdout.strip() == "Every job has its ID."
+    assert canary(root, "verify").returncode == 0
+
+
+def test_runs_records_and_old_ids_follow_the_new_id(two_mounts):
+    root = two_mounts["root"]
+    assert canary(root, "reindex", "--ids").returncode == 0
+    (build,) = [id for id, (name, _) in jobs(root).items() if name == "build"]
+    for old, (name, _) in {**two_mounts["first"], **two_mounts["second"]}.items():
+        info = canary(root, "info", "-j", old[:7])
+        assert info.returncode == 0, info.stderr
+        assert info.stdout.startswith(f"{name} ("), info.stdout
+        if name == "build":
+            assert f"build ({build[:7]})" in info.stdout
+            assert "SUCCESS" in info.stdout and "FAILED" in info.stdout
+    assert canary(root, "rm", "-s", two_mounts["session"]).returncode == 0
+    records = canary(root, "query", "-j", two_mounts["smoke"][:7], "records")
+    assert records.returncode == 0, records.stderr
+    assert '"decision"' in records.stdout, records.stdout
+
+
+def test_locks_and_the_timing_cache_carry_the_new_ids(two_mounts):
+    root = two_mounts["root"]
+    old = {**two_mounts["first"], **two_mounts["second"]}
+    assert canary(root, "reindex", "--ids").returncode == 0
+    new = jobs(root)
+    for lock in (root / ".canary" / "sessions").rglob("*.lock"):
+        text = lock.read_text()
+        assert not any(id in text for id in old), lock
+    cache = root / ".canary" / "var" / "cache" / "jobs"
+    assert {p.parent.name + p.stem for p in cache.rglob("*.jsonl")} <= set(new)
+    assert sorted(p.name for p in cache.iterdir()) == sorted(id[:2] for id in new)
+
+
+def test_no_jobs_to_move(tmp_path: Path):
+    (tmp_path / "build.pyt").write_text(BUILD)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    run = canary(tmp_path, "reindex", "--ids")
+    assert run.returncode == 0 and run.stdout.strip() == "Every job has its ID.", run.stderr

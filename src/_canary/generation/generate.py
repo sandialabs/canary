@@ -165,7 +165,8 @@ class Generator:
         are masked: like the upstreams of a rerun, they supply their existing results.
         """
         own = {spec.id for spec in arg_specs}
-        specs = resolve([*arg_specs, *stored])
+        # A stored copy of a job generated here (its file since moved) is not a second job.
+        specs = resolve([*arg_specs, *(spec for spec in stored if spec.id not in own)])
         by_id = {spec.id: spec for spec in specs}
         stack = [by_id[id] for id in own]
         while stack:

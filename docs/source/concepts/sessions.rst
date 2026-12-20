@@ -123,6 +123,8 @@ terminals at once each leave their finished results reachable as ``latest`` in t
 Commands such as ``canary status`` and ``canary log`` use it when no session is
 requested.
 
+.. _session-remove:
+
 Removing and deleting a session
 -------------------------------
 
