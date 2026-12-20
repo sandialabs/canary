@@ -24,6 +24,7 @@ import threading
 import time
 from contextlib import contextmanager
 from typing import Any
+from typing import BinaryIO
 from typing import Generator
 from typing import Literal
 from typing import overload
@@ -666,3 +667,28 @@ def file_lock(path: pathlib.Path) -> Generator[None, None, None]:
             pass
         fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
+
+
+def tail_start(fh: BinaryIO, n: int, *, chunk_size: int = 1 << 16) -> int:
+    """The offset in the binary file *fh* where its last *n* lines begin, found by reading
+    backwards from the end a chunk at a time.  A final newline ends the last line."""
+    end = fh.seek(0, os.SEEK_END)
+    if n <= 0:
+        return end
+    pos = end
+    if end:
+        fh.seek(end - 1)
+        if fh.read(1) == b"\n":
+            pos = end - 1
+    found = 0
+    while pos > 0:
+        size = min(chunk_size, pos)
+        pos -= size
+        fh.seek(pos)
+        block = fh.read(size)
+        i = len(block)
+        while (i := block.rfind(b"\n", 0, i)) >= 0:
+            found += 1
+            if found == n:
+                return pos + i + 1
+    return 0

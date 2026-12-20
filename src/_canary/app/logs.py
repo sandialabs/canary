@@ -17,7 +17,10 @@ apart by process: an operation that ran at the same time is named in
 """
 
 import datetime
+import io
 import json
+from collections import deque
+from collections.abc import Iterable
 from collections.abc import Iterator
 from dataclasses import dataclass
 from dataclasses import field
@@ -25,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.job import EVENTS_FILE
+from ..util.filesystem import tail_start
 from ..workspace.session import LOG_FILE
 from ..workspace.workspace import Workspace
 from .scope import resolve_session
@@ -47,24 +51,51 @@ class SessionLog:
     def records(self) -> Iterator[dict[str, Any]]:
         """The session's records in the order they were written, read a line at a time."""
         with open(self.path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if not line.strip():
-                    continue
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError:
-                    continue  # a line cut short by a canary that was killed mid-write
-                if self.start is None and self.end is None:
-                    yield record
-                    continue
-                when = record_time(record)
-                if when is None:
-                    continue
-                if self.start is not None and when < self.start:
-                    continue
-                if self.end is not None and when > self.end:
-                    continue
+            yield from self._parse(fh)
+
+    def tail(self, n: int) -> tuple[list[dict[str, Any]], bool]:
+        """The last *n* records, and whether there were earlier ones.  A log of the session
+        alone is read back from its end; one shared with other runs is read whole."""
+        if self.start is not None or self.end is not None:
+            kept: deque[dict[str, Any]] = deque(maxlen=max(n, 0))
+            seen = 0
+            for record in self.records():
+                kept.append(record)
+                seen += 1
+            return list(kept), seen > len(kept)
+        lines = max(n, 0)
+        with open(self.path, "rb") as fh:
+            while True:
+                # A blank line or one cut short is no record: read further back for n.
+                start = tail_start(fh, lines)
+                fh.seek(start)
+                text = fh.read().decode("utf-8", errors="replace")
+                records = list(self._parse(io.StringIO(text)))
+                if len(records) >= n or start == 0:
+                    kept = records[-n:] if n > 0 else []
+                    return kept, start > 0 or len(records) > len(kept)
+                lines *= 2
+
+    def _parse(self, fh: Iterable[str]) -> Iterator[dict[str, Any]]:
+        """The records of *fh*'s lines that are this session's."""
+        for line in fh:
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # a line cut short by a canary that was killed mid-write
+            if self.start is None and self.end is None:
                 yield record
+                continue
+            when = record_time(record)
+            if when is None:
+                continue
+            if self.start is not None and when < self.start:
+                continue
+            if self.end is not None and when > self.end:
+                continue
+            yield record
 
 
 def session_log(session: str, workspace: Workspace | None = None) -> SessionLog:

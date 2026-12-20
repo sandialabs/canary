@@ -8,7 +8,6 @@ import argparse
 import datetime
 import io
 import json
-import os
 import shlex
 import shutil
 import sys
@@ -23,6 +22,7 @@ from ..core.jobspec import short_id
 from ..plugins.hookspec import hookimpl
 from ..util import logging
 from ..util.filesystem import other_host
+from ..util.filesystem import tail_start
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -400,31 +400,6 @@ def print_job_output(
 CHUNK_SIZE = 1 << 16
 
 
-def tail_start(fh: BinaryIO, n: int) -> int:
-    """The offset in the binary file *fh* where its last *n* lines begin, found by reading
-    backwards from the end a chunk at a time.  A final newline ends the last line."""
-    end = fh.seek(0, os.SEEK_END)
-    if n <= 0:
-        return end
-    pos = end
-    if end:
-        fh.seek(end - 1)
-        if fh.read(1) == b"\n":
-            pos = end - 1
-    found = 0
-    while pos > 0:
-        size = min(CHUNK_SIZE, pos)
-        pos -= size
-        fh.seek(pos)
-        block = fh.read(size)
-        i = len(block)
-        while (i := block.rfind(b"\n", 0, i)) >= 0:
-            found += 1
-            if found == n:
-                return pos + i + 1
-    return 0
-
-
 def omitted_note(name: str) -> str:
     return f"[... earlier lines omitted; canary log -j {name} without --tail shows them all ...]"
 
@@ -462,7 +437,7 @@ def terminal_text(name: str, path: Path, tail: int | None) -> str:
 def print_session_log(workspace: "Workspace", session: str, args: argparse.Namespace) -> int:
     """``canary log -s SESSION``: what canary logged for the session
     (:func:`~_canary.app.logs.session_log`), one record a line, or as JSON."""
-    from collections import deque
+    from collections.abc import Iterable
 
     from ..app.logs import format_record
     from ..app.logs import session_log
@@ -473,16 +448,10 @@ def print_session_log(workspace: "Workspace", session: str, args: argparse.Names
             f"{log.session}: operation {op} ran at the same time; its records in {log.path.name} "
             "cannot be told apart and are shown too"
         )
-    records = log.records()
+    records: Iterable[dict[str, Any]] = log.records()
     omitted = False
     if args.tail is not None:
-        kept: deque[dict[str, Any]] = deque(maxlen=max(args.tail, 0))
-        seen = 0
-        for record in records:
-            kept.append(record)
-            seen += 1
-        omitted = seen > len(kept)
-        records = iter(kept)
+        records, omitted = log.tail(args.tail)
     note = (
         f"[... earlier records omitted; canary log -s {session} without --tail shows them all ...]"
     )

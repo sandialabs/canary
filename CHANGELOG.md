@@ -70,6 +70,11 @@ Breaking changes:
 
 Other changes:
 
+- **`canary log -s SESSION --tail N` reads the session's log back from its end**, as
+  `canary log -j JOB --tail N` does, rather than reading the whole file.  A session an
+  older canary wrote, whose records are picked out of the workspace log, is still read
+  whole.
+
 - **`canary annotate` of a run whose lock file is gone keeps the annotation.**  It
   journaled the annotation under an attempt recomputed from the run's submission time as
   the index prints it, to the microsecond; a time on a half microsecond rounded the other

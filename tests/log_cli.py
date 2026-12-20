@@ -189,13 +189,12 @@ def test_log_on_a_terminal_has_a_header_per_file(logs, monkeypatch):
     ],
 )
 def test_tail_start_reads_back_from_the_end(tmp_path, monkeypatch, chunk, content, n, expected):
-    from _canary.cli import log as log_module
+    from _canary.util.filesystem import tail_start
 
-    monkeypatch.setattr(log_module, "CHUNK_SIZE", chunk)
     f = tmp_path / "out.txt"
     f.write_bytes(content)
     with open(f, "rb") as fh:
-        start = log_module.tail_start(fh, n)
+        start = tail_start(fh, n, chunk_size=chunk)
         fh.seek(start)
         assert fh.read() == expected
 
@@ -400,3 +399,40 @@ def test_a_table_too_wide_cuts_the_columns_named_in_order():
         == "x  1 FAILED, 2 SUCCESS  canary run -w .…"
     )
     assert format_table(rows, width=30, cut=cut).splitlines()[1] == "x  1 FAILED, 2 SUCCE…  canary…"
+
+
+def test_a_sessions_own_log_is_tailed_from_its_end(tmp_path, monkeypatch):
+    """--tail on a session's own canary-events.log seeks; it does not read the whole file."""
+    from _canary.app.logs import SessionLog
+
+    path = tmp_path / "canary-events.log"
+    lines = [json.dumps({"msg": f"m{i}", "time": "2026-12-12 09:20:42,118"}) for i in range(50)]
+    path.write_text("\n".join(lines) + "\n\nnot json\n" + lines[-1] + "\n")
+    log = SessionLog(session="s", path=path)
+
+    def whole(self):
+        raise AssertionError("read the whole log")
+
+    monkeypatch.setattr(SessionLog, "records", whole)
+    records, omitted = log.tail(3)
+    assert omitted and [r["msg"] for r in records] == ["m48", "m49", "m49"]
+    records, omitted = log.tail(100)
+    assert not omitted and len(records) == 51
+
+
+def test_a_shared_log_is_tailed_after_it_is_filtered(tmp_path):
+    import datetime
+
+    from _canary.app.logs import SessionLog
+
+    path = tmp_path / "canary.0.log"
+    stamps = ["2026-12-12 09:00:00,000", "2026-12-12 10:00:00,000", "2026-12-12 11:00:00,000"]
+    path.write_text("".join(json.dumps({"msg": s, "time": s}) + "\n" for s in stamps))
+    log = SessionLog(
+        session="s",
+        path=path,
+        start=datetime.datetime(2026, 12, 12, 9, 30),
+        end=datetime.datetime(2026, 12, 12, 10, 30),
+    )
+    records, omitted = log.tail(1)
+    assert [r["msg"] for r in records] == [stamps[1]] and not omitted
