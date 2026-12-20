@@ -33,7 +33,6 @@ from _canary.cli.location import Location
 from _canary.cli.log import Log
 from _canary.cli.query import Query
 from _canary.cli.status import Status
-from _canary.cli.tree import Tree
 from _canary.core import jobjournal
 from _canary.engine.engine import Engine
 from _canary.persistence.journal_index import JournalIndex
@@ -797,15 +796,6 @@ if __name__ == '__main__':
     # The replay keeps what the run was asked and where it ran.
     for key in ("argv", "environment", "request", "parent", "jobs"):
         assert saved[key] == ran[key], key
-
-
-def test_tree():
-    from importlib import resources
-
-    examples = str(resources.files("canary").joinpath("examples"))
-
-    args = argparse.Namespace(a=False, d=False, exclude_results=False, directory=examples)
-    assert Tree().execute(args) == 0
 
 
 # -------------------------------------------------------------------------

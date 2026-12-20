@@ -47,7 +47,7 @@ that mirrors your source tree:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run .", "cwd": "examples/basic/first"}]
-   :script: [{"args": "canary tree ./TestResults/", "cwd": "examples/basic/first"}]
+   :script: [{"args": "find TestResults -not -name '.*' | sort", "cwd": "examples/basic/first"}]
 
 ``canary status`` summarizes the latest results. It lists only jobs that did
 not pass, unless you add ``--outcome all`` to list all of them:

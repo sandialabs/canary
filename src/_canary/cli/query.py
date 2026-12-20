@@ -14,7 +14,7 @@
 PATH selects part of the record (``status.outcome``, ``measurements.flux``, ``env.HOME``).
 ``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line; with more than
 one job the output is an object keyed by each job as it was named.  Lists of jobs and
-sessions come from ``canary status --json`` and ``canary log --json``, and a job's runs
+sessions come from ``canary status --json`` and ``canary info --json``, and a job's runs
 from ``canary info -j JOB``.
 """
 
@@ -48,7 +48,7 @@ class Query(CanarySubcommand):
     group = "results"
     description = "Print the record of a job or a session as JSON"
     epilog = (
-        "Lists of jobs and sessions: canary status --json, canary log --json\n"
+        "Lists of jobs and sessions: canary status --json, canary info --json\n"
         "A job's runs: canary info -j JOB --json\n\n"
         "Examples:\n\n"
         "[pad]canary query -j abc1234\n\n"

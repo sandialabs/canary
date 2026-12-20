@@ -307,7 +307,7 @@
       }
     },
     "query": {
-      "summary": "canary query prints the record of a job (-j) or a session (-s), or the part of it at PATH, as JSON. It has no subcommands and no filters: lists come from canary status --json (jobs) and canary log --json (operations and their sessions), and are filtered with jq or a short script.",
+      "summary": "canary query prints the record of a job (-j) or a session (-s), or the part of it at PATH, as JSON. It has no subcommands and no filters: lists come from canary status --json (jobs) and canary info --json (its sessions), and are filtered with jq or a short script.",
       "usage": "canary query -j JOB ... [-s SESSION] [PATH] | canary query -s SESSION [PATH]  (with --list, --clean, --terse)",
       "targets": {
         "-j JOB": "A job ID prefix or a name.  Repeatable; -j - reads IDs from stdin, one per line.  With one job the output is its value; with more, an object keyed by each job as it was named.  A job that does not exist is an error on stderr, and the exit code is 1 after the others are printed.",
@@ -389,8 +389,8 @@
           ]
         },
         "sessions": {
-          "command": "canary log --json",
-          "summary": "Every operation that changed the workspace, oldest first; a run lists its sessions (name, times, returncode, argv, environment, job_count, outcomes) and, as children, the sessions its batches launched."
+          "command": "canary info --json",
+          "summary": "The workspace and, as sessions, every session oldest first: name, the job that launched it (parent), started_on, finished_on, state, returncode, argv, job_count, outcomes.  canary log --json is the operations that changed the workspace, each with the sessions it made."
         },
         "failures": {
           "command": "canary status --group --json [-s SESSION]",
@@ -818,7 +818,7 @@
         }
       },
       "info": {
-        "purpose": "Without -j, -s or -t, the workspace: root, version, specs, test roots, sessions, tags.  -t TAG: the tag and its specs.  -s SESSION (or latest): the session (state, start and finish, command, outcome counts) and its jobs, a job that ran others in sessions of its own (an HPC batch) with those jobs under it.  -j JOB (repeatable; - reads IDs from stdin): the job (file, keywords, parameters, timeout, dependencies with their latest outcomes; when it was blocked, the failures upstream at any depth) and each of its runs (session, the job that launched it, outcome, duration, exit code), a batch's runs with its jobs under them; with -s SESSION only its run there.  Both list the staged inputs whose source is gone now (missing_inputs).  --json prints the same as JSON.",
+        "purpose": "Without -j, -s or -t, the workspace (root, version, specs, test roots, tags) and its sessions, oldest first, a session a batch launched under its own.  -t TAG: the tag and its specs.  -s SESSION (or latest): the session (state, start and finish, command, outcome counts) and its jobs, a job that ran others in sessions of its own (an HPC batch) with those jobs under it.  -j JOB (repeatable; - reads IDs from stdin): the job (file, keywords, parameters, timeout, dependencies with their latest outcomes; when it was blocked, the failures upstream at any depth) and each of its runs (session, the job that launched it, outcome, duration, exit code), a batch's runs with its jobs under them; with -s SESSION only its run there.  Both list the staged inputs whose source is gone now (missing_inputs).  --json prints the same as JSON.",
         "typical": [
           "canary info",
           "canary info --json",

@@ -6,7 +6,8 @@
 
 .. code-block:: text
 
-   canary info                   The workspace: its root, specs, test roots, sessions, tags
+   canary info                   The workspace (its root, specs, test roots and tags) and its
+                                 sessions, those a batch launched under their own
    canary info -t TAG            The tag and the specs in it
    canary info -s SESSION        The session and the tree of its jobs: a job that ran others
                                  in sessions of its own (an HPC batch) has them under it
@@ -155,10 +156,13 @@ class Info(CanarySubcommand):
         page_rich(console, groups, len(specs), no_pager=config.get("no_pager"))
 
     def print_workspace_info_json(self) -> None:
-        """Emit JSON with root, version, spec count, test roots, sessions, and tags to stdout."""
+        """Emit JSON with root, version, spec count, test roots, tags, and the sessions
+        (:func:`~_canary.app.info.workspace_sessions`) to stdout."""
+        from ..app.info import workspace_sessions
         from ..workspace.workspace import Workspace
 
-        info = Workspace.load().info()
+        workspace = Workspace.load()
+        info = workspace.info()
         out = {
             "root": info["root"],
             "version": info["version"],
@@ -167,17 +171,21 @@ class Info(CanarySubcommand):
             "session_count": info["session_count"],
             "latest_session": info["latest_session"],
             "tags": info["tags"],
+            "sessions": workspace_sessions(workspace),
         }
         json.dump(out, sys.stdout, indent=2)
         sys.stdout.write("\n")
 
     def print_workspace_info(self) -> None:
-        """Print a rich summary table of the current workspace."""
+        """Print a rich summary table of the current workspace, then a row for each of its
+        sessions, a session a job launched (an HPC batch's) indented under its own."""
         import rich.table
 
+        from ..app.info import workspace_sessions
         from ..workspace.workspace import Workspace
 
-        info = Workspace.load().info()
+        workspace = Workspace.load()
+        info = workspace.info()
         table = rich.table.Table(show_header=False)
         table.add_row("Workspace", info["root"])
         table.add_row("Version", info["version"])
@@ -187,6 +195,46 @@ class Info(CanarySubcommand):
         table.add_row("Latest", info["latest_session"])
         table.add_row("Tags", ", ".join(info["tags"]))
         rich.print(table)
+        if sessions := workspace_sessions(workspace):
+            print()
+            print_sessions(sessions, str(workspace.root.parent))
+
+
+def print_sessions(sessions: list[dict[str, Any]], workspace_dir: str) -> None:
+    """A row for each of *sessions*, those a job launched under the session of that job;
+    commands name the workspace's directory, *workspace_dir*, ``<workspace>``."""
+    from .log import format_command
+
+    children: dict[str, list[dict[str, Any]]] = {}
+    for session in sessions:
+        if parent := session["parent"]:
+            children.setdefault(parent["session"], []).append(session)
+    known = {session["name"] for session in sessions}
+    rows: list[tuple[str, ...]] = [
+        ("SESSION", "STARTED", "STATE", "RC", "JOBS", "OUTCOMES", "COMMAND")
+    ]
+
+    def add(session: dict[str, Any], indent: str) -> None:
+        outcomes = ", ".join(f"{n} {o}" for o, n in sorted(session["outcomes"].items()))
+        rc = session["returncode"]
+        rows.append(
+            (
+                indent + session["name"],
+                when(session["started_on"]),
+                session["state"],
+                "-" if rc is None else str(rc),
+                str(session["job_count"]),
+                outcomes or "-",
+                format_command(session["argv"] or [], workspace_dir),
+            )
+        )
+        for child in children.get(session["name"], []):
+            add(child, indent + "  ")
+
+    for session in sessions:
+        if not session["parent"] or session["parent"]["session"] not in known:
+            add(session, "")
+    print_table(rows, cut=(6, 5))
 
 
 def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
@@ -325,11 +373,11 @@ def print_fields(fields: list[tuple[str, str]]) -> None:
         print(f"{name:<{width}}  {value}")
 
 
-def print_table(rows: list[tuple[str, ...]]) -> None:
+def print_table(rows: list[tuple[str, ...]], cut: tuple[int, ...] = (5, 1)) -> None:
     from .log import format_table
     from .log import terminal_width
 
-    print(format_table(rows, width=terminal_width(), cut=(5, 1)))
+    print(format_table(rows, width=terminal_width(), cut=cut))
 
 
 def when(stamp: str | None) -> str:

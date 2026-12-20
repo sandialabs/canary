@@ -196,8 +196,8 @@ Commands that work on sessions
      - Run jobs in a new session
    * - ``canary status``
      - Show the status of the jobs in the latest session
-   * - ``canary query -s``, ``canary log --json``
-     - Read one session's record, or list all sessions
+   * - ``canary info``, ``canary info -s``, ``canary query -s``
+     - List the sessions; show one, with its jobs; read one session's record
    * - ``canary junit``, ``canary json``, ``canary html``, ``canary markdown``
      - Write a report of the latest result of every job
 

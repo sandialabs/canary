@@ -169,3 +169,24 @@ def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
             for dep in spec.dependencies
         ],
     }
+
+
+def workspace_sessions(workspace: Workspace) -> list[dict[str, Any]]:
+    """Every session of *workspace* whose directory is still there, oldest first: its
+    ``name``, the job that launched it (``parent``, or ``None``), ``started_on``,
+    ``finished_on``, ``state``, ``returncode``, ``argv``, ``job_count`` and ``outcomes``."""
+    present = (
+        {p.name for p in workspace.sessions_dir.iterdir()}
+        if workspace.sessions_dir.is_dir()
+        else set()
+    )
+    keys = ("name", "parent", "started_on", "finished_on", "state", "returncode", "argv")
+    sessions = []
+    for row in workspace.db.get_sessions():
+        if row["name"] in present:
+            summary = session_summary(workspace, row)
+            sessions.append(
+                {key: row[key] for key in keys}
+                | {"job_count": summary["job_count"], "outcomes": summary["outcomes"]}
+            )
+    return sorted(sessions, key=lambda s: (s["started_on"] or "", s["name"]))

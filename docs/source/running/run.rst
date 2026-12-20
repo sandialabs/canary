@@ -109,7 +109,7 @@ where ``<root>`` is a parent directory of the tests and ``<path_i>`` are files, 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary tree --exclude-results .", "cwd": "examples"}]
+   :script: [{"args": "find . -type f -not -path '*/.*' | sort", "cwd": "examples"}]
 
 To run only ``parameterize/centered_space.pyt`` and ``parameterize/parameterize2.pyt``, write the following to ``tests.json``
 

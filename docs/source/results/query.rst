@@ -99,12 +99,12 @@ are shortened to seven characters unless you add ``--full-ids``.
    canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'
    canary status --json --outcome all -s latest | jq -r '.[] | select(.status.category=="FAIL") | .id'
 
-A row per session comes from ``canary log --json``: the operations in the workspace, each
-run with the ``sessions`` it created.
+A row per session comes from ``canary info --json``: its ``sessions``, oldest first, each
+with the job that launched it (``parent``), its times, state, command and outcome counts.
 
 .. code-block:: console
 
-   canary log --json | jq -r '.[].sessions[]?.name'
+   canary info --json | jq -r '.sessions[].name'
 
 Failed jobs grouped by their cause come from ``canary status --group``, and
 ``canary status --group --json`` prints the same groups as JSON.  Each failed job

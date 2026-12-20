@@ -366,3 +366,16 @@ def test_a_name_comes_before_an_id_prefix(tmp_path):
         assert run.returncode == 0, run.stderr
         value = json.loads(run.stdout)
         assert (value["name"] if command == "info" else value) == name
+
+
+def test_info_lists_the_sessions(workspace):
+    first, second = session_names(workspace)
+    info = json.loads(canary(workspace, "info", "--json").stdout)
+    assert [s["name"] for s in info["sessions"]] == [first, second]
+    assert info["sessions"][0]["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
+    text = canary(workspace, "info").stdout
+    assert first in text and second in text
+
+
+def test_there_is_no_canary_tree(workspace):
+    assert canary(workspace, "tree", ".").returncode == 2

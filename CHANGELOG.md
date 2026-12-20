@@ -63,8 +63,11 @@ Breaking changes:
   its jobs under them; with `-s SESSION`, only its run there.  `--json` prints the same.
   They replace `canary log -j JOB --history`, `canary query -j JOB --history` (one run's
   whole record is `canary query -j JOB -s SESSION`) and `canary describe JOB`:
-  `canary describe` takes a job file only.  `canary info` and `canary info -t TAG` are as
-  before.  In Python: `_canary.app.job_info` and `_canary.app.session_info`.
+  `canary describe` takes a job file only.  Bare `canary info` adds the workspace's
+  sessions, those a batch launched under their own (`--json`: `sessions`), which is where
+  a list of the sessions comes from; `canary info -t TAG` is as before.  In Python:
+  `_canary.app.job_info`, `_canary.app.session_info` and `_canary.app.info.workspace_sessions`.
+- **`canary tree` is removed**, with no replacement: use `tree` or `find`.
 
 - **`canary add` replaces `canary collect`, and the API says add too.**  `canary add`
   takes the same arguments: `canary add -k fast --tag fast tests`, then `canary run
