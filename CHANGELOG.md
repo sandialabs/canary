@@ -61,7 +61,8 @@ Other changes:
 - **A job read back from the index names its own run.**  Its submission time was printed
   from the stored REAL, and a time on a half microsecond rounded to a different attempt,
   so a status or result written through the loaded job went to an older run and lost to
-  the one it should have replaced.  The time is now printed from the run's attempt.
+  the one it should have replaced.  The time is now printed from the run's attempt.  Each
+  workspace's index is rebuilt from the journal the first time this version opens it.
 
 ## 26.12.17: canary install-skills, multi-node resource IDs, examples grouped by topic, analysis with hooks in the tutorial, the database rebuilt from the journal
 
