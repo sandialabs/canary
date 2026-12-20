@@ -152,7 +152,7 @@ def test_relative_cwd_runs_under_the_servers_anchor(root, serving):
 
 def test_rm_and_wipe_are_refused_while_a_server_runs(root, serving):
     workspace = root.parent
-    for args in (("rm",), ("run", "-w", "ok")):
+    for args in (("rm", "."), ("run", "-w", "ok")):
         proc = _canary(workspace, *args)
         assert proc.returncode != 0 and "canary server stop" in proc.stderr, args
     assert (root / "WORKSPACE.TAG").exists()
@@ -160,7 +160,7 @@ def test_rm_and_wipe_are_refused_while_a_server_runs(root, serving):
 
 def test_rm_works_once_the_server_stops(root, serving):
     serving.stop()
-    assert _canary(root.parent, "rm").returncode == 0
+    assert _canary(root.parent, "rm", ".").returncode == 0
     assert not root.exists()
 
 

@@ -330,7 +330,6 @@ def test_a_pattern_names_every_job_it_matches(workspace):
     # "b?d", not "b*": a pattern matches IDs too, and "b*" the ID of "good" one time in 16
     run = canary(workspace, "status", "-j", "b?d", "--json")
     assert [row["name"] for row in json.loads(run.stdout)] == ["bad"]
-    # a pattern of ids, as of names
     run = canary(workspace, "status", "-j", ids["good"][:3] + "*", "--json")
     assert "good" in [row["name"] for row in json.loads(run.stdout)]
 
@@ -383,3 +382,29 @@ def test_info_lists_the_sessions(workspace):
 
 def test_there_is_no_canary_tree(workspace):
     assert canary(workspace, "tree", ".").returncode == 2
+
+
+def test_a_name_with_brackets_is_a_name_not_a_pattern(tmp_path):
+    (tmp_path / "grid.pyt").write_text(
+        'import canary_pyt\ncanary_pyt.directives.parameterize("x", ["[1]", "[2]"])\n' + PASS
+    )
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    run = canary(tmp_path, "status", "-j", "grid.x=[1]", "--json")
+    assert run.returncode == 0, run.stderr
+    assert [row["name"] for row in json.loads(run.stdout)] == ["grid.x=[1]"]
+    # still a pattern where no job has the name as written
+    run = canary(tmp_path, "status", "-j", "grid.x=?2?", "--json")
+    assert [row["name"] for row in json.loads(run.stdout)] == ["grid.x=[2]"]
+
+
+@pytest.mark.parametrize("command", ["status", "log", "query", "info", "location"])
+def test_an_unknown_session_is_an_error(workspace, command):
+    run = canary(workspace, command, "-s", "1999-nosuch")
+    assert run.returncode == 1 and "no matching session" in run.stderr, run.stderr
+
+
+@pytest.mark.parametrize("command", ["log", "location", "query", "status"])
+def test_latest_without_a_finished_session_is_an_error(tmp_path, command):
+    assert canary(tmp_path, "init", ".").returncode == 0
+    run = canary(tmp_path, command, "-s", "latest")
+    assert run.returncode == 1 and "no finished session" in run.stderr, run.stderr

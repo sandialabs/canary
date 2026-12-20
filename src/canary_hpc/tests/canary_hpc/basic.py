@@ -742,7 +742,6 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         cp = status("--json", "--outcome", "all", capture_output=True, text=True)
         assert {entry["name"] for entry in json.loads(cp.stdout)} == names
 
-        # The session's tree: each batch, with the jobs it ran under it.
         cp = info("-s", "latest", "--json", capture_output=True, text=True)
         assert_success(cp)
         batches = json.loads(cp.stdout)["jobs"]

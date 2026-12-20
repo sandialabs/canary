@@ -64,7 +64,6 @@ def job_value(job: str, request: QueryRequest, ctx: Context) -> Any:
     # By name, also from an older lock (which stored them under "data").
     if isinstance(measurements := data.get("measurements"), dict):
         data["measurements"] = unnest_measurements(measurements)
-    # env.json is read only for a path under "env".
     path = request.path.lstrip(".")
     if path == "env" or path.startswith(("env.", "env[")):
         env_file = lockfile.parent / "env.json"

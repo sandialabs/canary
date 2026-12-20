@@ -208,7 +208,7 @@ def print_sessions(sessions: list[dict[str, Any]], workspace_dir: str) -> None:
             (
                 indent + session["name"],
                 when(session["started_on"]),
-                session["state"],
+                "removed" if session["removed"] else session["state"],
                 "-" if rc is None else str(rc),
                 str(session["job_count"]),
                 outcomes or "-",
@@ -243,6 +243,8 @@ def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
     if parent := info["parent"]:
         fields.append(("Launched by", f"{short_id(parent['job'])} in {parent['session']}"))
     state = info["state"] + ("" if info["returncode"] is None else f", rc {info['returncode']}")
+    if info["removed"]:
+        state += f"; removed (canary rm -s {info['name']} --undo restores it)"
     fields.append(("State", state))
     fields.append(("Started", when(info["started_on"])))
     fields.append(("Finished", when(info["finished_on"])))
@@ -347,7 +349,7 @@ def run_cells(run: dict[str, Any], first: str, second: str) -> tuple[str, ...]:
     return (
         first,
         second,
-        run["outcome"],
+        f"{run['outcome']} (removed)" if run.get("removed") else run["outcome"],
         "-" if duration is None or duration < 0 else f"{duration:.2f}",
         "-" if run["exit_code"] is None else str(run["exit_code"]),
         reason[0] if reason else "",

@@ -128,13 +128,13 @@ def test_a_running_canary_run_holds_the_workspace(tmp_path):
         while not list((tmp_path / ".canary").glob("sessions/*/slow")):
             assert time.time() < deadline and run.poll() is None, "the run never started"
             time.sleep(0.1)
-        refused = canary_("rm")
+        refused = canary_("rm", ".")
         assert refused.returncode != 0 and "stop it first" in refused.stderr, refused.stderr
         assert (tmp_path / ".canary").exists()
     finally:
         os.killpg(run.pid, signal.SIGKILL)
         run.wait()
-    assert canary_("rm").returncode == 0
+    assert canary_("rm", ".").returncode == 0
 
 
 @pytest.mark.parametrize("command", [["reindex"], ["run", "ok"]], ids=["reindex", "run"])
@@ -305,7 +305,7 @@ def test_reindex_close_ends_the_session_named(tmp_path):
     assert lock["state"] == "crashed" and "canary on elsewhere exited" in lock["error"]
 
 
-def test_rm_session_says_it_was_removed(tmp_path):
+def test_rm_session_without_sessions_leaves_the_workspace(tmp_path):
     Workspace.create(tmp_path)
     cp = subprocess.run(
         [sys.executable, "-m", "canary", "rm", "--session", "latest"],
@@ -313,5 +313,5 @@ def test_rm_session_says_it_was_removed(tmp_path):
         capture_output=True,
         text=True,
     )
-    assert cp.returncode == 1 and "canary rm --session was removed" in cp.stderr
+    assert cp.returncode == 1, cp.stderr
     assert (tmp_path / ".canary").exists()

@@ -98,6 +98,9 @@ examples:
                     f"canary location -j {scope.session} --source)"
                 )
                 return 1
+            except FileNotFoundError as exc:
+                logger.error(str(exc))
+                return 1
         else:
             try:
                 items = locate(

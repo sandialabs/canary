@@ -107,8 +107,9 @@ def test_log_job_ids_from_stdin(logs):
         text=True,
     )
     assert run.returncode == 0, run.stderr
+    # full IDs are labelled by their short ID, as the tables show them
     prefixes = {line.split(":", 1)[0] for line in run.stdout.splitlines()}
-    assert prefixes == set(ids)
+    assert prefixes == {id[:7] for id in ids}
     empty = subprocess.run(
         [sys.executable, "-m", "canary", "log", "-j", "-"],
         cwd=logs,

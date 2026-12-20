@@ -50,7 +50,8 @@ def _with_launched(
 
 def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
     """*session* (a name, a unique prefix, or ``latest``): how it ran (``started_on``,
-    ``finished_on``, ``state``, ``returncode``, ``error``, ``argv``, ``environment``), the job
+    ``finished_on``, ``state``, ``returncode``, ``error``, ``argv``, ``environment``),
+    whether it is ``removed`` (``canary rm -s``), the job
     that launched it (``parent``), its ``outcomes``, as ``jobs`` the jobs that ran in it,
     each meta job with the jobs it ran under it, and as ``missing_inputs`` the staged inputs
     of its jobs whose source is gone now (:func:`.query_helpers.missing_inputs`).
@@ -64,6 +65,7 @@ def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
         raise ValueError(f"session {name!r} is not in the index")
     (row,) = found
     info = session_summary(workspace, row) | {"state": row["state"]}
+    info["removed"] = name in workspace.db.removed_sessions()
     cache: dict = {}
     info["jobs"] = [
         _with_launched(workspace, job, job.pop("meta"), cache)
@@ -82,8 +84,9 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     """The job *job* (an ID prefix or a name): what it is (``id``, ``name``, ``file``,
     ``keywords``, ``parameters``, ``timeout``, ``dependencies``) and, as ``runs``, each of its
     runs, oldest first, or with *session* its run there.  A run names the job that launched
-    its session as ``launched_by`` (``{"id", "session"}``, or ``None``); a meta job's run has
-    the jobs it ran as ``jobs``.  Each dependency has the ``outcome`` of its latest run.  Of
+    its session as ``launched_by`` (``{"id", "session"}``, or ``None``), says whether its
+    session is ``removed`` (``canary rm -s``), and for a meta job has the jobs it ran as
+    ``jobs``.  Each dependency has the ``outcome`` of its latest run.  Of
     the last run listed: ``blocked_by``, when it was blocked, the failures upstream (at any
     depth) that kept it from running, and ``missing_inputs`` its staged inputs whose source
     is gone now.
@@ -101,6 +104,7 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
         if not rows:
             raise LookupError(f"job {short_id(spec_id)} did not run in session {name}")
     cache: dict = {}
+    removed = db.removed_sessions()
     runs = []
     for row in rows:
         launcher = db.session_parent(row["session"])
@@ -108,6 +112,7 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
         entry["launched_by"] = (
             {"id": launcher["job"], "session": launcher["session"]} if launcher else None
         )
+        entry["removed"] = row["session"] in removed
         runs.append(entry)
     info = _definition(workspace, spec_id) | {"runs": runs}
     last = rows[-1] if rows else None
@@ -209,13 +214,15 @@ def tag_info(workspace: Workspace, tag: str) -> dict[str, Any]:
 def workspace_sessions(workspace: Workspace) -> list[dict[str, Any]]:
     """Every session of *workspace* whose directory is still there, oldest first: its
     ``name``, the job that launched it (``parent``, or ``None``), ``started_on``,
-    ``finished_on``, ``state``, ``returncode``, ``argv``, ``job_count`` and ``outcomes``."""
+    ``finished_on``, ``state``, ``returncode``, ``argv``, ``job_count``, ``outcomes`` and
+    whether it is ``removed`` (``canary rm -s``)."""
     present = (
         {p.name for p in workspace.sessions_dir.iterdir()}
         if workspace.sessions_dir.is_dir()
         else set()
     )
     keys = ("name", "parent", "started_on", "finished_on", "state", "returncode", "argv")
+    removed = workspace.db.removed_sessions()
     sessions = []
     for row in workspace.db.get_sessions():
         if row["name"] in present:
@@ -223,5 +230,6 @@ def workspace_sessions(workspace: Workspace) -> list[dict[str, Any]]:
             sessions.append(
                 {key: row[key] for key in keys}
                 | {"job_count": summary["job_count"], "outcomes": summary["outcomes"]}
+                | {"removed": row["name"] in removed}
             )
     return sorted(sessions, key=lambda s: (s["started_on"] or "", s["name"]))

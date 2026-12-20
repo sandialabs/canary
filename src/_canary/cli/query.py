@@ -102,7 +102,11 @@ class Query(CanarySubcommand):
             return usage_error("canary query: name a job with -j JOB or a session with -s SESSION")
         workspace = Workspace.load()
         if not isinstance(scope, JobScope):
-            value = session_value(workspace, scope.session, args)
+            try:
+                value = session_value(workspace, scope.session, args)
+            except (LookupError, ValueError, FileNotFoundError) as e:
+                sys.stderr.write(f"canary query: {message(e)}\n")
+                return 1
             return emit(args, {scope.session: value}, keyed=False)
         values: dict[str, Any] = {}
         rc = 0

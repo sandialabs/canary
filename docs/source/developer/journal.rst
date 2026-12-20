@@ -316,6 +316,10 @@ defines the kinds and a function that builds each:
        replaces the previous state.  The session's jobs are its jobs' own records.
    * - ``session.seal``
      - ``seal`` (see `Seals and verification`_).
+   * - ``session.remove``
+     - ``removed`` (``true`` from ``canary rm -s``, ``false`` from ``--undo``) and the
+       ``op`` that wrote it.  Written into the session's own shard, which is then packed
+       again.
    * - ``op.begin``, ``op.end``
      - ``command``, ``argv``, ``environment``, ``started_on``; an end adds
        ``finished_on``, ``returncode`` and ``error``.  The envelope has ``op`` in place of
@@ -353,6 +357,10 @@ key, the table's rule decides which is kept, looking only at the two rows:
    wrongly taken for dead still ends as itself.
 ``max`` (``session_seals``)
    The latest seal (by ``t``, then id) is the session's.
+``max`` (``session_removals``)
+   The latest removal record (by ``t``, then id) says whether the session is removed.  A run
+   in a removed session is never its job's latest result, and does not hide the job's run
+   before it.
 ``max`` (``specs``, ``specs_meta``, ``tags``)
    The latest record of a spec or a tag (by ``t``, then id) is the one kept.  ``spec_deps``
    is kept from ``specs_meta.deps`` and ``selections`` from ``tags.members`` by triggers,
@@ -418,6 +426,8 @@ in the workspace beside ``results``:
        payload.
    * - ``session_seals``
      - Each session's latest seal.
+   * - ``session_removals``
+     - Whether each session that ``canary rm -s`` touched is removed.
    * - ``operations``
      - Each operation's latest record: command, times, return code, error, payload.
    * - ``journal_watermarks``

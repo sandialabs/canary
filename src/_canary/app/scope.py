@@ -50,17 +50,26 @@ GLOB_CHARS = frozenset("*?[")
 def expand_job_patterns(workspace: Workspace, jobs: list[str]) -> list[str]:
     """*jobs* with each glob pattern (an item holding ``*``, ``?`` or ``[``) replaced by the
     ids of the jobs whose id, name or full name it matches, each once.  Any other item is
-    kept: it names one job.
+    kept: it names one job, as does a pattern that is a job's name as written.
 
     Raises:
         ValueError: If a pattern matches no job.
     """
     expanded: list[str] = []
     for job in jobs:
-        if not GLOB_CHARS.intersection(job):
+        if not GLOB_CHARS.intersection(job) or _is_a_name(workspace, job):
             expanded.append(job)
             continue
         if not (ids := workspace.db.match_job_ids(job)):
             raise ValueError(f"no job matches {job!r}")
         expanded.extend(i for i in ids if i not in expanded)
     return expanded
+
+
+def _is_a_name(workspace: Workspace, item: str) -> bool:
+    """Whether *item* is the name of a job as written: a list parameter puts ``[`` in one
+    (``a.x=[1, 2]``)."""
+    try:
+        return workspace.db.spec_id_for_name(item) is not None
+    except ValueError:
+        return True  # it names several jobs; resolving it says so

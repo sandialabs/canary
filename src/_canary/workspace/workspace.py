@@ -553,6 +553,151 @@ class Workspace:
         if records:
             jobjournal.append(jobjournal.writer(self.journal_dir), records)
 
+    def session_family(self, name: str) -> list[str]:
+        """*name* and the sessions its jobs launched (an HPC batch's), at any depth.
+
+        Raises:
+            ValueError: If *name* is not a session of the workspace.
+        """
+        sessions = self.db.get_sessions()
+        if name not in {s["name"] for s in sessions}:
+            raise ValueError(f"{name!r}: no such session")
+        children: dict[str, list[str]] = {}
+        for s in sessions:
+            if s["parent"]:
+                children.setdefault(s["parent"]["session"], []).append(s["name"])
+        family, todo = [], [name]
+        while todo:
+            family.append(session := todo.pop())
+            todo.extend(sorted(children.get(session, [])))
+        return family
+
+    def _refuse_running(self, names: list[str]) -> None:
+        running = [
+            s["name"]
+            for s in self.db.get_sessions()
+            if s["name"] in names and s["state"] == "running"
+        ]
+        if running:
+            raise ValueError(
+                f"session {running[0]} is running; wait for it to end.  If the canary that ran "
+                "it is gone, canary reindex ends it (from another host: canary reindex --close "
+                f"{running[0]})"
+            )
+
+    def remove_session(self, name: str, *, undo: bool = False) -> list[str]:
+        """Remove session *name* and the sessions its jobs launched from view (``canary rm -s``): their
+        runs stay recorded and their directories stay, but none of the runs is its job's
+        latest result, so each job falls back to its run before, or to none.  With *undo*,
+        restore them.  Returns the sessions changed.
+
+        Raises:
+            ValueError: If *name* is not a session, or one of them is running.
+        """
+        from ..core import jobrecords
+        from ..persistence.journal_index import JournalIndex
+        from ..util.journal import JournalWriter
+
+        family = self.session_family(name)
+        self._refuse_running(family)
+        removed = self.db.removed_sessions()
+        changed = [s for s in family if (s in removed) == undo]
+        if not changed:
+            return []
+        with self.operation("rm") as outcome:
+            op = (_operation.get() or (None, None, None))[1]
+            with JournalWriter(self.journal_dir) as out:
+                out.extend([jobrecords.session_remove(s, removed=not undo, op=op) for s in changed])
+            index = JournalIndex(self.db.path, self.journal_dir)
+            for session in changed:
+                index.finish_session(session)  # an ended session stays one file
+            # Not "sessions": canary log fills that with the sessions an operation ran.
+            outcome["restored" if undo else "removed"] = changed
+        if self.latest_view() is not None:
+            self.rebuild_view()
+        return changed
+
+    def runs_that_used(self, family: list[str]) -> list[tuple[str, str]]:
+        """The runs, as ``(session, job name)``, in sessions after *family* (a session and
+        those its batches launched) of jobs whose upstream's latest run then was in *family*:
+        the runs that used its results and files.
+        """
+        db = self.db
+        starts = {s["name"]: s["started_on"] or "" for s in db.get_sessions()}
+        begun = min(starts.get(s, "") for s in family)
+        ran = {row["id"] for s in family for row in db.get_results_for_session(s)}
+        if not ran:
+            return []
+        history: dict[str, list[dict[str, Any]]] = {}
+
+        def runs(spec_id: str) -> list[dict[str, Any]]:
+            if spec_id not in history:
+                history[spec_id] = db.get_result_history(spec_id)
+            return history[spec_id]
+
+        def ran_again(spec_id: str, before: str) -> bool:
+            """Whether *spec_id* ran outside *family* after it, by the start of *before*."""
+            return any(
+                r["session"] not in family and begun < starts.get(r["session"], "") <= before
+                for r in runs(spec_id)
+            )
+
+        found: set[tuple[str, str]] = set()
+        for down in db.get_downstream_ids(ran):
+            upstreams = db.get_upstream_ids({down}) & ran
+            for run in runs(down):
+                later = run["session"]
+                if later in family or starts.get(later, "") <= begun:
+                    continue
+                if not all(ran_again(up, starts[later]) for up in upstreams):
+                    found.add((later, run["spec_name"]))
+        return sorted(found)
+
+    def delete_session(self, name: str, *, force: bool = False) -> list[str]:
+        """Delete session *name* and the sessions its jobs launched (``canary rm -s --hard``):
+        their journal, their runs in the index, and their directories.  Jobs they ran fall
+        back to their previous results.  Returns the sessions removed.
+
+        Raises:
+            ValueError: If *name* is not a session, or one of them is running.
+            SessionInUse: Unless *force*, if a later run used what they ran
+                (:meth:`runs_that_used`).
+        """
+        family = self.session_family(name)
+        self._refuse_running(family)
+        if not force and (users := self.runs_that_used(family)):
+            raise SessionInUse(name, users)
+        what = f"remove session {name} from the workspace"
+        with inuse.removing(self.root, what=what), self.operation("rm") as outcome:
+            for session in family:
+                # First: readers read the index, so a failure must leave the session whole.
+                self.db.delete_session(session)
+                if (self.sessions_dir / session).exists():
+                    force_remove(self.sessions_dir / session)
+                self._unlink_upstreams_in(session)
+            outcome["deleted"] = family
+        if self.latest_view() is not None:
+            self.rebuild_view()
+        return family
+
+    def _unlink_upstreams_in(self, name: str) -> None:
+        """Remove the links other sessions hold to upstreams in removed session *name*.
+
+        A job rerun without its upstreams gets them linked into its session (see
+        ``link_upstreams_from_earlier_sessions``); with *name* gone they would dangle.
+        """
+        removed = self.sessions_dir / name
+        for dirpath, dirnames, filenames in os.walk(self.sessions_dir):
+            for entry in [*dirnames, *filenames]:
+                path = Path(dirpath) / entry
+                if not path.is_symlink():
+                    continue
+                target = Path(os.path.normpath(path.parent / os.readlink(path)))
+                if target.is_relative_to(removed):
+                    path.unlink()
+                    if entry in dirnames:
+                        dirnames.remove(entry)
+
     def reindex(self) -> "CatchUp":
         """Rebuild the index from the journal, then close the sessions left by a canary
         that exited.  Refused while a canary command uses the workspace: the rebuild holds the
@@ -1041,3 +1186,12 @@ class SpecNotFoundError(Exception):
     """Raised when a requested JobSpec cannot be located in the workspace."""
 
     pass
+
+
+class SessionInUse(ValueError):
+    """A later run used what a session ran, so deleting the session would leave it without
+    its upstream's results and files."""
+
+    def __init__(self, session: str, users: list[tuple[str, str]]) -> None:
+        self.session, self.users = session, users
+        super().__init__(f"later runs used what session {session} ran")

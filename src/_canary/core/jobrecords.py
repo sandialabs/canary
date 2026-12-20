@@ -58,6 +58,7 @@ JOB_ALLOCATION = "job.allocation"
 SESSION_CREATED = "session.created"
 SESSION_STATE = "session.state"
 SESSION_SEAL = "session.seal"
+SESSION_REMOVE = "session.remove"
 OP_BEGIN = "op.begin"
 OP_END = "op.end"
 SPEC = "spec"
@@ -76,6 +77,7 @@ KINDS = frozenset(
         SESSION_CREATED,
         SESSION_STATE,
         SESSION_SEAL,
+        SESSION_REMOVE,
         OP_BEGIN,
         OP_END,
     )
@@ -219,6 +221,15 @@ SESSION_SEALS = Table(
     rule="max",
     version=("t", "rid"),
 )
+#: Whether a session is removed (``canary rm -s``): its runs stay recorded, but none of them
+#: is its job's latest result.  The latest record wins, so an undo is a later record.
+SESSION_REMOVALS = Table(
+    "session_removals",
+    ("session", "t", "rid", "removed"),
+    key=("session",),
+    rule="max",
+    version=("t", "rid"),
+)
 # Keyed by ``op``, not ``session``: removing a session keeps the operations that made it.
 OPERATIONS = Table(
     "operations",
@@ -287,6 +298,7 @@ TABLES: tuple[Table, ...] = (
     SESSIONS,
     SESSION_LATEST,
     SESSION_SEALS,
+    SESSION_REMOVALS,
     OPERATIONS,
     SPECS,
     SPECS_META,
@@ -410,6 +422,12 @@ def session_seal(session: str, *, seal: str) -> dict[str, Any]:
     """The *seal* of *session*'s jobs (see :func:`seal`) when a process that wrote into it has
     done."""
     return make_record(SESSION_SEAL, {"seal": seal}, session=session)
+
+
+def session_remove(session: str, *, removed: bool = True, op: str | None = None) -> dict[str, Any]:
+    """Remove *session* from view (``canary rm -s``), or with *removed* false restore it; *op* names
+    the operation that did it."""
+    return make_record(SESSION_REMOVE, {"removed": removed, "op": op}, session=session)
 
 
 def seal(jobs: Iterable[tuple]) -> str:
@@ -558,6 +576,11 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         if not (isinstance(session, str) and session and isinstance(value, str)):
             raise _invalid(record, "a seal needs a session and a seal")
         return [(SESSION_SEALS, (session, t, rid, value))]
+    if kind == SESSION_REMOVE:
+        session, value = record.get("session"), payload.get("removed")
+        if not (isinstance(session, str) and session and isinstance(value, bool)):
+            raise _invalid(record, "a removal needs a session and whether it is removed")
+        return [(SESSION_REMOVALS, (session, t, rid, int(value)))]
     if kind in (OP_BEGIN, OP_END):
         return [(OPERATIONS, _op_row(record, rid, t, payload))]
     if kind == SPEC:

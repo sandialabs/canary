@@ -118,17 +118,37 @@ The latest session
 
 ``latest`` (as in ``canary query -s latest``) names the session that finished
 most recently, read from the ``finished_on`` time in each ``session.lock``.  Nothing
-else is stored.  Sessions still running are skipped, so runs started from several
+else is stored.  Sessions still running, and removed ones, are skipped, so runs started from several
 terminals at once each leave their finished results reachable as ``latest`` in turn.
 Commands such as ``canary status`` and ``canary log`` use it when no session is
 requested.
 
-Sessions are not removed
-------------------------
+Removing and deleting a session
+-------------------------------
 
-A session stays in the workspace's history: rerunning a job supersedes its earlier run,
-and ``canary rm`` removes the whole workspace.  A later job may depend on what an
-earlier session ran, by result and by the files in its directory.
+Rerunning a job supersedes its earlier run.  A run that should not count at all (a run
+against the wrong build, an accidental rerun) is taken out of view and out of future use
+by removing its session:
+
+.. code-block:: console
+
+   $ canary rm -s 2026-12-20T05-36-34.025297
+   [info] Removed session 2026-12-20T05-36-34.025297 (canary rm -s 2026-12-20T05-36-34.025297 --undo restores it)
+
+None of a removed session's runs is its job's latest result any more: ``canary status``,
+``canary run --only`` and ``latest`` see each job's run before it, or none, in which case
+the job has not run.  The session stays recorded, in ``canary log`` and ``canary info``
+(marked *removed*), and its directory stays, so a later job that used its files still finds
+them.  The removal is a record in the journal, so it survives ``canary reindex``, and
+``canary rm -s SESSION --undo`` restores the session.
+
+``canary rm -s SESSION --hard`` deletes the session instead: its journal, its runs in the
+index, and its directory, with the links later sessions made to it.  It cannot be undone.
+It is refused while a later run used what the session ran (a job rerun alone, whose
+upstream's latest run was in the session): the refusal lists those runs, and ``--force``
+deletes the session anyway.
+Either way the sessions the session's batches launched go with it, and a running session
+is refused.  ``canary rm PATH`` removes the whole workspace at ``PATH``.
 
 Session lifecycle
 -----------------

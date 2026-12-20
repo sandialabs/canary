@@ -4,6 +4,10 @@
 
 Breaking changes:
 
+- **`canary rm` needs the workspace named: `canary rm PATH` (`canary rm .` for the one
+  here).**  With neither PATH nor `-s SESSION` it is a usage error (exit 2), so a
+  `canary rm` typed for `canary rm -s SESSION` no longer deletes the whole workspace.
+
 - **`canary log`, `canary location`, `canary query`, `canary status`, `canary info`,
   `canary annotate` and `canary runhook` name a job with `-j/--job JOB` and a session with
   `-s/--session SESSION`.**  `-j` is repeatable and
@@ -124,6 +128,19 @@ Breaking changes:
   `/canary/log` answers the same.
 
 Other changes:
+
+- **`canary rm -s SESSION` removes a session from view, and `--hard` deletes it.**  A
+  removed session is out of view and out of future use: none of its runs is its job's
+  latest result any more, so `canary status`, `canary run --only` and `-s latest` see each
+  job's run before it, or none (the job has not run).  It stays recorded, in `canary log`
+  and in `canary info` (marked removed, also in its JSON), and on disk, so a later job that
+  used its files still finds them.  The removal is a `session.remove` record in the
+  journal, so it survives `canary reindex`, and `canary rm -s SESSION --undo` restores the
+  session.  `--hard` deletes the session from the journal, the index and the disk, with the
+  links later sessions made into it, and cannot be undone; it is refused, listing them,
+  while later runs used what the session ran, unless `-f/--force` is given.  Either way the sessions its
+  batches launched go with it; a running session is refused.  `canary rm --session` had
+  been an error since 26.12.15.
 
 - **`canary info -t TAG` and `canary info` print their values as written.**  Rich
   coloured the numbers and dates in a tag's metadata, and would have read a `[` in a

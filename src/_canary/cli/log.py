@@ -316,25 +316,33 @@ def print_job_output(
         from ..app.logs import output_entry
 
         items = {name: output_entry(job.id, job.name, path, args.tail) for name, job, path in files}
-        # Keyed by each job as named whenever more than one was, as canary query does.
         value = items if len(names) > 1 else next(iter(items.values()), None)
         if value is not None:
             print(json.dumps(value, indent=2))
     elif is_terminal():
-        page_text("\n".join(terminal_text(name, path, args.tail) for name, _, path in files))
+        page_text(
+            "\n".join(terminal_text(label(name, job), path, args.tail) for name, job, path in files)
+        )
     else:
         out = sys.stdout.buffer
         sys.stdout.flush()
         several = len(names) > 1
-        for name, _, path in files:
+        for name, job, path in files:
+            shown = label(name, job)
             stream_file(
-                path, out, tail=args.tail, prefix=f"{name}:" if several else None, name=name
+                path, out, tail=args.tail, prefix=f"{shown}:" if several else None, name=shown
             )
         out.flush()
     return 1 if failed else 0
 
 
 CHUNK_SIZE = 1 << 16
+
+
+def label(name: str, job: Any) -> str:
+    """How a job's lines are labelled: as it was named, or by its short ID where a pattern
+    named it (a pattern gives full IDs)."""
+    return job.short_id if name == job.id else name
 
 
 def omitted_note(name: str) -> str:
@@ -379,7 +387,11 @@ def print_session_log(workspace: "Workspace", session: str, args: argparse.Names
     from ..app.logs import format_record
     from ..app.logs import session_log
 
-    log = session_log(session, workspace)
+    try:
+        log = session_log(session, workspace)
+    except (ValueError, FileNotFoundError) as e:
+        logger.error(str(e.args[0] if e.args else e))
+        return 1
     for op in log.overlapping:
         logger.warning(
             f"{log.session}: operation {op} ran at the same time; its records in {log.path.name} "

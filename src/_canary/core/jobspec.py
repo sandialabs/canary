@@ -467,7 +467,6 @@ class JobSpec:
                     yield prefix + pointer + dependency.spec.display_name(style=style)
 
         file.write(f"{tee if not end else last}{indent}{self.display_name(style=style)}\n")
-        # Nothing follows the last entry, so its children hang from spaces, not a "│".
         stem = space if end else branch
         for line in inner(self, level=level):
             file.write(f"{stem}{indent}{line}\n")

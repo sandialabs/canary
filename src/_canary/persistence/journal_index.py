@@ -47,7 +47,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 19
+PROJECTION_VERSION = 20
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -62,6 +62,7 @@ _INTEGER = frozenset(
         "meta",
         "returncode",
         "annotation",
+        "removed",
     )
 )
 _REAL = frozenset(("t", "submitted", "staged", "started", "stopped", "finished"))
@@ -103,6 +104,15 @@ _DERIVED_DDL = (
     ),
 )
 _DERIVED_TABLES = ("spec_deps", "selections")
+
+
+def in_removed_session(alias: str) -> str:
+    """SQL: whether the run *alias* (a ``job_latest`` row) is in a removed session."""
+    return (
+        "EXISTS (SELECT 1 FROM session_removals AS v "
+        f"WHERE v.session = {alias}.session AND v.removed = 1)"  # nosec B608 - alias is ours
+    )
+
 
 #: The rows of ``results``, by the same column names, from the index.  Times are printed to
 #: the microsecond: some SQLite builds render a REAL in JSON with 15 digits.  A submission
@@ -155,10 +165,15 @@ _RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_results AS\n" + RESULTS_SELEC
 #: Each job's latest run over every session: its highest attempt, then its latest state.  A
 #: correlated test on the key rather than a window, so a filter on ``spec_id`` uses the index.
 #: A meta job (a batch) is not listed: the jobs it ran are.
-#: Whether a row of :data:`RESULTS_SELECT` is its job's latest run.
-LATEST_RUN = """NOT EXISTS (
-  SELECT 1 FROM job_latest AS o
-  WHERE o.spec_id = l.spec_id AND (o.attempt > l.attempt OR o.attempt = l.attempt AND o.t > l.t))"""
+#: Whether a row of :data:`RESULTS_SELECT` is its job's latest run.  A run in a removed
+#: session is none, and a later one does not hide an earlier: the job falls back to its
+#: latest run elsewhere, or to none.
+LATEST_RUN = (
+    f"NOT {in_removed_session('l')} AND NOT EXISTS (\n"  # nosec B608 - aliases are ours
+    "  SELECT 1 FROM job_latest AS o\n"
+    "  WHERE o.spec_id = l.spec_id AND (o.attempt > l.attempt OR o.attempt = l.attempt AND o.t > l.t)\n"
+    f"  AND NOT {in_removed_session('o')})"
+)
 _LATEST_RESULTS_VIEW_DDL = (
     "CREATE VIEW IF NOT EXISTS job_latest_results AS\n"  # nosec B608
     f"{RESULTS_SELECT}\nWHERE meta IS NOT 1 AND {LATEST_RUN}"

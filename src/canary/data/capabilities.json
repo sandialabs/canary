@@ -153,6 +153,8 @@
       "commands": {
         "init": "canary init",
         "remove": "canary rm PATH",
+        "remove_session": "canary rm -s SESSION (out of view and future use: its runs stay recorded but stop being their jobs' latest results; --undo restores it)",
+        "delete_session": "canary rm -s SESSION --hard (deletes it from the journal and the disk; cannot be undone; refused while later runs used it, unless -f/--force)",
         "info": "canary info",
         "reindex": "canary reindex",
         "close": "canary reindex --close SESSION",

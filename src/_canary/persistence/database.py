@@ -425,7 +425,13 @@ class WorkspaceDatabase:
         Their dependency links are not rehydrated: the specs are for listing, not running.
         """
         self.catch_up()
-        sql = "SELECT * FROM specs WHERE spec_id NOT IN (SELECT spec_id FROM job_latest)"
+        from .journal_index import in_removed_session
+
+        # A job whose only runs were removed has not run.
+        sql = (
+            "SELECT * FROM specs WHERE spec_id NOT IN "  # nosec B608
+            f"(SELECT spec_id FROM job_latest AS l WHERE NOT {in_removed_session('l')})"
+        )
         if not ids:
             rows = self.connection.execute(sql).fetchall()
         else:
@@ -860,11 +866,18 @@ class WorkspaceDatabase:
         )
         return jobrecords.seal(rows)
 
+    def removed_sessions(self) -> set[str]:
+        """The sessions removed (``canary rm -s``) and not restored."""
+        self.catch_up()
+        rows = self.connection.execute("SELECT session FROM session_removals WHERE removed = 1")
+        return {row[0] for row in rows}
+
     def latest_session(self) -> str | None:
-        """The session that finished last, or ``None`` if none has finished."""
+        """The session that finished last and is not removed, or ``None`` if none has."""
         self.catch_up()
         row = self.connection.execute(
             "SELECT session FROM session_latest WHERE finished_on IS NOT NULL "
+            "AND session NOT IN (SELECT session FROM session_removals WHERE removed = 1) "
             "ORDER BY finished_on DESC, session DESC LIMIT 1"
         ).fetchone()
         return None if row is None else row[0]
@@ -973,7 +986,9 @@ class WorkspaceDatabase:
         ).fetchall()
         session_count = conn.execute("SELECT COUNT(DISTINCT session) FROM job_latest").fetchone()[0]
         latest_row = conn.execute(
-            "SELECT session FROM job_latest ORDER BY attempt DESC LIMIT 1"
+            "SELECT session FROM job_latest WHERE session NOT IN "
+            "(SELECT session FROM session_removals WHERE removed = 1) "
+            "ORDER BY attempt DESC LIMIT 1"
         ).fetchone()
         latest = None if latest_row is None else latest_row[0]
         spec_count = conn.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
@@ -1152,6 +1167,17 @@ class WorkspaceDatabase:
         """
         self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
         return True
+
+    def delete_session(self, session: str) -> int:
+        """Remove *session*'s journal and its runs from the index; return how many runs.
+
+        A job's latest result is its newest remaining run, so the jobs *session* ran fall
+        back to their previous results.
+        """
+        from .journal_index import JournalIndex
+
+        self.catch_up()
+        return JournalIndex(self.path, self.journal_dir).remove_session(session)
 
     def reindex(self) -> "CatchUp":
         """Drop the index and fold the whole journal into it again."""
