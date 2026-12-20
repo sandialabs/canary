@@ -110,8 +110,8 @@ result:
 
 .. code-block:: console
 
-   canary annotate --job JOB_ID -r note text="accepted for review" -m verdict=accepted
-   canary annotate --job JOB_ID --session SESSION -m verdict=rejected --replace
+   canary annotate -j JOB_ID -r note text="accepted for review" -m verdict=accepted
+   canary annotate -j JOB_ID -s SESSION -m verdict=rejected --replace
 
 Canary updates the run's lock file and its row in the workspace database.  Annotating an
 older run does not change which run is the job's latest.  If the lock file is gone, only

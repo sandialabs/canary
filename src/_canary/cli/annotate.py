@@ -29,12 +29,14 @@ class Annotate(CanarySubcommand):
     description = "Add records and measurements to a job's run"
     epilog = """\
 From inside a canary job (a shell script, a solver's wrapper), annotate that job; canary
-sets CANARY_LOCKFILE in every job's environment.  With --job, annotate a finished run.
+sets CANARY_LOCKFILE in every job's environment.  With -j, annotate a finished run: the
+job's latest, or with -s SESSION its run there.
 
   canary annotate -r software name=my_fe_solver version=2026.2
   canary annotate -r file '{"path": "out.exo", "bytes": 1024}'
   canary annotate -m max_stress=412.5 -m solver.iterations=17
-  canary annotate --job ID -r note text="accepted for review" -m verdict=accepted
+  canary annotate -j ID -r note text="accepted for review" -m verdict=accepted
+  canary annotate -j ID -s 2026-11-11T16-21-16 -r note text="baseline"
 
 -r KIND takes KEY=VALUE fields (strings: version=2026.10 stays "2026.10"), or a JSON
 object ('-' reads it from stdin).  -m values are parsed as JSON, falling back to a
@@ -74,21 +76,39 @@ string.  A measurement added to a finished run also gets a `measurement` record.
             help=description(AnnotateOptions, "replace"),
         )
         parser.add_argument("--author", dest="author", help=description(AnnotateOptions, "author"))
-        parser.add_argument(
-            "--job", dest="job", metavar="JOBID", help=description(AnnotateOptions, "job")
-        )
-        parser.add_argument(
-            "--session", dest="session", help=description(AnnotateOptions, "session")
+        from .scope import add_scope_arguments
+
+        add_scope_arguments(
+            parser,
+            job_help="Annotate JOB's finished run (an ID prefix or a name); repeatable; - reads "
+            "IDs from stdin, one per line",
+            session_help="With -j, annotate the jobs' runs in SESSION (a name, a unique prefix, "
+            'or "latest") [default: each job\'s latest run]',
+            positional=False,
         )
 
     def execute(self, args: argparse.Namespace) -> int:
         from ..app.annotate import AnnotateOptions
         from ..app.annotate import annotate
-        from .options import from_namespace
+        from ..app.scope import JobScope
+        from .scope import scope_from_namespace
 
         try:
-            args.records = [parse_record(arg) for arg in args.records]
-            annotate(from_namespace(AnnotateOptions, args))
+            scope = scope_from_namespace(args, command="annotate")
+            if scope is not None and not isinstance(scope, JobScope):
+                raise ValueError("-s SESSION needs -j JOB: a session itself is not annotated")
+            records = [parse_record(arg) for arg in args.records]
+            jobs: list[str | None] = list(scope.jobs) if scope else [None]
+            for job in jobs:
+                options = AnnotateOptions(
+                    records=records,
+                    measurements=args.measurements or {},
+                    replace=args.replace,
+                    author=args.author,
+                    job=job,
+                    session=scope.session if scope else None,
+                )
+                annotate(options)
         except (ValueError, LookupError, FileNotFoundError) as e:
             sys.stderr.write(f"canary annotate: {e}\n")
             return 1

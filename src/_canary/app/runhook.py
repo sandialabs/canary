@@ -25,6 +25,7 @@ from .options import field
 from .pathspec import RequestNode
 from .pathspec import ScanPathsRequest
 from .pathspec import resolve_pathspec
+from .query_helpers import resolve_job_id
 from .query_helpers import resolve_session_dir
 from .rebaseline import _jobs_from_result_rows
 from .rebaseline import filter_jobs_by_keywords
@@ -40,8 +41,12 @@ class RunHookOptions:
     """Which stored results to replay ``canary_runtest_finish`` against."""
 
     items: list[str] = field(
+        default_factory=list, description="View paths or a tag (default: the jobs of *session*)"
+    )
+    jobs: list[str] = field(
         default_factory=list,
-        description="Spec ids, view paths, or a tag (default: the run tag's jobs in *session*)",
+        description="Jobs to replay on, each an ID prefix or a name: their latest runs, or "
+        "with *session* their runs there",
     )
     keywords: list[str] = field(
         default_factory=list,
@@ -50,9 +55,10 @@ class RunHookOptions:
     only: StrategyType | None = field(
         default=None, description=rerun.only_help() + "\n\n  [default: all]"
     )
-    session: str = field(
-        default="latest",
-        description='Session name, prefix, or "latest" used when defaulting to stored session results',
+    session: str | None = field(
+        default=None,
+        description='The session whose runs to replay on (a name, prefix, or "latest"; '
+        "default: latest, or for *jobs* their latest runs)",
     )
 
 
@@ -69,7 +75,10 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
 
 
 def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str, Any]) -> int:
-    jobs = _resolve_hook_jobs(workspace, _request(options.items), options)
+    if options.jobs and options.items:
+        raise ValueError("name the jobs or give paths or a tag, not both")
+    ids = [resolve_job_id(workspace, job) for job in options.jobs]
+    jobs = _resolve_hook_jobs(workspace, _request(ids or options.items), options)
     op["jobs"] = len(jobs)
     if not jobs:
         logger.warning(f"No jobs selected for {FINISH}")
@@ -147,6 +156,12 @@ def _resolve_hook_jobs(
     workspace: Workspace, request: RequestNode | None, options: RunHookOptions
 ) -> list[Any]:
     rows = _result_rows_for_request(workspace, request, session=options.session)
+    if options.jobs and options.session is not None:
+        session = resolve_session_dir(workspace, options.session).name
+        named = {row["id"] for row in rows}
+        rows = [row for row in workspace.db.get_results_for_session(session) if row["id"] in named]
+        if missing := named - {row["id"] for row in rows}:
+            raise LookupError(f"no result in session {session!r} for {', '.join(sorted(missing))}")
     jobs = _jobs_from_result_rows(workspace, rows)
     # The selector readies the jobs for a run, which resets what the stored run recorded;
     # the hook replays on that run, so put it back.
@@ -170,10 +185,10 @@ def _resolve_hook_jobs(
 
 
 def _result_rows_for_request(
-    workspace: Workspace, request: RequestNode | None, *, session: str
+    workspace: Workspace, request: RequestNode | None, *, session: str | None
 ) -> list[dict[str, Any]]:
     if request is None:
-        session_dir = resolve_session_dir(workspace, session)
+        session_dir = resolve_session_dir(workspace, session or "latest")
         return workspace.db.get_results_for_session(session_dir.name)
     if request.kind == "tag":
         ids = sorted(workspace.db.tag_spec_ids(request.value))

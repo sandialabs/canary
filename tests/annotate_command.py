@@ -222,8 +222,24 @@ def test_annotate_rejects_bad_arguments(tmp_path, monkeypatch):
         (("-r", "note", "oops"), "expected NAME=VALUE"),
         (("-r", "text=hi"), "needs a record kind"),
         (("-r", "file", "[1]"), "expected NAME=VALUE"),
-        (("--session", "x", "-m", "a=1"), "a session needs a job"),
+        (("--session", "x", "-m", "a=1"), "-s SESSION needs -j JOB"),
     ]:
         cp = canary(tmp_path, "annotate", *args)
         assert cp.returncode == 1, args
         assert error in cp.stderr, (args, cp.stderr)
+
+
+def test_annotate_several_jobs_and_a_run_in_a_session(tmp_path):
+    """-j is repeatable, and -s with it picks each job's run in that session."""
+    (tmp_path / "a.pyt").write_text(PASS)
+    (tmp_path / "b.pyt").write_text(PASS)
+    canary(tmp_path, "run", ".")
+    canary(tmp_path, "run", "--only", "all", ".")
+    first = json.loads(canary(tmp_path, "log", "--json").stdout)[0]["sessions"][0]["name"]
+    cp = canary(tmp_path, "annotate", "-j", "a", "-j", "b", "-s", first, "-m", "checked=1")
+    assert cp.returncode == 0, cp.stderr
+    for job in ("a", "b"):
+        old = canary(tmp_path, "query", "-j", job, "-s", first, "measurements.checked")
+        assert json.loads(old.stdout) == 1
+        latest = canary(tmp_path, "query", "-j", job, "measurements.checked")
+        assert latest.returncode == 1  # the latest run was not annotated

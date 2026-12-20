@@ -4,11 +4,13 @@
 
 Breaking changes:
 
-- **`canary log`, `canary location`, `canary query` and `canary status` name a job with
-  `-j/--job JOB` and a session with `-s/--session SESSION`.**  `-j` is repeatable and
+- **`canary log`, `canary location`, `canary query`, `canary status`, `canary annotate`
+  and `canary runhook` name a job with `-j/--job JOB` and a session with
+  `-s/--session SESSION`.**  `-j` is repeatable and
   `-j -` reads job IDs from stdin, one per line; `-s` takes a name, a unique prefix, or
   `latest`.  Together, `-j JOB -s SESSION` is the job's run in that session (its output,
-  its directory, its record, its result); `-s` alone is the session.  The bare `canary log
+  its directory, its record, its result, the run to annotate or replay the hook on); `-s`
+  alone is the session.  The bare `canary log
   JOB` (and `location JOB`, `status JOB`) still works, with a warning naming `-j`.
 - **`canary log` does one thing per scope.**  With no scope it is the operation history
   (`--tail N`: the last N).  `-j JOB` is the job's output (`-e` its stderr, `--tail N` its

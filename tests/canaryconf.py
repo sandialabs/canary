@@ -304,3 +304,28 @@ def test_canaryconf_import_side_effects_reach_no_job(tmp_path, caplog):
     warnings = [r.getMessage() for r in caplog.records if "were undone" in r.getMessage()]
     assert len(warnings) == 1
     assert "CANARYCONF_LEAK" in warnings[0] and "sys.path" in warnings[0]
+
+
+def test_replaying_on_one_job_in_an_earlier_session(tmp_path):
+    """runhook -j JOB -s SESSION replays on that run only."""
+    write(tmp_path / "a" / "a.pyt", JOB)
+    write(tmp_path / "b" / "b.pyt", JOB)
+    write(tmp_path / "canaryconf.py", RECORDS_HOOK)
+    with working_dir(tmp_path):
+        with canary.config.override():
+            workspace = Workspace.create(tmp_path)
+            specs = Engine(workspace).collect({str(tmp_path): []})
+            first = Engine(workspace).run(specs, only="all").name
+            Engine(workspace).run(specs, only="all")
+        with canary.config.override():
+            options = RunHookOptions(jobs=["a"], session=first)
+            assert run_finish_hook(options) == 0
+            ws = Workspace.load()
+            rows = {row["spec_name"]: row for row in ws.db.get_results_for_session(first)}
+            latest = {row["spec_name"]: row for row in ws.db.get_results().values()}
+
+    def notes(row):
+        return [r["kind"] for r in row["records"]].count("note")
+
+    assert notes(rows["a"]) == 2 and notes(rows["b"]) == 1
+    assert notes(latest["a"]) == 1

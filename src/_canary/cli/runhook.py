@@ -27,8 +27,9 @@ class RunHook(CanarySubcommand):
         "[pad]canary runhook canary_runtest_finish\n\n"
         "[pad]canary runhook canary_runtest_finish --only failed\n\n"
         "[pad]canary runhook canary_runtest_finish -k fast\n\n"
-        "[pad]canary runhook canary_runtest_finish --session latest TEST_ID\n\n"
-        "[pad]canary runhook canary_sessionfinish --session latest"
+        "[pad]canary runhook canary_runtest_finish -j JOB\n\n"
+        "[pad]canary runhook canary_runtest_finish -j JOB -s 2026-11-11T16-21-16\n\n"
+        "[pad]canary runhook canary_sessionfinish -s latest"
     )
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -52,26 +53,32 @@ class RunHook(CanarySubcommand):
             choices=typing.get_args(StrategyType),
             help=description(app.RunHookOptions, "only"),
         )
-        finish.add_argument(
-            "--session",
-            dest="session",
-            default="latest",
-            help=description(app.RunHookOptions, "session"),
+        from .scope import add_scope_arguments
+
+        add_scope_arguments(
+            finish,
+            job_help="Replay the hook on JOB (an ID prefix or a name); repeatable; - reads IDs "
+            "from stdin, one per line",
+            session_help="Replay it on the runs in SESSION (a name, a unique prefix, or "
+            '"latest") [default: latest]',
+            positional=False,
         )
         finish.add_argument(
             "items",
             nargs="*",
-            help="Optional spec ids, view paths, or tag names "
-            "[default: configured run tag in latest session]",
+            metavar="PATH|TAG",
+            help="View paths or a tag naming the jobs [default: the jobs of the session]",
         )
 
         sessionfinish = sub.add_parser(
             "canary_sessionfinish", help="Replay the session finish hook"
         )
         sessionfinish.add_argument(
+            "-s",
             "--session",
             default="latest",
-            help='Session name, prefix, or "latest" identifying the stored session to replay',
+            help='The session to replay the hook on (a name, a unique prefix, or "latest") '
+            "[default: latest]",
         )
 
     def execute(self, args: argparse.Namespace) -> int:
@@ -79,6 +86,11 @@ class RunHook(CanarySubcommand):
         from .options import from_namespace
 
         if args.runhook_command == "canary_runtest_finish":
+            from .scope import scope_from_namespace
+
+            scope = scope_from_namespace(args, command="runhook canary_runtest_finish")
+            args.session = getattr(scope, "session", None)
+            args.jobs = list(getattr(scope, "jobs", ()))
             return app.run_finish_hook(from_namespace(app.RunHookOptions, args))
         if args.runhook_command == "canary_sessionfinish":
             return app.run_sessionfinish_hook(args.session)

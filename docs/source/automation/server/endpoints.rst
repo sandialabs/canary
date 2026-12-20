@@ -70,7 +70,7 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
 
 ``/canary/annotate``
    Add records and measurements to ``job``'s finished run (an ID prefix or a name), its
-   latest or its run in ``session``, as ``canary annotate --job`` does: ``records`` (a list
+   latest or its run in ``session``, as ``canary annotate -j`` does: ``records`` (a list
    of ``{"kind": K, "record": {...}}``), ``measurements`` (name to value), ``replace``
    (replace measurements already recorded) and ``author`` (default: the server's user).
    The run's lock and its database row are updated in place, so the job's latest run does

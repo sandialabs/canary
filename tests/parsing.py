@@ -270,10 +270,10 @@ def test_server_start_has_no_skills_flags():
 def test_runhook_canary_runtest_finish_args_parse():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["runhook", "canary_runtest_finish", "--session", "latest"])
+    args = parser.parse_args(["runhook", "canary_runtest_finish", "-s", "latest", "-j", "a"])
     assert args.command == "runhook"
     assert args.runhook_command == "canary_runtest_finish"
-    assert args.session == "latest"
+    assert args.scope_session == "latest" and args.scope_jobs == ["a"]
     assert args.only is None
 
     args = parser.parse_args(["runhook", "canary_runtest_finish", "--only", "failed"])
@@ -285,7 +285,7 @@ def test_runhook_canary_runtest_finish_args_parse():
 def test_runhook_canary_sessionfinish_args_parse():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["runhook", "canary_sessionfinish", "--session", "latest"])
+    args = parser.parse_args(["runhook", "canary_sessionfinish", "-s", "latest"])
     assert args.command == "runhook"
     assert args.runhook_command == "canary_sessionfinish"
     assert args.session == "latest"
