@@ -77,8 +77,8 @@ Breaking changes:
 
 - **`canary query` prints the record of one job or one session, and has no subcommands.**
   `canary query -j JOB [PATH]` is what `canary query job JOB [PATH]` was (`-s SESSION` for
-  the job's run there, as `--session` was; `--blockers`,
-  `--cache`, `--missing-inputs`, `--list` as before), and `canary query -s SESSION [PATH]`
+  the job's run there, as `--session` was; `--list`, `--clean` and `--terse` as before),
+  and `canary query -s SESSION [PATH]`
   what `canary query session SESSION [PATH]` was.  With several `-j` the output is an
   object keyed by job.  The rest is gone, with no replacement option:
   - `jobs` and `sessions`: use `canary status --json --outcome all` (`-s SESSION` for one session's)
@@ -92,6 +92,12 @@ Breaking changes:
   - `--watch`: the poll loop predates the workspace's request server, whose
     `/canary/run` request returns when the run ends.
   - `--all-runs`: a job's runs are `canary info -j JOB --json`.
+  - `--blockers` (with `--recursive` and `--signatures`) and `--missing-inputs`: `canary
+    info -j JOB` lists the failures upstream, at any depth, that blocked the job (the
+    grouped signatures are `canary status --group`), its dependencies' outcomes, and its
+    staged inputs whose source is gone; `canary info -s SESSION` the missing inputs of the
+    session's jobs.  `--cache`, the scheduler's timing history of the job, is gone: it
+    failed on every job with more than one run.
   - `-c` and `-k/--skills`: use `canary learn capabilities` and `canary learn skills`.
   - The `canary_query_subcommand` and `canary_query_execute` plugin hooks.
 

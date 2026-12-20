@@ -130,10 +130,10 @@ def test_inputs_of_a_moved_workspace_are_looked_for_where_they_moved(tmp_path):
     run = canary(old, "run", "-w", ".")
     assert run.returncode == 0, run.stdout + run.stderr
     shutil.move(old, new)
-    assert json.loads(canary(new, "query", "-j", "t", "--missing-inputs").stdout) == []
+    assert json.loads(canary(new, "info", "-j", "t", "--json").stdout)["missing_inputs"] == []
 
     delete_sources(new)
-    missing = json.loads(canary(new, "query", "-j", "t", "--missing-inputs").stdout)
+    missing = json.loads(canary(new, "info", "-j", "t", "--json").stdout)["missing_inputs"]
     by_dest = {item["dest"]: item for item in missing}
     assert set(by_dest) == {"t.pyt", "a_data.txt", "b_data.txt", "tree", "out.txt"}
     assert by_dest["out.txt"]["kind"] == "baseline"
@@ -142,7 +142,7 @@ def test_inputs_of_a_moved_workspace_are_looked_for_where_they_moved(tmp_path):
         assert item["source"].startswith(str(new)), item  # moved with the workspace
         assert item["snapshot"] is None
 
-    session = json.loads(canary(new, "query", "-s", "latest", "--missing-inputs").stdout)
+    session = json.loads(canary(new, "info", "-s", "latest", "--json").stdout)["missing_inputs"]
     assert {(item["name"], item["dest"]) for item in session} == {("t", dest) for dest in by_dest}
 
 
@@ -172,4 +172,4 @@ def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
     assert location("--input") == moved / "t.pyt"
     assert location("--source") == moved
     assert location("--input", "--remap", "none") == src / "t.pyt"
-    assert json.loads(canary(ws, "query", "-j", "t", "--missing-inputs").stdout) == []
+    assert json.loads(canary(ws, "info", "-j", "t", "--json").stdout)["missing_inputs"] == []

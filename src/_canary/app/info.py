@@ -13,6 +13,8 @@ from typing import Any
 
 from ..core.jobspec import short_id
 from ..workspace.workspace import Workspace
+from .paths import source_remapper
+from .query_helpers import missing_inputs
 from .query_helpers import resolve_job_id
 from .query_helpers import row_to_job_entry
 from .query_helpers import session_summary
@@ -49,8 +51,9 @@ def _with_launched(
 def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
     """*session* (a name, a unique prefix, or ``latest``): how it ran (``started_on``,
     ``finished_on``, ``state``, ``returncode``, ``error``, ``argv``, ``environment``), the job
-    that launched it (``parent``), its ``outcomes``, and as ``jobs`` the jobs that ran in it,
-    each meta job with the jobs it ran under it.
+    that launched it (``parent``), its ``outcomes``, as ``jobs`` the jobs that ran in it,
+    each meta job with the jobs it ran under it, and as ``missing_inputs`` the staged inputs
+    of its jobs whose source is gone now (:func:`.query_helpers.missing_inputs`).
 
     Raises:
         ValueError: If no session, or more than one, matches *session*.
@@ -66,6 +69,12 @@ def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
         _with_launched(workspace, job, job.pop("meta"), cache)
         for job in workspace.db.get_session_jobs(name)
     ]
+    remap = source_remapper(workspace)
+    info["missing_inputs"] = [
+        item
+        for result in workspace.db.get_results_for_session(name)
+        for item in missing_inputs(workspace, result, remap)
+    ]
     return info
 
 
@@ -74,7 +83,10 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     ``keywords``, ``parameters``, ``timeout``, ``dependencies``) and, as ``runs``, each of its
     runs, oldest first, or with *session* its run there.  A run names the job that launched
     its session as ``launched_by`` (``{"id", "session"}``, or ``None``); a meta job's run has
-    the jobs it ran as ``jobs``.
+    the jobs it ran as ``jobs``.  Each dependency has the ``outcome`` of its latest run.  Of
+    the last run listed: ``blocked_by``, when it was blocked, the failures upstream (at any
+    depth) that kept it from running, and ``missing_inputs`` its staged inputs whose source
+    is gone now.
 
     Raises:
         ValueError: If *job* matches no job or more than one.
@@ -97,13 +109,49 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
             {"id": launcher["job"], "session": launcher["session"]} if launcher else None
         )
         runs.append(entry)
-    return _definition(workspace, spec_id) | {"runs": runs}
+    info = _definition(workspace, spec_id) | {"runs": runs}
+    last = rows[-1] if rows else None
+    info["blocked_by"] = _blocked_by(workspace, spec_id) if _was_blocked(last) else []
+    info["missing_inputs"] = missing_inputs(workspace, last) if last else []
+    return info
+
+
+def _was_blocked(row: dict[str, Any] | None) -> bool:
+    from ..core.status import Outcome
+
+    return row is not None and row["status"].outcome == Outcome.BLOCKED
+
+
+def _blocked_by(workspace: Workspace, spec_id: str) -> list[dict[str, Any]]:
+    """The jobs upstream of *spec_id*, at any depth, whose latest run did not pass and was
+    not itself blocked: the failures that kept it from running."""
+    from ..core.status import Category
+    from ..core.status import Outcome
+
+    upstream = workspace.db.get_upstream_ids({spec_id})
+    rows = workspace.db.get_results(list(upstream)) if upstream else {}
+    return [
+        {
+            "id": row["id"],
+            "name": row["spec_name"],
+            "outcome": row["status"].outcome.name,
+            "reason": row["status"].reason,
+        }
+        for row in sorted(rows.values(), key=lambda r: r["spec_name"])
+        if row["status"].category != Category.PASS and row["status"].outcome != Outcome.BLOCKED
+    ]
 
 
 def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
     # A meta job's spec is not among the specs canary found: it is in its run's lock.
     specs = workspace.db.load_specs([spec_id])
     spec = specs[0] if specs else workspace.find(job=spec_id).spec
+    dep_ids = [dep.spec.id for dep in spec.dependencies]
+    latest = workspace.db.get_results(dep_ids) if dep_ids else {}
+
+    def outcome(dep_id: str) -> str | None:
+        return latest[dep_id]["status"].outcome.name if dep_id in latest else None
+
     return {
         "id": spec.id,
         "name": spec.display_name(),
@@ -112,7 +160,12 @@ def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
         "parameters": dict(spec.parameters),
         "timeout": spec.timeout if spec.timeout > 0 else None,
         "dependencies": [
-            {"id": dep.spec.id, "name": dep.spec.display_name(), "when": dep.when}
+            {
+                "id": dep.spec.id,
+                "name": dep.spec.display_name(),
+                "when": dep.when,
+                "outcome": outcome(dep.spec.id),
+            }
             for dep in spec.dependencies
         ],
     }

@@ -234,13 +234,10 @@ def test_query_needs_a_scope(workspace):
 @pytest.mark.parametrize(
     "argv, message",
     [
-        (["-s", "latest", "--cache"], "not applicable"),
-        (["-s", "latest", "--blockers"], "not applicable"),
-        (["-j", "good", "--recursive"], "--recursive needs --blockers"),
-        (["-j", "good", "--signatures"], "--signatures needs --blockers"),
-        (["-j", "good", "--blockers", "status"], "PATH does not apply"),
-        (["-j", "good", "--blockers", "--cache"], "cannot be combined"),
         (["-j", "good", "--history"], "--history"),
+        (["-j", "good", "--blockers"], "--blockers"),
+        (["-s", "latest", "--missing-inputs"], "--missing-inputs"),
+        (["-j", "good", "--cache"], "--cache"),
     ],
 )
 def test_query_misused_options_are_usage_errors(workspace, argv, message):

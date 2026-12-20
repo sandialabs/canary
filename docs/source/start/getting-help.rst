@@ -25,8 +25,7 @@ To look at results rather than run jobs, ``canary status``, ``canary log`` and `
 
    canary status --group                    # failures grouped by signature
    canary log -j JOBID                      # a job's output
-   canary query -j JOBID --blockers         # why a job was blocked
-   canary query -j JOBID --missing-inputs   # which staged inputs are missing
+   canary info -j JOBID                     # a job's runs, why it was blocked, missing inputs
 
 ``canary learn capabilities TOPIC`` and ``canary learn skills SKILL`` print the capability and skill documentation that agents read; ``--list`` shows the topics.  ``canary learn capabilities overview`` is a good start.
 

@@ -35,9 +35,6 @@ if TYPE_CHECKING:
 
 logger = logging.get_logger(__name__)
 
-#: The options that read something of a job other than its record; at most one is given.
-JOB_MODES = ("blockers", "missing_inputs", "cache")
-
 
 @hookimpl
 def canary_addcommand(parser: "Parser") -> None:
@@ -59,7 +56,6 @@ class Query(CanarySubcommand):
         "[pad]canary query -j abc1234 measurements --list\n\n"
         "[pad]canary query -j abc1234 env.CUDA_VISIBLE_DEVICES\n\n"
         "[pad]canary query -j abc1234 -s 2026-11-11T16-21-16 measurements\n\n"
-        "[pad]canary query -j abc1234 --blockers --recursive\n\n"
         "[pad]canary query -s latest summary.outcomes\n\n"
         "[pad]canary status --json | jq -r '.[].id' | canary query -j - status.reason"
     )
@@ -92,29 +88,6 @@ class Query(CanarySubcommand):
         )
         parser.add_argument("--clean", action="store_true", help="Strip __type__ wrappers")
         parser.add_argument("--terse", action="store_true", help="Compact single-line JSON")
-        parser.add_argument(
-            "--blockers",
-            action="store_true",
-            help="With -j: which dependency failures kept the job from running",
-        )
-        parser.add_argument(
-            "--recursive",
-            action="store_true",
-            help="With --blockers: include transitive upstream dependencies",
-        )
-        parser.add_argument(
-            "--signatures",
-            action="store_true",
-            help="With --blockers: include the grouped root failure signatures",
-        )
-        parser.add_argument(
-            "--missing-inputs",
-            action="store_true",
-            help="The staged inputs that are missing, of the job or across the session",
-        )
-        parser.add_argument(
-            "--cache", action="store_true", help="With -j: the job's timing cache entry"
-        )
 
     def execute(self, args: argparse.Namespace) -> int:
         from ..app.scope import JobScope
@@ -127,32 +100,10 @@ class Query(CanarySubcommand):
             return usage_error(str(e))
         if scope is None:
             return usage_error("canary query: name a job with -j JOB or a session with -s SESSION")
-        modes = [mode for mode in JOB_MODES if getattr(args, mode, False)]
-        if len(modes) > 1:
-            flags = " and ".join("--" + mode.replace("_", "-") for mode in modes)
-            return usage_error(f"canary query: {flags} cannot be combined")
-        for flag in ("recursive", "signatures"):
-            if getattr(args, flag) and not args.blockers:
-                return usage_error(f"canary query: --{flag} needs --blockers")
-        if modes and modes[0] in ("blockers", "missing_inputs"):
-            flag = "--" + modes[0].replace("_", "-")
-            if args.path != ".":
-                return usage_error(f"canary query: PATH does not apply to {flag}")
-            if args.list_keys:
-                return usage_error(f"canary query: --list does not apply to {flag}")
         workspace = Workspace.load()
         if not isinstance(scope, JobScope):
-            if modes and modes != ["missing_inputs"]:
-                flag = "--" + modes[0].replace("_", "-")
-                return usage_error(f"canary query: {flag} is not applicable to a session")
             value = session_value(workspace, scope.session, args)
             return emit(args, {scope.session: value}, keyed=False)
-        if scope.session is not None and modes and modes != ["missing_inputs"]:
-            flag = "--" + modes[0].replace("_", "-")
-            return usage_error(
-                f"canary query -j JOB -s SESSION {flag}: not applicable; {flag} is of the job, "
-                "not of one run"
-            )
         values: dict[str, Any] = {}
         rc = 0
         for job in scope.jobs:
@@ -219,16 +170,6 @@ def job_value(
     than one session."""
     from ..app import query_helpers as qh
 
-    if args.blockers:
-        return qh.job_blockers(workspace, job, recursive=args.recursive, signatures=args.signatures)
-    if args.missing_inputs:
-        return qh.missing_inputs(workspace, qh.job_row(workspace, job, session))
-    if args.cache:
-        cache_path = qh.find_cache_path(workspace.find_job(job))
-        if cache_path is None:
-            raise LookupError("no timing cache entry")
-        return select(json.loads(cache_path.read_text()), args)
-
     lockfile = qh.job_lockfile(workspace, job, session=session)
     if warn:
         warn_if_superseded(workspace, job)
@@ -248,17 +189,10 @@ def job_value(
 
 def session_value(workspace: "Workspace", session: str, args: argparse.Namespace) -> Any:
     """What ``canary query -s SESSION`` prints for *session*."""
-    from ..app.paths import source_remapper
-    from ..app.query_helpers import db_results_for_session
-    from ..app.query_helpers import missing_inputs
     from ..app.query_helpers import resolve_session_dir
     from ..workspace.session import lock_from_index
 
     session_dir = resolve_session_dir(workspace, session)
-    if args.missing_inputs:
-        remap = source_remapper(workspace)
-        rows = db_results_for_session(workspace, session_dir.name)
-        return [item for row in rows for item in missing_inputs(workspace, row, remap)]
     data = lock_from_index(workspace.db, session_dir.name)
     if data is None:
         raise FileNotFoundError(2, "no session record", str(session_dir / "session.lock"))

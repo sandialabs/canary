@@ -1283,7 +1283,7 @@ class MissingSourceError(Exception):
 def _input_record(src: Path, dest: str, kind: str) -> dict[str, Any]:
     """An ``inputs`` item: *src* placed at *dest* (relative to the job's directory).
 
-    Whether *src* still exists is asked when it matters (``--missing-inputs``), not here.
+    Whether *src* still exists is asked when it matters (``canary info -j``), not here.
     """
     is_file = src.is_file()
     return {

@@ -226,17 +226,17 @@ def test_helpformatter_usage_renders():
 def test_query_args_parse_a_scope_and_a_path():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["query", "-j", "a", "-j", "b", "status.outcome", "--cache"])
+    args = parser.parse_args(["query", "-j", "a", "-j", "b", "status.outcome", "--terse"])
     assert args.command == "query"
     assert args.scope_jobs == ["a", "b"]
     assert args.scope_session is None
     assert args.path == "status.outcome"
-    assert args.cache
+    assert args.terse
 
-    args = parser.parse_args(["query", "-s", "latest", "--missing-inputs"])
+    args = parser.parse_args(["query", "-s", "latest", "--list"])
     assert args.scope_session == "latest"
     assert args.path == "."
-    assert args.missing_inputs
+    assert args.list_keys
 
 
 @pytest.mark.parametrize("old", [["query", "job", "a"], ["query", "-c", "overview"]])

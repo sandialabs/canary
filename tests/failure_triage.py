@@ -145,14 +145,24 @@ def test_pass_that_logged_a_traceback_gets_a_warning_record(triage):
     assert warnings("ok") == []
 
 
-def test_query_job_blockers_counts_skipped_upstreams(triage):
-    data = query(triage.root, "-j", "after_skip", "--blockers")
-    blocked_by = data["blocked_by"]
-    assert (blocked_by["failed"], blocked_by["blocked"], blocked_by["skipped"]) == (0, 0, 1)
+def test_info_names_the_failures_upstream_that_blocked_a_job(triage):
+    def blockers(name):
+        info = json.loads(
+            canary(triage.root, "info", "-j", name, "-s", triage.first, "--json").stdout
+        )
+        return [(job["name"], job["outcome"]) for job in info["blocked_by"]]
+
+    assert blockers("after_skip") == [("skip", "SKIPPED")]
+    assert blockers("after_fail") == [("fail", "FAILED")]
+    assert blockers("fail") == []  # not blocked: it failed
+    info = json.loads(canary(triage.root, "info", "-j", "after_fail", "--json").stdout)
+    assert [(dep["name"], dep["outcome"]) for dep in info["dependencies"]] == [("fail", "FAILED")]
+    text = canary(triage.root, "info", "-j", "after_fail", "-s", triage.first).stdout
+    (line,) = [line for line in text.splitlines() if line.startswith("Blocked by")]
+    assert "fail (" in line and "FAILED: " in line, line
 
 
-@pytest.mark.parametrize("flag", ["--recursive", "--signatures"])
-def test_query_job_blocker_flags_need_blockers(triage, flag):
+@pytest.mark.parametrize("flag", ["--blockers", "--recursive", "--signatures", "--cache"])
+def test_query_has_only_records(triage, flag):
     run = canary(triage.root, "query", "-j", "after_skip", flag, check=False)
-    assert run.returncode == 2
-    assert f"{flag} needs --blockers" in run.stderr
+    assert run.returncode == 2 and flag in run.stderr

@@ -53,14 +53,14 @@ single job, ``canary run JOB_ID`` reruns it even though it passed before.
 Blocked jobs
 ------------
 
-A job is ``blocked`` when a job it depends on did not pass.  ``--blockers`` says which
-upstream jobs are responsible:
+A job is ``blocked`` when a job it depends on did not pass.  ``canary info -j`` names the
+upstream jobs responsible, at any depth, with their outcomes and reasons:
 
 .. code-block:: console
 
-   canary query -j BLOCKED_JOB_ID --blockers
+   canary info -j BLOCKED_JOB_ID
 
-``canary info -j JOB_ID`` prints the job, its dependencies and each of its runs.  Debug the upstream
+It also prints the job, its dependencies with their outcomes, and each of its runs.  Debug the upstream
 job, then rerun; the blocked jobs run after it passes:
 
 .. code-block:: console

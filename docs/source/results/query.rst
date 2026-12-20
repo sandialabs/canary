@@ -40,17 +40,9 @@ one job the output is an object keyed by each job as you named it:
 
    canary query -j rod.n=10 -j rod.n=20 measurements.error
 
-Options that read something of a job other than its record (give at most one):
-
-``--blockers``
-   Explain which failed dependencies kept the job from running.  ``--recursive`` includes
-   transitive upstream dependencies and ``--signatures`` adds the grouped root failure
-   signatures.
-``--cache``
-   Show the job's timing cache entry.
-``--missing-inputs``
-   List the inputs whose source files are gone (see :ref:`moving-a-workspace`).  With
-   ``-s`` it covers the jobs of the session.
+What is not in the record is in ``canary info -j JOB``: the outcome of each dependency,
+the failures upstream that blocked the job, and its inputs whose source files are gone (see
+:ref:`moving-a-workspace`).
 
 Inspect a session
 -----------------
@@ -64,7 +56,6 @@ a job.
 
    canary query -s latest
    canary query -s latest --list
-   canary query -s latest --missing-inputs
 
 With both, ``-j JOB -s SESSION`` shows the job's record from that session's run of it, as
 the job looked then:
@@ -155,5 +146,6 @@ Canary finds them.  Otherwise, say where they went in the workspace's
      }
    }
 
-``canary location --input`` and ``--source`` use these rules, as does ``--missing-inputs``.
+``canary location --input`` and ``--source`` use these rules, as do the missing inputs that
+``canary info -j`` and ``canary info -s`` list.
 ``canary location --remap none`` shows paths as recorded.

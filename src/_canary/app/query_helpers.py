@@ -12,7 +12,6 @@ from typing import Callable
 from ..core.status import Outcome
 from ..util.query_data import parse_query
 from ..workspace.workspace import Workspace
-from .failure_analysis import collect_failure_groups
 from .failure_analysis import failure_signature_for_row
 from .failure_analysis import job_from_result_row
 from .failure_analysis import list_existing_logs
@@ -22,7 +21,7 @@ from .paths import remap_path
 from .paths import source_remapper
 
 if TYPE_CHECKING:
-    from ..core.job import Job
+    pass
 
 
 def resolve_session_dir(workspace: Workspace, session: str) -> Path:
@@ -159,14 +158,6 @@ def job_row_in_session(workspace: Workspace, job_id: str, session: str) -> dict[
     return None
 
 
-def find_cache_path(job: "Job") -> Path | None:
-    """Return the path to the per-job timing cache file, or None if absent."""
-    from ..history.store import HistoryStore
-
-    store = HistoryStore.open(start=job.workspace.root)
-    return store.path_for(job)
-
-
 def db_results_for_session(workspace: Workspace, session_name: str) -> list[dict[str, Any]]:
     """Return all result rows for a given session from the workspace DB."""
     return workspace.db.get_results_for_session(session_name)
@@ -174,7 +165,6 @@ def db_results_for_session(workspace: Workspace, session_name: str) -> list[dict
 
 def db_outcome_counts_for_session(workspace: Workspace, session_name: str) -> dict[str, int]:
     """Return {outcome_name: count} for all jobs in a session."""
-    from ..core.status import Outcome
 
     result: dict[str, int] = {}
     for raw_outcome, count in workspace.db.get_outcome_counts_for_session(session_name).items():
@@ -286,59 +276,6 @@ def parse_where(expr: str) -> Any:
         return False
 
     return predicate
-
-
-def job_blockers(
-    workspace: Workspace, jobid: str, *, recursive: bool = False, signatures: bool = False
-) -> dict[str, Any]:
-    job = workspace.find_job(jobid)
-    seed_ids = {job.id}
-    dep_ids = (
-        workspace.db.get_upstream_ids(seed_ids)
-        if recursive
-        else set(dep.job.id for dep in job.dependencies)
-    )
-    if not dep_ids:
-        return {
-            "id": job.id,
-            "name": job.name,
-            "outcome": job.status.outcome.name,
-            "blocked_by": {
-                "total_deps": 0,
-                "failed": 0,
-                "passed": 0,
-                "blocked": 0,
-                "skipped": 0,
-                "root_signatures": [],
-            },
-        }
-
-    dep_rows = workspace.db.get_results(list(dep_ids))
-    failed_rows = [row for row in dep_rows.values() if row["status"].category.value == "FAIL"]
-    passed_rows = [row for row in dep_rows.values() if row["status"].category.value == "PASS"]
-    not_run = [row for row in dep_rows.values() if row["status"].category.value == "NOTRUN"]
-    blocked = sum(1 for row in not_run if row["status"].outcome == Outcome.BLOCKED)
-    root_signatures: list[dict[str, Any]] = []
-    if signatures:
-        grouped = collect_failure_groups(workspace, failed_rows)
-        root_signatures = [
-            {"signature": group["signature_normalized"], "count": group["count"]}
-            for group in grouped
-        ]
-
-    return {
-        "id": job.id,
-        "name": job.name,
-        "outcome": job.status.outcome.name,
-        "blocked_by": {
-            "total_deps": len(dep_ids),
-            "failed": len(failed_rows),
-            "passed": len(passed_rows),
-            "blocked": blocked,
-            "skipped": len(not_run) - blocked,
-            "root_signatures": root_signatures,
-        },
-    }
 
 
 def batch_timings_for_job(

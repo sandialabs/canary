@@ -11,11 +11,12 @@
    canary info -s SESSION        The session and the tree of its jobs: a job that ran others
                                  in sessions of its own (an HPC batch) has them under it
    canary info -j JOB            The job (its file, keywords, parameters, timeout and
-                                 dependencies) and each of its runs, with the job that
-                                 launched it; a batch's runs have its jobs under them
+                                 dependencies, with their outcomes; when it was blocked,
+                                 the failures upstream) and each of its runs, with the job
+                                 that launched it; a batch's runs have its jobs under them
    canary info -j JOB -s S       The job and its run in session S
 
-``--json`` prints the same as JSON.
+Both list the staged inputs whose source is gone now.  ``--json`` prints the same as JSON.
 """
 
 import argparse
@@ -226,6 +227,7 @@ def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
             rows.append(run_cells(child, "  " + short_id(child["id"]), child["name"]))
     print()
     print_table(rows)
+    print_missing_inputs(info["missing_inputs"])
     return 0
 
 
@@ -253,7 +255,10 @@ def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, 
             print()
         print(f"{info['name']} ({short_id(info['id'])})")
         parameters = ", ".join(f"{k}={v}" for k, v in info["parameters"].items())
-        deps = ", ".join(f"{d['name']} ({short_id(d['id'])})" for d in info["dependencies"])
+        deps = ", ".join(
+            f"{d['name']} ({short_id(d['id'])}" + (f", {d['outcome']})" if d["outcome"] else ")")
+            for d in info["dependencies"]
+        )
         print_fields(
             [
                 ("File", info["file"]),
@@ -261,6 +266,10 @@ def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, 
                 ("Parameters", parameters or "-"),
                 ("Timeout", "-" if info["timeout"] is None else f"{info['timeout']:g}"),
                 ("Depends on", deps or "-"),
+                *[
+                    ("Blocked by" if j == 0 else "", blocked_line(b))
+                    for j, b in enumerate(info["blocked_by"])
+                ],
             ]
         )
         print()
@@ -273,7 +282,26 @@ def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, 
                 name = f"  {child['name']} ({short_id(child['id'])})"
                 rows.append(run_cells(child, name, child["session"]))
         print_table(rows)
+        print_missing_inputs(info["missing_inputs"])
     return rc
+
+
+def blocked_line(job: dict[str, Any]) -> str:
+    """A failure upstream: its name, ID and outcome, and the first line of its reason."""
+    reason = (job["reason"] or "").splitlines()
+    return f"{job['name']} ({short_id(job['id'])}) {job['outcome']}" + (
+        f": {reason[0]}" if reason else ""
+    )
+
+
+def print_missing_inputs(items: list[dict[str, Any]]) -> None:
+    """Each staged input whose source is gone, after a blank line; nothing if there is none."""
+    if not items:
+        return
+    print("\nMissing inputs:")
+    for item in items:
+        snapshot = f"  (snapshot: {item['snapshot']})" if item["snapshot"] else ""
+        print(f"  {item['name']} ({short_id(item['id'])}): {item['source']}{snapshot}")
 
 
 def run_cells(run: dict[str, Any], first: str, second: str) -> tuple[str, ...]:

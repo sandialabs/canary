@@ -1805,38 +1805,13 @@ def test_status_group_flag(setup, capsys):
     assert "canary query failures" not in out
 
 
-@pytest.mark.skipif(os.getenv("CI") is not None, reason="Skip in CI")
-def test_query_job_blockers(setup, capsys):
-    from _canary.core.status import Status
-    from _canary.workspace.workspace import Workspace
-
-    with working_dir(setup.results_path), canary.config.override():
-        workspace = Workspace.load()
-        jobs = {job.name: job for job in workspace.load_jobs()}
-        jobs["g.a=1"].status = Status.FAILED("forced failure", code=1)
-        jobs["g.a=1"].save()
-        workspace.db.put_results(jobs["g.a=1"])
-        jobs["g"].status = Status.BLOCKED(
-            "Dependency g.a=1 finished with 'FAILED'; needed 'on_success'"
-        )
-        workspace.db.put_results(jobs["g"])
-        rc = run_query(jobid=jobs["g"].id, blockers=True, recursive=True, signatures=True)
-    assert rc == 0
-    data = json.loads(capsys.readouterr().out)
-    assert data["outcome"] == "BLOCKED"
-    assert "blocked_by" in data
-    assert data["blocked_by"]["failed"] >= 1
-
-
-def test_query_job_missing_inputs(setup, capsys):
-    from _canary.workspace.workspace import Workspace
-
-    with working_dir(setup.results_path), canary.config.override():
-        workspace = Workspace.load()
-        job = next(job for job in workspace.load_jobs() if job.name == "f.a=1")
-        rc = run_query(jobid=job.id, missing_inputs=True)
-    assert rc == 0
-    assert json.loads(capsys.readouterr().out) == []  # its inputs are all there
+def test_info_job_has_no_missing_inputs_when_they_are_all_there(setup):
+    cp = canary_cli("info", "-j", "f.a=1", "--json", cwd=setup.results_path)
+    assert cp.returncode == 0, cp.stderr
+    info = json.loads(cp.stdout)
+    assert info["missing_inputs"] == [] and info["blocked_by"] == []
+    cp = canary_cli("info", "-s", "latest", "--json", cwd=setup.results_path)
+    assert json.loads(cp.stdout)["missing_inputs"] == []
 
 
 def test_location_json_uses_remapped_path(setup, capsys):
