@@ -57,7 +57,7 @@ def canary(cwd: Path, *args: str, old: bool = False, **env: str) -> subprocess.C
 
 
 def jobs(cwd: Path) -> dict[str, tuple[str, str]]:
-    """Each job's full ID by name, with its latest outcome; one name may have two IDs."""
+    """Each job's name and latest outcome by full ID; one name may have two IDs."""
     run = canary(cwd, "status", "--json", "--outcome", "all", "--full-ids")
     assert run.returncode == 0, run.stderr
     return {row["id"]: (row["name"], row["status"]["outcome"]) for row in json.loads(run.stdout)}
@@ -167,6 +167,8 @@ def test_locks_and_the_timing_cache_carry_the_new_ids(two_mounts):
     cache = root / ".canary" / "var" / "cache" / "jobs"
     assert {p.parent.name + p.stem for p in cache.rglob("*.jsonl")} <= set(new)
     assert sorted(p.name for p in cache.iterdir()) == sorted(id[:2] for id in new)
+    for path in cache.rglob("*.jsonl"):
+        assert not any(id in path.read_text() for id in old), path
 
 
 def test_no_jobs_to_move(tmp_path: Path):
@@ -198,3 +200,31 @@ def test_a_run_refuses_a_file_collected_from_another_path(two_mounts):
     assert canary(root, "reindex", "--ids").returncode == 0
     run = canary(root, "run", "--only", "all", "Inputs")
     assert run.returncode == 0, run.stderr
+
+
+def test_a_migration_that_fails_leaves_the_journal_as_it_was(two_mounts, monkeypatch):
+    from _canary.app import idmigration
+    from _canary.workspace.workspace import Workspace
+
+    root = two_mounts["root"]
+    journal = root / ".canary" / "var" / "lib" / "journal"
+    before = {p.relative_to(journal): p.read_bytes() for p in journal.rglob("*.jsonl")}
+    monkeypatch.chdir(root)
+    workspace = Workspace.load()
+    migration = idmigration.plan(workspace)
+
+    def fail(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(workspace, "seal", fail)
+    with pytest.raises(OSError):
+        idmigration.apply(workspace, migration)
+    assert {p.relative_to(journal): p.read_bytes() for p in journal.rglob("*.jsonl")} == before
+    assert len(jobs(root)) == 4
+    run = canary(root, "reindex", "--ids", "--dry-run")
+    assert "4 job(s) get new IDs:" in run.stdout, run.stdout
+
+
+def test_ids_and_close_are_separate_runs(two_mounts):
+    run = canary(two_mounts["root"], "reindex", "--ids", "--close", two_mounts["session"])
+    assert run.returncode == 2 and "--ids and --close" in run.stderr, run.stderr

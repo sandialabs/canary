@@ -142,7 +142,7 @@ def apply(workspace: Workspace, migration: Plan) -> Path:
         n, session, attempt = migration.collisions[0]
         raise ValueError(
             f"jobs merging into {short_id(n)} both ran in session {session} (attempt "
-            f"{attempt}); remove one of the runs first (canary rm -s {session})"
+            f"{attempt}); delete that session first (canary rm -s {session} --hard)"
         )
     journal_dir = Path(workspace.journal_dir)
     with inuse.removing(workspace.root, what="give the workspace's jobs new IDs"):
@@ -151,23 +151,44 @@ def apply(workspace: Workspace, migration: Plan) -> Path:
         stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
         kept = journal_dir.with_name(f"{journal_dir.name}.before-ids-{stamp}")
         shutil.copytree(journal_dir, kept, symlinks=True)
-        ids = _rewrite_journal(journal_dir, migration.moves)
-        with workspace.operation("reindex") as outcome:
-            current = jobjournal.OPERATION.get()
-            if current is None or current[1] is None:
-                raise RuntimeError("reindex --ids must run inside an operation")
-            op = current[1]
-            aliases = [jobrecords.spec_alias(o, n, op=op) for o, n in migration.moves.items()]
-            jobjournal.append(jobjournal.writer(workspace.journal_dir), aliases)
-            outcome["ids"] = len(migration.moves)
-        workspace.db.reindex()
-        sessions = [s["name"] for s in workspace.db.get_sessions()]
-        workspace.seal(sessions)
-        _render_locks(workspace, sessions, ids)
+        try:
+            ids = _rewrite_journal(journal_dir, migration.moves)
+            with workspace.operation("reindex") as outcome:
+                current = jobjournal.OPERATION.get()
+                if current is None or current[1] is None:
+                    raise RuntimeError("reindex --ids must run inside an operation")
+                op = current[1]
+                moves = migration.moves.items()
+                aliases = [jobrecords.spec_alias(o, n, op=op) for o, n in moves]
+                jobjournal.append(jobjournal.writer(workspace.journal_dir), aliases)
+                outcome["ids"] = len(migration.moves)
+            workspace.db.reindex()
+            sessions = [s["name"] for s in workspace.db.get_sessions()]
+            workspace.seal(sessions)
+            _render_locks(workspace, sessions, ids)
+        except BaseException:
+            _restore(workspace, kept, set(migration.moves))
+            raise
+        # The cache may be deleted, so a failure moving it leaves nothing to undo.
         _move_cache(workspace, migration.moves)
     if workspace.latest_view() is not None:
         workspace.rebuild_view()
     return kept
+
+
+def _restore(workspace: Workspace, kept: Path, old: set[str]) -> None:
+    """Put back the journal kept at *kept*, and what is made from it, after a migration
+    failed part way: a run of ``--ids`` again then starts from the old IDs."""
+    journal_dir = Path(workspace.journal_dir)
+    try:
+        shutil.rmtree(journal_dir)
+        shutil.copytree(kept, journal_dir, symlinks=True)
+        workspace.db.reindex()
+        _render_locks(workspace, [s["name"] for s in workspace.db.get_sessions()], old)
+    except Exception:
+        logger.error(f"could not restore the journal; the one before is in {kept}")
+        raise
+    logger.error(f"gave no job a new ID; the journal is as it was (a copy is in {kept})")
 
 
 def _rewrite_journal(journal_dir: Path, moves: dict[str, str]) -> set[str]:
@@ -246,13 +267,13 @@ def _move_cache(workspace: Workspace, moves: dict[str, str]) -> None:
             continue
         dest = cache / new[:2] / f"{new[2:]}.jsonl"
         dest.parent.mkdir(parents=True, exist_ok=True)
-        lines = src.read_text().splitlines(keepends=True)
+        lines = [line.replace(old, new) for line in src.read_text().splitlines(keepends=True)]
         if dest.exists():
             lines = [line for line in lines if '"what":"meta"' not in line.replace(" ", "")]
             with open(dest, "a") as fh:
                 fh.writelines(lines)
         else:
-            dest.write_text("".join(line.replace(old, new) for line in lines))
+            dest.write_text("".join(lines))
         src.unlink()
         with contextlib.suppress(OSError):
             src.parent.rmdir()

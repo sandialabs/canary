@@ -319,7 +319,10 @@ class WorkspaceDatabase:
         """Expand an id prefix to the id of the one collected spec, or failing that the one
         job of the index (a job canary made, such as a batch), it starts.
 
-        A leading ``/`` sigil is stripped.  Returns ``None`` if nothing matches.
+        A leading ``/`` sigil is stripped.  An ID a job had before ``canary reindex --ids``
+        (a ``spec.alias``) is looked up only when no spec or job starts with *id*: a prefix of
+        a job's ID names that job, even if it also begins an old ID.  Returns ``None`` if
+        nothing matches.
 
         Raises:
             ValueError: If the prefix is ambiguous.

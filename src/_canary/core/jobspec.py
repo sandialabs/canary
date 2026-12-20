@@ -631,9 +631,9 @@ class _GlobalSpecCache:
     _dir_root: dict[Path, Path] = {}
     """Maps a directory to its nearest anchor"""
     _dir_outer: dict[Path, Path | None] = {}
+    """Maps a directory to its outermost anchor below the climb stops, if any"""
     _dir_workspace: dict[Path, Path | None] = {}
     """Maps a directory to the workspace root around it, if any"""
-    """Maps a directory to its outermost anchor below the climb stops, if any"""
     _home: frozenset[Path] | None = None
     _lstat: dict[Path, os.stat_result | None] = {}
     _marked: dict[Path, bool] = {}

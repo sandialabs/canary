@@ -60,6 +60,9 @@ class Reindex(CanarySubcommand):
         if args.dry_run and not args.ids:
             logger.error("canary reindex: --dry-run goes with --ids")
             return 2
+        if args.ids and args.close:
+            logger.error("canary reindex: --ids and --close are separate runs")
+            return 2
         workspace = Workspace.load()
         if args.ids:
             return migrate_ids(workspace, dry_run=args.dry_run)
@@ -129,3 +132,4 @@ def print_plan(migration: "idmigration.Plan") -> None:
             print(f"  to set that run aside first: canary rm -s {session}")
     for new, session, attempt in migration.collisions:
         print(f"\n{short_id(new)}: two of its old jobs ran in session {session}, attempt {attempt}")
+        print(f"  delete that session first: canary rm -s {session} --hard")

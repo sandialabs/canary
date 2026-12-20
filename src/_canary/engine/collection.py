@@ -12,6 +12,7 @@ from typing import Literal
 
 from .. import config
 from ..core.jobspec import Mask
+from ..core.jobspec import build_spec_id
 from ..core.jobspec import short_id
 from ..generation.collect import Collector
 from ..generation.generate import Generator
@@ -99,8 +100,9 @@ def check_stored_exec_paths(
     whose file is gone, do not count.
 
     A stored spec whose file is the spec's own, recorded at another path (*workspace*, the
-    ``.canary`` directory, mounted elsewhere by a canary whose IDs depended on it), is the
-    same job under another ID: collecting it would leave its name naming both.
+    ``.canary`` directory, mounted elsewhere by a canary whose IDs depended on it), and
+    that ``canary reindex --ids`` would give the spec's ID, is the same job under another
+    ID: collecting it would leave its name naming both.
     """
     ids = {spec.id for spec in specs}
     stored = db.spec_exec_paths()
@@ -113,8 +115,10 @@ def check_stored_exec_paths(
             if id in ids:
                 continue
             if place(source) == Path(spec.file) or _same_file(source, Path(spec.file)):
-                others.append((spec, id, source))
-            elif source.exists():
+                if _migrates_to(db, id, place) == spec.id:
+                    others.append((spec, id, source))
+                    continue
+            if source.exists():
                 clashes.append((spec, source))
     if others:
         logger.error("Test files already collected under other IDs, from another path")
@@ -137,6 +141,15 @@ def check_stored_exec_paths(
         logger.log(logging.EMIT, f"  - {spec.display_name()}: {spec.file}", extra={"prefix": ""})
         logger.log(logging.EMIT, f"  - {other}", extra={"prefix": ""})
     raise ValueError("Duplicate test exec paths in test suite")
+
+
+def _migrates_to(db: "WorkspaceDatabase", id: str, place: Callable[[Path], Path]) -> str | None:
+    """The ID ``canary reindex --ids`` would give the stored spec *id*."""
+    specs = db.load_specs([id])
+    if not specs:
+        return None
+    spec = specs[0]
+    return build_spec_id(spec.family, place(Path(spec.file)), **spec.id_parameters())
 
 
 def _same_file(a: Path, b: Path) -> bool:
