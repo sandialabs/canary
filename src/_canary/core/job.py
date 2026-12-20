@@ -234,10 +234,24 @@ def default_author() -> str:
         return "unknown"
 
 
+#: The record kinds only canary adds: it reads them back (``dependency``: which run of each
+#: upstream a job used).
+CANARY_KINDS = frozenset({"dependency"})
+
+
 def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
-    """A record of how a run came to be, stamped with an id, the date and its author."""
+    """A record of how a run came to be, stamped with an id, the date and its author.
+
+    Raises:
+        ValueError: If *kind* is one of :data:`CANARY_KINDS` and *author* is not canary.
+    """
     if not kind:
         raise ValueError("a record needs a kind")
+    if kind in CANARY_KINDS and author != "canary":
+        raise ValueError(
+            f"record kind {kind!r} is canary's own (which run of each upstream job a job "
+            "used); give yours another kind, such as 'inputs'"
+        )
     if not author:
         raise ValueError("a record needs an author")
     if not isinstance(record, dict):
@@ -596,8 +610,9 @@ class Job(BaseJob):
     def add_record(self, kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
         """Append a record of how this run came to be; records are never replaced.
 
-        *kind* is ``run``, ``description``, ``note``, ``software``, ``file``, ``dependency``
-        (canary's own) or a plugin's own (``myplugin.kind``).  *author* names who added it: a plugin, a person or an agent.
+        *kind* is ``run``, ``description``, ``note``, ``software``, ``file`` or a plugin's
+        own (``myplugin.kind``); ``dependency`` is canary's own (:data:`CANARY_KINDS`).
+        *author* names who added it: a plugin, a person or an agent.
         """
         entry = make_record(kind, record, author=author)
         self.records.append(entry)

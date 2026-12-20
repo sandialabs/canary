@@ -150,9 +150,25 @@ def apply(workspace: Workspace, migration: Plan) -> Path:
             raise ValueError("a canary is writing the journal; wait for it to end")
         stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
         kept = journal_dir.with_name(f"{journal_dir.name}.before-ids-{stamp}")
-        shutil.copytree(journal_dir, kept, symlinks=True)
+        # The live journal is never written: a copy is rewritten, then the two are swapped
+        # by renaming, and undone the same way.  Nothing is deleted, so a file this process
+        # holds open (on NFS a removed open file stays, as .nfsXXXX) cannot stop it.
+        jobjournal.close()
+        staged = journal_dir.with_name(f"{journal_dir.name}.ids-{stamp}")
         try:
-            ids = _rewrite_journal(journal_dir, migration.moves)
+            shutil.copytree(journal_dir, staged, symlinks=True)
+            ids = _rewrite_journal(staged, migration.moves)
+        except BaseException:
+            shutil.rmtree(staged, ignore_errors=True)
+            raise
+        os.rename(journal_dir, kept)
+        try:
+            os.rename(staged, journal_dir)
+        except BaseException:
+            os.rename(kept, journal_dir)
+            shutil.rmtree(staged, ignore_errors=True)
+            raise
+        try:
             with workspace.operation("reindex") as outcome:
                 current = jobjournal.OPERATION.get()
                 if current is None or current[1] is None:
@@ -165,10 +181,11 @@ def apply(workspace: Workspace, migration: Plan) -> Path:
             workspace.db.reindex()
             sessions = [s["name"] for s in workspace.db.get_sessions()]
             workspace.seal(sessions)
-            _render_locks(workspace, sessions, ids)
-        except BaseException:
-            _restore(workspace, kept, set(migration.moves))
+        except BaseException as e:
+            logger.error(f"giving the jobs new IDs failed: {e.__class__.__name__}: {e}")
+            _restore(workspace, kept, stamp)
             raise
+        _render_locks(workspace, sessions, ids)
         # The cache may be deleted, so a failure moving it leaves nothing to undo.
         _move_cache(workspace, migration.moves)
     if workspace.latest_view() is not None:
@@ -176,19 +193,34 @@ def apply(workspace: Workspace, migration: Plan) -> Path:
     return kept
 
 
-def _restore(workspace: Workspace, kept: Path, old: set[str]) -> None:
-    """Put back the journal kept at *kept*, and what is made from it, after a migration
-    failed part way: a run of ``--ids`` again then starts from the old IDs."""
+def _restore(workspace: Workspace, kept: Path, stamp: str) -> None:
+    """Put back the journal kept at *kept* after a migration failed part way, keeping the
+    failed one beside it, and rebuild the index from it: a run of ``--ids`` again then
+    starts from the old IDs.  Only renames: nothing is deleted."""
     journal_dir = Path(workspace.journal_dir)
+    failed = journal_dir.with_name(f"{journal_dir.name}.failed-ids-{stamp}")
     try:
-        shutil.rmtree(journal_dir)
-        shutil.copytree(kept, journal_dir, symlinks=True)
+        # This process's open files move to completed/ in the failed journal.
+        jobjournal.close()
+        os.rename(journal_dir, failed)
+        os.rename(kept, journal_dir)
         workspace.db.reindex()
-        _render_locks(workspace, [s["name"] for s in workspace.db.get_sessions()], old)
-    except Exception:
-        logger.error(f"could not restore the journal; the one before is in {kept}")
+    except BaseException:
+        if kept.is_dir():
+            failed_one = journal_dir if journal_dir.is_dir() else failed
+            where = f"the failed one is {failed_one.name}"
+            logger.error(
+                f"could not put back the journal: the one before is {kept} and {where}; "
+                f"move the failed one aside, move {kept.name} to {journal_dir.name} and run "
+                "canary reindex"
+            )
+        else:
+            logger.error(
+                f"the journal before is back in {journal_dir} (the failed one is {failed}), "
+                "but the index could not be rebuilt from it: run canary reindex"
+            )
         raise
-    logger.error(f"gave no job a new ID; the journal is as it was (a copy is in {kept})")
+    logger.error(f"gave no job a new ID: the journal is as it was (the failed one is in {failed})")
 
 
 def _rewrite_journal(journal_dir: Path, moves: dict[str, str]) -> set[str]:
@@ -240,22 +272,33 @@ def _rewritten(record: dict[str, Any], mapping: dict[str, str], moves: dict[str,
 
 
 def _render_locks(workspace: Workspace, sessions: list[str], ids: set[str]) -> None:
-    """Write again the lock files that name a job of *ids*: its runs' and their sessions'."""
+    """Write again the lock files that name a job of *ids*: its runs' and their sessions'.
+    A lock that cannot be written is warned of and left: canary reads state from the
+    journal, which is migrated, not from the locks."""
     db = workspace.db
     for session in sessions:
         jobs = [row["id"] for row in db.get_results_for_session(session)]
         if ids.isdisjoint(jobs):
             continue
         for id in jobs:
-            job = jobjournal.job_from_journal(
-                workspace.journal_dir, workspace.sessions_dir, session, id
-            )
-            if job is not None and Path(job.lockfile).parent.is_dir():
-                json_helper.safesave(job.lockfile, job)
-        if (data := lock_from_index(db, session)) is not None:
-            prefix = workspace.sessions_dir / session
-            if prefix.is_dir():
-                json_helper.safesave(prefix / "session.lock", data, indent=2)
+            try:
+                job = jobjournal.job_from_journal(
+                    workspace.journal_dir, workspace.sessions_dir, session, id
+                )
+                if job is not None and Path(job.lockfile).parent.is_dir():
+                    json_helper.safesave(job.lockfile, job)
+            except Exception as e:
+                logger.warning(
+                    f"could not write the lock of {short_id(id)} in session {session} "
+                    f"again: {e.__class__.__name__}: {e}"
+                )
+        try:
+            if (data := lock_from_index(db, session)) is not None:
+                prefix = workspace.sessions_dir / session
+                if prefix.is_dir():
+                    json_helper.safesave(prefix / "session.lock", data, indent=2)
+        except Exception as e:
+            logger.warning(f"could not write session.lock of {session} again: {e}")
 
 
 def _move_cache(workspace: Workspace, moves: dict[str, str]) -> None:

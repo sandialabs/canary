@@ -38,6 +38,11 @@ Breaking changes:
   their own (`--json`: `sessions`), which is where a list of the sessions comes from.  In
   Python: `_canary.app.info.workspace_sessions`.
 - **`canary tree` is removed**, with no replacement: use `tree` or `find`.
+- **A job, a plugin or `canary annotate` may not add a record of kind `dependency`.**
+  The kind is canary's own: it names the run of each upstream job a job used, and canary
+  reads it back.  `add_record("dependency", ...)` now raises `ValueError`; give the record
+  another kind, such as `inputs`.  Such records already in a workspace are kept and shown,
+  and no longer read as an upstream's run.
 - **`canary query -j JOB` no longer takes `--blockers` (with `--recursive` and
   `--signatures`), `--missing-inputs` or `--cache`.**  `canary info -j JOB` lists the
   failures upstream, at any depth, that blocked the job (the grouped signatures are
@@ -65,6 +70,17 @@ Breaking changes:
 
 Other changes:
 
+- **A record of kind `dependency` that a job added itself no longer breaks reading the
+  job back from the journal.**  `canary reindex --ids` (and anything else rebuilding the
+  job) stopped with `KeyError: 'id'`.
+- **A `canary reindex --ids` that fails leaves the journal as it was, on NFS too.**  It
+  rewrites a copy and swaps it in by renaming, and swaps back the same way, keeping the
+  failed journal beside it (`journal.failed-ids-STAMP`).  Before, the rollback deleted the
+  live journal while canary still held a file in it open; on NFS that stopped part way,
+  leaving a half-deleted journal and only `journal.before-ids-STAMP` to recover from by
+  hand.  The error that started the failure is now reported, not only the rollback's.  A
+  lock file that cannot be written again is warned of and left: state is read from the
+  journal.
 - **`canary rm -s SESSION` removes a session from view, and `--hard` deletes it.**  A
   removed session is out of view and out of future use: none of its runs is its job's
   latest result any more, so `canary status`, `canary run --only` and `-s latest` see each

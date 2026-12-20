@@ -225,6 +225,123 @@ def test_a_migration_that_fails_leaves_the_journal_as_it_was(two_mounts, monkeyp
     assert "4 job(s) get new IDs:" in run.stdout, run.stdout
 
 
+def test_a_migration_that_fails_after_the_swap_puts_the_journal_back(two_mounts, monkeypatch):
+    """The seal writes through this process's journal writer, which keeps a file open in
+    ``inflight/``.  On NFS a removed open file stays (as ``.nfsXXXX``), so its directory
+    cannot be removed: the migration must put the old journal back by renaming, never by
+    deleting the live one."""
+    import errno
+    import shutil
+
+    from _canary.app import idmigration
+    from _canary.core import jobjournal
+    from _canary.workspace.workspace import Workspace
+
+    root = two_mounts["root"]
+    journal = root / ".canary" / "var" / "lib" / "journal"
+    before = {p.relative_to(journal): p.read_bytes() for p in journal.rglob("*.jsonl")}
+    monkeypatch.chdir(root)
+    workspace = Workspace.load()
+    migration = idmigration.plan(workspace)
+    rmtree = shutil.rmtree
+
+    def nfs_rmtree(path, *args, **kwargs):
+        if Path(path).resolve() == journal.resolve():
+            raise OSError(errno.ENOTEMPTY, "Directory not empty", str(path))
+        rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "rmtree", nfs_rmtree)
+    seal = workspace.seal
+
+    def fail(sessions):
+        seal(sessions)
+        raise KeyError("id")
+
+    monkeypatch.setattr(workspace, "seal", fail)
+    with pytest.raises(KeyError):
+        idmigration.apply(workspace, migration)
+    jobjournal.close()
+    assert {p.relative_to(journal): p.read_bytes() for p in journal.rglob("*.jsonl")} == before
+    assert not list(journal.parent.glob("journal.before-ids-*")), "the kept copy went back"
+    (failed,) = journal.parent.glob("journal.failed-ids-*")
+    assert failed.is_dir()
+    assert len(jobs(root)) == 4
+    run = canary(root, "reindex", "--ids")
+    assert run.returncode == 0, run.stderr
+    assert len(jobs(root)) == 2
+
+
+def test_a_swap_that_fails_leaves_the_journal_in_place(two_mounts, monkeypatch):
+    from _canary.app import idmigration
+    from _canary.workspace.workspace import Workspace
+
+    root = two_mounts["root"]
+    journal = root / ".canary" / "var" / "lib" / "journal"
+    before = {p.relative_to(journal): p.read_bytes() for p in journal.rglob("*.jsonl")}
+    monkeypatch.chdir(root)
+    workspace = Workspace.load()
+    migration = idmigration.plan(workspace)
+    rename = os.rename
+
+    def fail_staged(src, dst):
+        if Path(src).name.startswith("journal.ids-"):
+            raise OSError(13, "Permission denied", str(dst))
+        rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", fail_staged)
+    with pytest.raises(OSError):
+        idmigration.apply(workspace, migration)
+    assert {p.relative_to(journal): p.read_bytes() for p in journal.rglob("*.jsonl")} == before
+    assert sorted(p.name for p in journal.parent.iterdir() if p.name.startswith("journal")) == [
+        "journal"
+    ]
+
+
+#: Runs canary as one that let a job add a record of canary's own kind ``dependency``.
+LAX_CANARY = OLD_CANARY.replace(
+    "from _canary.engine import collection\n",
+    "from _canary.engine import collection\n"
+    "import _canary.core.job\n"
+    "_canary.core.job.CANARY_KINDS = frozenset()\n",
+)
+
+
+def test_a_user_dependency_record_does_not_stop_the_migration(two_mounts):
+    root, smoke = two_mounts["root"], two_mounts["smoke"]
+    run = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            LAX_CANARY,
+            "annotate",
+            "-j",
+            smoke[:7],
+            "-r",
+            "dependency",
+            "how=looked up by name",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stderr
+    run = canary(root, "reindex", "--ids")
+    assert run.returncode == 0, run.stderr
+    assert "could not write the lock" not in run.stderr, run.stderr
+    assert canary(root, "rm", "-s", two_mounts["session"]).returncode == 0
+    records = canary(root, "query", "-j", smoke[:7], "records")
+    assert records.returncode == 0, records.stderr
+    assert "looked up by name" in records.stdout, records.stdout
+
+
+def test_a_job_may_not_add_a_dependency_record(tmp_path: Path):
+    (tmp_path / "build.pyt").write_text(BUILD)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    run = canary(tmp_path, "annotate", "-j", "build", "-r", "dependency", "how=by name")
+    assert run.returncode != 0
+    assert "record kind 'dependency' is canary's own" in run.stderr, run.stderr
+
+
 def test_ids_and_close_are_separate_runs(two_mounts):
     run = canary(two_mounts["root"], "reindex", "--ids", "--close", two_mounts["session"])
     assert run.returncode == 2 and "--ids and --close" in run.stderr, run.stderr

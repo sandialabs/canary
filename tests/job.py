@@ -618,6 +618,19 @@ def test_make_record_checks_its_author_and_payload():
         make_record("note", {}, author="")
     with pytest.raises(TypeError, match="must be a dict"):
         make_record("note", "text", author="me")  # ty: ignore[invalid-argument-type]
+    with pytest.raises(ValueError, match="'dependency' is canary's own"):
+        make_record("dependency", {"how": "by name"}, author="me")
+    assert make_record("dependency", {"id": "x", "session": "s"}, author="canary")["record"]
+
+
+def test_only_canarys_dependency_records_name_an_upstream_run():
+    from _canary.core.jobjournal import upstream_runs
+
+    ours = {"kind": "dependency", "author": "canary", "record": {"id": "a", "session": "s"}}
+    theirs = {"kind": "dependency", "author": "dey.report", "record": {"how": "by name"}}
+    forged = {"kind": "dependency", "author": "canary", "record": {"how": "by name"}}
+    note = {"kind": "note", "author": "canary", "record": {"id": "b", "session": "s"}}
+    assert upstream_runs([ours, theirs, forged, note]) == {"a": ours["record"]}
 
 
 def test_a_job_loaded_without_its_submission_takes_its_latest_run_in_the_session(

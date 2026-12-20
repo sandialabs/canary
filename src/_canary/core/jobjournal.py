@@ -545,6 +545,20 @@ def complete_job(job: "Job") -> None:
         logger.warning("Failed to complete the journal of %s", job.display_name(), exc_info=True)
 
 
+def upstream_runs(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The run of each upstream job a job used, by upstream ID, from the ``dependency``
+    records canary wrote (author ``canary``, with the upstream's ``id`` and ``session``).
+    A workspace may hold a record of that kind a job added itself; it names no run."""
+    runs: dict[str, dict[str, Any]] = {}
+    for r in records:
+        record = r.get("record")
+        if r.get("kind") != "dependency" or r.get("author") != "canary":
+            continue
+        if isinstance(record, dict) and "id" in record and "session" in record:
+            runs[record["id"]] = record
+    return runs
+
+
 def job_from_journal(
     directory: Path,
     sessions_dir: Path,
@@ -593,7 +607,7 @@ def job_from_journal(
     _merge(job, folded, state=True)
     if not job.state.is_done() and job._allocation["resources"]:
         job._allocation["state"] = "active"
-    upstreams = {r["record"]["id"]: r["record"] for r in job.records if r["kind"] == "dependency"}
+    upstreams = upstream_runs(job.records)
     for dep in job.spec.dependencies:
         used = upstreams.get(dep.spec["id"] if isinstance(dep.spec, dict) else dep.spec.id)
         if used is None:

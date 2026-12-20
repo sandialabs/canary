@@ -162,7 +162,9 @@ what the result depends on.
 
 Canary adds a ``dependency`` record for each upstream job when a job starts.  It says
 which run of the upstream the job used, as the session that produced that result, which
-is an earlier session when only the downstream job is rerun.
+is an earlier session when only the downstream job is rerun.  The kind is Canary's own: a
+job or a person adding a record of kind ``dependency`` gets an error, so name your own
+record of a job's inputs ``inputs``.
 
 What Canary records for every job
 ---------------------------------
