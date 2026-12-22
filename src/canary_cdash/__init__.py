@@ -8,6 +8,7 @@ import os
 import sys
 from argparse import Namespace
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 from typing import Generator
@@ -15,6 +16,13 @@ from typing import Generator
 import canary
 from _canary.util.query_data import load_query_data
 from _canary.util.string import csvsplit
+
+from . import ctest_settings
+
+if TYPE_CHECKING:
+    from .xmlreporter import CDashXMLReporter
+
+logger = canary.get_logger(__name__)
 
 
 @canary.hookimpl
@@ -72,12 +80,18 @@ class CDash(canary.CanarySubcommand):
             "--build",
             dest="buildname",
             metavar="name",
-            help="The name of the build that will be reported to CDash.",
+            help=(
+                "The name of the build that will be reported to CDash. "
+                "[default: for CTest tests, the build name CTest uses]"
+            ),
         )
         parser.add_argument(
             "--site",
             metavar="name",
-            help="The site name that will be reported to CDash. [default: current system hostname]",
+            help=(
+                "The site name that will be reported to CDash. "
+                "[default: for CTest tests, the site CTest uses; otherwise the hostname]"
+            ),
         )
         parser.add_argument(
             "-f",
@@ -95,7 +109,11 @@ class CDash(canary.CanarySubcommand):
         group.add_argument(
             "--track",
             metavar="track",
-            help="Results will be reported to this group on CDash [default: Experimental]",
+            help=(
+                "Results will be reported to this group on CDash [default: for CTest tests, the "
+                "group and build stamp of the dashboard run they belong to; otherwise "
+                "Experimental]"
+            ),
         )
         group.add_argument(
             "--build-stamp",
@@ -139,16 +157,20 @@ class CDash(canary.CanarySubcommand):
         parser.add_argument(
             "--project",
             "--cdash-project",
-            required=True,
             dest="cdash_project",
-            help="The CDash project",
+            help=(
+                "The CDash project [default: CDASH_PROJECT, or for CTest tests the project "
+                "CTest submits to]"
+            ),
         )
         parser.add_argument(
             "--url",
             "--cdash-url",
             dest="cdash_url",
-            required=True,
-            help="The base CDash url (do not include project)",
+            help=(
+                "The base CDash url (do not include project) [default: CDASH_URL, or for CTest "
+                "tests the server CTest submits to]"
+            ),
         )
         parser.add_argument(
             "--done", action="store_true", default=False, help="Post Done.xml to the build."
@@ -245,6 +267,8 @@ class CDash(canary.CanarySubcommand):
             else:
                 for key, val in vars(ns).items():
                     setattr(args, key, val)
+        else:
+            self.use_ctest_identity(args, reporter)
 
         reporter.create(
             args.buildname,
@@ -259,12 +283,11 @@ class CDash(canary.CanarySubcommand):
     def run_post(self, args: Namespace) -> None:
         from .xmlreporter import CDashXMLReporter
 
-        cdash_url = args.cdash_url
-        cdash_project = args.cdash_project
         done = args.done or False
         files = list(args.files or [])
 
         if files:
+            cdash_url, cdash_project = self.find_server(args)
             url = CDashXMLReporter.post(cdash_url, cdash_project, *files, done=done)
             # Write URL to stdout so tools can do:
             #   cdash_url=$(canary cdash post ...)
@@ -277,8 +300,56 @@ class CDash(canary.CanarySubcommand):
         if not files:
             raise ValueError("canary cdash post: no xml files to post")
 
+        cdash_url, cdash_project = self.find_server(args, reporter)
         url = reporter.post(cdash_url, cdash_project, *files, done=done)
         sys.stdout.write(f"{url}\n")
+
+    @staticmethod
+    def use_ctest_identity(args: Namespace, reporter: "CDashXMLReporter") -> None:
+        """Fill in what *args* leaves out of the build's identity from the CTest build
+        directory the tests came from, so they join the build CTest reports."""
+        found = ctest_settings.find_settings(reporter.data.jobs, started=reporter.data.start)
+        if not found:
+            return
+        if labels := [label for s in found for label in s.subproject_labels]:
+            args.subproject_labels = [*labels, *(args.subproject_labels or [])]
+        identity = ctest_settings.agreed(found, "site", "buildname", "buildstamp")
+        if identity is None:
+            logger.warning(
+                "The tests come from CTest builds that report as different sites or builds; "
+                f"using none of {ctest_settings.describe(found)}"
+            )
+            return
+        args.site = args.site or identity["site"]
+        args.buildname = args.buildname or identity["buildname"]
+        if not args.track:
+            args.buildstamp = args.buildstamp or identity["buildstamp"]
+        logger.info(f"Read CDash site and build from {ctest_settings.describe(found)}")
+
+    @staticmethod
+    def find_server(args: Namespace, reporter: "CDashXMLReporter | None" = None) -> tuple[str, str]:
+        """The CDash URL and project to post to: from the command line, then the environment,
+        then the CTest build directory the workspace's tests came from."""
+        from .xmlreporter import CDashXMLReporter
+
+        url = args.cdash_url or os.getenv("CDASH_URL")
+        project = args.cdash_project or os.getenv("CDASH_PROJECT")
+        if url and project:
+            return url, project
+        if reporter is None:
+            reporter = CDashXMLReporter.from_workspace(dest=None)
+        found = ctest_settings.find_settings(reporter.data.jobs, started=reporter.data.start)
+        server = ctest_settings.agreed(found, "url", "project") or {}
+        url = url or server.get("url")
+        project = project or server.get("project")
+        if not url or not project:
+            missing = " and ".join(
+                name for name, value in (("--url", url), ("--project", project)) if not value
+            )
+            where = f" (looked in {ctest_settings.describe(found)})" if found else ""
+            raise ValueError(f"canary cdash post: give {missing}{where}")
+        logger.info(f"Read CDash server from {ctest_settings.describe(found)}")
+        return url, project
 
     def run_summary(self, args: Namespace) -> None:
         from .cdash_html_summary import cdash_summary

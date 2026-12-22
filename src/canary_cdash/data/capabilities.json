@@ -9,6 +9,7 @@
       "class": "CDashXMLReporter",
       "capabilities": [
         "Create CDash Test XML files from Canary jobs.",
+        "For CTest suites, read the site, build name, build stamp, project, and server from the CMake build directory.",
         "Attach compressed job output.",
         "Attach artifacts as tar/gzip payloads.",
         "Validate generated XML when xmlschema is available.",

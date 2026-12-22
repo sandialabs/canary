@@ -24,6 +24,8 @@ Report generation
 ``create`` runs these steps:
 
 #. Load the jobs from the workspace; fail if there are none.
+#. For CTest tests, read the site, build name, build stamp, and subproject labels the options
+   leave out from the build directory (``canary_cdash.ctest_settings``).
 #. Collect the subproject labels from ``-L``, ``--subproject-labels``,
    ``canary_cdash_labels_for_subproject``, and ``canary_cdash_subproject_label`` for
    each job.

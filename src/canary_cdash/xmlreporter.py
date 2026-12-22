@@ -122,9 +122,9 @@ class CDashXMLReporter:
 
     def validate_buildstamp(self, buildstamp):
         fmt = "%Y%m%d-%H%M"
-        time_part = "-".join(buildstamp.split("-")[:-1])
         try:
-            time.strptime(time_part, fmt)
+            date, clock, _ = buildstamp.split("-", 2)  # the track may contain dashes
+            time.strptime(f"{date}-{clock}", fmt)
         except ValueError as exc:
             fmt += "-<track>"
             raise ValueError(
