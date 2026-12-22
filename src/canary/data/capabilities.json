@@ -771,7 +771,7 @@
         ]
       },
       "status": {
-        "purpose": "Print the status of jobs: a one-line summary, and a table of the jobs that did not pass (--outcome NAMES for others, --outcome all for every job).  Use --json for machine-readable output, filtered the same way.  -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, every job named whatever its outcome, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
+        "purpose": "Print the status of jobs: a one-line summary, and a table of the jobs that did not pass and the first 10 that passed (--outcome NAMES for others, --outcome all for every job).  Use --json for machine-readable output: the jobs that did not pass, unless --outcome chooses others.  -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, every job named whatever its outcome, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
         "typical": [
           "canary status",
           "canary status --outcome all",

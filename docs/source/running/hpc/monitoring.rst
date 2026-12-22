@@ -63,7 +63,7 @@ Finding out why jobs did not pass
 
 Start from the jobs, then work toward the scheduler:
 
-1. Run ``canary status`` to list the jobs that did not pass, with the reason for each.
+1. Run ``canary status`` to list the jobs; those that did not pass come last, with the reason for each.
 2. For a ``failed`` or ``timeout`` job, read its log with ``canary log -j``.  The failure is
    in the job, not in the scheduler.
 3. For a ``BROKEN`` or ``CANCELLED`` job, the reason says what happened to the batch.

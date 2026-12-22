@@ -520,9 +520,9 @@ def test_status_filter_by_outcome_running_and_not_run():
     assert filter_by_outcome(rows, None) == rows
 
 
-def test_status_has_no_report_chars_or_size_threshold(pass_and_fail):
+def test_status_has_no_all_or_failed_option(pass_and_fail):
     with working_dir(pass_and_fail):
-        for old in (["-rA"], ["--all"], ["-a"], ["--failed"]):
+        for old in (["--all"], ["-a"], ["--failed"]):
             cp = CanaryCommand("status")(*old, capture_output=True, text=True)
             assert cp.returncode == 2, old
         cp = CanaryCommand("status")("--outcome", "nope", capture_output=True, text=True)

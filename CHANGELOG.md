@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **`canary status` lists the jobs that passed too, the first 10 of them.**  Like the table
+  `canary run` ends with, it limits the passes to 10; when more passed, a row after them says
+  how many are left out and to run `canary status --outcome all` (with `-s SESSION`, if
+  given).  Every job that did not pass follows, failures last.  `--json` and
+  `/canary/status` still answer the jobs that did not pass unless told otherwise.
+- **`canary run`'s table names the command that lists the passes it leaves out**,
+  `canary status --outcome all`.  It named `canary status`, which did not list them.
+- **`canary status --sort-by` sorts.**  It was accepted and ignored.  It sorts within each
+  category, by name (the default) or longest first.
+- **`canary status --durations` and `--group` print when there is no table**, as when every
+  job passed or none has the outcome asked for.  They were skipped.
+- **A failure's reason is shown as written.**  Square brackets in it were read as markup:
+  `[x]` vanished, and one such as `[/scratch/out.exo]` stopped `canary status`, and the
+  table at the end of `canary run`, with `MarkupError`.
+
 ## 26.12.22: collection and job results on FIPS-enabled Python, CTest suites report to CDash without options
 
 Other changes:

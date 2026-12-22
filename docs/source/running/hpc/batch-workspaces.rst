@@ -80,7 +80,7 @@ an allocation the scheduler ended, such as one that reached its time limit, when
 scheduler reports it.  ``summary`` is ``null`` until the batch finishes.  The record also
 holds the packing details (``schedule_metadata``), the batch's timestamps (``timekeeper``),
 ``measurements``, and the ``allocation``.  The batch's jobs are listed by
-``canary status BATCH_ID``.
+``canary status -j BATCH_ID``.
 
 The submit script
 -----------------
