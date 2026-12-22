@@ -77,7 +77,7 @@ Voice
   session", not "``canary run`` will create a session" or "``canary run`` allows you to
   create a session".
 - Address the reader as "you" when telling them to do something.  Use the imperative
-  for steps: "Run ``canary status`` to list the jobs that did not pass."
+  for steps: "Run ``canary status --group`` to group the failures by cause."
 - Say exactly what happens, with names, values, and defaults.  "A job that runs past
   its timeout is killed and given the status ``timeout``" beats "Canary handles
   timeouts gracefully".

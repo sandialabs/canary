@@ -786,7 +786,7 @@
           "canary status -j JOBID -s SESSION"
         ],
         "flags": {
-          "--outcome NAME[,NAME...]": "Show the jobs of these outcomes (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...) or categories (PASS, FAIL, ABORTED, NOTRUN), RUNNING, or all; any case.  Default: the jobs that did not pass; with -j, every job named.",
+          "--outcome NAME[,NAME...]": "Show the jobs of these outcomes (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...) or categories (PASS, FAIL, ABORTED, NOTRUN), RUNNING, or all; any case.  Default: the first 10 jobs that passed and every one that did not; with -j, every job named; with --json, the jobs that did not pass.",
           "--group": "Group the jobs that did not pass by the failure in their logs (normalized signature: exception and frame) after the table; with --json, print the groups instead of the rows.",
           "--json": "Emit results as a JSON array instead of a terminal table.",
           "--full-ids": "Show full 64-character spec IDs instead of 7-character prefixes.",
@@ -794,7 +794,7 @@
         },
         "behavior": {
           "summary_line": "Always printed. Format: 'N jobs: X passed, Y failed, Z timeout'. Green on all-pass.",
-          "default_rows": "The jobs that did not pass, whatever the size of the run; when everything passed, only the summary line is printed.",
+          "default_rows": "The first 10 jobs that passed, a row saying how many more did if any, then every job that did not pass, failures last.  With --json, the jobs that did not pass.",
           "never_empty": "Output is never empty."
         },
         "json_output_fields": [
@@ -863,7 +863,7 @@
       "basic_loop": [
         "Write or modify job definitions; record measurements in a canaryhooks.py canary_runtest_finish(case) hook.",
         "Run canary run PATH (or TAG, or JOBID). The exit code is 0 only if every job passed.",
-        "Inspect non-passing jobs with canary status --json (--all for every job).",
+        "Inspect non-passing jobs with canary status --json (--outcome all for every job).",
         "Query structured data: canary query -j JOBID measurements.NAME, canary query -s latest measurements.NAME.",
         "Decide the next action and rerun with canary run --only failed PATH, or canary run JOBID."
       ],
