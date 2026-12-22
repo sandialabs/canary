@@ -36,6 +36,8 @@ class RunHook(CanarySubcommand):
         from .. import app
         from ..app.options import description
         from ..app.runhook import StrategyType
+        from ..core.when import check_keyword_expression
+        from .options import argument_type
 
         sub = parser.add_subparsers(dest="runhook_command", metavar="HOOK")
 
@@ -43,6 +45,7 @@ class RunHook(CanarySubcommand):
         finish.add_argument(
             "-k",
             dest="keywords",
+            type=argument_type(check_keyword_expression),
             action="append",
             metavar="expression",
             help=description(app.RunHookOptions, "keywords"),

@@ -382,9 +382,9 @@ class PlatformMatcher:
             self.own_platform_names.add(os.environ["SNLCLUSTER"])
         if "SNLOS" in os.environ:
             self.own_platform_names.add(os.environ["SNLOS"])
-        if "CANARY_PLATFORM" in os.environ:
-            platforms = os.environ["CANARY_PLATFORM"].split(",")
-            self.own_platform_names.update(platforms)
+        for var in ("CANARY_PLATFORMS", "CANARY_PLATFORM"):
+            if platforms := os.environ.get(var):
+                self.own_platform_names.update(platforms.split(","))
 
     def __call__(self, name: str) -> bool:
         if "any" in self.own_platform_names:
@@ -433,6 +433,23 @@ def _compile_keyword_expression(string: str) -> Expression:
     # Selection evaluates the same few expressions against every spec; compiling each time
     # was most of selecting ~26k specs with ``-k``.
     return Expression.compile(string, allow_wildcards=True)
+
+
+def check_keyword_expression(text: str) -> str:
+    """*text*, if it is a keyword expression (``-k``); else ``ValueError``."""
+    try:
+        if "$" not in text:  # one with variables is known once they are substituted
+            _compile_keyword_expression(remove_surrounding_quotes(text))
+    except (ParseError, SyntaxError, ValueError) as e:
+        raise ValueError(f"invalid keyword expression {text!r}: {e}") from None
+    return text
+
+
+def check_parameter_expression(text: str) -> str:
+    """*text*, if it is a parameter expression (``-p``); else ``ValueError``."""
+    if "$" not in text and (error := ParameterExpression(remove_surrounding_quotes(text)).error):
+        raise ValueError(f"invalid parameter expression {text!r}: {error}")
+    return text
 
 
 def when(

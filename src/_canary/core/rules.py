@@ -272,7 +272,10 @@ class PrefixRule(Rule):
         return "test file not a child of %s" % ", ".join(self.prefixes)
 
     def __call__(self, spec: "JobSpec") -> RuleOutcome:
-        if any(str(spec.file).startswith(prefix) for prefix in self.prefixes):
+        file = str(spec.file)
+        if any(
+            file == prefix or file.startswith(prefix.rstrip("/") + "/") for prefix in self.prefixes
+        ):
             return RuleOutcome(True)
         return RuleOutcome.failed(f"test file not in any of {', '.join(self.prefixes)}")
 

@@ -90,11 +90,15 @@ def add_selection_arguments(parser: "Parser") -> None:
     """Add the arguments of :class:`~_canary.app.selection.SelectionFilters`' fields."""
     from ..app.add import SelectionFilters
     from ..app.options import description
+    from ..core.when import check_keyword_expression
+    from ..core.when import check_parameter_expression
+    from .options import argument_type
 
     group = parser.get_group(GROUP)
     group.add_argument(
         "-k",
         dest="keywords",
+        type=argument_type(check_keyword_expression),
         action="append",
         metavar="expression",
         help=description(SelectionFilters, "keywords"),
@@ -109,6 +113,7 @@ def add_selection_arguments(parser: "Parser") -> None:
     group.add_argument(
         "-p",
         dest="parameter",
+        type=argument_type(check_parameter_expression),
         metavar="expression",
         help=description(SelectionFilters, "parameter"),
     )
