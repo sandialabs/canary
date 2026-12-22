@@ -11,6 +11,7 @@ import sys
 import xml.dom.minidom as xdom
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -53,7 +54,7 @@ def job(directory: Path) -> SimpleNamespace:
     return SimpleNamespace(file=directory / "CTestTestfile.cmake")
 
 
-def reporter(*jobs: SimpleNamespace, start: float = TAGGED + 60) -> SimpleNamespace:
+def reporter(*jobs: SimpleNamespace, start: float = TAGGED + 60) -> Any:
     return SimpleNamespace(data=SimpleNamespace(jobs=list(jobs), start=start))
 
 
