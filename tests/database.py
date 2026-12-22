@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -215,6 +216,20 @@ def test_put_and_get_results(db: WorkspaceDatabase, make_session):
         assert result["status"] is not None
         assert result["timekeeper"] is not None
         assert result["measurements"] is not None
+
+
+def test_store_specs_and_results_without_blake2b(db: WorkspaceDatabase, make_session, monkeypatch):
+    # Some FIPS builds expose OpenSSL's BLAKE2b without a digest_size argument.
+    def unavailable(*args, **kwargs):
+        raise TypeError("'digest_size' is an invalid keyword argument for openssl_blake2b()")
+
+    monkeypatch.setattr(hashlib, "blake2b", unavailable, raising=False)
+    job = make_session(db.path.parent, count=1).jobs[0]
+    job.add_measurement("answer", 42)
+    db.put_specs([job.spec])
+    db.put_results(job)
+    assert db.has_spec(job.id)
+    assert db.get_results()[job.id]["measurements"].data["answer"] == 42
 
 
 def test_listing_reads_answer_from_sql(db: WorkspaceDatabase, make_session):

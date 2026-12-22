@@ -282,7 +282,7 @@ class WorkspaceDatabase:
         rows: dict[str, tuple[JobSpec, str, str]] = {}
         for spec in specs:
             blob = json.dumps_min(spec)
-            digest = hashlib.blake2b(blob.encode(), digest_size=16).hexdigest()
+            digest = hashlib.sha256(blob.encode()).hexdigest()[:32]
             rows[spec.id] = (spec, blob, digest)
         with self._temp_ids(rows) as conn:
             stored = dict(
