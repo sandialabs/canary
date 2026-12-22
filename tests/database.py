@@ -223,7 +223,7 @@ def test_store_specs_and_results_without_blake2b(db: WorkspaceDatabase, make_ses
     def unavailable(*args, **kwargs):
         raise TypeError("'digest_size' is an invalid keyword argument for openssl_blake2b()")
 
-    monkeypatch.setattr(hashlib, "blake2b", unavailable, raising=False)
+    monkeypatch.setattr(hashlib, "blake2b", unavailable)
     job = make_session(db.path.parent, count=1).jobs[0]
     job.add_measurement("answer", 42)
     db.put_specs([job.spec])

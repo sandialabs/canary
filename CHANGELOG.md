@@ -1,5 +1,16 @@
 # Changelog
 
+## 26.12.22: collection and job results on FIPS-enabled Python
+
+Other changes:
+
+- **Spec collection and job journaling work on FIPS-enabled Python builds.**  There, the
+  OpenSSL BLAKE2b that Canary used to tell whether a spec or a job's state changed rejects
+  `digest_size`, so `canary run` stopped at collection with a `TypeError` and job results
+  went unrecorded.  Canary now uses SHA-256 for these checks.  A workspace created by a
+  build newer than release 26.12.2 records its unchanged specs once more on the next
+  collection.  Thanks to goncharom (#246).
+
 ## 26.12.20: one job ID wherever the workspace is mounted, canary reindex --ids, canary rm -s removes a session, -j patterns, status --outcome
 
 Breaking changes:
