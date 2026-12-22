@@ -78,6 +78,8 @@ Plugins and environment:
   --mailto` use, by default `localhost`.  Sandia's servers were built in, and are no longer
   tried: set the variable to go on using them.  `canary cdash summary` sends as
   `USER@HOST`, not `USER@sandia.gov`.
+- **A GitLab merge request's `author_email` is `GITLAB_USER_EMAIL`**, not `USERNAME@sandia.gov`,
+  and `None` if someone other than the author started the pipeline.
 - **A page of the manual lists every `CANARY_*` variable.**
 - **`CANARY_TESTCASE_POLLING_FREQUENCY` is no longer checked.**  Nothing used it.
 

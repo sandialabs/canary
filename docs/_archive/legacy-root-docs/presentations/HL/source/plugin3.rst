@@ -32,7 +32,7 @@ Consider the test
 
 
 canary_runtest_start
-^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^
 
 .. code-block:: python
 

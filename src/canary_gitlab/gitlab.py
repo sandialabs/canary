@@ -507,10 +507,16 @@ class merge_request:
 
     @property
     def author_email(self):
+        """The author's email address, from the pipeline's ``GITLAB_USER_EMAIL``.
+
+        That is the address of whoever started the pipeline, and the API does not give the
+        author's: ``None`` if someone else (``GITLAB_USER_LOGIN``) started it.
+        """
         author = self.get_property("author")
-        if author is None:
-            return os.getenv("GITLAB_USER_EMAIL")
-        return f"{author['username']}@sandia.gov"
+        login = os.getenv("GITLAB_USER_LOGIN")
+        if author is not None and login and login != author["username"]:
+            return None
+        return os.getenv("GITLAB_USER_EMAIL")
 
     @property
     def description(self):

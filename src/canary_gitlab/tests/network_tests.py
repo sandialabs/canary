@@ -82,3 +82,15 @@ def test_upload_sets_timeout_and_closes_file(monkeypatch, tmp_path):
     assert seen["timeout"] == gitlab_mod.NETWORK_TIMEOUT_SECONDS
     assert seen["closed_during_call"] is False
     assert getattr(seen["file_obj"], "closed") is True
+
+
+def test_author_email_is_the_pipelines(monkeypatch):
+    mr = gitlab_mod.merge_request("https://api", 1, 2, None)
+    mr._mr_data = {"author": {"username": "ann"}}
+    monkeypatch.setenv("GITLAB_USER_EMAIL", "ann@example.com")
+    monkeypatch.delenv("GITLAB_USER_LOGIN", raising=False)
+    assert mr.author_email == "ann@example.com"
+    monkeypatch.setenv("GITLAB_USER_LOGIN", "ann")
+    assert mr.author_email == "ann@example.com"
+    monkeypatch.setenv("GITLAB_USER_LOGIN", "bob")
+    assert mr.author_email is None
