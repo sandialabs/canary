@@ -409,6 +409,15 @@ class _MainWorker:
                 return
 
             if not proc.is_alive():
+                # It may have reported and exited since the queue was read above.
+                while True:
+                    try:
+                        last = local_q.get(timeout=0.05)
+                    except QueueEmpty:
+                        break
+                    self.send({**payload, **last})
+                    if last.get("event") == "job_finished":
+                        return
                 payload.update({"event": "job_died", "exitcode": getattr(proc, "exitcode", None)})
                 self.send(payload)
                 return
@@ -503,7 +512,7 @@ class ResourceQueueExecutor:
         live_reporting: bool = style.get("live", True)
         if config.get("debug"):
             live_reporting = False
-        if not sys.stdin.isatty():
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
             live_reporting = False
         if "CANARY_LIVE" in os.environ and not boolean(os.environ["CANARY_LIVE"]):
             live_reporting = False
