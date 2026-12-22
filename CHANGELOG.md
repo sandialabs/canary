@@ -17,6 +17,51 @@
   `[x]` vanished, and one such as `[/scratch/out.exo]` stopped `canary status`, and the
   table at the end of `canary run`, with `MarkupError`.
 
+Selecting tests:
+
+- **Parentheses group in a parameter expression.**  `-p '(n=1 or n=2)'` ran only `n=2`, and
+  `(n=1)` matched nothing, as in `when="parameters=..."`: the name after a `(` was taken for
+  a string.
+- **`n=*` matches a parameter whatever its value**, 0 and the empty string included.
+- **A malformed `-k` or `-p` is a usage error** (exit 2) that says what is wrong.  It matched
+  nothing, and the run exited 7.  In a file's `when=` it is still false.
+- **`CANARY_PLATFORMS` adds platform names, as documented**; only `CANARY_PLATFORM` did.
+
+Running jobs:
+
+- **A session whose canary was killed is closed where its first process reaps no orphans**, as
+  in a container started without `--init`.  Exited processes left there counted as running.
+- **A `%` in a job's environment is kept.**  `date +%s` became `date +{'cpu_ids': ...}`.  Only
+  `%(cpu_ids)s` and the like are replaced (and `%%`, in a value that has one).
+- **`copy` and `link` put a file at the `dst` given, directories included.**
+  `dst="sub/x.txt"` made `./x.txt`.  A `dst` outside the job's directory is an error.
+- **A test marked `xfail` that skips itself is `SKIPPED`**, not `XFAIL`.
+- **A failed `xfail(code=N)` test's reason gives the code expected and the code returned.**
+- **A job that reported its result as its worker was delayed is not marked as having died.**
+- **An rc file can unset a variable** of the job's environment.
+- **Input files are hashed in blocks**, not read whole into memory.
+- **`canary rebaseline` reports a baseline script that fails.**
+
+Command line and output:
+
+- **`canary -f FILE` with no such file is an error** (exit 2).  It ran with the defaults.
+- **`canary config set --global` creates `~/.config`** if need be.
+- **`canary run --show-capture` shows logs as written.**  A `[/path]` in one stopped it there.
+- **The tables of excluded tests show their reasons styled**, not with `[bold]` in them.
+- **`canary run > FILE` from a terminal writes no escape codes to the file**,
+  nor with `2>&1`.
+- **`get_instance().output()` reads a log that is not UTF-8.**
+- **Times in CDash reports name the time zone of their date**: `MDT` was given in winter.
+- **`canary cdash make-gitlab-issues` uses its `--gitlab-api-url`**, which it required and
+  ignored.
+- **`sys.exit()` in a plugin command exits 0, and `sys.exit("message")` prints the message.**
+
+Python:
+
+- **A `Job` or `Executable` compares unequal to an object of another type** rather than raising.
+- **`Executable(...)(expected_returncode=-1)` accepts any exit code**, as documented.
+- **`Outcome(False)` of the resource pool needs a reason**, where it was true.
+
 ## 26.12.22: collection and job results on FIPS-enabled Python, CTest suites report to CDash without options
 
 Other changes:
