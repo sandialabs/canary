@@ -116,7 +116,7 @@ class TestSkillsJson:
         raw = json.dumps(self.skills)
         assert "canary_runtest_setup" not in raw, (
             "skills.json references phantom hook 'canary_runtest_setup'; "
-            "the real hook is 'canary_runteststart'"
+            "the real hook is 'canary_runtest_start'"
         )
 
     def test_no_phantom_hook_canary_execute_modifyitems(self):
@@ -176,10 +176,10 @@ class TestCapabilitiesJson:
 KNOWN_PHANTOM_FREE_HOOKS = [
     # Hooks explicitly mentioned in skills/capabilities that must exist in hookspec
     "canary_runtest_finish",
-    "canary_runteststart",
+    "canary_runtest_start",
     "canary_runtest",
-    "canary_sessionstart",
-    "canary_sessionfinish",
+    "canary_session_start",
+    "canary_session_finish",
     "canary_addconfig",
     "canary_configure",
     "canary_addoption",

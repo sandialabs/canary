@@ -88,7 +88,7 @@ class VVTestSpecGenerator(canary.AbstractSpecGenerator):
 
 
 @canary.hookimpl
-def canary_collectstart(collector) -> None:
+def canary_collect_start(collector) -> None:
     collector.add_generator(VVTestSpecGenerator)
 
 
@@ -120,7 +120,7 @@ def canary_cdash_name(case: canary.Job) -> str | None:
 
 
 @canary.hookimpl
-def canary_runteststart(case: "canary.Job") -> None:
+def canary_runtest_start(case: "canary.Job") -> None:
     if case.spec.file_path.suffix == ".vvt":
         add_config_dirs_to_paths(case)
         with canary.filesystem.working_dir(case.workspace.dir):

@@ -11,7 +11,7 @@ This repository uses Canary as its workflow and execution layer.
 - A plain test only needs to pass or fail: exit 0, or raise with a clear message.
 - For scientific, exploratory, or one-off analysis, run the code as a Canary job rather
   than by hand. Keep the job file thin and put the bookkeeping in hooks in a
-  `canaryconf.py` beside it. In `canary_runteststart`, add records for the problem
+  `canaryconf.py` beside it. In `canary_runtest_start`, add records for the problem
   (`description`, `requirement`) and for how the run came to be (`configuration`,
   `software`: code versions, loaded modules, commits). In `canary_runtest_finish`, add
   measurements and the conclusion (`note`). Results are then consistent, saved, and

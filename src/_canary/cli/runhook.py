@@ -29,7 +29,7 @@ class RunHook(CanarySubcommand):
         "[pad]canary runhook canary_runtest_finish -k fast\n\n"
         "[pad]canary runhook canary_runtest_finish -j JOB\n\n"
         "[pad]canary runhook canary_runtest_finish -j JOB -s 2026-11-11T16-21-16\n\n"
-        "[pad]canary runhook canary_sessionfinish -s latest"
+        "[pad]canary runhook canary_session_finish -s latest"
     )
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -74,8 +74,9 @@ class RunHook(CanarySubcommand):
         )
 
         sessionfinish = sub.add_parser(
-            "canary_sessionfinish", help="Replay the session finish hook"
+            "canary_session_finish", help="Replay the session finish hook"
         )
+        sub.choices["canary_sessionfinish"] = sessionfinish  # its former name
         sessionfinish.add_argument(
             "-s",
             "--session",
@@ -95,6 +96,6 @@ class RunHook(CanarySubcommand):
             args.session = getattr(scope, "session", None)
             args.jobs = list(getattr(scope, "jobs", ()))
             return app.run_finish_hook(from_namespace(app.RunHookOptions, args))
-        if args.runhook_command == "canary_sessionfinish":
+        if args.runhook_command in ("canary_session_finish", "canary_sessionfinish"):
             return app.run_sessionfinish_hook(args.session)
         return 0

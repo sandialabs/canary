@@ -11,7 +11,7 @@ A reporter writes Canary's results in another format or sends them to another sy
 It is an ordinary plugin with either or both of:
 
 * a command that reports the latest result of every job in the workspace, and
-* a ``canary_sessionfinish`` hook that reports the jobs of the session that just ran.
+* a ``canary_session_finish`` hook that reports the jobs of the session that just ran.
 
 :doc:`/automation/extending/reports` has a complete reporter that does both.  The
 reference implementation is ``src/canary_junit/__init__.py``.
@@ -54,14 +54,14 @@ the other reporters in ``canary --help``.
 The session hook
 ----------------
 
-Write the report from ``canary_sessionfinish`` and gate it with an option you add to the
+Write the report from ``canary_session_finish`` and gate it with an option you add to the
 ``reports`` group of ``canary run``: ``parser.add_argument("--csv", ..., command="run",
 group="reports")``.  The hook runs only in the parent process, for a new session that was
 not interrupted.  An exception from one implementation is logged and does not change
 results or the exit code, but pluggy skips the implementations after it, so catch and log
 your own errors.
 
-``canary_runtests_finish`` still runs before ``canary_sessionfinish``.  Use it for
+``canary_runtests_finish`` still runs before ``canary_session_finish``.  Use it for
 teardown in the process that ran the jobs, not for reports.
 
 Job data

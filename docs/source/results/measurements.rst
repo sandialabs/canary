@@ -54,12 +54,12 @@ the study is described and measured the same way.  Hooks receive the
    :language: python
    :pyobject: canary_runtest_finish
 
-* ``canary_runteststart`` runs before the job: record the ``description``,
+* ``canary_runtest_start`` runs before the job: record the ``description``,
   ``requirement``, ``software``, and ``configuration`` there.
 * ``canary_runtest_finish`` runs after the job, whether or not it passed, in the job's
   directory: read its output, record measurements, and add a ``note`` with the verdict.
   Check that the output exists first; a job that failed early may not have written it.
-* ``canary_sessionfinish`` runs once after every job.  ``session.add_measurement``
+* ``canary_session_finish`` runs once after every job.  ``session.add_measurement``
   records a value that combines several jobs, such as an observed convergence order.
 
 Pass ``replace=True`` to ``add_measurement`` in a hook, so that ``canary runhook``

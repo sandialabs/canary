@@ -18,7 +18,7 @@ FINISHED = Path({finished!r})
 
 
 @canary.hookimpl
-def canary_runteststart(case):
+def canary_runtest_start(case):
     if case.name == "broken":
         raise RuntimeError("no scratch space")
 

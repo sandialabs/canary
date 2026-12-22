@@ -201,7 +201,7 @@ otherwise takes the state it is sent, already journaled.  A session clears
 :func:`~_canary.workspace.session.render_lock`, with the summary of its jobs once it has
 ended.  The session's canary renders it from the records it has just written and its jobs in
 memory, when the session is prepared, starts and ends: the index may be held by another
-process past the time a reader waits.  Its last record (after ``canary_sessionfinish``) is written before the
+process past the time a reader waits.  Its last record (after ``canary_session_finish``) is written before the
 journal is packed, so it goes into the pack.  A closer (a dead session closed by
 ``canary run`` or ``canary reindex``, or a batch's session closed by its batch) reads the
 index, journals a ``crashed`` state with the reconciler's authority and renders the lock from
@@ -255,7 +255,7 @@ are the same rule in SQL as in memory.
 A distributed batch (``canary_dist``) is the same meta job, run on the host its job checks
 out of the pool server: the job's ``job.allocation`` record names the host and the
 server's transaction.  A session with no parent is a root: only a root runs
-``canary_session_jobs``, ``canary_sessionstart`` and ``canary_sessionfinish``.
+``canary_session_jobs``, ``canary_session_start`` and ``canary_session_finish``.
 
 A process finds the journal in ``CANARY_JOURNAL``, which each ``canary run`` sets to its own
 workspace's journal for the processes it starts (so a canary started inside a job of another
@@ -521,7 +521,7 @@ and :class:`~_canary.workspace.reconstruction.JobReconstructor` all read through
 
 Sessions are read from ``sessions`` and ``session_latest``, never from ``session.lock``:
 the latest finished session (``latest_session``), a session's parent and root (read for
-every session at once and kept, since they never change), ``canary log``, ``canary query -s``, the API, ``canary runhook canary_sessionfinish`` and the closers.  A
+every session at once and kept, since they never change), ``canary log``, ``canary query -s``, the API, ``canary runhook canary_session_finish`` and the closers.  A
 session's directory is still what names it on the command line.  ``canary log`` lists
 ``operations``, each with the sessions that name it, and sessions no operation or job
 prepared as operations of their own.

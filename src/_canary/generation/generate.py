@@ -24,7 +24,7 @@ The following diagram illustrates the full lifecycle::
     Generate JobSpecIR from generator outputs
                       ↓
   canary_generate(generators)
-  • pluginmanager.hook.canary_generatestart()
+  • pluginmanager.hook.canary_generate_start()
   • generator.run()
     • validate(...)
     • resolve(...)
@@ -85,7 +85,7 @@ class Generator:
 
     def run(self) -> list["JobSpec"]:
         pm = logger.progress_monitor("[bold]Generating[/] test specs from generators")
-        config.pluginmanager.hook.canary_generatestart(generator=self)
+        config.pluginmanager.hook.canary_generate_start(generator=self)
         irs: list["JobSpecIR | JobSpec"] = generate_jobspecs(self.generators, self.on_options)
         pm.done()
         if self.stored_files is not None:

@@ -23,7 +23,7 @@ and live view updates remain centralized in the parent process.
 Individual job execution is handled by :class:`JobExecutor`, which runs the
 per-job hook sequence:
 
-* ``canary_runteststart``
+* ``canary_runtest_start``
 * ``canary_runtest``
 * ``canary_runtest_finish``
 
@@ -340,16 +340,16 @@ class JobExecutor:
             job.timekeeper.stage(at=staged_at)
             queue.put({"event": "job_staged", "timestamp": staged_at})
 
-            # Fire canary_runteststart.  The builtin tryfirst impl creates
+            # Fire canary_runtest_start.  The builtin tryfirst impl creates
             # the workspace and calls case.setup(); it then chdirs into the
             # workspace so that all subsequent (user) hookimpls run with cwd
             # = case.workspace.dir.  JobExecutor restores the cwd afterwards.
             set_up = False
             _pre_start_cwd = Path.cwd()
             try:
-                logger.debug("canary_runteststart: begin [%s]", job.short_id)
-                pm.canary_runteststart(case=job)
-                logger.debug("canary_runteststart: end   [%s]", job.short_id)
+                logger.debug("canary_runtest_start: begin [%s]", job.short_id)
+                pm.canary_runtest_start(case=job)
+                logger.debug("canary_runtest_start: end   [%s]", job.short_id)
                 set_up = True
             except Exception as e:
                 mark_broken("Test setup", e)
@@ -474,7 +474,7 @@ def _add_post_run_failure(job: "Job", what: str) -> None:
 
 
 @hookimpl(tryfirst=True)
-def canary_runteststart(case: "Job") -> None:
+def canary_runtest_start(case: "Job") -> None:
     case.workspace.create(exist_ok=True)
     case.setup()
     case.save()

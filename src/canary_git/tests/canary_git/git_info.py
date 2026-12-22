@@ -101,7 +101,7 @@ def test_git_not_on_path(repo, monkeypatch):
 
 def test_hook_adds_file_record(repo):
     job = FakeJob(repo / "sub" / "a.pyt")
-    canary_git.canary_runteststart(cast("canary.Job", job))
+    canary_git.canary_runtest_start(cast("canary.Job", job))
     [entry] = job.records
     assert entry["kind"] == "file"
     assert entry["author"] == "canary_git"
@@ -113,7 +113,7 @@ def test_hook_adds_file_record(repo):
 def test_hook_skips_untracked(repo):
     (repo / "sub" / "new.pyt").write_text("new\n")
     job = FakeJob(repo / "sub" / "new.pyt")
-    canary_git.canary_runteststart(cast("canary.Job", job))
+    canary_git.canary_runtest_start(cast("canary.Job", job))
     assert job.records == []
 
 

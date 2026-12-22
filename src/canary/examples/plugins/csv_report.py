@@ -48,7 +48,7 @@ def canary_addoption(parser: canary.Parser) -> None:
 
 
 @canary.hookimpl
-def canary_sessionfinish(session: canary.Session) -> None:
+def canary_session_finish(session: canary.Session) -> None:
     if not canary.config.getoption("csv"):
         return
     try:

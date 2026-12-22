@@ -16,7 +16,7 @@ TOLERANCE = 1e-3
 
 
 @canary.hookimpl
-def canary_runteststart(case: canary.Job) -> None:
+def canary_runtest_start(case: canary.Job) -> None:
     n = case.spec.parameters["n"]
     case.add_record(
         "description",
@@ -47,7 +47,7 @@ def canary_runtest_finish(case: canary.Job) -> None:
 
 
 @canary.hookimpl
-def canary_sessionfinish(session: canary.Session) -> None:
+def canary_session_finish(session: canary.Session) -> None:
     # Session hooks see every job of the session, not only the ones in this directory.
     errors = {
         job.spec.parameters["n"]: job.measurements.data["analysis.error"]

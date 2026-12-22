@@ -8,6 +8,7 @@ import pathlib
 import sys
 import types
 import warnings
+from typing import Any
 
 import pluggy
 
@@ -17,9 +18,47 @@ from .specs import normalize_plugin_spec
 warnings.simplefilter("once", DeprecationWarning)
 
 
+class _HookRelay:
+    """The hooks, by name, as :class:`pluggy.HookRelay` (which is final) holds them; one asked
+    for by a former name is the one it is named now.
+
+    Looked up, not stored twice: pluggy walks the stored hooks to unregister a plugin.
+    """
+
+    def __getattr__(self, name: str) -> pluggy.HookCaller:
+        if (current := hookspec.FORMER_NAMES.get(name)) is not None:
+            return getattr(self, current)
+        raise AttributeError(name)
+
+
 class CanaryPluginManager(pluggy.PluginManager):
     #: Name of the ``dev/`` plugin an editable checkout loads, if it was loaded.
     developer_plugin: str | None = None
+
+    def __init__(self, project_name: str) -> None:
+        super().__init__(project_name)
+        setattr(self, "hook", _HookRelay())  # before any plugin or hookspec is added
+
+    def parse_hookimpl_opts(self, plugin: Any, name: str) -> pluggy.HookimplOpts | None:
+        """The options of *plugin*'s hook implementation *name*, or ``None`` if it is not one.
+
+        One that has a hook's former name (:data:`~.hookspec.FORMER_NAMES`), as its own or
+        its ``specname``, implements the hook as it is named now.  A plugin that has both,
+        to work with an earlier canary too, is called once, by the new name.
+        """
+        opts = super().parse_hookimpl_opts(plugin, name)
+        if opts is None:
+            return None
+        current = hookspec.FORMER_NAMES.get(opts.get("specname") or name)
+        if current is None:
+            return opts
+        if name in hookspec.FORMER_NAMES and hasattr(plugin, current):
+            if super().parse_hookimpl_opts(plugin, current) is not None:
+                return None
+        # A copy: the options are an attribute of the function.
+        renamed = opts.copy()
+        renamed["specname"] = current
+        return renamed
 
     @classmethod
     def factory(cls) -> "CanaryPluginManager":

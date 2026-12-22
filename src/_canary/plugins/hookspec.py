@@ -36,6 +36,18 @@ project_name = "canary"
 hookspec = pluggy.HookspecMarker(project_name)
 hookimpl = pluggy.HookimplMarker(project_name)
 
+#: The hooks once named differently, by their former name.  A plugin may go on using that:
+#: the plugin manager reads it as the new one, in an implementation and in a call.
+FORMER_NAMES: dict[str, str] = {
+    "canary_sessionstart": "canary_session_start",
+    "canary_sessionfinish": "canary_session_finish",
+    "canary_collectstart": "canary_collect_start",
+    "canary_generatestart": "canary_generate_start",
+    "canary_selectstart": "canary_select_start",
+    "canary_rtselectstart": "canary_rtselect_start",
+    "canary_runteststart": "canary_runtest_start",
+}
+
 
 # -------------------------------------------------------------------------
 # Initialization hooks
@@ -401,14 +413,14 @@ def canary_session_jobs(jobs: list["Job"], session_dir: "Path") -> list["Job"] |
 
 
 @hookspec
-def canary_sessionstart(session: "Session") -> None:
+def canary_session_start(session: "Session") -> None:
     """Called when a new session starts, before any jobs are submitted.
 
     Use this hook to record session-level metadata or perform setup that
     applies to the entire run::
 
         @canary.hookimpl
-        def canary_sessionstart(session):
+        def canary_session_start(session):
             session.add_measurement("campaign", "my-run-17")
 
     Args:
@@ -419,7 +431,7 @@ def canary_sessionstart(session: "Session") -> None:
 
 
 @hookspec
-def canary_sessionfinish(session: "Session") -> None:
+def canary_session_finish(session: "Session") -> None:
     """Called after all jobs in a session have finished.
 
     Runs only for a root session (one no batch launched) that was not
@@ -433,7 +445,7 @@ def canary_sessionfinish(session: "Session") -> None:
     or archive outputs::
 
         @canary.hookimpl
-        def canary_sessionfinish(session):
+        def canary_session_finish(session):
             session.add_measurement("total_jobs", len(session.job_ids))
 
     Args:
@@ -445,7 +457,7 @@ def canary_sessionfinish(session: "Session") -> None:
 # collection hooks
 # -------------------------------------------------------------------------
 @hookspec
-def canary_collectstart(collector: "Collector") -> None:
+def canary_collect_start(collector: "Collector") -> None:
     """Start collection.
 
     Args:
@@ -491,7 +503,7 @@ def canary_generator(root: str, path: str | None) -> "AbstractTestGenerator":
 
 
 @hookspec
-def canary_generatestart(generator: "Generator") -> None:
+def canary_generate_start(generator: "Generator") -> None:
     """Starts the generate process.
 
     Args:
@@ -521,7 +533,7 @@ def canary_generate_report(generator: "Generator") -> None:
 # selection hooks
 # -------------------------------------------------------------------------
 @hookspec
-def canary_selectstart(selector: "Selector") -> None:
+def canary_select_start(selector: "Selector") -> None:
     """Starts the selection process.
 
     Args:
@@ -551,7 +563,7 @@ def canary_select_report(selector: "Selector") -> None:
 # runtime selection hooks
 # -------------------------------------------------------------------------
 @hookspec
-def canary_rtselectstart(selector: "RuntimeSelector") -> None:
+def canary_rtselect_start(selector: "RuntimeSelector") -> None:
     """Starts the selection process.
 
     Args:
@@ -611,7 +623,7 @@ def canary_runtests_finish(runner: "Runner") -> None:
     from the ``finally`` block of the session driver, so it runs on normal
     completion as well as on exceptions, session timeouts, and interrupts.
     Unfinished jobs have already been given a terminal status when this hook is
-    called, and :func:`canary_sessionfinish` (where reports are written) runs
+    called, and :func:`canary_session_finish` (where reports are written) runs
     after it.  Use it for session-level teardown that must happen before results
     are reported (for example, migrating job outputs from a temporary execution
     location back to the session directory).
@@ -641,7 +653,7 @@ def canary_runtest_launcher(case: "Job") -> "Launcher":
 
 
 @hookspec
-def canary_runteststart(case: "Job") -> None:
+def canary_runtest_start(case: "Job") -> None:
     """Perform the setup phase for a test case.
 
     This is a normal (non-firstresult) hook: every implementation runs.  The
@@ -688,7 +700,7 @@ def canary_runtest_finish(case: "Job") -> None:
     implementations then run (e.g. capturing the environment or post-processing
     results).
 
-    It fires for every job whose ``canary_runteststart`` was attempted: a job whose
+    It fires for every job whose ``canary_runtest_start`` was attempted: a job whose
     setup raised (``BROKEN``) or whose ``canary_runtest`` raised (``ERROR``) too, so
     an implementation can clean up after setup or take mitigation steps.  It must
     tolerate missing outputs.  An implementation that raises does not change the
@@ -755,28 +767,4 @@ def canary_resource_pool_update(config: "CanaryConfig", pool: dict[str, Any]) ->
 @hookspec(firstresult=True)
 def canary_resource_pool_accommodates(case: "Job") -> "Outcome":
     """Determine if there are sufficient resource to run ``job``."""
-    raise NotImplementedError
-
-
-@hookspec(firstresult=True)
-def canary_resource_pool_count(type: str) -> int:
-    """Return the number resources available of type ``type``"""
-    raise NotImplementedError
-
-
-@hookspec(firstresult=True)
-def canary_resource_pool_count_per_node(type: str) -> int:
-    """Return the number resources available of type ``type`` per node"""
-    raise NotImplementedError
-
-
-@hookspec(firstresult=True)
-def canary_resource_pool_types() -> list[str]:
-    """Return the names of available resources"""
-    raise NotImplementedError
-
-
-@hookspec(firstresult=True)
-def canary_resource_pool_describe() -> str:
-    """Return a string describing the resource pool"""
     raise NotImplementedError

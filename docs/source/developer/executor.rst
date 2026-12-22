@@ -43,7 +43,7 @@ Processes
   job at a time from its ``task_q``.
 * **A job process** is forked from the worker for each job, which is cheap
   for many small tests. It runs ``JobExecutor``, the per-job hooks
-  ``canary_runteststart``, ``canary_runtest`` and ``canary_runtest_finish``.
+  ``canary_runtest_start``, ``canary_runtest`` and ``canary_runtest_finish``.
   The launcher runs the test's command in its own process group, so that
   Canary can kill the whole tree.
 

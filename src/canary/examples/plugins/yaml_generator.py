@@ -16,7 +16,7 @@ import canary
 
 
 @canary.hookimpl
-def canary_collectstart(collector) -> None:
+def canary_collect_start(collector) -> None:
     collector.add_generator(YAMLTestGenerator)
 
 

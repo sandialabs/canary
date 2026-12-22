@@ -18,7 +18,7 @@ logger = canary.get_logger(__name__)
 
 
 @canary.hookimpl
-def canary_collectstart(collector: canary.Collector) -> None:
+def canary_collect_start(collector: canary.Collector) -> None:
     collector.add_generator(CTestTestGenerator)
 
 
@@ -66,7 +66,7 @@ def canary_fetch_execute(args: Any) -> "int | None":
 
 
 @canary.hookimpl
-def canary_runteststart(case: canary.Job) -> None:
+def canary_runtest_start(case: canary.Job) -> None:
     if case.spec.file.suffix == ".cmake":
         setup_ctest(case)
 

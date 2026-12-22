@@ -73,12 +73,12 @@ from the keywords), ``environment``, ``owners``, ``dependencies``, ``assets``,
 Registering
 -----------
 
-Add the class to the collector from ``canary_collectstart``:
+Add the class to the collector from ``canary_collect_start``:
 
 .. code-block:: python
 
    @canary.hookimpl
-   def canary_collectstart(collector) -> None:
+   def canary_collect_start(collector) -> None:
        collector.add_generator(MyGenerator)
 
 ``canary_testcase_generator(root, path)`` is the older route: it returns a generator

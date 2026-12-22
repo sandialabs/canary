@@ -7,7 +7,7 @@
 Covers:
 - scanning-time recording of the function name onto the spec attributes
   (__setup_fn__ / __teardown_fn__), and
-- run-time dispatch (canary_runteststart / canary_runtest_finish hookimpls in
+- run-time dispatch (canary_runtest_start / canary_runtest_finish hookimpls in
   canary_pyt/__init__.py) executing the functions in-process with the live Job,
   in the correct order relative to the test body.
 """

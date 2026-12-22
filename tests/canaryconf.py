@@ -130,7 +130,7 @@ RECORDS_HOOK = """\
 import canary
 
 @canary.hookimpl
-def canary_runteststart(case):
+def canary_runtest_start(case):
     case.add_record("description", {"text": "what it is"}, author="study")
 
 @canary.hookimpl

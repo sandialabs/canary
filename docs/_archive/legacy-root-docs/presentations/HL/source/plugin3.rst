@@ -31,13 +31,13 @@ Consider the test
     * Is there a better way?
 
 
-canary_runteststart
+canary_runtest_start
 ^^^^^^^^^^^^^^^^^^^
 
 .. code-block:: python
 
     @canary.hookimpl
-    def canary_runteststart(case: canary.Job):
+    def canary_runtest_start(case: canary.Job):
         case.variables["CUDA_VISIBLE_DEVICES"] = ",".join(case.gpu_ids)
 
 .. container:: fragment
@@ -64,7 +64,7 @@ canary_runteststart
 .. code-block:: python
 
     @canary.hookimpl
-    def canary_runteststart(case: canary.Job):
+    def canary_runtest_start(case: canary.Job):
         if case.gpu_ids:
             case.variables["CUDA_VISIBLE_DEVICES"] = ",".join(case.gpu_ids)
 
@@ -108,7 +108,7 @@ canary_nvidia
 .. code-block:: python
 
     @canary.hookimpl
-    def canary_runteststart(case: canary.Job):
+    def canary_runtest_start(case: canary.Job):
         gpu_ids = [id for id in case.gpu_ids if id.startswith("NVIDIA:")]
         if gpu_ids:
             visible = ",".join(gpu_id.split(":", 2)[2] for gpu_id in gpu_ids)
@@ -154,11 +154,11 @@ Plugin specs
      - Register a Canary subcommand.
    * - :py:`canary_configure`
      - Plugin configuration after option parsing.
-   * - :py:`canary_sessionstart`
+   * - :py:`canary_session_start`
      - Session start callback.
-   * - :py:`canary_sessionfinish`
+   * - :py:`canary_session_finish`
      - Session finish callback.
-   * - :py:`canary_collectstart`
+   * - :py:`canary_collect_start`
      - Start collection; add generators/skip dirs.
    * - :py:`canary_collect_modifyitems`
      - Filter/reorder collected items.
@@ -166,7 +166,7 @@ Plugin specs
      - Report collection results.
    * - :py:`canary_testcase_generator`
      - Select a job generator implementation.
-   * - :py:`canary_generatestart`
+   * - :py:`canary_generate_start`
      - Start test generation.
    * - :py:`canary_generate_modifyitems`
      - Modify generated items.
@@ -180,13 +180,13 @@ Plugin specs
    :widths: 35 65
    :class: smalltable
 
-   * - :py:`canary_selectstart`
+   * - :py:`canary_select_start`
      - Start selection.
    * - :py:`canary_select_modifyitems`
      - Modify selected items.
    * - :py:`canary_select_report`
      - Report selection results.
-   * - :py:`canary_rtselectstart`
+   * - :py:`canary_rtselect_start`
      - Start runtime selection.
    * - :py:`canary_rtselect_modifyitems`
      - Modify runtime-selected items.
@@ -198,7 +198,7 @@ Plugin specs
      - Run tests (main run hook).
    * - :py:`canary_runtest_launcher`
      - Provide the launcher for a job.
-   * - :py:`canary_runteststart`
+   * - :py:`canary_runtest_start`
      - Setup phase for a Job.
    * - :py:`canary_runtest`
      - Execute a Job.

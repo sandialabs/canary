@@ -772,7 +772,7 @@ if __name__ == '__main__':
 
         class Recorder:
             @canary.hookimpl
-            def canary_sessionfinish(self, session):
+            def canary_session_finish(self, session):
                 calls.append(
                     (
                         session.name,

@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 
 import argparse
-import io
 import os
 import re
 from typing import TYPE_CHECKING
@@ -174,28 +173,6 @@ def _testing_gpus() -> int:
 @hookimpl(trylast=True)
 def canary_resource_pool_accommodates(case: "Job") -> Outcome:
     return config.resource_manager.get_pool().accommodates(case.required_resources())
-
-
-@hookimpl(trylast=True)
-def canary_resource_pool_count(type: "str") -> int:
-    return config.resource_manager.get_pool().count(type)
-
-
-@hookimpl(trylast=True)
-def canary_resource_pool_count_per_node(type: "str") -> int:
-    return config.resource_manager.get_pool().count(type)
-
-
-@hookimpl(trylast=True)
-def canary_resource_pool_types() -> list[str]:
-    return config.resource_manager.get_pool().types
-
-
-@hookimpl(trylast=True)
-def canary_resource_pool_describe() -> str:
-    fp = io.StringIO()
-    config.resource_manager.get_pool().dump(fp)
-    return fp.getvalue()
 
 
 @hookimpl(tryfirst=True, specname="canary_resource_pool_fill")

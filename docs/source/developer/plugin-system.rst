@@ -70,26 +70,26 @@ item: per generator, per spec or per job.
    --- app.run -----------------------------------------------------------
    canary_resolve_pathspec                each pathspec item; the rest are tags or spec IDs
    --- Engine.collect ----------------------------------------------------
-   canary_collectstart                    register generators (collector.add_generator)
+   canary_collect_start                   register generators (collector.add_generator)
      canary_generator / canary_testcase_generator
-     canary_generatestart, canary_generate_modifyitems, canary_generate_report
+     canary_generate_start, canary_generate_modifyitems, canary_generate_report
    canary_collect_modifyitems, canary_collect_report
    --- selection ---------------------------------------------------------
-   canary_selectstart, canary_select_modifyitems, canary_select_report
+   canary_select_start, canary_select_modifyitems, canary_select_report
    --- Engine.prepare ----------------------------------------------------
-   canary_rtselectstart, canary_rtselect_modifyitems, canary_rtselect_report
+   canary_rtselect_start, canary_rtselect_modifyitems, canary_rtselect_report
    canary_resource_pool_fill, canary_resource_pool_update   (first use of the pool)
    canary_session_jobs                    the jobs a root session runs (a backend's batches)
-   canary_sessionstart
+   canary_session_start
    --- Engine.execute -> execution.runtest.canary_runtests ---------------
    canary_runtests_start
    canary_runtests                        a backend; default_runtests is trylast
      canary_runtest_launcher              choose how the job's command is launched
-     canary_runteststart                  stage the working directory, job.setup()
+     canary_runtest_start                 stage the working directory, job.setup()
      canary_runtest                       job.run()
      canary_runtest_finish                job.finish(), plugin post-processing
    canary_runtests_finish
-   canary_sessionfinish                   console summary, report plugins' files
+   canary_session_finish                  console summary, report plugins' files
    canary_finish                          lifecycle.shutdown; not in a batch or job helper
 
 Per-job hooks run in the job's own process (see :doc:`/developer/executor`). Results

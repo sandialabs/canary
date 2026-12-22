@@ -27,7 +27,7 @@ GIT_TIMEOUT = 10
 
 
 @canary.hookimpl(trylast=True)
-def canary_runteststart(case: "canary.Job") -> None:
+def canary_runtest_start(case: "canary.Job") -> None:
     file = Path(case.file)
     if not (info := git_info(file)):
         return

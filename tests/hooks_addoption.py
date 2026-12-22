@@ -70,7 +70,7 @@ def canary_addoption(parser):
 
 
 @canary.hookimpl
-def canary_runteststart(case):
+def canary_runtest_start(case):
     with open(case.workspace.dir / "tolerance.txt", "w") as fh:
         fh.write(repr(canary.config.getoption("tolerance")))
 """

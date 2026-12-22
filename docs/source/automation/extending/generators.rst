@@ -34,12 +34,12 @@ A generator is a subclass of ``canary.AbstractTestGenerator`` with these members
 The base class sets ``self.root``, ``self.path`` (relative to the root), and ``self.file``
 (the full path) when it is constructed.
 
-Register the class from the ``canary_collectstart`` hook:
+Register the class from the ``canary_collect_start`` hook:
 
 .. code-block:: python
 
    @canary.hookimpl
-   def canary_collectstart(collector) -> None:
+   def canary_collect_start(collector) -> None:
        collector.add_generator(MyGenerator)
 
 Each ``JobSpec`` needs ``file_root`` and ``file_path`` (from ``self.root`` and
@@ -68,7 +68,7 @@ combination, substituting ``${name}`` in ``script``:
 
 It has three parts:
 
-* ``canary_collectstart`` is a hook.  Canary calls it when collection starts, and the
+* ``canary_collect_start`` is a hook.  Canary calls it when collection starts, and the
   plugin registers its generator with the collector.
 * ``file_patterns`` tells the collector which files the generator wants, here
   ``test_*.yaml``.
@@ -85,10 +85,10 @@ on ``PYTHONPATH``.  To load a plugin without ``-p``, install it as a package wit
    :script: [{"args": "PYTHONPATH=. canary -p yaml_generator describe test_hello.yaml"}, {"args": "PYTHONPATH=. canary -p yaml_generator run ."}]
 
 If Canary finds no jobs in your files, check first that the plugin is loaded:
-``canary_collectstart`` never runs otherwise, and the generator is never registered.
+``canary_collect_start`` never runs otherwise, and the generator is never registered.
 
 The older ``canary_testcase_generator`` hook, which returns a generator for a given
-path, still works.  New generators should use ``canary_collectstart``.
+path, still works.  New generators should use ``canary_collect_start``.
 
 See also
 --------

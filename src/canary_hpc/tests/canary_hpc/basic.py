@@ -548,7 +548,7 @@ def canary_addoption(parser):
 
 
 @canary.hookimpl
-def canary_runteststart(case):
+def canary_runtest_start(case):
     pool = canary.config.resource_manager.get_pool()
     with open(os.path.join(os.environ["PROBE_DIR"], case.name + ".probe"), "w") as fh:
         fh.write(f"{canary.config.getoption('probe_count')} {pool.get_property('source')}")

@@ -4,7 +4,7 @@
 
 """``canary report FORMAT``: the old spelling of ``canary FORMAT``, kept for existing scripts.
 
-Frozen: new reporters are their own commands or ``canary_sessionfinish`` hooks; do not add
+Frozen: new reporters are their own commands or ``canary_session_finish`` hooks; do not add
 formats here.
 """
 
