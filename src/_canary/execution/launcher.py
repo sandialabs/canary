@@ -227,7 +227,7 @@ class MeasuredProcess:
         if pid is None:
             return
         try:
-            procutil.kill_session_leader(pid, grace=grace_period)
+            procutil.kill_session_leader(pid, sig=signum, grace=grace_period)
         except Exception as e:  # pragma: no cover - fall back to direct kill
             logger.debug("kill_tree(%s) failed: %s", pid, e)
             self.kill()

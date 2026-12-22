@@ -42,6 +42,7 @@ from typing import TypeGuard
 
 from . import logging
 from .filesystem import gethost
+from .procutil import pid_exists
 
 logger = logging.get_logger(__name__)
 
@@ -434,12 +435,9 @@ def writer_gone(name: str, *, other_hosts: bool = False) -> bool:
         host, pid, _ = name.split("~", 2)
         if host != host_id():
             return other_hosts
-        os.kill(int(pid), 0)
-    except ProcessLookupError:
-        return True
+        return not pid_exists(int(pid))
     except (OSError, ValueError):
         return False
-    return False
 
 
 def complete_inflight(directory: Path, session: str, *, other_hosts: bool = False) -> list[str]:
