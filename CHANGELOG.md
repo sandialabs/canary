@@ -62,6 +62,25 @@ Python:
 - **`Executable(...)(expected_returncode=-1)` accepts any exit code**, as documented.
 - **`Outcome(False)` of the resource pool needs a reason**, where it was true.
 
+Plugins and environment:
+
+- **Hooks called when a phase starts or finishes are all named `canary_PHASE_start` and
+  `canary_PHASE_finish`.**  `canary_sessionstart`, `canary_sessionfinish`,
+  `canary_collectstart`, `canary_generatestart`, `canary_selectstart`, `canary_rtselectstart`
+  and `canary_runteststart` are now `canary_session_start`, `canary_session_finish`, and so
+  on.  The former names still work, with no warning: for implementations (their own name, a
+  `specname`, in a `canaryconf.py`), for calls through `pluginmanager.hook`, and for
+  `canary runhook canary_sessionfinish`.  A plugin that defines both is called once.
+- **The hooks `canary_resource_pool_count`, `canary_resource_pool_count_per_node`,
+  `canary_resource_pool_types` and `canary_resource_pool_describe` are removed.**  Canary
+  never called them.  A plugin that implements one still loads.
+- **`CANARY_SMTP_HOSTS` names the mail servers** that `--mail-to` and `canary cdash summary
+  --mailto` use, by default `localhost`.  Sandia's servers were built in, and are no longer
+  tried: set the variable to go on using them.  `canary cdash summary` sends as
+  `USER@HOST`, not `USER@sandia.gov`.
+- **A page of the manual lists every `CANARY_*` variable.**
+- **`CANARY_TESTCASE_POLLING_FREQUENCY` is no longer checked.**  Nothing used it.
+
 ## 26.12.22: collection and job results on FIPS-enabled Python, CTest suites report to CDash without options
 
 Other changes:

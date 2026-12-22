@@ -250,7 +250,6 @@ ENVIRONMENT_VARIABLES: dict[str, Any] = {
         "CANARY_DEBUG": BOOLEAN,
         "CANARY_LOG_LEVEL": LOG_LEVEL,
         "CANARY_PLUGINS": {"type": "string"},
-        "CANARY_TESTCASE_POLLING_FREQUENCY": DURATION,
     },
     "patternProperties": {r"^CANARY_TIMEOUT_\w+$": DURATION},
 }
@@ -272,8 +271,6 @@ def environment_settings(variables: dict[str, str]) -> dict[str, Any]:
             settings["log_level"] = log_level(value)
         elif var == "CANARY_PLUGINS":
             settings["plugins"] = [p.strip() for p in value.split(",") if p.strip()]
-        elif var == "CANARY_TESTCASE_POLLING_FREQUENCY":
-            settings.setdefault("polling_frequency", {})["testcase"] = duration(value)
         elif re.match(r"^CANARY_TIMEOUT_\w+$", var):
             settings.setdefault("timeout", {})[name.partition("_")[2]] = duration(value)
     return settings

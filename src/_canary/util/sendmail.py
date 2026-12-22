@@ -8,6 +8,7 @@ Provides ``sendmail`` (tries multiple SMTP hosts), ``create_message``,
 and ``get_sender_address``.  Raises ``SendMailError`` if no host succeeds.
 """
 
+import os
 import pwd
 import smtplib
 import socket
@@ -16,7 +17,14 @@ from email.mime.text import MIMEText
 from getpass import getuser
 from io import StringIO
 
-smtp_email_hosts = ["mailgate.sandia.gov", "mailgate2.sandia.gov"]
+#: Comma-separated SMTP servers (``host`` or ``host:port``), tried in order.
+SMTP_HOSTS_ENV = "CANARY_SMTP_HOSTS"
+
+
+def smtp_hosts() -> list[str]:
+    """The SMTP servers to try: those of ``CANARY_SMTP_HOSTS``, else ``localhost``."""
+    hosts = [host.strip() for host in os.getenv(SMTP_HOSTS_ENV, "").split(",") if host.strip()]
+    return hosts or ["localhost"]
 
 
 def sendmail(sendaddr, recvaddrs, subject, content, *, subtype="plain", user=None):
@@ -50,19 +58,16 @@ def sendmail(sendaddr, recvaddrs, subject, content, *, subtype="plain", user=Non
     message["To"] = ", ".join(recvaddrs)
     TO = list(recvaddrs)
 
-    # NOTE: Adding 'localhost' here can work, but if the receiver email is
-    # unknown, then the mail can appear to succeed but just get dropped.
-    # Whereas when using the mailgate hosts, an error will be generated.
-    email_hosts = smtp_email_hosts + ["localhost"]
-    for host in email_hosts:
+    error = ""
+    for host in smtp_hosts():
         try:
             server = smtplib.SMTP(host)
             server.sendmail(FROM, TO, message.as_string())
             server.quit()
-        except:
+        except Exception:
             sio = StringIO()
             traceback.print_exc(50, sio)
-            error = sio.getvalue() + "\n"
+            error += f"{host}:\n{sio.getvalue()}\n"
         else:
             break
     else:

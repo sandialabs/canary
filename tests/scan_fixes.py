@@ -6,6 +6,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -296,3 +297,48 @@ def test_a_job_that_reported_before_it_exited_did_not_die(monkeypatch):
     worker.send = sent.append
     worker.monitor_job(AJob())
     assert [payload["event"] for payload in sent] == ["job_finished"]
+
+
+# ---- mail and environment variables
+
+
+def test_mail_goes_through_the_servers_named(monkeypatch):
+    from _canary.util import sendmail
+
+    monkeypatch.delenv("CANARY_SMTP_HOSTS", raising=False)
+    assert sendmail.smtp_hosts() == ["localhost"]
+    monkeypatch.setenv("CANARY_SMTP_HOSTS", "one.example, two.example:2525,")
+    tried = []
+
+    class SMTP:
+        def __init__(self, host):
+            tried.append(host)
+            if host == "one.example":
+                raise OSError("down")
+
+        def sendmail(self, *args): ...
+
+        def quit(self): ...
+
+    monkeypatch.setattr(sendmail.smtplib, "SMTP", SMTP)
+    monkeypatch.setattr(sendmail, "getuser", lambda: "root")
+    sendmail.sendmail("me@example", "you@example", "subject", "text")
+    assert tried == ["one.example", "two.example:2525"]
+    monkeypatch.setenv("CANARY_SMTP_HOSTS", "one.example")
+    with pytest.raises(sendmail.SendMailError, match="down"):
+        sendmail.sendmail("me@example", "you@example", "subject", "text")
+
+
+def test_every_variable_is_documented():
+    root = Path(__file__).parent.parent
+    page = root / "docs/source/reference/environment-variables.rst"
+    if not page.is_file():
+        pytest.skip("no documentation sources")
+    text = page.read_text()
+    found = set()
+    for file in (root / "src").rglob("*.py"):
+        if {"tests", "examples", "third_party"} & set(file.relative_to(root).parts):
+            continue
+        found.update(re.findall(r"""["'](CANARY(?:_|CFG)[A-Z0-9_]+)["']""", file.read_text()))
+    missing = sorted(name for name in found if f"``{name}``" not in text)
+    assert not missing, f"add to {page.name}: {missing}"

@@ -6,7 +6,6 @@ import datetime
 import io
 import os
 import sys
-from getpass import getuser
 
 from _canary.util import logging
 from _canary.util.filesystem import mkdirp
@@ -53,13 +52,12 @@ def cdash_summary(
         sys.stdout.write(html_summary)
         return
 
-    user = getuser()
     today = datetime.date.today()
     if mailto is not None:
         logger.info(f"Sending HTML summary to {','.join(mailto)}")
         st_time = today.strftime("%m/%d/%Y")
         subject = f"{project} CDash Summary for {st_time}"
-        sendmail(f"{user}@sandia.gov", mailto, subject, html_summary, subtype="html")
+        sendmail(None, mailto, subject, html_summary, subtype="html")
 
     if file is not None:
         file = os.path.abspath(file)
