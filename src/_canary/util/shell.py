@@ -120,8 +120,14 @@ def source_rcfile(file: str) -> None:
     Args:
         file: Path to the shell script to source.
     """
-    shell = Bash()
-    environ = shell.source_rcfile(file)
+    _apply(Bash().source_rcfile(file))
+
+
+def _apply(environ: dict[str, str]) -> None:
+    """Make ``os.environ`` *environ*, dropping the variables the rc file unset."""
+    for name in set(os.environ) - set(environ) - _SKIP_VARS:
+        if name.isidentifier():  # bash may not pass on the others
+            del os.environ[name]
     os.environ.update(environ)
 
 
@@ -136,9 +142,7 @@ def source(file: str) -> Generator[None, None, None]:
     """
     save_env = dict(os.environ)
     try:
-        shell = Bash()
-        environ = shell.source_rcfile(file)
-        os.environ.update(environ)
+        _apply(Bash().source_rcfile(file))
         yield
     finally:
         os.environ.clear()

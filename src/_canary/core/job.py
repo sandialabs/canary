@@ -11,6 +11,7 @@ import io
 import math
 import numbers
 import os
+import re
 import traceback
 import uuid
 from abc import ABC
@@ -553,7 +554,7 @@ class Job(BaseJob):
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
-            raise TypeError(f"Cannot compare Job with type {other.__class__.__name__}")
+            return NotImplemented
         return self.id == other.id
 
     def __str__(self) -> str:
@@ -834,12 +835,8 @@ class Job(BaseJob):
 
         # Look for variables to expand
         for key, value in self.variables.items():
-            if value is None:
-                continue
-            try:
-                self.variables[key] = value % vars
-            except Exception:  # nosec B110
-                pass
+            if value is not None:
+                self.variables[key] = expand_placeholders(value, vars)
 
     def free_resources(self) -> dict[str, dict]:
         if self._allocation.get("state") != "active":
@@ -1109,7 +1106,12 @@ class Job(BaseJob):
                     env = dict(os.environ)
                     self.set_runtime_env(env)
                     exe = Executable(b.script[0])
-                    exe(*b.script[1:], env=env, fail_on_error=False)
+                    result = exe(*b.script[1:], env=env, fail_on_error=False)
+                    if result.returncode != 0:
+                        logger.error(
+                            f"{self.display_name()}: baseline script exited with code "
+                            f"{result.returncode}: {result.cmd}"
+                        )
                 else:
                     src = self.workspace.dir / b.src
                     dst = self.spec.file.parent / b.dst
@@ -1124,7 +1126,13 @@ class Job(BaseJob):
             code = 1
         xcode = self.spec.xstatus
 
-        if xcode == Outcome.DIFFED.value:
+        if code == Outcome.SKIPPED.value and xcode != code:
+            # A test that skips itself did not run: neither did its expected failure.
+            reason = self.reason_from_log("TestSkipped")
+            self.status = Status.SKIPPED(
+                reason=reason or f"Test exited with skip exit code = {code}"
+            )
+        elif xcode == Outcome.DIFFED.value:
             if code != Outcome.DIFFED.value:
                 self.status = Status.FAILED(
                     reason=f"{self.spec.display_name()}: expected test to diff", code=code
@@ -1135,7 +1143,8 @@ class Job(BaseJob):
             # Expected to fail
             if xcode > 0 and code != xcode:
                 self.status = Status.FAILED(
-                    f"{self.spec.display_name()}: expected to exit with code={code}", code=code
+                    f"{self.spec.display_name()}: expected to exit with code={xcode}, not {code}",
+                    code=code,
                 )
             elif code == 0:
                 self.status = Status.FAILED(
@@ -1149,11 +1158,6 @@ class Job(BaseJob):
             reason = self.reason_from_log("TestDiffed")
             self.status = Status.DIFFED(
                 reason=reason or f"Test exited with diff exit code = {code}"
-            )
-        elif code == Outcome.SKIPPED.value:
-            reason = self.reason_from_log("TestSkipped")
-            self.status = Status.SKIPPED(
-                reason=reason or f"Test exited with skip exit code = {code}"
             )
         elif code == Outcome.TIMEOUT.value:
             reason = self.reason_from_log("TestTimedOut")
@@ -1285,6 +1289,20 @@ class Job(BaseJob):
         return out.getvalue()
 
 
+def expand_placeholders(value: str, variables: Mapping[str, str]) -> str:
+    """*value* with each ``%(name)s`` of *variables* replaced.
+
+    Any other ``%`` is the value's own (``date +%s``).  In a value with a placeholder,
+    ``%%`` is ``%``, as in ``%`` formatting.
+    """
+    names = "|".join(re.escape(name) for name in variables)
+    if not names or not re.search(rf"%\((?:{names})\)s", value):
+        return value
+    return re.sub(
+        rf"%%|%\(({names})\)s", lambda m: variables[m.group(1)] if m.group(1) else "%", value
+    )
+
+
 def split_count(total: int, parts: int) -> list[int]:
     assert parts > 0
     q, r = divmod(total, parts)
@@ -1306,8 +1324,13 @@ def _input_record(src: Path, dest: str, kind: str) -> dict[str, Any]:
         "dest": dest,
         "kind": kind,
         "size": src.stat().st_size if is_file else _tree_size(src) if src.is_dir() else None,
-        "sha256": hashlib.sha256(src.read_bytes()).hexdigest() if is_file else None,
+        "sha256": _file_sha256(src) if is_file else None,
     }
+
+
+def _file_sha256(path: Path) -> str:
+    with open(path, "rb") as fh:  # in blocks: a mesh may be larger than memory
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def _tree_size(path: Path) -> int:

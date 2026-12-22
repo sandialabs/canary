@@ -34,7 +34,8 @@ shares it, so a job that changes a linked file changes the file in your source t
 Prefer a link for large inputs a job only reads, and a copy for a file the job
 modifies.
 
-To give a file another name in the job's directory, use ``src`` and ``dst``:
+To give a file another name in the job's directory, or put it in a directory below it, use
+``src`` and ``dst``:
 
 .. code-block:: python
 
