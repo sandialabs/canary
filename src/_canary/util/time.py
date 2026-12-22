@@ -27,9 +27,7 @@ def strftimestamp(timestamp: float, fmt: str = "%b %d %H:%M") -> str:
     Returns:
         Formatted string with the local timezone name appended.
     """
-    s = datetime.fromtimestamp(timestamp).strftime(fmt)
-    s += f" {time.tzname[1]}"
-    return s
+    return datetime.fromtimestamp(timestamp).astimezone().strftime(f"{fmt} %Z")
 
 
 def timestamp(local: bool = True) -> float:

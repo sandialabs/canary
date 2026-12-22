@@ -149,11 +149,6 @@ __all__ = [
     "CanaryCommand",
     "directives",
     "patterns",
-    "CanaryCommand",
-    "ScanPathsRequest",
-    "Status",
-    "load_query_data",
-    "print_spec_graph",
 ]
 
 
