@@ -111,30 +111,39 @@ class ExecutionSpace:
     def unlink(self, name: Path | str, missing_ok: bool = False) -> None:
         (self.dir / name).unlink(missing_ok=missing_ok)
 
+    def _destination(self, src: Path, dst: Path | str | None) -> Path:
+        """Where ``src`` goes, its parent directory created: ``dst``, relative to this space."""
+        path = Path(os.path.normpath(dst or src.name))
+        if path.is_absolute() or path.parts[:1] == ("..",) or not path.name:
+            raise ValueError(f"{dst}: the destination of {src} must be inside the job's directory")
+        if path.parent != Path():
+            # Resolved, so that a directory linked here is not written through.
+            root, parent = self.dir.resolve(), (self.dir / path.parent).resolve()
+            if not parent.is_relative_to(root):
+                raise ValueError(f"{dst}: resolves outside of the job's directory")
+            parent.mkdir(parents=True, exist_ok=True)
+        return self.dir / path
+
     def copy(self, src: Path, dst: Path | str | None = None) -> None:
-        """Copy the file at ``src`` to this workspace with name ``dst``"""
+        """Copy the file at ``src`` to ``dst`` in this workspace (default: its name)"""
         if src.is_dir():
             return self.copytree(src, dst)
-        dest: Path = Path(dst or src.name)
-        target: Path = self.dir / dest.name
+        target = self._destination(src, dst)
         target.unlink(missing_ok=True)
         shutil.copy(src, target)
 
     def copytree(self, src: Path, dst: Path | str | None = None) -> None:
-        """Copy the directory at ``src`` to this workspace with name ``dst``."""
-        dest: Path = Path(dst or src.name)
-        target: Path = self.dir / dest.name
+        """Copy the directory at ``src`` to ``dst`` in this workspace (default: its name)."""
+        target = self._destination(src, dst)
         if target.is_dir():
             shutil.rmtree(target)
         else:
             target.unlink(missing_ok=True)
-        target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(src, target)
 
     def link(self, src: Path, dst: Path | str | None = None) -> None:
-        """Symlink the file at ``src`` to this workspace with name ``dst``"""
-        dest: Path = Path(dst or src.name)
-        target: Path = self.dir / dest.name
+        """Symlink the file at ``src`` to ``dst`` in this workspace (default: its name)"""
+        target = self._destination(src, dst)
         target.unlink(missing_ok=True)
         target.symlink_to(src)
 

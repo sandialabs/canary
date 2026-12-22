@@ -11,7 +11,7 @@ Canary writes JUnit, JSON, HTML, and Markdown reports with ``canary junit``, ``c
 json``, ``canary html`` and ``canary markdown``, and each can also be written when
 ``canary run`` ends (``--junit``, ``--json``, ``--html``, ``--markdown``).  A plugin
 adds a format the same two ways: a command that reports the latest result of every job
-in the workspace, and a ``canary_sessionfinish`` hook that reports the jobs of the
+in the workspace, and a ``canary_session_finish`` hook that reports the jobs of the
 session that just ran, switched on by a ``canary run`` option.
 
 This plugin writes a CSV report both ways:
@@ -30,7 +30,7 @@ Run the command on existing results, or ask ``canary run`` for the report:
 Each job has ``name``, ``status``, ``timekeeper.total()`` (seconds), ``measurements.data``
 (a dict of name to value), and ``spec.artifacts``.
 
-``canary_sessionfinish`` runs only in the process that started the session, and only for
+``canary_session_finish`` runs only in the process that started the session, and only for
 a new session that was not interrupted.  If one implementation raises, Canary logs the
 error and the results and exit code do not change, but the implementations after it do
 not run.  Catch and log your own errors, as ``csv_report.py`` does.

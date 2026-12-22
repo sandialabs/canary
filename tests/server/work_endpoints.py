@@ -130,7 +130,7 @@ import canary
 
 
 @canary.hookimpl
-def canary_collectstart(collector):
+def canary_collect_start(collector):
     (Path(__file__).parent / "collect-saw-the-plugin").touch()
 """
 

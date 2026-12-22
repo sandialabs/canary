@@ -42,7 +42,7 @@ Canary creates an isolated workspace at the start of each run inside the ``.cana
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run -k first ./basic/first", "cwd": "examples"}]
    :script: [{"args": "canary status", "cwd": "examples"}]
 
-By default, only failed tests appear in the output.  To see the results of each test in the session, including passed tests, pass ``-rA``:
+By default, the tests that did not pass and the first 10 that passed appear in the output.  To see every test, pass ``--outcome all``:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run -k first ./basic/first", "cwd": "examples"}]

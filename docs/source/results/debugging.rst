@@ -17,11 +17,11 @@ and interrupted sessions.
 Find the cause of a failure
 ---------------------------
 
-List the jobs that did not pass:
+List the jobs that failed:
 
 .. code-block:: console
 
-   canary status -rf
+   canary status --outcome FAIL
 
 Ask the job why it failed.  The status holds the reason Canary recorded, which is often
 the exception message:
@@ -88,7 +88,7 @@ A job that exceeds its timeout is killed and given the status ``timeout``:
 
 .. code-block:: console
 
-   canary status -rt
+   canary status --outcome timeout
 
 Raise the timeout of one job with the ``timeout`` directive, or for one run:
 

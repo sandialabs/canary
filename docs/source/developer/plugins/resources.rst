@@ -69,21 +69,11 @@ Building the pool
 Asking the pool
 ---------------
 
-These hooks answer questions about the pool.  Each is first-result, and Canary's own
-implementation is ``trylast``, so a plugin that manages resources itself can answer
-instead.
+This hook is first-result, and Canary's own implementation is ``trylast``, so a plugin
+that manages resources itself can answer instead.
 
 ``canary_resource_pool_accommodates(case)``
    Whether the pool can run ``case``.  Returns an ``Outcome``.
-
-``canary_resource_pool_count(type)``, ``canary_resource_pool_count_per_node(type)``
-   The number of resources of ``type``, in total and per node.
-
-``canary_resource_pool_types()``
-   The names of the available resource types.
-
-``canary_resource_pool_describe()``
-   A string describing the pool.
 
 Using a job's resources
 -----------------------
@@ -94,6 +84,6 @@ the FPGAs a job was given in its environment variables:
 .. code-block:: python
 
    @canary.hookimpl
-   def canary_runteststart(case):
+   def canary_runtest_start(case):
        if "fpgas" in case.resources:
            case.variables["FPGA_DEVICES"] = ",".join(r["id"] for r in case.resources["fpgas"])

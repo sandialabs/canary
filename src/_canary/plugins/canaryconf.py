@@ -9,7 +9,7 @@ name: each file is imported by path and registered as ``canaryconf:<path>``.
 
 Every hookimpl taking a ``case`` argument is wrapped so it does nothing for jobs
 outside that subtree; sibling trees never see each other's hooks.  Other hookimpls
-(``canary_sessionfinish`` and the like) apply to the whole session once the file is
+(``canary_session_finish`` and the like) apply to the whole session once the file is
 loaded.  Hooks that fire before jobs exist (``canary_addoption``, ``canary_configure``,
 collection hooks) are never seen from a ``canaryconf.py``.
 
@@ -254,7 +254,7 @@ def _process_state_kept(path: Path, warn: bool) -> Generator[None, None, None]:
             logger.warning(
                 f"{path}: changes to {' and '.join(changed)} made when it was imported were "
                 "undone; they would reach jobs outside its directory.  Make them in a hook "
-                "that takes the job (canary_runteststart)"
+                "that takes the job (canary_runtest_start)"
             )
 
 

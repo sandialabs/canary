@@ -13,7 +13,8 @@ logger = logging.get_logger(__name__)
 REMOVED_IN = "2027"
 
 
-def deprecated(old: str, instead: str) -> None:
-    """Warn that *old* is deprecated and will be removed in :data:`REMOVED_IN`, and say what
-    to do *instead* (``use canary add``, ``it does nothing; remove it``)."""
-    logger.warning(f"{old} is deprecated and will be removed in {REMOVED_IN}: {instead}")
+def deprecated(old: str, instead: str, *, removed: str = f"in {REMOVED_IN}") -> None:
+    """Warn that *old* is deprecated and when it will be *removed* (by default in
+    :data:`REMOVED_IN`), and say what to do *instead* (``use canary add``, ``it does nothing;
+    remove it``)."""
+    logger.warning(f"{old} is deprecated and will be removed {removed}: {instead}")

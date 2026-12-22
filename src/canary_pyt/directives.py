@@ -1808,7 +1808,7 @@ def setup(func: Callable[..., Any]) -> Callable[..., Any]:
     ``.vvt``: ``NA``
 
     The decorated function runs once, immediately before the test body, in the
-    worker process that executes the job (via the ``canary_runteststart`` hook).
+    worker process that executes the job (via the ``canary_runtest_start`` hook).
     It receives the running :class:`canary.Job` as its sole argument.  If setup
     raises, the job is marked broken and its body does not run.
 

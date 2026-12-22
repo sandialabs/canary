@@ -49,7 +49,7 @@ class Describe(CanarySubcommand):
         from ..generation.collect import Collector
 
         collector = Collector()
-        config.pluginmanager.hook.canary_collectstart(collector=collector)
+        config.pluginmanager.hook.canary_collect_start(collector=collector)
         for type in collector.types:
             if gen := type.factory(args.file):
                 describe_generator(gen, on_options=args.on_options)

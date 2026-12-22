@@ -32,6 +32,11 @@ logger = logging.get_logger(__name__)
 #: The columns of the table, unless -o names others.
 _DEFAULT_COLS = "ID,Name,Status,Duration,Details"
 
+#: How many of the jobs that passed are listed, unless --outcome or -j says which jobs to:
+#: as many as canary run's table does (``console.MAX_PER_CATEGORY``, not imported here for
+#: what it would add to every command's start).
+MAX_PASSED = 10
+
 
 @hookimpl
 def canary_addcommand(parser: "Parser") -> None:
@@ -83,13 +88,25 @@ class Status(CanarySubcommand):
             metavar="NAME[,NAME...]",
             help="Show the jobs of these outcomes or categories, as the Status column names "
             "them (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...; PASS, FAIL, ABORTED, NOTRUN; "
-            "RUNNING), or all [default: the jobs that did not pass; with -j, the jobs named]",
+            "RUNNING), or all [default: the first "
+            f"{MAX_PASSED} jobs that passed and every one that did not; with -j, the jobs named; with --json, the jobs that "
+            "did not pass]",
+        )
+        # Kept, undocumented, for backward compatibility through 2027: spells --outcome.
+        parser.add_argument(
+            "-r",
+            dest="outcomes",
+            action=ReportCharAction,
+            default=None,
+            metavar="CHARS",
+            help=argparse.SUPPRESS,
         )
         parser.add_argument(
             "--sort-by",
             default="name",
             choices=("duration", "name"),
-            help="Sort cases by this field [default: %(default)s]",
+            help="Sort the jobs of each category (PASS, ..., FAIL) by this field "
+            "[default: %(default)s]",
         )
         parser.add_argument(
             "--json",
@@ -169,11 +186,15 @@ class Status(CanarySubcommand):
             results = attach_hosts(db, attach_options(db, db.get_results(summary=True)))
 
         from ..app.status import filter_by_outcome
-        from ..app.status import sortkey
 
-        all_rows = sorted(results.values(), key=sortkey)
+        all_rows = sort_rows(list(results.values()), args.sort_by)
         total = len(all_rows)
-        detail_rows = filter_by_outcome(all_rows, shown_outcomes(args, scope))
+        outcomes = shown_outcomes(args, scope)
+        omitted = 0
+        if outcomes is None:
+            detail_rows, omitted = limit_passed(all_rows)
+        else:
+            detail_rows = filter_by_outcome(all_rows, outcomes)
         # Inject the resolved column choice so get_status_table_from_rows picks it up.
         args.format_cols = args.format_cols or _DEFAULT_COLS
 
@@ -183,15 +204,13 @@ class Status(CanarySubcommand):
             console.print("[dim]No results found in workspace.[/dim]")
             return 0
 
-        summary_line = _build_summary_line(all_rows)
-        if not detail_rows:
-            # All jobs passed (or nothing matched the filter) — nothing more to print.
-            console.print(summary_line)
-            return 0
-
-        table = self.get_status_table_from_rows(detail_rows, args)
-        page_rich(console, table, table.row_count, no_pager=config.get("no_pager"))
-        console.print(summary_line)
+        if detail_rows:
+            session = scope.session if scope is not None else None
+            table = self.get_status_table_from_rows(
+                detail_rows, args, omitted=omitted, session=session
+            )
+            page_rich(console, table, table.row_count, no_pager=config.get("no_pager"))
+        console.print(_build_summary_line(all_rows))
 
         if getattr(args, "group", False):
             from ..app.failure_analysis import collect_failure_groups
@@ -202,13 +221,22 @@ class Status(CanarySubcommand):
                 console.print("\n" + summary, highlight=False)
 
         if args.durations:
-            console.print(format_durations(results, args.durations))
+            console.print(format_durations(results, args.durations), markup=False)
         return 0
 
-    def get_status_table_from_rows(self, rows: list[dict], args: "argparse.Namespace") -> "Table":
-        """Build a Rich ``Table`` from a pre-filtered list of result rows."""
+    def get_status_table_from_rows(
+        self,
+        rows: list[dict],
+        args: "argparse.Namespace",
+        *,
+        omitted: int = 0,
+        session: str | None = None,
+    ) -> "Table":
+        """Build a Rich ``Table`` from a pre-filtered list of result rows, those of the jobs
+        that passed first.  After them a row says that *omitted* more passed (in *session*)."""
         from rich import box
         from rich.table import Table
+        from rich.text import Text
 
         cols = args.format_cols.split(",")
 
@@ -228,12 +256,18 @@ class Status(CanarySubcommand):
             "Details": "status_reason",
         }
         for row in rows:
-            r: list[str] = []
+            if omitted and not row["status"].is_success():
+                add_omitted_row(table, omitted, session=session)
+                omitted = 0
+            r: list[str | Text] = []
             for col in cols:
                 key = col_map[col]
                 value = get_attribute(row, key, full_ids=getattr(args, "full_ids", False))
-                r.append(value)
+                # Names, paths and reasons are text: a "[...]" in one is not a style.
+                r.append(value if key == "status_name" else Text(value))
             table.add_row(*r)
+        if omitted:
+            add_omitted_row(table, omitted, session=session)
         return table
 
 
@@ -263,12 +297,61 @@ def print_json(workspace: "Workspace", args: "argparse.Namespace", scope: "Scope
 
 def shown_outcomes(args: "argparse.Namespace", scope: "Scope" = None) -> list[str] | None:
     """The ``--outcome`` names of the jobs to list: those given, else every job named with
-    ``-j`` (``["all"]``), else ``None``: the jobs that did not pass."""
+    ``-j`` (``["all"]``), else ``None``: every job, as :func:`limit_passed` limits them."""
     from ..app.scope import JobScope
 
     if args.outcomes is not None:
         return args.outcomes
     return ["all"] if isinstance(scope, JobScope) else None
+
+
+def sort_rows(rows: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
+    """*rows* by category, passes first and failures last, where they are nearest the prompt,
+    and within each by name or, longest first, by ``duration``."""
+    from ..execution.console import CATEGORY_ORDER
+
+    rank = {category: i for i, category in enumerate(reversed(CATEGORY_ORDER))}
+
+    def key(row: dict[str, Any]) -> tuple:
+        name = (display_name(row), row["id"])
+        order = (-row["timekeeper"].duration(), *name) if by == "duration" else name
+        return (rank[row["status"].category], *order)
+
+    return sorted(rows, key=key)
+
+
+def limit_passed(
+    rows: list[dict[str, Any]], limit: int = MAX_PASSED
+) -> tuple[list[dict[str, Any]], int]:
+    """*rows* without those of the jobs that passed after the first *limit*, and how many
+    that leaves out."""
+    from ..core.status import Category
+
+    shown, passed = [], 0
+    for row in rows:
+        if row["status"].category is Category.PASS:
+            passed += 1
+            if passed > limit:
+                continue
+        shown.append(row)
+    return shown, len(rows) - len(shown)
+
+
+def add_omitted_row(table: "Table", n: int, *, session: str | None = None) -> None:
+    """Add to *table* a row saying that *n* more jobs passed and how to list them."""
+    from ..core.status import Category
+    from ..execution.console import omitted_note
+
+    command = "canary status"
+    if session is not None:
+        command += f" -s {session}"
+    note = omitted_note(n, Category.PASS, f"{command} --outcome all")
+    names = [str(column.header) for column in table.columns]
+    cells = ["..."] + [""] * (len(names) - 1)
+    # -o may leave Details out; the note must not go with it.
+    where = names.index("Details") if "Details" in names else -1
+    cells[where] = note
+    table.add_row(*cells)
 
 
 def _build_summary_line(rows: list[dict]) -> str:
@@ -453,6 +536,41 @@ class OutcomeAction(argparse.Action):
         except ValueError as e:
             parser.error(f"--outcome: {e}")
         setattr(namespace, self.dest, names)
+
+
+class ReportCharAction(argparse.Action):
+    """Store the deprecated ``-r CHARS`` as the ``--outcome`` names it stands for."""
+
+    names: dict[str, tuple[str, ...]] = {
+        "p": ("PASS",),
+        "f": ("FAILED", "ERROR", "BROKEN", "INVALID"),
+        "t": ("TIMEOUT",),
+        "d": ("DIFFED",),
+        "r": ("RUNNING",),
+        "n": ("NOTRUN", "ABORTED"),
+        "s": ("SKIPPED", "BLOCKED"),
+        "x": ("XFAIL", "XDIFF"),
+        "a": ("FAIL", "ABORTED", "NOTRUN", "RUNNING"),
+        "A": ("all",),
+    }
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        from ..util.deprecation import deprecated
+
+        chars = str(values)
+        if not chars:
+            parser.error("-r: expected at least one report char")
+        for char in chars:
+            if char not in self.names:
+                choices = "".join(self.names)
+                parser.error(f"-r: invalid report char {char!r}, choose any from {choices!r}")
+        # A lists every job, and a every one that did not pass, whatever else is given.
+        chars = next((c for c in "Aa" if c in chars), chars)
+        outcomes = list(dict.fromkeys(name for char in chars for name in self.names[char]))
+        deprecated(
+            f"canary status -r{values}", f"use --outcome {','.join(outcomes)}", removed="after 2027"
+        )
+        setattr(namespace, self.dest, outcomes)
 
 
 class StatusFormatAction(argparse.Action):

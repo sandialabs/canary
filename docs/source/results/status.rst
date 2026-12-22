@@ -17,8 +17,9 @@ after ``canary run``, or at any later time, from the workspace directory or belo
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary run .", "returns": 14, "cwd": "examples", "ellipsis": 0}, {"args": "canary status", "cwd": "examples"}]
 
-The table lists the jobs that did not pass, whatever the size of the run, and the summary
-line counts them all.  When every job passed, only the summary line is printed.
+The table lists the first 10 jobs that passed, then every job that did not, failures last.
+When more passed, a row after the 10 says how many and the command that lists them all
+(``canary status --outcome all``).  The summary line counts every job.
 
 Choose which outcomes to show
 -----------------------------
@@ -32,13 +33,14 @@ matter.  To show only the failed jobs:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run .", "returns": 14, "cwd": "examples"}]
    :script: [{"args": "canary status --outcome failed", "cwd": "examples"}]
 
-``--json`` prints the same jobs as JSON; filter further with ``jq``.
+``--json`` prints the chosen jobs as JSON; filter further with ``jq``.  Without
+``--outcome`` it prints the jobs that did not pass.
 
 Show the slowest jobs
 ---------------------
 
 ``--durations=N`` lists the ``N`` slowest jobs, and ``--sort-by duration`` sorts the
-table by duration rather than name:
+jobs of each category longest first rather than by name:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run .", "returns": 14, "cwd": "examples"}]
@@ -78,6 +80,6 @@ see :doc:`/results/query`.
 Other output
 ------------
 
-``--json`` prints the table as a JSON array.  ``-o`` chooses the columns, for example
+``--json`` prints job records as a JSON array.  ``-o`` chooses the columns, for example
 ``-o ID,Name,Status``; ``--full-ids`` prints the full 64-character IDs instead of the
 7-character prefixes.

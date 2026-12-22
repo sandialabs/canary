@@ -87,11 +87,11 @@ class TestInstance:
         fo = io.StringIO()
         if self.ofile and os.path.exists(os.path.join(self.working_directory, self.ofile)):
             fo.write("Captured stdout:\n")
-            with open(os.path.join(self.working_directory, self.ofile)) as fh:
+            with open(os.path.join(self.working_directory, self.ofile), errors="replace") as fh:
                 fo.write(fh.read())
         if self.efile and os.path.exists(os.path.join(self.working_directory, self.efile)):
             fo.write("\nCaptured stderr:\n")
-            with open(os.path.join(self.working_directory, self.efile)) as fh:
+            with open(os.path.join(self.working_directory, self.efile), errors="replace") as fh:
                 fo.write(fh.read())
         return fo.getvalue()
 

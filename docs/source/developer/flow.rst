@@ -35,7 +35,7 @@ describes the packages named here.
      |     _retarget                     move unmasked jobs into the new session directory
      |     canary_session_jobs           a root session: a backend may return jobs that run
      |                                   these (canary_hpc, canary_dist: a meta job per batch)
-     |     canary_sessionstart           (a root session: one no batch launched)
+     |     canary_session_start          (a root session: one no batch launched)
      |
      '-- execute(session)
            ViewManager.start             live view of the session
@@ -46,13 +46,13 @@ describes the packages named here.
                  default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool):
                                          canary_dist with the pool server as the pool,
                                          canary_flux inside a Flux allocation
-                   JobExecutor per job:  canary_runteststart -> canary_runtest -> canary_runtest_finish
+                   JobExecutor per job:  canary_runtest_start -> canary_runtest -> canary_runtest_finish
                    job events            -> ExecutionContext.record -> journal, live view
                canary_runtests_finish    (canary_hpc: journal the jobs a batch never started)
            end of session                expand_meta: a meta job becomes the jobs it launched;
                                          journal final jobs, reconcile_running_jobs,
                                          pack the sessions they ran in
-           canary_sessionfinish
+           canary_session_finish
            Session.save                  session.lock with finished_on: now the latest session
      |
    session.returncode                    becomes canary's exit code

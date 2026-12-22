@@ -186,16 +186,12 @@ def _patch_pluginmanager_and_config(monkeypatch):
     """
     Job.__init__ relies on config.pluginmanager.hook for:
       - canary_runtest_launcher
-      - canary_resource_pool_types
-      - canary_resource_pool_count_per_node
     and on config.get/config.getoption/config.serialize in a few methods.
     """
     from _canary import config
 
     hook = types.SimpleNamespace(
-        canary_runtest_launcher=lambda case=None, job=None: DummyLauncher(),
-        canary_resource_pool_types=lambda: ["cpus", "gpus"],
-        canary_resource_pool_count_per_node=lambda type="cpu": 1,
+        canary_runtest_launcher=lambda case=None, job=None: DummyLauncher()
     )
     monkeypatch.setattr(config, "pluginmanager", types.SimpleNamespace(hook=hook), raising=True)
     monkeypatch.setattr(config, "getoption", lambda *a, **k: None, raising=True)

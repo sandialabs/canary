@@ -371,6 +371,7 @@ class CDash(canary.CanarySubcommand):
             cdash_url=args.cdash_url,
             cdash_project=args.cdash_project,
             gitlab_url=args.gitlab_url,
+            gitlab_api_url=args.gitlab_api_url,
             gitlab_project_id=args.gitlab_project_id,
             date=args.date,
             filtergroups=args.filter_groups,

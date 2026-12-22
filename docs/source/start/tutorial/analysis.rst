@@ -36,7 +36,7 @@ The hooks
 
 Each hook has one job:
 
-``canary_runteststart``
+``canary_runtest_start``
    Runs before the job, in its directory.  It records what the job is for
    (``description``), what it is judged against (``requirement``), the software it runs
    (``software``), and its inputs and environment (``configuration``).  Record whatever
@@ -51,7 +51,7 @@ Each hook has one job:
    the verdict.  The job's status says whether the code ran; the note says whether the
    result meets the requirement.
 
-``canary_sessionfinish``
+``canary_session_finish``
    Runs once, after every job, and sees every job of the session.  It computes the
    observed order of convergence from the jobs' errors and records it on the session.
 

@@ -45,7 +45,7 @@ Plugin Integration
 
 Plugins participate in the selection lifecycle via:
 
-* ``canary_selectstart`` — Mutate or inspect the ``Selector`` before execution.
+* ``canary_select_start`` — Mutate or inspect the ``Selector`` before execution.
 * ``canary_select_modifyitems`` — Adjust masked/unmasked items after rules run.
 * ``canary_select_report`` — Emit reporting data after selection.
 
@@ -161,7 +161,7 @@ class Selector:
             yield rule
 
     def run(self) -> list["JobSpec"]:
-        config.pluginmanager.hook.canary_selectstart(selector=self)
+        config.pluginmanager.hook.canary_select_start(selector=self)
         self.masked.clear()
         if self.rules:
             logger.info(f"[bold]Selecting[/] specs based on {len(self.rules)} rules")
@@ -244,7 +244,7 @@ class RuntimeSelector:
     def run(self) -> None:
         self.masked.clear()
         pm = logger.progress_monitor("[bold]Selecting[/] test jobs based on runtime environment")
-        config.pluginmanager.hook.canary_rtselectstart(selector=self)
+        config.pluginmanager.hook.canary_rtselect_start(selector=self)
         yielding: set[str] = set()
         for job in self.jobs:
             if job.mask:

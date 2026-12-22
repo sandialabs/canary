@@ -161,7 +161,7 @@ def _deprecated_snapshot_inputs(arg: str) -> str:
     return arg
 
 
-@hookimpl(specname="canary_sessionfinish")
+@hookimpl(specname="canary_session_finish")
 def archive_on_completion(session: Session) -> None:
     f = config.getoption("archive_name")
     if f is None:
@@ -199,7 +199,7 @@ def _archive(session: Session, dest: Path) -> None:
 
 
 # ---- SESSION SUMMARY
-@hookimpl(specname="canary_sessionfinish")
+@hookimpl(specname="canary_session_finish")
 def print_session_summary(session: Session) -> None:
     try:
         reporting.print_session_summary(session)
@@ -223,7 +223,7 @@ def add_durations_option(parser: "Parser") -> None:
 
 
 # tryfirst: the table comes before the session's results table.
-@hookimpl(specname="canary_sessionfinish", tryfirst=True)
+@hookimpl(specname="canary_session_finish", tryfirst=True)
 def print_slowest_durations(session: Session) -> None:
     if N := config.getoption("durations"):
         reporting.print_durations(list(session.ran or session.jobs), N)
@@ -245,7 +245,7 @@ def add_show_capture_options(parser: "Parser") -> None:
     )
 
 
-@hookimpl(specname="canary_sessionfinish", trylast=True)
+@hookimpl(specname="canary_session_finish", trylast=True)
 def show_capture(session: "Session") -> None:
     what = config.getoption("show_capture")
     if what in ("no", None):
@@ -268,29 +268,31 @@ def _show_failed_captures(session: "Session", what: str) -> None:
 
 
 def _show_capture(job: "Job", what="oe") -> None:
+    from rich.markup import escape
+
     _, width = terminal_size()
     fp = io.StringIO()
     fp.write("-" * width)
     fp.write(f"[bold]Status[/bold]: {job.status.display_name(style='rich')}\n")
-    fp.write(f"[bold]Execution directory[/bold]: {job.workspace.dir}\n")
+    fp.write(f"[bold]Execution directory[/bold]: {escape(str(job.workspace.dir))}\n")
     command = job.get_attribute("command")
-    fp.write(f"[bold]Command[/bold]: {command}\n")
+    fp.write(f"[bold]Command[/bold]: {escape(str(command))}\n")
     if what in ("o", "oe") and job.stdout:
         file = job.workspace.joinpath(job.stdout)
         if os.path.exists(file):
-            with open(file) as fh:
+            with open(file, errors="replace") as fh:
                 stdout = fh.read().strip()
             if stdout:
                 fp.write("[bold]stdout[/bold]\n")
-                fp.write(indent(stdout, "  ") + "\n")
+                fp.write(escape(indent(stdout, "  ")) + "\n")
     if what in ("e", "oe") and job.stderr:
         file = job.workspace.joinpath(job.stderr)
         if os.path.exists(file):
-            with open(file) as fh:
+            with open(file, errors="replace") as fh:
                 stderr = fh.read().strip()
             if stderr:
                 fp.write("[bold]stderr[/bold]\n")
-                fp.write(indent(stderr, "  ") + "\n")
+                fp.write(escape(indent(stderr, "  ")) + "\n")
     text = fp.getvalue()
     if text.strip():
         rich.print(text)
@@ -338,7 +340,7 @@ def add_mail_to_options(parser: Parser) -> None:
     parser.add_argument("--mail-from", command="run", help="Send mail from this user")
 
 
-@hookimpl(trylast=True, specname="canary_sessionfinish")
+@hookimpl(trylast=True, specname="canary_session_finish")
 def mail_on_finish(session: "Session") -> None:
     mail_to = config.getoption("mail_to")
     if mail_to is None:

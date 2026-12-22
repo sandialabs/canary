@@ -297,7 +297,7 @@ class Engine:
         """Build the jobs for *specs* in a new session and return it ready for :meth:`execute`.
 
         Nothing is executed and no listener or view is started.  ``session.lock`` is written,
-        and for a root session (one with no *parent*) ``canary_sessionstart`` fires first.
+        and for a root session (one with no *parent*) ``canary_session_start`` fires first.
 
         Args:
             specs: Job specs to run.
@@ -344,7 +344,7 @@ class Engine:
         s.excluded = dict(Counter(job.mask.reason or "masked" for job in jobs if job.mask))
         s.only = only
         if parent is None:
-            config.pluginmanager.hook.canary_sessionstart(session=s)
+            config.pluginmanager.hook.canary_session_start(session=s)
         s.save()
         return s
 
@@ -464,7 +464,7 @@ class Engine:
 
     def _finish(self, s: Session, ran: list[Job]) -> None:
         """Show *s* as the jobs it ran (*ran*: a meta job as the jobs it launched), fire
-        ``canary_sessionfinish`` for a root session, and save it."""
+        ``canary_session_finish`` for a root session, and save it."""
         if ran is not s.jobs:
             started = {job.id for job in s.ran}
             s.ran = [
@@ -476,9 +476,9 @@ class Engine:
             s.returncode = compute_returncode(ran) or (1 if s.error else 0)
         if s.parent is None:
             try:
-                config.pluginmanager.hook.canary_sessionfinish(session=s)
+                config.pluginmanager.hook.canary_session_finish(session=s)
             except Exception:
-                logger.exception("canary_sessionfinish failed for session %s", s.name)
+                logger.exception("canary_session_finish failed for session %s", s.name)
         try:
             s.save()
         except Exception:

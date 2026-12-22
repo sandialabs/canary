@@ -481,6 +481,8 @@ class Config:
         data: dict[str, Any] = {}
 
         if config_file:
+            if not Path(config_file).exists():
+                raise ConfigError(f"configuration file {config_file} does not exist")
             if fd := read_config_file(config_file):
                 data = validate_config(fd, source=f"configuration file {config_file}")
 
@@ -666,6 +668,7 @@ def read_config_file(file: str | Path) -> dict[str, Any] | None:
 
 def write_config_file(file: Path, data: dict[str, Any]) -> None:
     """Write configuration *data* to *file*: JSON for a ``.json`` file, else YAML."""
+    file.parent.mkdir(parents=True, exist_ok=True)
     tmp = file.with_name(f".{file.name}.{os.getpid()}.tmp")
     with open(tmp, "w") as fh:
         if file.suffix == ".json":

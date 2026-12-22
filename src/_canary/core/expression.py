@@ -262,9 +262,17 @@ class ParameterExpression:
 
     def __init__(self, string: str) -> None:
         self.string = string
+        #: What is wrong with the expression, which then matches nothing.
+        self.error: str | None = None
         try:
             self.expression = self.parse_expr(string)
-        except Exception:
+            if string.strip():
+                compile(self.expression, "<canary parameter expression>", "eval")
+        except (ValueError, SyntaxError, IndexError) as e:  # TokenError is not a ValueError
+            self.error = getattr(e, "msg", None) or str(e)
+            self.expression = "False"
+        except tokenize.TokenError as e:
+            self.error = str(e.args[0])
             self.expression = "False"
 
     def __repr__(self) -> str:
@@ -299,7 +307,7 @@ class ParameterExpression:
             elif token.type in (tokenize.STRING, tokenize.NUMBER):
                 parts.append(token)
             elif token.type == tokenize.NAME:
-                if parts and parts[-1].type == tokenize.OP:
+                if is_value_position(parts):
                     # This situation can arise for something like `var = val`
                     string = repr(token.string)
                     token = TokenInfo(tokenize.STRING, string, token.start, token.end, token.line)
@@ -344,7 +352,9 @@ class ParameterExpression:
                 token = TokenInfo(tokenize.ENDMARKER, string, start, token.end, token.line)
                 parts.append(token)
             else:
-                raise ValueError(f"Unknown token type {token} in parameter expression {expr}")
+                raise ValueError(
+                    f"unexpected {token.string!r}" if token.string.strip() else "unexpected end"
+                )
         return " ".join(_.string for _ in parts)
 
     def evaluate(self, parameters: dict[str, Any]) -> bool:
@@ -354,13 +364,26 @@ class ParameterExpression:
         # Only expose parameter keys, plus defined/not_defined helpers
         safe_globals.update({k: v for k, v in parameters.items()})
         safe_globals["not_defined"] = NotDefined(list(parameters.keys()))
-        safe_globals["defined"] = Defined([key for key, value in parameters.items() if value])
+        safe_globals["defined"] = Defined(list(parameters.keys()))
         local_vars: dict = {}
         assert isinstance(self.expression, str)
         try:
             return bool(eval(self.expression, safe_globals, local_vars))  # nosec B307
         except (NameError, TypeError, SyntaxError, tokenize.TokenError, ValueError, OverflowError):
             return False
+
+
+def is_value_position(parts: list[tokenize.TokenInfo]) -> bool:
+    """Whether a name after *parts* is a value (``a = val``, ``a in (x, y)``) rather than a
+    parameter: a parenthesis that groups (``(a = 1 or b = 2)``) is followed by a parameter."""
+    i = len(parts) - 1
+    while i >= 0 and parts[i].type == tokenize.OP and parts[i].string == "(":
+        i -= 1
+    if i < 0:
+        return False
+    if i < len(parts) - 1 and parts[i].string == "in":
+        return True
+    return parts[i].type == tokenize.OP
 
 
 class NotDefined:

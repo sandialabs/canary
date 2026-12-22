@@ -22,7 +22,7 @@ Replay the finish hook
    canary runhook canary_runtest_finish
 
 With no other arguments this replays the hook for every job in the latest session.
-``canary runhook canary_sessionfinish`` replays the session hook the same way.
+``canary runhook canary_session_finish`` replays the session hook the same way.
 
 ``runhook`` does not run the job's script.  The hook runs in the job's execution
 directory, as it does during a run, so a hook that reads the job's output files finds

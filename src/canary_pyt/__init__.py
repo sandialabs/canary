@@ -139,12 +139,12 @@ def make_directives_docs(prefix: str) -> None:
 
 
 @hookimpl
-def canary_collectstart(collector) -> None:
+def canary_collect_start(collector) -> None:
     collector.add_generator(PYTSpecGenerator)
 
 
 @hookimpl
-def canary_runteststart(case: Any) -> None:
+def canary_runtest_start(case: Any) -> None:
     """Run the file's ``@directives.setup`` function, if any, before the body."""
     _run_lifecycle(case, "__setup_fn__")
 

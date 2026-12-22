@@ -14,11 +14,13 @@ from rich import box
 from rich.console import Console
 from rich.console import Group
 from rich.live import Live
+from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
 from .. import config
 from ..core.job import BaseJob
+from ..core.status import Category
 from ..util import logging
 
 if TYPE_CHECKING:
@@ -138,7 +140,7 @@ class Reporter:
             "id": job.short_id,
             "status": job.status.display_name(style="rich"),
             "rank": "",
-            "details": details if details is not None else (job.status.reason or ""),
+            "details": details if details is not None else escape(job.status.reason or ""),
         }
 
         for column in self.timing_columns:
@@ -249,6 +251,21 @@ class Reporter:
         return tuple(column_names)
 
 
+#: The order results tables list jobs in: what went wrong first, what passed last.
+CATEGORY_ORDER = (Category.FAIL, Category.ABORTED, Category.NOTRUN, Category.NONE, Category.PASS)
+#: At most this many jobs of a category are listed where the rest are only counted.
+MAX_PER_CATEGORY = 10
+
+
+def omitted_note(n: int, category: Category, command: str) -> str:
+    """The Details, in Rich markup, of the row standing for *n* jobs of *category* that were
+    left out; *command* lists them."""
+    return (
+        f"[dim]{n} more {category.value} job{'s' if n != 1 else ''}"
+        f" — run [italic]{escape(command)}[/] for the full list[/]"
+    )
+
+
 def build_final_table(
     jobs: Sequence[BaseJob],
     *,
@@ -266,8 +283,8 @@ def build_final_table(
     Jobs are grouped by status category in a fixed order (FAIL → ABORTED → NOTRUN →
     NONE → PASS) so failures are always visible at the top.  Within each category
     the list order (== execution/finish order) is preserved.  At most
-    ``_MAX_PER_CATEGORY`` rows are shown per category; when the group is larger an
-    ellipsis row notes how many were omitted and points the user to ``canary status``.
+    :data:`MAX_PER_CATEGORY` rows are shown per category; when the group is larger an
+    ellipsis row notes how many were omitted and the ``canary status`` command that lists them.
 
     Args:
         jobs: Completed (or partially completed) job objects.
@@ -281,17 +298,6 @@ def build_final_table(
         the footer row.
     """
     from collections import defaultdict
-
-    from _canary.core.status import Category
-
-    _CATEGORY_ORDER = [
-        Category.FAIL,
-        Category.ABORTED,
-        Category.NOTRUN,
-        Category.NONE,
-        Category.PASS,
-    ]
-    _MAX_PER_CATEGORY = 10
 
     # ---- timing column helper (mirrors Reporter.job_time_for_column) ----
     _timing_columns = Reporter.timing_columns
@@ -319,7 +325,7 @@ def build_final_table(
             "id": job.short_id,
             "status": job.status.display_name(style="rich"),
             "rank": "",
-            "details": job.status.reason or "",
+            "details": escape(job.status.reason or ""),
         }
         for col in _timing_columns:
             values[col.lower()] = fmt_secs(_job_time(job, col))
@@ -346,11 +352,11 @@ def build_final_table(
     table = Table(expand=False, box=box.SQUARE)
     _add_columns(table)
 
-    for category in _CATEGORY_ORDER:
+    for category in CATEGORY_ORDER:
         group = by_category.get(category, [])
         if not group:
             continue
-        shown = group[:_MAX_PER_CATEGORY]
+        shown = group[:MAX_PER_CATEGORY]
         remainder = len(group) - len(shown)
         for job in shown:
             vals = _row_values(job)
@@ -358,10 +364,11 @@ def build_final_table(
         if remainder:
             ellipsis_vals: dict[str, str] = {col.lower(): "" for col in columns}
             ellipsis_vals["job"] = "..."
-            ellipsis_vals["details"] = (
-                f"[dim]{remainder} more {category.value} job{'s' if remainder != 1 else ''}"
-                f" — run [italic]canary status[/] for the full list[/]"
-            )
+            # canary status limits only the jobs that passed.
+            command = "canary status"
+            if category is Category.PASS:
+                command += " --outcome all"
+            ellipsis_vals["details"] = omitted_note(remainder, category, command)
             table.add_row(*(ellipsis_vals.get(col.lower(), "") for col in columns))
 
     if footer_text:
@@ -523,7 +530,7 @@ class LiveReporter(Reporter):
                 slot,
                 self.live_columns,
                 status=slot.job.status.display_name(style="rich"),
-                details=slot.job.status.reason or "",
+                details=escape(slot.job.status.reason or ""),
             )
             self.add_table_row_from_values(table, self.live_columns, values)
             rows_used += 1

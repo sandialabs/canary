@@ -33,16 +33,16 @@ Hook arguments are matched by name: the job hooks take ``case``, the session hoo
 Where to record
 ---------------
 
-``canary_sessionstart(session)``
+``canary_session_start(session)``
    Session facts known up front.
-``canary_runteststart(case)``
+``canary_runtest_start(case)``
    Provenance or environment facts known before the job's command runs.
 ``canary_runtest_finish(case)``
    Post-processing of files the job created.
-``canary_sessionfinish(session)``
+``canary_session_finish(session)``
    Values aggregated across jobs.
 
-``canary_runteststart`` and ``canary_runtest_finish`` run with the current directory set
+``canary_runtest_start`` and ``canary_runtest_finish`` run with the current directory set
 to the job's directory.  Use ``trylast=True`` on a finish hook that depends on files
 or values from other finish hooks.
 
@@ -87,7 +87,7 @@ Session aggregation
 .. code-block:: python
 
    @canary.hookimpl
-   def canary_sessionfinish(session: canary.Session) -> None:
+   def canary_session_finish(session: canary.Session) -> None:
        n = sum("accuracy" in job.measurements.data for job in session.jobs)
        session.add_measurement("jobs_with_accuracy", n)
 

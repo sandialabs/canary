@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..core import rules
+from ..core import when
 from ..generation.scanpaths import case_selectors
 from ..util import logging
 from ..util.string import check_tag_name
@@ -255,7 +256,15 @@ def filter_rules(
     owners: list[str] | None,
     regex: str | None,
 ) -> list["rules.Rule"]:
-    """Selection rules for the common keyword/parameter/owner/regex filters."""
+    """Selection rules for the common keyword/parameter/owner/regex filters.
+
+    Raises:
+        ValueError: If a keyword or parameter expression is malformed.
+    """
+    for expr in keyword_exprs or ():
+        when.check_keyword_expression(expr)
+    if parameter_expr:
+        when.check_parameter_expression(parameter_expr)
     found: list[rules.Rule] = []
     if keyword_exprs:
         found.append(rules.KeywordRule(keyword_exprs))

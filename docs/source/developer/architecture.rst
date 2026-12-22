@@ -229,13 +229,13 @@ specs are in :mod:`_canary.plugins.hookspec`.
      - ``canary_session_jobs`` (``canary_hpc``, ``canary_dist``), ``canary_runtests``
        (``canary_dist``: its pool; ``canary_flux``: its allocation), ``canary_runtest_launcher``
        (``canary_flux``, ``canary_hpc``),
-       ``canary_runteststart``,
+       ``canary_runtest_start``,
        ``canary_runtest_finish``
    * - Resources
      - ``canary_resource_pool_fill``, ``canary_resource_pool_update``
        (``canary_amd``, ``canary_nvidia``)
    * - Reports
-     - ``canary_addcommand`` and ``canary_sessionfinish`` (``canary_junit``,
+     - ``canary_addcommand`` and ``canary_session_finish`` (``canary_junit``,
        ``canary_json``, ``canary_html``, ``canary_markdown``, ``canary_cdash``)
 
 Where a change goes

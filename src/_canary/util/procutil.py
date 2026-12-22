@@ -131,23 +131,43 @@ def kill_process_tree(
             logger.debug("wait_procs after SIGKILL failed: %s", e)
 
 
-def kill_session_leader(pid: int, *, grace: float | None = None) -> None:
+def kill_session_leader(pid: int, *, sig: int = signal.SIGTERM, grace: float | None = None) -> None:
     """Terminate a process started with ``start_new_session=True`` and its group."""
-    kill_process_tree(pid, grace=grace, include_parent=True)
+    kill_process_tree(pid, sig=sig, grace=grace, include_parent=True)
     # The group may contain processes that were re-parented away from *pid*
     # (e.g. daemonized helpers); they still belong to the session's group.
     _signal_group(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
 
 
 def pid_exists(pid: int) -> bool:
-    """Whether process *pid* exists (it may belong to another user)."""
+    """Whether process *pid* is running (it may belong to another user).
+
+    One that has exited but that its parent has not reaped is not: in a container whose
+    first process reaps no orphans it would stay for good.
+    """
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
-    return True
+        pass
+    return not _is_zombie(pid)
+
+
+def _is_zombie(pid: int) -> bool:
+    if sys.platform.startswith("linux"):
+        try:
+            with open(f"/proc/{pid}/stat", "rb") as fh:
+                # "PID (COMMAND) STATE ...", where COMMAND may hold spaces and parentheses.
+                return fh.read().rpartition(b")")[2].split()[:1] == [b"Z"]
+        except OSError:
+            return False
+    import psutil
+
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return False
 
 
 def set_parent_death_signal(signum: int = signal.SIGTERM) -> None:

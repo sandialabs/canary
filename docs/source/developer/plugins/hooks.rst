@@ -15,7 +15,15 @@ phases, see :doc:`/developer/plugin-system`.
 
 Projects that only want to record measurements or summarize a session need three of
 them, described in :doc:`/automation/extending/customization`:
-``canary_runteststart``, ``canary_runtest_finish``, and ``canary_sessionfinish``.
+``canary_runtest_start``, ``canary_runtest_finish``, and ``canary_session_finish``.
+
+A hook called when a phase starts or finishes is named ``canary_PHASE_start`` or
+``canary_PHASE_finish``.  Seven were once spelled without the last underscore
+(``canary_sessionstart``, ``canary_sessionfinish``, ``canary_collectstart``,
+``canary_generatestart``, ``canary_selectstart``, ``canary_rtselectstart`` and
+``canary_runteststart``).  A plugin that uses those names still works.  One that has to work
+with releases that know only the former names can keep them, or define both: Canary then
+calls the new one only.
 
 All hooks
 ---------
@@ -85,15 +93,15 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - no
      -
      - Contribute to ``canary learn skills``
-   * - ``canary_sessionstart``
+   * - ``canary_session_start``
      - no
      -
      - Session started
-   * - ``canary_sessionfinish``
+   * - ``canary_session_finish``
      - no
      -
      - Session finished; console summary and report files are written here
-   * - ``canary_collectstart``
+   * - ``canary_collect_start``
      - no
      -
      - Collection phase started
@@ -109,7 +117,7 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - yes
      -
      - Return a generator for a file
-   * - ``canary_generatestart``
+   * - ``canary_generate_start``
      - no
      -
      - Generation phase started
@@ -121,7 +129,7 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - no
      -
      - Report generation results
-   * - ``canary_selectstart``
+   * - ``canary_select_start``
      - no
      -
      - Selection phase started
@@ -129,7 +137,7 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - no
      -
      - Filter/mask specs at selection time
-   * - ``canary_rtselectstart``
+   * - ``canary_rtselect_start``
      - no
      -
      - Runtime selection started
@@ -152,12 +160,12 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
    * - ``canary_runtests_finish``
      - no
      -
-     - Run executor-level teardown before ``canary_sessionfinish``
+     - Run executor-level teardown before ``canary_session_finish``
    * - ``canary_runtest_launcher``
      - yes
      -
      - Return a launcher for a specific job
-   * - ``canary_runteststart``
+   * - ``canary_runtest_start``
      - no
      - tryfirst (built-in setup)
      - Per-job setup; runs before the job command
@@ -185,26 +193,10 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
      - yes
      -
      - Decide whether the pool can run a job
-   * - ``canary_resource_pool_types``
-     - yes
-     -
-     - Return available resource type names
    * - ``canary_addendpoint``
      - no
      -
      - Register API endpoints for the request server
-   * - ``canary_resource_pool_count``
-     - yes
-     -
-     - Count resources of a type
-   * - ``canary_resource_pool_count_per_node``
-     - yes
-     -
-     - Count resources of a type per node
-   * - ``canary_resource_pool_describe``
-     - yes
-     -
-     - Describe the resource pool
    * - ``canary_hpc_batch_runner``
      - yes
      - ``trylast``
@@ -268,10 +260,10 @@ Initialization
 Session
 -------
 
-``canary_sessionstart(session)``
+``canary_session_start(session)``
    Called when a session begins.
 
-``canary_sessionfinish(session)``
+``canary_session_finish(session)``
    Called when a session ends.  It runs only in the parent process, for a new session
    that was not interrupted.  The console summary and the ``--junit``, ``--json``,
    ``--html`` and ``--markdown`` report files are written here.  An exception from one
@@ -279,7 +271,7 @@ Session
    skips the implementations after it, so catch and log your own errors.
 
 ``canary_runtests_finish(runner)``
-   Called after the jobs have run and before ``canary_sessionfinish``, in the process
+   Called after the jobs have run and before ``canary_session_finish``, in the process
    that ran them (a batch, too), from a ``finally`` block, so it also runs after an
    exception, a session timeout, or an interrupt.  Use it for teardown that must
    happen before results are reported, such as moving outputs back to the session
@@ -288,7 +280,7 @@ Session
 Collection, generation, and selection
 -------------------------------------
 
-``canary_collectstart(collector)``
+``canary_collect_start(collector)``
    Add generators (``collector.add_generator(cls)``) and directories to skip
    (``collector.add_skip_dirs([...])``).
 
@@ -298,13 +290,13 @@ Collection, generation, and selection
 ``canary_testcase_generator(root, path)``
    Return a generator for a file.  See :doc:`/developer/plugins/generators`.
 
-``canary_generatestart(generator)``, ``canary_generate_modifyitems(generator)``, ``canary_generate_report(generator)``
+``canary_generate_start(generator)``, ``canary_generate_modifyitems(generator)``, ``canary_generate_report(generator)``
    Start of generation, modifying the generated specs, and reporting on them.
 
-``canary_selectstart(selector)``, ``canary_select_modifyitems(selector)``, ``canary_select_report(selector)``
+``canary_select_start(selector)``, ``canary_select_modifyitems(selector)``, ``canary_select_report(selector)``
    Selection.  Mask a spec by setting ``spec.mask = canary.Mask.masked("reason")``.
 
-``canary_rtselectstart``, ``canary_rtselect_modifyitems``, ``canary_rtselect_report``
+``canary_rtselect_start``, ``canary_rtselect_modifyitems``, ``canary_rtselect_report``
    The same, at runtime, once resources are known.
 
 Running jobs
@@ -327,7 +319,7 @@ Running jobs
 ``canary_runtest_launcher(case)``
    Return the launcher for one job.
 
-``canary_runteststart(case)``
+``canary_runtest_start(case)``
    Per-job setup, in the job's execution directory, before its command runs.  The
    default (``tryfirst``) creates the directory and calls ``case.setup()``; plugin
    implementations run after it and may write files or set ``case.variables``.
@@ -339,7 +331,7 @@ Running jobs
 ``canary_runtest_finish(case)``
    Per-job post-processing, in the job's execution directory, after its command ends.
    It is called for every job whose setup was attempted, including a job whose
-   ``canary_runteststart`` raised (``BROKEN``) or whose ``canary_runtest`` raised
+   ``canary_runtest_start`` raised (``BROKEN``) or whose ``canary_runtest`` raised
    (``ERROR``), so an implementation must tolerate missing outputs.  If one raises,
    the job keeps its outcome (a passing job becomes ``PASS_WITH_ERRORS``) and the
    failure is added to its reason.  The default (``tryfirst``) calls ``case.finish()``
@@ -382,7 +374,7 @@ of the others:
 .. code-block:: python
 
    @canary.hookimpl(tryfirst=True)
-   def canary_sessionstart(session): ...
+   def canary_session_start(session): ...
 
 A wrapper (``@canary.hookimpl(wrapper=True)``) is a generator function that yields
 once; the code before ``yield`` runs before the other implementations and the code after

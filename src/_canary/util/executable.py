@@ -215,7 +215,8 @@ class Executable:
             result.returncode = self.returncode = proc.returncode
             result.out = f1.getvalue()
             result.err = f2.getvalue()
-            if fail_on_error and result.returncode != expected_returncode:
+            unexpected = expected_returncode >= 0 and result.returncode != expected_returncode
+            if fail_on_error and unexpected:
                 raise ProcessError(
                     f"Command exited with status {self.returncode}: {shlex.join(args)}"
                 )
@@ -248,10 +249,9 @@ class Executable:
         return result
 
     def __eq__(self, other):
+        if not isinstance(other, Executable):
+            return NotImplemented
         return self.path == other.path
-
-    def __neq__(self, other):
-        return not (self == other)
 
     def __hash__(self):
         return hash((type(self),) + (self.command,))

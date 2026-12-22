@@ -34,7 +34,7 @@ from .rebaseline import filter_jobs_by_keywords
 logger = logging.get_logger(__name__)
 
 FINISH = "canary_runtest_finish"
-SESSIONFINISH = "canary_sessionfinish"
+SESSIONFINISH = "canary_session_finish"
 
 
 @dataclass
@@ -113,7 +113,7 @@ def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str
 
 
 def run_sessionfinish_hook(session: str = "latest", workspace: Workspace | None = None) -> int:
-    """Run ``canary_sessionfinish`` on the stored *session*; 1 if the hook raised."""
+    """Run ``canary_session_finish`` on the stored *session*; 1 if the hook raised."""
     workspace = workspace or Workspace.load()
     with workspace.operation("runhook") as op:
         op["returncode"] = returncode = _run_sessionfinish_hook(workspace, session, op)
@@ -125,7 +125,7 @@ def _run_sessionfinish_hook(workspace: Workspace, session: str, op: dict[str, An
     op["jobs"] = len(stored.jobs)
     logger.info(f"[bold]Running hook[/] {SESSIONFINISH} on session {stored.name}")
     try:
-        config.pluginmanager.hook.canary_sessionfinish(session=stored)
+        config.pluginmanager.hook.canary_session_finish(session=stored)
         stored.save()
         _seal_and_pack(workspace, {stored.name})
     except Exception:

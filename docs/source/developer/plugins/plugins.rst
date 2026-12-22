@@ -94,7 +94,7 @@ If a hook such as ``canary_runtest_finish`` does not seem to run in a batch job:
    instead (:doc:`/developer/plugins/configuration`).
 #. Run with ``-d`` and print the batch's JSON log with ``canary log -s SESSION`` (the session
    the batch launched);
-   it has debug records such as ``canary_runteststart: begin``.
+   it has debug records such as ``canary_runtest_start: begin``.
 
 ``logger.debug`` calls in hooks run in worker processes during ``canary run``.  They go
 to the JSON log, not the terminal, so they do not corrupt the live progress table.

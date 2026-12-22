@@ -1,5 +1,88 @@
 # Changelog
 
+## Unreleased
+
+- **`canary status` lists the jobs that passed too, the first 10 of them.**  Like the table
+  `canary run` ends with, it limits the passes to 10; when more passed, a row after them says
+  how many are left out and to run `canary status --outcome all` (with `-s SESSION`, if
+  given).  Every job that did not pass follows, failures last.  `--json` and
+  `/canary/status` still answer the jobs that did not pass unless told otherwise.
+- **`canary run`'s table names the command that lists the passes it leaves out**,
+  `canary status --outcome all`.  It named `canary status`, which did not list them.
+- **`canary status --sort-by` sorts.**  It was accepted and ignored.  It sorts within each
+  category, by name (the default) or longest first.
+- **`canary status --durations` and `--group` print when there is no table**, as when every
+  job passed or none has the outcome asked for.  They were skipped.
+- **A failure's reason is shown as written.**  Square brackets in it were read as markup:
+  `[x]` vanished, and one such as `[/scratch/out.exo]` stopped `canary status`, and the
+  table at the end of `canary run`, with `MarkupError`.
+
+Selecting tests:
+
+- **Parentheses group in a parameter expression.**  `-p '(n=1 or n=2)'` ran only `n=2`, and
+  `(n=1)` matched nothing, as in `when="parameters=..."`: the name after a `(` was taken for
+  a string.
+- **`n=*` matches a parameter whatever its value**, 0 and the empty string included.
+- **A malformed `-k` or `-p` is a usage error** (exit 2) that says what is wrong.  It matched
+  nothing, and the run exited 7.  In a file's `when=` it is still false.
+- **`CANARY_PLATFORMS` adds platform names, as documented**; only `CANARY_PLATFORM` did.
+
+Running jobs:
+
+- **A session whose canary was killed is closed where its first process reaps no orphans**, as
+  in a container started without `--init`.  Exited processes left there counted as running.
+- **A `%` in a job's environment is kept.**  `date +%s` became `date +{'cpu_ids': ...}`.  Only
+  `%(cpu_ids)s` and the like are replaced (and `%%`, in a value that has one).
+- **`copy` and `link` put a file at the `dst` given, directories included.**
+  `dst="sub/x.txt"` made `./x.txt`.  A `dst` outside the job's directory is an error.
+- **A test marked `xfail` that skips itself is `SKIPPED`**, not `XFAIL`.
+- **A failed `xfail(code=N)` test's reason gives the code expected and the code returned.**
+- **A job that reported its result as its worker was delayed is not marked as having died.**
+- **An rc file can unset a variable** of the job's environment.
+- **Input files are hashed in blocks**, not read whole into memory.
+- **`canary rebaseline` reports a baseline script that fails.**
+
+Command line and output:
+
+- **`canary -f FILE` with no such file is an error** (exit 2).  It ran with the defaults.
+- **`canary config set --global` creates `~/.config`** if need be.
+- **`canary run --show-capture` shows logs as written.**  A `[/path]` in one stopped it there.
+- **The tables of excluded tests show their reasons styled**, not with `[bold]` in them.
+- **`canary run > FILE` from a terminal writes no escape codes to the file**,
+  nor with `2>&1`.
+- **`get_instance().output()` reads a log that is not UTF-8.**
+- **Times in CDash reports name the time zone of their date**: `MDT` was given in winter.
+- **`canary cdash make-gitlab-issues` uses its `--gitlab-api-url`**, which it required and
+  ignored.
+- **`sys.exit()` in a plugin command exits 0, and `sys.exit("message")` prints the message.**
+
+Python:
+
+- **A `Job` or `Executable` compares unequal to an object of another type** rather than raising.
+- **`Executable(...)(expected_returncode=-1)` accepts any exit code**, as documented.
+- **`Outcome(False)` of the resource pool needs a reason**, where it was true.
+
+Plugins and environment:
+
+- **Hooks called when a phase starts or finishes are all named `canary_PHASE_start` and
+  `canary_PHASE_finish`.**  `canary_sessionstart`, `canary_sessionfinish`,
+  `canary_collectstart`, `canary_generatestart`, `canary_selectstart`, `canary_rtselectstart`
+  and `canary_runteststart` are now `canary_session_start`, `canary_session_finish`, and so
+  on.  The former names still work, with no warning: for implementations (their own name, a
+  `specname`, in a `canaryconf.py`), for calls through `pluginmanager.hook`, and for
+  `canary runhook canary_sessionfinish`.  A plugin that defines both is called once.
+- **The hooks `canary_resource_pool_count`, `canary_resource_pool_count_per_node`,
+  `canary_resource_pool_types` and `canary_resource_pool_describe` are removed.**  Canary
+  never called them.  A plugin that implements one still loads.
+- **`CANARY_SMTP_HOSTS` names the mail servers** that `--mail-to` and `canary cdash summary
+  --mailto` use, by default `localhost`.  Sandia's servers were built in, and are no longer
+  tried: set the variable to go on using them.  `canary cdash summary` sends as
+  `USER@HOST`, not `USER@sandia.gov`.
+- **A GitLab merge request's `author_email` is `GITLAB_USER_EMAIL`**, not `USERNAME@sandia.gov`,
+  and `None` if someone other than the author started the pipeline.
+- **A page of the manual lists every `CANARY_*` variable.**
+- **`CANARY_TESTCASE_POLLING_FREQUENCY` is no longer checked.**  Nothing used it.
+
 ## 26.12.22: collection and job results on FIPS-enabled Python, CTest suites report to CDash without options
 
 Other changes:

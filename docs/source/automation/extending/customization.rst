@@ -19,7 +19,7 @@ It also covers the hook that sets scheduler options for each batch of an HPC run
 The hooks
 ---------
 
-``canary_runteststart(case)``
+``canary_runtest_start(case)``
    Called for each job before its command runs, with the job's execution directory as
    the working directory.  Use it to prepare inputs or record what is known before the
    job starts.
@@ -31,12 +31,12 @@ The hooks
    raises, the job keeps its outcome (a passing job becomes ``PASS_WITH_ERRORS``) and
    the error is added to its reason.
 
-``canary_sessionstart(session)``
+``canary_session_start(session)``
    Called once, in the process that runs the session, before any job starts.  Use it to
    check what every job needs, such as a solver on ``PATH``, and fail early.  Jobs run in
-   other processes, so per-job records belong in ``canary_runteststart``.
+   other processes, so per-job records belong in ``canary_runtest_start``.
 
-``canary_sessionfinish(session)``
+``canary_session_finish(session)``
    Called once, in the process that ran the session, after every job has finished.  Use
    it to aggregate across jobs.
 
@@ -133,12 +133,12 @@ are grouped into batches.
 Replay a hook on stored results
 -------------------------------
 
-While you write a ``canary_runtest_finish`` or ``canary_sessionfinish`` hook, replay it
+While you write a ``canary_runtest_finish`` or ``canary_session_finish`` hook, replay it
 on the results you already have instead of rerunning the jobs:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run examples/canaryconf/study"}]
-   :script: [{"args": "canary -p examples/plugins/summary.py runhook canary_sessionfinish"}, {"args": "canary query -s latest measurements.jobs_with_max_stress"}]
+   :script: [{"args": "canary -p examples/plugins/summary.py runhook canary_session_finish"}, {"args": "canary query -s latest measurements.jobs_with_max_stress"}]
 
 See :doc:`/running/runhook` for selecting which jobs to replay.  What a hook logs while
 jobs run goes to the JSON log, which ``canary log -s SESSION`` prints.

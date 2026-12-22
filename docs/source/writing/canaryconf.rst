@@ -104,10 +104,10 @@ Scope
   workspace used from two hosts, or moved), it is looked for where the workspace is now, or
   where ``paths:remap`` says (see :ref:`moving-a-workspace`); if it is not found,
   ``canary runhook`` warns that its hooks do not run.
-* Hooks that take a ``case`` argument (``canary_runteststart``, ``canary_runtest``,
+* Hooks that take a ``case`` argument (``canary_runtest_start``, ``canary_runtest``,
   ``canary_runtest_finish``, ``canary_runtest_rebaseline``, ``canary_runtest_launcher``,
   and plugin hooks such as the CDash ones) do nothing for jobs outside the directory.
-* Other hooks (``canary_sessionstart``, ``canary_sessionfinish``, ...) apply to the whole
+* Other hooks (``canary_session_start``, ``canary_session_finish``, ...) apply to the whole
   session once any job under the file is loaded.
 * Hooks that fire before jobs exist (``canary_addoption``, ``canary_addcommand``,
   ``canary_configure``, ``canary_addconfig``, collection and generation hooks) are never

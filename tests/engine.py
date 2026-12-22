@@ -142,7 +142,7 @@ def test_raising_sessionfinish_hook_leaves_the_session_intact(tmp_path):
 
     class Raises:
         @canary.hookimpl(tryfirst=True)
-        def canary_sessionfinish(self, session):
+        def canary_session_finish(self, session):
             session.add_measurement("seen", 1)
             raise RuntimeError("boom")
 
@@ -178,7 +178,7 @@ class _FinishRecorder:
         self.calls.append("runtests_finish")
 
     @canary.hookimpl
-    def canary_sessionfinish(self, session):
+    def canary_session_finish(self, session):
         self.calls.append("sessionfinish")
 
 

@@ -13,7 +13,7 @@ each generator, so generation does not need a second pool.
 Usage patterns:
     1. Programmatic usage: Use `find_generators_in_path(path)` for a simple way to retrieve all
        generators within a specific directory.
-    2. Plugin-based extension: The module uses hooks (e.g., `canary_collectstart`) to allow plugins
+    2. Plugin-based extension: The module uses hooks (e.g., `canary_collect_start`) to allow plugins
        to modify the collection behavior or exclude specific directories.
 
 """
@@ -70,7 +70,7 @@ class Collector:
             A list of instantiated test generators.
         """
         forget_real_roots()
-        config.pluginmanager.hook.canary_collectstart(collector=self)
+        config.pluginmanager.hook.canary_collect_start(collector=self)
         for root, paths in self.scanpaths.items():
             if root.startswith(vc_prefixes):
                 self.collect_from_vc(root)
@@ -334,7 +334,7 @@ class Collector:
 
 
 @hookimpl
-def canary_collectstart(collector: "Collector") -> None:
+def canary_collect_start(collector: "Collector") -> None:
     """Hook to configure the collector at the start of collection.
 
     Args:
@@ -471,8 +471,8 @@ _PRELOCKED = "_canary_prelocked"
 
 def can_prelock() -> bool:
     """Generators may be locked while they are collected only if no plugin can change them
-    in between, in ``canary_generatestart``."""
-    return not config.pluginmanager.hook.canary_generatestart.get_hookimpls()
+    in between, in ``canary_generate_start``."""
+    return not config.pluginmanager.hook.canary_generate_start.get_hookimpls()
 
 
 def generate_and_lock(

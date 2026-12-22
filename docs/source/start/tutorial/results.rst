@@ -21,7 +21,8 @@ diffed, ``4`` for timed out, ``8`` for failed. ``14`` means all three occurred.
 Look at what failed
 -------------------
 
-``canary status`` lists the latest result of every job that did not pass:
+``canary status`` lists the latest result of each job: the first 10 that passed, then
+every one that did not, failures last:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]

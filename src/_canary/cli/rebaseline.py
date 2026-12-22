@@ -25,10 +25,13 @@ class Rebaseline(CanarySubcommand):
     def setup_parser(self, parser: "Parser") -> None:
         from .. import app
         from ..app.options import description
+        from ..core.when import check_keyword_expression
+        from .options import argument_type
 
         parser.add_argument(
             "-k",
             dest="keywords",
+            type=argument_type(check_keyword_expression),
             action="append",
             metavar="expression",
             help=description(app.RebaselineOptions, "keywords"),

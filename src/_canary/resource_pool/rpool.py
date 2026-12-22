@@ -31,8 +31,8 @@ class Outcome:
     __slots__ = ("ok", "reason")
 
     def __init__(self, ok: bool | None = None, reason: str | None = None) -> None:
-        if not ok:
-            ok = not bool(reason)
+        if ok is None:
+            ok = not reason
         if not ok and not reason:
             raise ValueError(f"{self.__class__.__name__}(False) requires a reason")
         self.ok: bool = ok

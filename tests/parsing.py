@@ -285,9 +285,9 @@ def test_runhook_canary_runtest_finish_args_parse():
 def test_runhook_canary_sessionfinish_args_parse():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["runhook", "canary_sessionfinish", "-s", "latest"])
+    args = parser.parse_args(["runhook", "canary_session_finish", "-s", "latest"])
     assert args.command == "runhook"
-    assert args.runhook_command == "canary_sessionfinish"
+    assert args.runhook_command == "canary_session_finish"
     assert args.session == "latest"
 
 
