@@ -69,7 +69,8 @@ def canary_select_report(selector: "Selector") -> None:
         import rich.box
         from rich.console import Console
         from rich.table import Table
-        from rich.text import Text
+
+        from ..util.rich import markup
 
         n = len(selector.masked)
         show_excluded_tests = config.getoption("show_excluded_tests") or config.get("debug")
@@ -84,13 +85,13 @@ def canary_select_report(selector: "Selector") -> None:
         keys = sorted(reasons, key=lambda x: len(reasons[x]))
         for key in reversed(keys):
             reason = key if key is None else key.lstrip()
-            table.add_row(Text(str(reason)), str(len(reasons[key])))
+            table.add_row(markup(str(reason)), str(len(reasons[key])))
         console = Console(file=sys.stderr)
         console.print(table)
         if show_excluded_tests:
             for key in reversed(keys):
                 reason = "Unspecified" if key is None else key.lstrip()
-                console.print(f"[bold]{reason}[/]")
+                console.print(markup(reason), style="bold")
                 for spec in reasons[key]:
                     console.print(f"  • {spec.display_name(style='rich')}")
 
@@ -105,7 +106,8 @@ def canary_rtselect_report(selector: "RuntimeSelector") -> None:
         import rich.box
         from rich.console import Console
         from rich.table import Table
-        from rich.text import Text
+
+        from ..util.rich import markup
 
         n = len(excluded)
         reasons: dict[str | None, list["Job"]] = {}
@@ -118,7 +120,7 @@ def canary_rtselect_report(selector: "RuntimeSelector") -> None:
         table.add_column("Count", no_wrap=True, ratio=2, justify="right")
         for key in reversed(keys):
             reason = "Unspecified" if key is None else key.lstrip()
-            table.add_row(Text(str(reason)), str(len(reasons[key])))
+            table.add_row(markup(str(reason)), str(len(reasons[key])))
         console = Console(file=sys.stderr)
         console.print(table)
 

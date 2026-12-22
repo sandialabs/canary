@@ -268,29 +268,31 @@ def _show_failed_captures(session: "Session", what: str) -> None:
 
 
 def _show_capture(job: "Job", what="oe") -> None:
+    from rich.markup import escape
+
     _, width = terminal_size()
     fp = io.StringIO()
     fp.write("-" * width)
     fp.write(f"[bold]Status[/bold]: {job.status.display_name(style='rich')}\n")
-    fp.write(f"[bold]Execution directory[/bold]: {job.workspace.dir}\n")
+    fp.write(f"[bold]Execution directory[/bold]: {escape(str(job.workspace.dir))}\n")
     command = job.get_attribute("command")
-    fp.write(f"[bold]Command[/bold]: {command}\n")
+    fp.write(f"[bold]Command[/bold]: {escape(str(command))}\n")
     if what in ("o", "oe") and job.stdout:
         file = job.workspace.joinpath(job.stdout)
         if os.path.exists(file):
-            with open(file) as fh:
+            with open(file, errors="replace") as fh:
                 stdout = fh.read().strip()
             if stdout:
                 fp.write("[bold]stdout[/bold]\n")
-                fp.write(indent(stdout, "  ") + "\n")
+                fp.write(escape(indent(stdout, "  ")) + "\n")
     if what in ("e", "oe") and job.stderr:
         file = job.workspace.joinpath(job.stderr)
         if os.path.exists(file):
-            with open(file) as fh:
+            with open(file, errors="replace") as fh:
                 stderr = fh.read().strip()
             if stderr:
                 fp.write("[bold]stderr[/bold]\n")
-                fp.write(indent(stderr, "  ") + "\n")
+                fp.write(escape(indent(stderr, "  ")) + "\n")
     text = fp.getvalue()
     if text.strip():
         rich.print(text)

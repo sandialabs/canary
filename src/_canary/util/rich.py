@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from rich.console import Console
+    from rich.text import Text
 
 # Mapping from color arguments to values for logging.set_color
 color_when_values = {"always": True, "auto": None, "never": False}
@@ -113,11 +114,9 @@ def colorize(message: str, *, color: bool | None = None) -> str:
     elif _force_color is not None:
         use_color = _force_color
     else:
-        use_color = sys.stdin.isatty()
+        use_color = sys.stdin.isatty() and sys.stderr.isatty()
 
-    # Lazily initialise consoles and import Text on first use
-    from rich.text import Text
-
+    # Lazily initialise consoles on first use
     color_console, plain_console = _get_consoles()
     # Reset buffers
     console = color_console if use_color else plain_console
@@ -125,15 +124,19 @@ def colorize(message: str, *, color: bool | None = None) -> str:
     buffer.seek(0)
     buffer.truncate(0)
 
+    console.print(markup(message), end="")
+    return buffer.getvalue()  # type: ignore
+
+
+def markup(message: str) -> "Text":
+    """*message* styled by its Rich markup; a bracketed part that is no style is text."""
     from rich.errors import MarkupError
+    from rich.text import Text
 
     try:
-        text = Text.from_markup(_literal_unknown_tags(message))
+        return Text.from_markup(_literal_unknown_tags(message))
     except MarkupError:
-        text = Text(message)
-
-    console.print(text, end="")
-    return buffer.getvalue()  # type: ignore
+        return Text(message)
 
 
 def _literal_unknown_tags(message: str) -> str:

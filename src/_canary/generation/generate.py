@@ -224,6 +224,8 @@ def canary_generate_report(generator: Generator) -> None:
         from rich.console import Console
         from rich.table import Table
 
+        from ..util.rich import markup
+
         n = len(excluded)
         logger.info("[bold]Excluded[/] %d test %s during generation" % (n, pluralize("spec", n)))
         table = Table(show_header=True, header_style="bold", box=rich.box.SIMPLE_HEAD)
@@ -235,7 +237,7 @@ def canary_generate_report(generator: Generator) -> None:
         keys = sorted(reasons, key=lambda x: len(reasons[x]))
         for key in reversed(keys):
             reason = key if key is None else key.lstrip()
-            table.add_row(reason, str(len(reasons[key])))
+            table.add_row(markup(reason or ""), str(len(reasons[key])))
         console = Console(file=sys.stderr)
         console.print(table)
 

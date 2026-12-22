@@ -102,7 +102,7 @@ class CanaryMain:
     """Set up and teardown this canary session"""
 
     def __init__(self, argv: list[str] | None = None) -> None:
-        self.argv: list[str] = list(argv or sys.argv[1:])
+        self.argv: list[str] = list(sys.argv[1:] if argv is None else argv)
         self.context: lifecycle.Context
 
     def __enter__(self) -> "CanaryMain":
@@ -293,7 +293,7 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
         logger.error("Keyboard interrupt.")
         return signal.SIGINT.value
     except SystemExit as e:
-        if e.code == 0:
+        if e.code in (0, None):
             return 0
         if config.safe_get("debug"):
             print_current_config()
@@ -301,6 +301,7 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
             traceback.print_exc()
         if isinstance(e.code, int):
             return e.code
+        logger.error(str(e.code))
         return 1
     except Exception as e:
         if config.safe_get("debug"):
