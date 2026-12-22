@@ -11,7 +11,7 @@ Creating and posting reports
 ``canary cdash post`` uploads it.  Create the report after the session has finished.
 
 :Commands: :ref:`canary cdash create <canary-cdash>`, :ref:`canary cdash post <canary-cdash>`
-:Environment: ``http_proxy``, ``https_proxy``, ``no_proxy``
+:Environment: ``CDASH_URL``, ``CDASH_PROJECT``, ``http_proxy``, ``https_proxy``, ``no_proxy``
 :See also: :doc:`/integrations/cdash/report-contents`, :doc:`/integrations/gitlab/index`
 
 Creating a report
@@ -46,6 +46,39 @@ To reuse the site, build name, and stamp from an existing CDash XML file such as
 ``Build.xml`` or ``Configure.xml`` written by CTest, pass it with ``-f FILE``.  ``-f`` cannot
 be combined with ``--build``, ``--track``, or ``--build-stamp``.
 
+Reporting a CTest suite
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The build directory of a CMake project that calls ``include(CTest)`` already says how to
+report to CDash, so a CTest suite needs no options:
+
+.. code-block:: console
+
+   canary run path/to/build
+   canary cdash create
+   canary cdash post
+
+Canary finds the build directory from the tests in the workspace and reads:
+
+* ``DartConfiguration.tcl``, which CMake writes when it configures the project: the site, the
+  build name, the labels that are subprojects (``CTEST_LABELS_FOR_SUBPROJECTS``), and the
+  server and project of ``CTEST_SUBMIT_URL`` (or of ``CTEST_DROP_SITE`` and
+  ``CTEST_DROP_LOCATION``).
+* ``Testing/TAG``, which CTest writes when a dashboard run starts (``ctest -D
+  ExperimentalStart``, or ``ctest_start`` in a script): the build stamp.  With it, the tests
+  Canary ran join the CDash build that holds CTest's configure and build results.  The site
+  and build name are then the ones in the files CTest wrote for that run, which a dashboard
+  script can set for itself.
+
+A ``Testing/TAG`` is used only if the dashboard run began in the 24 hours before the first
+test started.  Without one, the build stamp is made as described above.
+
+Options come first, then ``CDASH_URL`` and ``CDASH_PROJECT`` (for ``post``), then the build
+directory.  ``--track`` and ``--build-stamp`` replace the stamp of ``Testing/TAG``.  If the
+workspace holds tests from several build directories that disagree, Canary does not choose
+between them: ``create`` warns and uses its own defaults, and ``post`` asks for ``--url`` and
+``--project``.  A ``CTEST_SUBMIT_URL`` that contains a user name or password is not used.
+
 Splitting a report
 ~~~~~~~~~~~~~~~~~~
 
@@ -58,7 +91,8 @@ Posting a report
 ----------------
 
 Post the files, giving the project and the base URL of the CDash server, without the
-project name:
+project name.  ``CDASH_PROJECT`` and ``CDASH_URL`` can give them instead, and
+`Reporting a CTest suite`_ needs neither:
 
 .. code-block:: console
 

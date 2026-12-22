@@ -21,6 +21,9 @@ tests ran in, and post it:
    canary cdash create --build BUILD --site SITE
    canary cdash post --project PROJECT --url https://cdash.example.org
 
+For a CTest suite, Canary reads the build, site, project, and server from the CMake build
+directory, and the options can be left out; see :ref:`usage-cdash`.
+
 :Commands: :ref:`canary cdash <canary-cdash>`
 :Environment: ``CDASH_URL``, ``CDASH_PROJECT``
 :See also: :doc:`/integrations/cmake/index`, :doc:`/integrations/gitlab/index`, :doc:`/reports/index`

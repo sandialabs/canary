@@ -1,9 +1,19 @@
 # Changelog
 
-## 26.12.22: collection and job results on FIPS-enabled Python
+## 26.12.22: collection and job results on FIPS-enabled Python, CTest suites report to CDash without options
 
 Other changes:
 
+- **`canary cdash create` and `canary cdash post` need no options for a CTest suite.**  They
+  read the site, build name, subproject labels, server, and project from the CMake build
+  directory's `DartConfiguration.tcl`.  If CTest started a dashboard run there in the 24
+  hours before the tests (`Testing/TAG`), the report takes that run's build stamp, site,
+  and build name, so Canary's tests join the CDash build with CTest's configure and build
+  results.  Options win.  A CTest suite reported without `--site`, `--build`, or `--track`
+  can therefore appear under a different site, build, or group than before.
+- **`canary cdash post` takes `CDASH_URL` and `CDASH_PROJECT`** when `--url` and `--project`
+  are not given.  With no server or project from anywhere it exits 3, not 2.
+- **`--build-stamp` accepts a track with a dash in it**, such as `20261222-1830-My-Group`.
 - **Spec collection and job journaling work on FIPS-enabled Python builds.**  There, the
   OpenSSL BLAKE2b that Canary used to tell whether a spec or a job's state changed rejects
   `digest_size`, so `canary run` stopped at collection with a `TypeError` and job results
