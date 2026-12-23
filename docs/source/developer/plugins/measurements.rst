@@ -101,12 +101,12 @@ dicts and lists for the workspace in the current directory:
 
    from _canary.app import queries
 
-   for job in queries.session_jobs("latest"):
+   for job in queries.session_jobs("LATEST"):
        if job["measurements"].get("accuracy", 0) > 0.95:
            mark_as_success(job["id"])
 
    queries.job_document("JOB_ID")["measurements"]["loss"]
-   queries.session_document("latest")["measurements"]["campaign"]
+   queries.session_document("LATEST")["measurements"]["campaign"]
 
 The request server serves the same data from ``/canary/query`` with
 ``{"job": ["ID"], "path": "records"}`` (:doc:`/automation/server/endpoints`).

@@ -66,7 +66,7 @@ Every job passed, because the code ran.  The verdicts say more:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}]
-   :script: [{"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 records | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, rs in json.load(sys.stdin).items() for r in rs if r['kind'] == 'note']\"", "cwd": "examples"}, {"args": "canary query -j rod.n=40 'measurements.\"analysis.error\"'", "cwd": "examples"}, {"args": "canary query -s latest 'measurements.\"analysis.order\"'", "cwd": "examples"}]
+   :script: [{"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 records | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, rs in json.load(sys.stdin).items() for r in rs if r['kind'] == 'note']\"", "cwd": "examples"}, {"args": "canary query -j rod.n=40 'measurements.\"analysis.error\"'", "cwd": "examples"}, {"args": "canary query -s LATEST 'measurements.\"analysis.order\"'", "cwd": "examples"}]
 
 The coarsest job misses the requirement, and the observed order is 2, as expected for
 the midpoint rule.  ``canary query -j rod.n=10 records`` lists all of a job's records,

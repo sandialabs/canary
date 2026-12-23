@@ -57,7 +57,7 @@ class RunHookOptions:
     )
     session: str | None = field(
         default=None,
-        description='The session whose runs to replay on (a name, prefix, or "latest"; '
+        description='The session whose runs to replay on (a name, prefix, or "LATEST"; '
         "default: latest, or for *jobs* their latest runs)",
     )
 
@@ -111,7 +111,7 @@ def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str
     return failures
 
 
-def run_sessionfinish_hook(session: str = "latest", workspace: Workspace | None = None) -> int:
+def run_sessionfinish_hook(session: str = "LATEST", workspace: Workspace | None = None) -> int:
     """Run ``canary_session_finish`` on the stored *session*; 1 if the hook raised."""
     workspace = workspace or Workspace.load()
     with workspace.operation("runhook") as op:
@@ -194,7 +194,7 @@ def _result_rows_for_request(
     workspace: Workspace, request: RequestNode | None, *, session: str | None
 ) -> list[dict[str, Any]]:
     if request is None:
-        session_dir = resolve_session_dir(workspace, session or "latest")
+        session_dir = resolve_session_dir(workspace, session or "LATEST")
         return workspace.db.get_results_for_session(session_dir.name)
     if request.kind == "tag":
         ids = sorted(workspace.db.tag_spec_ids(request.value))

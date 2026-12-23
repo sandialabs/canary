@@ -88,7 +88,7 @@ def job_document(
     """Everything recorded about one run of *spec_id*: its record and its lock's sections.
 
     The run is the job's latest, or its run in *session* (a name, a unique prefix, or
-    ``latest``).  To the :data:`JobRecord` it adds
+    ``LATEST``).  To the :data:`JobRecord` it adds
     :data:`JOB_LOCK_SECTIONS` from the run's ``testcase.lock``, without ``__type__``
     wrappers, and with *env* the run's environment (``env.json``) as ``env``.  ``records``
     come from the database until the run ends: the lock is rendered at setup and again at
@@ -122,7 +122,7 @@ def job_document(
 
 
 def session_document(session: str, start: Path | str | None = None) -> dict[str, Any]:
-    """Everything recorded about *session* (a name, a unique prefix, or ``latest``): its
+    """Everything recorded about *session* (a name, a unique prefix, or ``LATEST``): its
     outcome counts, its lock and its jobs' records.
 
     ``session_id``, ``result_count`` and ``outcome_counts``, then the ``session.lock``'s
@@ -232,7 +232,7 @@ def session_jobs(session: str, start: Path | str | None = None) -> list[JobRecor
     """Every result recorded in *session*, ordered by name.
 
     Args:
-        session: The session's name, a unique prefix of it, or ``latest``
+        session: The session's name, a unique prefix of it, or ``LATEST``
         start: Optional workspace root or start path for workspace search
     """
     ws = Workspace.load(start) if start else Workspace.load()
@@ -333,7 +333,7 @@ def workspace_summary() -> WorkspaceSummary:
 
 def failure_groups(
     *,
-    session: str = "latest",
+    session: str = "LATEST",
     where: str | None = None,
     group_by: str = "signature",
     frame_filter: str | None = None,

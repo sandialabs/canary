@@ -55,7 +55,7 @@ class RemoveWorkspace(CanarySubcommand):
             "--session",
             dest="rm_session",
             metavar="SESSION",
-            help='Remove SESSION (a name, a unique prefix, or "latest") instead: its runs stay '
+            help='Remove SESSION (a name, a unique prefix, or "LATEST") instead: its runs stay '
             "recorded but stop counting as their jobs' latest results",
         )
         how = parser.add_mutually_exclusive_group()
@@ -107,12 +107,13 @@ class RemoveWorkspace(CanarySubcommand):
 def rm_session(session: str, *, hard: bool, undo: bool, force: bool = False) -> int:
     """Remove *session* from view (with *undo*, restore it; with *hard*, delete it, and with
     *force* even if later runs used it)."""
+    from ..app.query_helpers import LATEST
     from ..app.scope import resolve_session
     from ..workspace.workspace import SessionInUse
     from ..workspace.workspace import Workspace
 
-    if undo and session == "latest":
-        # latest skips removed sessions, so it would name another one
+    if undo and session in LATEST:
+        # it skips removed sessions, so it would name another one
         logger.error(
             "canary rm --undo: name the session to restore; canary info lists the removed ones"
         )

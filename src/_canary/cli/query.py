@@ -56,7 +56,7 @@ class Query(CanarySubcommand):
         "[pad]canary query -j abc1234 measurements --list\n\n"
         "[pad]canary query -j abc1234 env.CUDA_VISIBLE_DEVICES\n\n"
         "[pad]canary query -j abc1234 -s 2026-11-11T16-21-16 measurements\n\n"
-        "[pad]canary query -s latest summary.outcomes\n\n"
+        "[pad]canary query -s LATEST summary.outcomes\n\n"
         "[pad]canary status --json | jq -r '.[].id' | canary query -j - status.reason"
     )
 
@@ -69,7 +69,7 @@ class Query(CanarySubcommand):
             job_help="Print JOB's record (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs "
             "from stdin, one per line",
             session_help="With -j, the jobs' records from SESSION's run; alone, SESSION's record "
-            '(a name, a unique prefix, or "latest")',
+            '(a name, a unique prefix, or "LATEST")',
             positional=False,
         )
         parser.add_argument(

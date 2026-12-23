@@ -197,13 +197,13 @@ A job's measurements and records are under ``measurements`` and ``records``:
 
 ``-s SESSION`` shows the job's run in that session; ``canary info -j JOB_ID`` lists the
 runs.  A session has measurements
-too; ``canary query -s latest measurements`` shows them.  Quote a name that contains
+too; ``canary query -s LATEST measurements`` shows them.  Quote a name that contains
 dots:
 
 .. code-block:: console
 
    $ canary query -j JOB_ID 'measurements."solver.iterations"'
-   $ canary status --json --outcome all -s latest | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
+   $ canary status --json --outcome all -s LATEST | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
 
 To compare across jobs, read the ``measurements`` of ``canary status --json`` rows; each row
 is a job's latest result.  ``-s SESSION`` limits it to one session:

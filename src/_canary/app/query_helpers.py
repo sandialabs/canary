@@ -24,9 +24,13 @@ if TYPE_CHECKING:
     pass
 
 
+#: Names of the session that finished last.  ``latest`` works too, undocumented.
+LATEST = ("LATEST", "latest")
+
+
 def resolve_session_dir(workspace: Workspace, session: str) -> Path:
-    """Resolve a session name, prefix, or ``latest`` to its directory path."""
-    if session == "latest":
+    """Resolve a session name, prefix, or ``LATEST`` to its directory path."""
+    if session in LATEST:
         latest = workspace.latest_session()
         if latest is None:
             raise FileNotFoundError(f"no finished session in {workspace.sessions_dir}")
@@ -78,7 +82,7 @@ def resolve_job_id(workspace: Workspace, arg: str) -> str:
 
 def job_row(workspace: Workspace, jobid: str, session: str | None = None) -> dict[str, Any]:
     """The result row of *jobid*'s latest run or, with *session* (a name, prefix, or
-    ``latest``), of that session's run; raises if there is none."""
+    ``LATEST``), of that session's run; raises if there is none."""
     job_id = resolve_job_id(workspace, jobid)
     if session is None:
         row = workspace.db.get_results([job_id]).get(job_id)
@@ -131,7 +135,7 @@ def missing_inputs(
 def job_lockfile(workspace: Workspace, jobid: str, session: str | None = None) -> Path:
     """Resolve *jobid* to its ``testcase.lock`` path, raising if not found.
 
-    With *session* (a name, prefix, or ``latest``), return the lock file written
+    With *session* (a name, prefix, or ``LATEST``), return the lock file written
     by that session's run of the job rather than the job's latest run.
     """
     row = job_row(workspace, jobid, session)

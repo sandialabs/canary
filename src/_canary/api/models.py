@@ -45,7 +45,7 @@ class ScopeRequest(BaseModel):
         default=None,
         min_length=1,
         description="With job, the jobs' runs in this session; alone, this session "
-        "(a name, a unique prefix, or 'latest')",
+        "(a name, a unique prefix, or 'LATEST')",
     )
 
 

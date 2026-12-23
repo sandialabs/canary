@@ -6,7 +6,7 @@
 The CLI's ``-j/--job`` and ``-s/--session`` (:mod:`_canary.cli.scope`) are the body's
 ``job`` (a list) and ``session``.  An item of ``job`` is an ID prefix, a name, or a glob
 pattern (``rod.*``); with ``session``, the request is about the jobs' runs in that session
-(a name, a unique prefix, or ``latest``), and without ``job`` about the session.
+(a name, a unique prefix, or ``LATEST``), and without ``job`` about the session.
 """
 
 from typing import Any
@@ -28,7 +28,7 @@ def refusal(exc: Exception) -> RequestError:
 
 
 def session_name(session: str, ctx: Context) -> str:
-    """The full name of *session* (a name, a unique prefix, or ``latest``); ``404`` if it
+    """The full name of *session* (a name, a unique prefix, or ``LATEST``); ``404`` if it
     names none, ``400`` if it names several."""
     try:
         return resolve_session_dir(ctx.workspace, session).name

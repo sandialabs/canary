@@ -55,7 +55,7 @@ session.lock
 The ``session.lock`` file is the session's record.  It is written when the session is
 prepared, so it fixes what was asked for before any job runs, and rewritten as the
 session starts and ends.  Like ``testcase.lock`` for a job, it can be read on its own
-(``canary query -s latest``):
+(``canary query -s LATEST``):
 
 .. code-block:: json
 
@@ -116,10 +116,10 @@ sets only the batch's pool (see :ref:`the HPC execution model <hpc-config-layer>
 The latest session
 ------------------
 
-``latest`` (as in ``canary query -s latest``) names the session that finished
+``LATEST`` (as in ``canary query -s LATEST``) names the session that finished
 most recently, read from the ``finished_on`` time in each ``session.lock``.  Nothing
 else is stored.  Sessions still running, and removed ones, are skipped, so runs started from several
-terminals at once each leave their finished results reachable as ``latest`` in turn.
+terminals at once each leave their finished results reachable as ``LATEST`` in turn.
 Commands such as ``canary status`` and ``canary log`` use it when no session is
 requested.
 
@@ -138,7 +138,7 @@ by removing its session:
    [info] Removed session 2026-12-20T05-36-34.025297 (canary rm -s 2026-12-20T05-36-34.025297 --undo restores it)
 
 None of a removed session's runs is its job's latest result any more: ``canary status``,
-``canary run --only`` and ``latest`` see each job's run before it, or none, in which case
+``canary run --only`` and ``LATEST`` see each job's run before it, or none, in which case
 the job has not run.  The session stays recorded, in ``canary log`` and ``canary info``
 (marked *removed*), and its directory stays, so a later job that used its files still finds
 them.  The removal is a record in the journal, so it survives ``canary reindex``, and

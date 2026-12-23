@@ -50,7 +50,7 @@ examples:
   canary log                       the operation history (--tail N: the last N)
   canary log -j ID                 the job's output (-e: its stderr)
   canary log -j ID --tail 50       the last 50 lines of it
-  canary log -s latest             what canary logged for the latest session
+  canary log -s LATEST             what canary logged for the latest session
   canary log -j ID | grep REGEX    search the output; with several -j, lines start JOB:
 
 Piped, the output is the file's bytes: no header, no pager.  A job's runs: canary info -j ID.
@@ -66,7 +66,7 @@ Piped, the output is the file's bytes: no header, no pager.  A job's runs: canar
             job_help="Show JOB's output (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs from "
             "stdin, one per line",
             session_help="With -j, show the jobs' output from SESSION's run; alone, show what "
-            'canary logged for SESSION (a name, a unique prefix, or "latest")',
+            'canary logged for SESSION (a name, a unique prefix, or "LATEST")',
         )
         parser.add_argument(
             "-e",

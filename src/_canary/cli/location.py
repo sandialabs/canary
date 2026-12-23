@@ -35,7 +35,7 @@ examples:
   canary location -j ID --input     its job file, where it is now
   canary location -j ID --source    the directory holding its job file
   canary location -j ID -s S        its working directory in session S's run
-  canary location -s latest         the latest session's directory
+  canary location -s LATEST         the latest session's directory
 """
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -47,7 +47,7 @@ examples:
             job_help="Locate JOB's files (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs from "
             "stdin, one per line",
             session_help="With -j, locate the jobs' files in SESSION's run; alone, print the "
-            'directory of SESSION (a name, a unique prefix, or "latest")',
+            'directory of SESSION (a name, a unique prefix, or "LATEST")',
         )
         group = parser.add_mutually_exclusive_group()
         for flag, what in (

@@ -137,7 +137,7 @@ class Status(CanarySubcommand):
             job_help="Show the status of JOB (an ID prefix, a name, or a glob pattern); "
             "repeatable; - reads IDs from stdin, one per line",
             session_help="Show the status of the jobs in SESSION instead of each job's latest "
-            '(a name, a unique prefix, or "latest"); with -j, of their runs there',
+            '(a name, a unique prefix, or "LATEST"); with -j, of their runs there',
         )
 
     def execute(self, args: "argparse.Namespace") -> int:

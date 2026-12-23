@@ -17,7 +17,7 @@ from .query_helpers import resolve_session_dir
 @dataclass(frozen=True)
 class JobScope:
     """The jobs named by ID (a unique prefix) or name, in the order given: their latest
-    runs or, with *session* (a name, unique prefix, or ``latest``), their runs in it."""
+    runs or, with *session* (a name, unique prefix, or ``LATEST``), their runs in it."""
 
     jobs: tuple[str, ...]
     session: str | None = None
@@ -25,7 +25,7 @@ class JobScope:
 
 @dataclass(frozen=True)
 class SessionScope:
-    """A session, by name, unique prefix, or ``latest``."""
+    """A session, by name, unique prefix, or ``LATEST``."""
 
     session: str
 
@@ -34,11 +34,11 @@ Scope = JobScope | SessionScope | None
 
 
 def resolve_session(workspace: Workspace, session: str) -> str:
-    """The full name of *session* (a name, unique prefix, or ``latest``) in *workspace*.
+    """The full name of *session* (a name, unique prefix, or ``LATEST``) in *workspace*.
 
     Raises:
         ValueError: If no session, or more than one, matches.
-        FileNotFoundError: For ``latest`` when no session has finished.
+        FileNotFoundError: For ``LATEST`` when no session has finished.
     """
     return resolve_session_dir(workspace, session).name
 

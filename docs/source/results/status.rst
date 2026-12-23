@@ -51,14 +51,14 @@ Show some jobs, or one session
 
 Name jobs with ``-j`` (an ID prefix or a name, or a glob pattern such as ``'rod.*'``;
 repeatable) to show their latest results, whatever their outcome, and a session with
-``-s`` (its name, a unique prefix, or ``latest``) to list that session's results instead
+``-s`` (its name, a unique prefix, or ``LATEST``) to list that session's results instead
 of each job's latest.  Together, ``-j JOB -s SESSION`` is the job's result in that
 session.  Every run of a job is ``canary info -j JOB``:
 
 .. code-block:: console
 
    canary status -j first
-   canary status -s latest
+   canary status -s LATEST
    canary info -j first
 
 Group failures by cause

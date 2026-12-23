@@ -131,7 +131,7 @@ def status_records(
     Raises:
         ValueError: If a job or session matches none, or several.
         LookupError: If a job has no result (in *session*).
-        FileNotFoundError: For ``latest`` when no session has finished.
+        FileNotFoundError: For ``LATEST`` when no session has finished.
     """
     db = workspace.db
     if jobs:

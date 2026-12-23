@@ -16,7 +16,7 @@ There is one route for each command, and its fields are the command's long optio
 
 * each item of ``job`` is an ID prefix, a name, or a glob pattern (``"rod.*"``).  A name or
   prefix that names more than one job is ``400``; one that names none is ``404``.
-* ``session`` is a name, a unique prefix, or ``"latest"``.  With ``job``, the request is
+* ``session`` is a name, a unique prefix, or ``"LATEST"``.  With ``job``, the request is
   about the jobs' runs in that session; without, about the session.
 * a route that answers for each job (``/canary/info``, ``/canary/log``,
   ``/canary/location``, ``/canary/query``) answers with the one job's value, or, when

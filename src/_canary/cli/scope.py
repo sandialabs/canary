@@ -28,7 +28,7 @@ def add_scope_arguments(
     job_help: str = "Act on JOB (an ID prefix, a name, or a glob pattern); repeatable; "
     "- reads IDs from stdin, one per line",
     session_help: str = "With -j, the jobs' runs in SESSION; alone, act on SESSION (a name, "
-    'a unique prefix, or "latest")',
+    'a unique prefix, or "LATEST")',
     positional: bool = True,
 ) -> None:
     """Add ``-j/--job JOB`` (repeatable) and ``-s/--session SESSION``.

@@ -99,7 +99,7 @@ class SessionLog:
 
 
 def session_log(session: str, workspace: Workspace | None = None) -> SessionLog:
-    """The log of *session* (a name, unique prefix, or ``latest``): see the module docs.
+    """The log of *session* (a name, unique prefix, or ``LATEST``): see the module docs.
 
     Raises:
         ValueError: If no session matches, or its log file does not exist.
