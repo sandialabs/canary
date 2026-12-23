@@ -60,6 +60,10 @@ if TYPE_CHECKING:
 logger = logging.get_logger(__name__)
 
 
+class BaselineError(Exception):
+    """A job's baseline was not updated: its baseline script failed."""
+
+
 class JobPhase(str, Enum):
     PENDING = "PENDING"
     STAGING = "STAGING"
@@ -1093,10 +1097,12 @@ class Job(BaseJob):
         """Apply this case's declared baseline actions.
 
         The default :func:`canary_runtest_rebaseline` implementation calls this,
-        mirroring how the default ``canary_runtest`` calls :meth:`run`.
+        mirroring how the default ``canary_runtest`` calls :meth:`run`.  Raises
+        :class:`BaselineError`, once every action has run, if a baseline script failed.
         """
         if not self.spec.baseline:
             return
+        errors: list[str] = []
         with self.workspace.enter():
             for b in self.spec.baseline:
                 if isinstance(b, BaselineScriptAction):
@@ -1108,9 +1114,8 @@ class Job(BaseJob):
                     exe = Executable(b.script[0])
                     result = exe(*b.script[1:], env=env, fail_on_error=False)
                     if result.returncode != 0:
-                        logger.error(
-                            f"{self.display_name()}: baseline script exited with code "
-                            f"{result.returncode}: {result.cmd}"
+                        errors.append(
+                            f"baseline script exited with code {result.returncode}: {result.cmd}"
                         )
                 else:
                     src = self.workspace.dir / b.src
@@ -1118,6 +1123,8 @@ class Job(BaseJob):
                     if src.exists():
                         logger.debug(f"    Replacing {dst} with {src}\n")
                         copyfile(src, dst)
+        if errors:
+            raise BaselineError("; ".join(errors))
 
     def update_status_from_exit_code(self, *, code: int | str) -> None:
         from .status import Outcome

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from .. import config
+from ..core.job import BaselineError
 from ..core.rules import KeywordRule
 from ..util import logging
 from ..workspace import inuse
@@ -57,8 +58,13 @@ def rebaseline(options: RebaselineOptions, workspace: Workspace | None = None) -
     without partial updates.  A job selected by more than one target is rebaselined
     once; no targets select nothing.
 
+    A job whose baseline script fails does not stop the others.
+
     Returns:
         The number of jobs rebaselined.
+
+    Raises:
+        BaselineError: After every job was tried, if the baseline script of any failed.
     """
     if not options.targets:
         logger.warning("No jobs selected for rebaseline")
@@ -73,11 +79,20 @@ def rebaseline(options: RebaselineOptions, workspace: Workspace | None = None) -
 
     with workspace.operation("rebaseline") as op, inuse.using(workspace.root):
         op["jobs"] = len(jobs)
+        failed: list[str] = []
         for job in jobs:
             logger.info(f"[bold]Rebaselining[/] {job.display_name(style='rich', resolve=True)}")
-            config.pluginmanager.hook.canary_runtest_rebaseline(case=job)
+            try:
+                config.pluginmanager.hook.canary_runtest_rebaseline(case=job)
+            except BaselineError as exc:
+                logger.error(f"{job.display_name()}: {exc}")
+                failed.append(job.display_name())
+        logger.info(f"[bold]Rebaselined[/] {len(jobs) - len(failed)} job(s)")
+        if failed:
+            raise BaselineError(
+                f"{len(failed)} of {len(jobs)} job(s) not rebaselined: {', '.join(failed)}"
+            )
 
-    logger.info(f"[bold]Rebaselined[/] {len(jobs)} job(s)")
     return len(jobs)
 
 

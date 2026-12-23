@@ -223,18 +223,6 @@ class Timekeeper:
         for var in vars(self):
             setattr(self, var, -1.0)
 
-    def update(self, **kwargs: float) -> None:
-        """Update named timestamp fields from keyword arguments.
-
-        Accepts ``submitted``, ``staged``, ``started``, ``stopped``, and
-        ``finished`` (plus legacy aliases ``launched`` for ``submitted``).
-
-        Args:
-            **kwargs: Mapping of field name → Unix timestamp float.
-        """
-        for key, val in kwargs.items():
-            setattr(self, key, float(val))
-
     def sync(self, other: "Timekeeper") -> None:
         """Copy all timestamp values from *other* into this instance.
 

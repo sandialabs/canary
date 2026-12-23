@@ -109,7 +109,9 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
 ``/canary/rebaseline``
    Accept the latest results of ``targets`` (job ids or names, or results directories;
    default ``["."]``, the request's cwd), filtered by ``keywords`` (a list), as the new
-   baselines, as ``canary rebaseline`` does: ``{"rebaselined": N}``.
+   baselines, as ``canary rebaseline`` does: ``{"rebaselined": N}``.  If a baseline script fails, the
+   others still run, and the request fails (``500``), its ``error`` naming the jobs not
+   rebaselined.
 
 ``/canary/annotate``
    Add records and measurements to the finished run of each of ``job`` (a list), its

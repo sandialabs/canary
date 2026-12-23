@@ -100,8 +100,10 @@ def test_an_index_that_lost_rows_differs_from_the_journal(ran):
 
 def test_a_rerun_in_place_seals_the_session_again(ran):
     root, session = ran
-    assert canary(root / "TestResults", "run", ".").returncode != 0  # the job fails again
-    assert [p.name for p in (root / ".canary" / "sessions").iterdir()] == [session]
+    rerun = canary(root / "TestResults", "run", ".")
+    assert "1 total: 1 failed" in rerun.stdout + rerun.stderr  # it ran, and fails again
+    dirs = [p.parent.name for p in (root / ".canary" / "sessions").glob("*/job")]
+    assert dirs == [session]  # where it ran before, not in the rerun's session
     assert verify(root)["problems"] == []
 
 

@@ -49,7 +49,12 @@ class Rebaseline(CanarySubcommand):
 
     def execute(self, args: argparse.Namespace) -> int:
         from .. import app
+        from ..core.job import BaselineError
+        from ..stop import StopExecution
         from .options import from_namespace
 
-        app.rebaseline(from_namespace(app.RebaselineOptions, args))
+        try:
+            app.rebaseline(from_namespace(app.RebaselineOptions, args))
+        except BaselineError as exc:
+            raise StopExecution(str(exc), 1) from None
         return 0
