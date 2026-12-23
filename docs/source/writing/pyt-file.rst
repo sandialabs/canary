@@ -167,9 +167,8 @@ Describing the job
 ------------------
 
 :func:`~canary_pyt.directives.keywords` labels the job for selection with
-``canary run -k``.  A job also carries implicit keywords: its name, the file's base
-name, the names of its parameters, and its result (``pass``, ``fail``, ``diff``,
-``timeout``, ``ready``).  :func:`~canary_pyt.directives.owners` records who to ask
+``canary run -k``.  A job's name and its family (the test name) are keywords
+too.  :func:`~canary_pyt.directives.owners` records who to ask
 about the job and is selectable with ``--owner``.  :func:`~canary_pyt.directives.description`
 stores a sentence for reports, and :func:`~canary_pyt.directives.set_attribute` stores
 arbitrary name and value pairs, which the job reads back from

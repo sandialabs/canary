@@ -791,26 +791,7 @@ def keywords(*args: str, when: WhenType | None = None) -> None:
     Implicit keywords
     -----------------
 
-    The following implicit keywords are defined:
-
-    * The test name
-    * The test file basename (regardless of testname settings)
-    * The names of parameters, e.g.
-
-      .. code-block::
-
-         import canary_pyt
-         canary_pyt.directives.parameterize("meshsize", (0.1, 0.01, 0.001))
-
-      would have "meshsize" as a keyword.
-    * The results of running the test are added as keywords. The result strings are
-       * ``ready``: the test is ready to be run
-       * ``pass`` : the test ran and completed successfully
-       * ``diff`` : the test ran and completed with a numerical difference
-       * ``fail`` : the test ran but crashed for some reason (exited with a
-         non-zero exit status)
-       * ``timeout`` : the test ran out of time and was killed.  A test that
-         times out is also considered to have failed.
+    The job's name and its family (the test name) are keywords too.
 
     Examples
     --------
