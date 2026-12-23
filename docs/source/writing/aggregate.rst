@@ -129,13 +129,10 @@ Running only the aggregate job
 ------------------------------
 
 After the jobs have run, the aggregate job can be run again without repeating the
-parameterized jobs, which may be expensive.  Name the aggregate job's results
-directory in the workspace view:
+parameterized jobs, which may be expensive.  Give its name:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./aggregate/parameter_study.pyt", "cwd": "examples"}]
-   :script: [{"args": "canary run ./TestResults/parameter_study", "cwd": "examples"}]
+   :script: [{"args": "canary run parameter_study", "cwd": "examples"}]
 
 Or give its ID, which ``canary status`` and ``canary query`` list: ``canary run JOB_ID``.
-Running ``canary run .`` from inside the job's directory works too, but prints a
-warning that points to these two forms.

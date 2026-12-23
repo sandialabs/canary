@@ -144,6 +144,8 @@ def preview(options: RunOptions) -> Preview:
     with workspace.db.dry_run(), paused_gc():
         # --tag would save a selection, and say so; a dry run saves nothing.
         specs = _resolve_specs(workspace, request, dataclasses.replace(options, tag=None))
+        if kind == "viewpaths":
+            warn_in_place(workspace, request)
         jobs = Engine(workspace).preview(specs, only=only, inplace=kind == "viewpaths")
     latest = workspace.db.get_results([job.id for job in jobs])
     chosen = [
@@ -166,6 +168,21 @@ def print_preview(found: Preview) -> None:
         print(f"{short_id(job['id'])}  {job['name']}  {job['last'] or '-'}")
     n, m = len(found.jobs), sum(found.excluded.values())
     logger.info(f"[bold]Would run[/] {n} {pluralize('job', n)}; {m} excluded")
+
+
+def warn_in_place(workspace: Workspace, request: RequestNode | None) -> None:
+    """Warn that a run of view paths runs over the jobs' earlier results, and name the run
+    of the same jobs that does not."""
+    assert request is not None
+    ids = sorted(workspace.db.select_from_view(list(request.value)))
+    if not ids:
+        return
+    named = " ".join(short_id(id) for id in ids[:5]) + (" ..." if len(ids) > 5 else "")
+    logger.warning(
+        "Running in place, from the results view, is discouraged and its behavior is undefined: "
+        "jobs run on top of the files of their last run, whose results are lost.  "
+        f"To run them in a new session, use: canary run {named}"
+    )
 
 
 def resolve_only(requested: str | None, kind: str | None) -> str:
@@ -295,6 +312,8 @@ def run(options: RunOptions, *, command: str = "run") -> int:
     with workspace.operation(command, journaled) as op:
         with paused_gc():
             specs = _resolve_specs(workspace, request, options)
+        if inplace:
+            warn_in_place(workspace, request)
         session = Engine(workspace).run(
             specs, inplace=inplace, only=only, view_t=options.view, request=run_request
         )

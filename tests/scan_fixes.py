@@ -586,3 +586,17 @@ def test_vvt_include_filters_combine(tmp_path, outer, inner, when, expected):
     (tmp_path / "t.vvt").write_text(f"#VVT: include ({outer}) : inc\n")
     (directive,) = p_VVT(tmp_path / "t.vvt")
     assert bool(When.factory(directive.when).evaluate(**when).value) is expected
+
+
+def test_a_run_in_place_warns_and_names_the_run_that_is_not(tmp_path):
+    (tmp_path / "a.pyt").write_text("import canary\n")
+    assert "in place" not in run_canary(tmp_path, "run", ".").stderr
+    for args in (["TestResults/a"], ["--dry-run", "TestResults"]):
+        warning = run_canary(tmp_path, "run", *args).stderr
+        assert "is discouraged and its behavior is undefined" in warning, args
+    sessions = tmp_path / ".canary" / "sessions"
+    assert len(list(sessions.glob("*/a"))) == 1
+    (command,) = re.findall(r"use: canary (run \w+)", " ".join(warning.split()))
+    cp = run_canary(tmp_path, *command.split())
+    assert "in place" not in cp.stderr
+    assert len(list(sessions.glob("*/a"))) == 2

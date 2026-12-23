@@ -186,14 +186,15 @@ and start a new one:
 paths, or a selection tag, which refer to jobs in the workspace it would delete.
 
 Run from view paths
-~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~
 
-A path inside the ``TestResults/`` view can be passed directly to ``canary run``
-to re-execute only the jobs whose results live at that location:
+``canary run`` accepts a path inside the ``TestResults/`` view, but that runs the jobs
+*in place*, over the results of their last run.  Do not rely on it: see
+:ref:`rerun-in-place`.  To rerun a job, give its name or ID instead:
 
 .. code-block:: console
 
-   canary run ./TestResults/path/to/subdirectory/
+   canary run JOB_ID
 
 Run several sessions at once
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

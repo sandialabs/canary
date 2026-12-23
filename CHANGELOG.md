@@ -54,6 +54,9 @@ CTest:
 
 Running jobs:
 
+- **`canary run` warns when it runs jobs in place**, which a path in `TestResults/` asks for.
+  They run over the files and results of their last run, and the behavior is undefined.  The
+  warning gives the command that runs the same jobs in a new session.
 - **A session whose canary was killed is closed where its first process reaps no orphans**, as
   in a container started without `--init`.  Exited processes left there counted as running.
 - **A `%` in a job's environment is kept.**  `date +%s` became `date +{'cpu_ids': ...}`.  Only

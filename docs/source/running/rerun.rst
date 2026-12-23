@@ -75,18 +75,29 @@ or only the jobs that diffed:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
    :script: [{"args": "canary run -k diff", "returns": 2, "cwd": "examples"}]
 
-Rerun jobs from the view
+.. _rerun-in-place:
+
+Avoid rerunning in place
 ------------------------
-
-Pass a directory inside the workspace view to rerun the jobs whose results are listed
-there and below it:
-
-.. code-block:: console
-
-   canary run ./TestResults/pass
 
 .. warning::
 
-   A rerun from the view runs the jobs in place and replaces that session's
-   measurements, records, and annotations for those jobs.  Use it to fix a test before
-   you commit it.  Run a new session to keep the history of each run.
+   Do not pass ``canary run`` a path inside the ``TestResults/`` view, or run ``canary run .``
+   from there.  It reruns the jobs in place, in the directories of their last run, and its
+   behavior is undefined:
+
+   - Files left by the last run can change the outcome of the new one.
+   - The last run's status, measurements, records, and annotations are replaced.
+   - Jobs that used the last run's results still refer to it.
+
+   Canary prints a warning and goes on.
+
+Running in place is there for developers used to frameworks, such as vvtest, in which a
+failing test is fixed where it ran.  In Canary, name the jobs instead:
+
+.. code-block:: console
+
+   canary run JOB_ID
+
+Each job then runs in a new directory in a new session, and the earlier run is kept.  A
+job's name works too, and ``canary status`` lists both.
