@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 
 import canary
-from _canary.util.json_helper import finite
 
 logger = canary.get_logger(__name__)
 
@@ -35,11 +34,11 @@ class JsonReporter:
 
         data: dict[str, object] = {}
         for job in request.jobs:
-            data[job.id] = canary.serialize(job)
+            data[job.id] = canary.serialize(job, strict=True)
 
         try:
             with open(tmp, "w") as fh:
-                json.dump(finite(data), fh, indent=2)
+                json.dump(data, fh, indent=2)
                 fh.write("\n")
             os.replace(tmp, output)
         except Exception:

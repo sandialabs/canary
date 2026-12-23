@@ -714,9 +714,9 @@ def combine_when_exprs(when1: dict[str, str], when2: dict[str, str]) -> dict[str
                 when_expr[key] = exprs[0]
             else:
                 # Each may hold an ``or``, and make_when_expr quotes one with spaces.
-                both = " and ".join(f"({string.strip_quotes(expr)})" for expr in exprs)
-                when_expr[key] = repr(both)
-        return when_expr
+                exprs = [string.strip_quotes(expr) for expr in exprs]
+                when_expr[key] = " and ".join(f"({e})" if " " in e else e for e in exprs)
+    return when_expr
 
 
 def make_when_expr(options: dict) -> dict[str, str]:

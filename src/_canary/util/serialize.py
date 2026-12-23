@@ -12,15 +12,18 @@ but without emitting the type envelope.
 from pathlib import Path
 from typing import Any
 
+from .json_helper import finite
 
-def serialize(obj: Any) -> Any:
+
+def serialize(obj: Any, *, strict: bool = False) -> Any:
     """
     Recursively expand an object into JSON-serializable primitives, by applying
     __serialize__() to objects that define it.
 
     Similar in spirit to dataclasses.asdict(), but uses the library's serialization
     protocol and preserves the "__type__" tag so the result can be round-tripped with
-    object_hook/__deserialize__.
+    object_hook/__deserialize__.  With *strict*, NaN and infinities, which JSON cannot
+    represent, are None.
 
     Returns
     -------
@@ -30,6 +33,8 @@ def serialize(obj: Any) -> Any:
           - list[Any]
           - str/int/float/bool/None
     """
+    if strict:
+        return finite(serialize(obj))
     if obj is None or isinstance(obj, (str, int, float, bool)):
         return obj
     if isinstance(obj, Path):
