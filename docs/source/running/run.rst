@@ -189,7 +189,7 @@ Run from view paths
 ~~~~~~~~~~~~~~~~~~~
 
 ``canary run`` accepts a path inside the ``TestResults/`` view, but that runs the jobs
-*in place*, over the results of their last run.  Do not rely on it: see
+*in place*, which deletes the results of their last run.  Avoid it: see
 :ref:`rerun-in-place`.  To rerun a job, give its name or ID instead:
 
 .. code-block:: console

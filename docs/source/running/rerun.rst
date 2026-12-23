@@ -83,12 +83,12 @@ Avoid rerunning in place
 .. warning::
 
    Do not pass ``canary run`` a path inside the ``TestResults/`` view, or run ``canary run .``
-   from there.  It reruns the jobs in place, in the directories of their last run, and its
-   behavior is undefined:
+   from there.  It reruns the jobs in place, in the session of their last run:
 
-   - Files left by the last run can change the outcome of the new one.
+   - Each job's directory is deleted and made again.  Everything in it is lost, including
+     restart files, so this cannot continue a simulation.
    - The last run's status, measurements, records, and annotations are replaced.
-   - Jobs that used the last run's results still refer to it.
+   - Jobs that used the last run's results still refer to them, though they are gone.
 
    Canary prints a warning and goes on.
 

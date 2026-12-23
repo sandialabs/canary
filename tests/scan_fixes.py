@@ -593,7 +593,7 @@ def test_a_run_in_place_warns_and_names_the_run_that_is_not(tmp_path):
     assert "in place" not in run_canary(tmp_path, "run", ".").stderr
     for args in (["TestResults/a"], ["--dry-run", "TestResults"]):
         warning = run_canary(tmp_path, "run", *args).stderr
-        assert "is discouraged and its behavior is undefined" in warning, args
+        assert "Running in place, from the results view, is discouraged" in warning, args
     sessions = tmp_path / ".canary" / "sessions"
     assert len(list(sessions.glob("*/a"))) == 1
     (command,) = re.findall(r"use: canary (run \w+)", " ".join(warning.split()))

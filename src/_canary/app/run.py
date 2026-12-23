@@ -171,16 +171,16 @@ def print_preview(found: Preview) -> None:
 
 
 def warn_in_place(workspace: Workspace, request: RequestNode | None) -> None:
-    """Warn that a run of view paths runs over the jobs' earlier results, and name the run
-    of the same jobs that does not."""
+    """Warn that a run of view paths deletes the jobs' earlier results, and name the run of
+    the same jobs that keeps them."""
     assert request is not None
     ids = sorted(workspace.db.select_from_view(list(request.value)))
     if not ids:
         return
     named = " ".join(short_id(id) for id in ids[:5]) + (" ..." if len(ids) > 5 else "")
     logger.warning(
-        "Running in place, from the results view, is discouraged and its behavior is undefined: "
-        "jobs run on top of the files of their last run, whose results are lost.  "
+        "Running in place, from the results view, is discouraged: "
+        "it deletes each job's directory, restart files included, and replaces its last results.  "
         f"To run them in a new session, use: canary run {named}"
     )
 
