@@ -137,7 +137,10 @@ class WorkspaceDatabase:
         return self
 
     def connect(self) -> None:
-        """Open the SQLite connection and create the schema.
+        """Open the SQLite connection and create the schema, or bring it up to date.
+
+        A database an earlier canary made is rebuilt from the journal, which holds all that
+        the database does (:meth:`JournalIndex.upgrade`).
 
         The schema is created once, in one ``BEGIN IMMEDIATE`` transaction that records
         ``SCHEMA_VERSION`` in ``PRAGMA user_version``; a database at that version skips it.
@@ -174,13 +177,22 @@ class WorkspaceDatabase:
             # reader wait on a running session.
             self._ready = True
             return
-        with self.transaction(immediate=True):
-            from .journal_index import ensure_schema
+        from .journal_index import JournalIndex
+        from .journal_index import ensure_schema
 
-            ensure_schema(conn)
+        def add_views(conn: sqlite3.Connection) -> None:
             conn.execute(RESULTS_VIEW_DDL)
             conn.execute(RECORDS_VIEW_DDL)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+        if version:
+            logger.info("[bold]Updating[/] the workspace's database from an earlier canary")
+            index = JournalIndex(self.path, self.journal_dir, conn=conn)
+            index.upgrade(conn, SCHEMA_VERSION, add_views)
+        else:
+            with self.transaction(immediate=True):
+                ensure_schema(conn)
+                add_views(conn)
         self._ready = True
         return
 
@@ -1513,9 +1525,8 @@ class NotASelection(Exception):
 
 
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
-#: setup on open.  No database is migrated: a change to a table, index, view or trigger
-#: bumps this and the major version of ``util.layout``, whose check refuses the older
-#: workspace.
+#: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
+#: an earlier version is rebuilt from the journal when it is next opened.
 SCHEMA_VERSION = 5
 
 #: The columns of the ``results`` view.

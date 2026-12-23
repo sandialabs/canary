@@ -61,7 +61,8 @@ Timeouts
 A test's timeout is, in order of preference, its ``TIMEOUT`` property, the
 ``CTEST_TEST_TIMEOUT`` environment variable, and
 the ``timeout:ctest`` configuration value, which defaults to 1500 seconds.  A job that
-runs past its timeout is killed and given the status ``timeout``.
+runs past its timeout is killed and given the status ``timeout``.  A ``TIMEOUT`` of 0, which
+CTest takes for no limit, is a week.
 
 Supported properties
 --------------------

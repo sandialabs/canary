@@ -13,6 +13,7 @@ import functools
 import importlib
 import json
 import json.decoder
+import math
 import os
 import time
 import uuid
@@ -24,7 +25,7 @@ from .string import pluralize
 
 JSONDecodeError = json.decoder.JSONDecodeError
 
-__all__ = ["JSONDecodeError", "dump", "dumps", "dumps_min", "load", "loads", "try_loads"]
+__all__ = ["JSONDecodeError", "dump", "dumps", "dumps_min", "finite", "load", "loads", "try_loads"]
 
 
 class Encoder(json.JSONEncoder):
@@ -124,6 +125,18 @@ def dumps_min(*args, **kwargs):
     Forwards all arguments to :func:`json.dumps` with minimal separators.
     """
     return json.dumps(*args, cls=Encoder, separators=(",", ":"), **kwargs)
+
+
+def finite(obj: Any) -> Any:
+    """*obj* with ``None`` for each NaN and infinity in it, which JSON cannot represent:
+    Python writes them as ``NaN`` and ``Infinity``, which other readers refuse."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {key: finite(value) for key, value in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [finite(value) for value in obj]
+    return obj
 
 
 def load(*args, **kwargs):

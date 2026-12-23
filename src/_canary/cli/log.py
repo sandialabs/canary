@@ -23,6 +23,7 @@ from ..plugins.hookspec import hookimpl
 from ..util import logging
 from ..util.filesystem import other_host
 from ..util.filesystem import tail_start
+from ..util.json_helper import finite
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -318,7 +319,7 @@ def print_job_output(
         items = {name: output_entry(job.id, job.name, path, args.tail) for name, job, path in files}
         value = items if len(names) > 1 else next(iter(items.values()), None)
         if value is not None:
-            print(json.dumps(value, indent=2))
+            print(json.dumps(finite(value), indent=2))
     elif is_terminal():
         page_text(
             "\n".join(terminal_text(label(name, job), path, args.tail) for name, job, path in files)
@@ -405,7 +406,7 @@ def print_session_log(workspace: "Workspace", session: str, args: argparse.Names
         f"[... earlier records omitted; canary log -s {session} without --tail shows them all ...]"
     )
     if args.json:
-        print(json.dumps(list(records), indent=2))
+        print(json.dumps(finite(list(records)), indent=2))
         return 0
     if is_terminal():
         lines = [format_record(record) for record in records]

@@ -31,6 +31,7 @@ from ..core.jobspec import short_id
 from ..plugins.hookspec import hookimpl
 from ..util import logging
 from ..util import yaml_helper as yaml
+from ..util.json_helper import finite
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -235,7 +236,7 @@ def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
         sys.stderr.write(f"canary info: {e.args[0] if e.args else e}\n")
         return 1
     if json_:
-        print(json.dumps(info, indent=2, default=str))
+        print(json.dumps(finite(info), indent=2, default=str))
         return 0
     from .log import format_command
 
@@ -285,7 +286,7 @@ def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, 
     if json_:
         if found:
             value = found if len(jobs) > 1 else next(iter(found.values()))
-            print(json.dumps(value, indent=2, default=str))
+            print(json.dumps(finite(value), indent=2, default=str))
         return rc
     for i, info in enumerate(found.values()):
         if i:

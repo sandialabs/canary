@@ -116,8 +116,10 @@ Key files and directories:
   when traversing directory trees.  Do not edit.
 
 ``VERSION``
-  The layout's version.  A canary reads only workspaces of its own major version, and
-  refuses one of another: use the canary that made it, or start a new workspace with
+  The layout's version.  From the first release of 2027 on, a newer canary brings the
+  workspace of an earlier 2027 release up to date when it opens it, which no other canary may
+  be using then.  An older canary refuses a workspace of a newer major version.  For a
+  workspace canary refuses, use the canary that made it, or start a new one with
   ``canary run -w``.  ``canary rm`` removes a workspace of any version.
 
 ``var/lib/journal/``
@@ -131,7 +133,8 @@ Key files and directories:
   ``selections``), dependency relationships (``spec_deps`` table), and the fields of each
   stored spec that are read without loading it, such as its file, directory and options
   (``specs_meta`` table).  Use ``canary`` commands to query or modify this data — do not
-  edit the file directly.  ``canary reindex`` rebuilds the whole database from the
+  edit the file directly.  A newer canary that changes its tables rebuilds it from the
+  journal when it first opens it.  ``canary reindex`` rebuilds the whole database from the
   journal, even after the file is deleted, and ``canary verify`` checks the journal, the
   index and each session's seal.
 

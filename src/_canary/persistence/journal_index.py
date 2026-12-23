@@ -31,6 +31,7 @@ import json
 import os
 import shutil
 import sqlite3
+from collections.abc import Callable
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -47,7 +48,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 21
+PROJECTION_VERSION = 22
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -407,6 +408,36 @@ class JournalIndex:
             self._apply(conn, result)
         self._report(result)
         return result
+
+    def upgrade(
+        self, conn: sqlite3.Connection, version: int, setup: Callable[[sqlite3.Connection], None]
+    ) -> bool:
+        """Replace a database whose schema is older than *version* by one folded from the
+        journal, in one transaction on *conn*: drop all it holds, create the index, let
+        *setup* add the rest and record the version, and apply the whole journal.  Returns
+        whether it did: another process may have, while this one waited for the lock."""
+        result = CatchUp(rebuilt=True)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            done = conn.execute("PRAGMA user_version").fetchone()[0] >= version
+            if not done:
+                # Views first, and tables with their indexes and triggers.
+                rows = conn.execute(
+                    "SELECT type, name FROM sqlite_master WHERE type IN ('view', 'table') "
+                    "AND name NOT LIKE 'sqlite_%' ORDER BY type DESC"
+                ).fetchall()
+                for kind, name in rows:
+                    conn.execute(f'DROP {kind} "{name}"')
+                _create_schema(conn, drop=False)
+                setup(conn)
+                self._apply(conn, result)
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        self._report(result)
+        return not done
 
     def finish_session(self, session: str, *, other_hosts: bool = False) -> journal.Pack | None:
         """Merge the completed files of *session* into one pack and apply it.

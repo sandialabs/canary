@@ -17,8 +17,9 @@ DIRECTORY = ".canary"
 #: The file that marks :data:`DIRECTORY` as a workspace.
 TAG = "WORKSPACE.TAG"
 
-#: The layout's version, in the workspace's ``VERSION`` file.  A workspace of another major
-#: version is not read.
+#: The layout's version, in the workspace's ``VERSION`` file.  A workspace of an earlier major
+#: version is brought to this one when it is opened, if ``workspace.migration`` has the steps;
+#: one of another version is not read.
 VERSION = (5, 0, 0)
 
 ETC = "etc"
@@ -42,14 +43,19 @@ class IncompatibleWorkspaceError(Exception):
     """Raised on opening a workspace laid out by a canary of another major version."""
 
 
+def major_version(root: Path) -> int | None:
+    """The major version of the layout of the workspace at *root*, ``None`` if unknown."""
+    try:
+        return int((root / "VERSION").read_text().strip().split(".")[0])
+    except (FileNotFoundError, ValueError):
+        return None
+
+
 def check(root: Path) -> None:
     """Raise :class:`IncompatibleWorkspaceError` unless the workspace at *root* has this
     layout's major version."""
-    try:
-        text = (root / "VERSION").read_text().strip()
-        major: int | None = int(text.split(".")[0])
-    except (FileNotFoundError, ValueError):
-        text, major = "unknown", None
+    major = major_version(root)
+    text = "unknown" if major is None else (root / "VERSION").read_text().strip()
     if major != VERSION[0]:
         other = "a later" if major is not None and major > VERSION[0] else "an earlier"
         raise IncompatibleWorkspaceError(
