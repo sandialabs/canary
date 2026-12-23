@@ -1,33 +1,71 @@
 # canary
 
-`canary` is an application testing framework and workflow engine for scientific
-software. It finds your tests, figures out how they depend on each other and
-what resources they need, then runs them as fast as your hardware allows and
-tells you what happened. The same machinery scales from a quick run on a laptop
-to thousands of jobs spread across an HPC allocation.
+[![PyPI](https://img.shields.io/pypi/v/canary-wm)](https://pypi.org/project/canary-wm/)
+[![Docs](https://readthedocs.org/projects/canary-wm/badge/?version=latest)](https://canary-wm.readthedocs.io)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sandialabs/canary/blob/main/LICENSE)
 
-- **Documentation:** https://canary-wm.readthedocs.io
-- **Source:** https://github.com/sandialabs/canary
+**Run tests, simulations and analysis on a laptop or a cluster, and keep every
+result where you, or an AI agent, can query it.**
+
+Write a job as an ordinary script. `canary` works out what depends on what and which
+CPUs, GPUs and nodes each job needs, runs them side by side or through Slurm,
+Flux or PBS, and saves their status, output, measurements and provenance.
 
 ```console
 python3 -m pip install canary-wm
-canary run ./tests
 ```
 
-## Heritage
+Documentation: https://canary-wm.readthedocs.io
 
-`canary` grows out of [vvtest](https://github.com/sandialabs/vvtest), the test
-harness that Sandia teams have relied on for years to test large scientific
-codes. vvtest proved out the ideas that matter most: tests are ordinary
-scripts, a passing test is one that exits `0`, and a test harness has to
-understand real HPC resources instead of pretending every machine is a single
-box.
+## Try it
 
-`canary` keeps those ideas and rebuilds around them. It reads vvtest's `.vvt`
-files directly, so existing test suites keep working, and it adds a native
-Python test format (`.pyt`), a plugin system, a persistent results database,
-and first class support for batch schedulers. If you are coming from vvtest, the
-mental model is the same and your tests come along with you.
+Save this as `quadrature.pyt`. It is one job file that runs three times, once for each `n`:
+
+```python
+import math
+
+import canary
+import canary_pyt
+
+canary_pyt.directives.parameterize("n", [10, 20, 40])
+
+
+def test():
+    n = canary.get_instance().parameters.n
+    h = math.pi / n
+    integral = h * sum(math.sin((i + 0.5) * h) for i in range(n))
+    error = abs(integral - 2.0)
+    with canary.get_instance().open() as job:
+        job.add_measurement("error", error)
+    if error > 1e-2:
+        raise canary.TestDiffed(f"error {error:.1e} is too large")
+
+
+if __name__ == "__main__":
+    test()
+```
+
+Run it, then ask about the results:
+
+```console
+$ canary run quadrature.pyt
+$ canary status --outcome all
+$ canary query -j quadrature.n=10 measurements.error
+0.008248407907974542
+```
+
+On a cluster, the same file runs in batches with `canary run -b scheduler=slurm quadrature.pyt`.
+
+## What people use it for
+
+- **Regression testing** of large simulation codes: thousands of tests packed onto
+  the resources there are, failures grouped by cause, and results sent to CDash or GitLab.
+  It runs existing CTest and [vvtest](https://github.com/sandialabs/vvtest) suites as they are.
+- **Parameter studies and multistage simulations**: mesh, solve, post-process and
+  compare, each a job that waits for the ones it needs.
+- **Work driven by AI agents**: the agent writes and runs the jobs, and reads
+  results as JSON instead of scraping logs. `canary install-skills` teaches it how.
+  See [Working with coding agents](https://canary-wm.readthedocs.io/en/latest/automation/agents.html).
 
 ## What it does
 
@@ -42,10 +80,6 @@ Point `canary` at a directory and it will:
    work runs concurrently and dependent work waits only for what it needs.
 5. **Record** everything to a queryable results database and render reports.
 
-A "job" does not have to be a test. It can be a simulation, an analysis step, a
-data-processing stage, or any other executable unit of work, which is why the
-same tool that runs a test suite can also drive an analysis pipeline.
-
 ## Why people use it
 
 **It understands HPC.** `canary` models CPUs, GPUs, and nodes as real resources
@@ -53,21 +87,9 @@ and packs work onto them accordingly. It can run directly, or submit and manage
 batches through Slurm, Flux, and PBS, or fan work out across a distributed pool
 of machines.
 
-**Tests are just Python.** A `.pyt` test is a small Python script with a few
-directives. You get the entire Python ecosystem for setup, checking, and
-analysis, and there is no bespoke DSL to learn.
-
-```python
-import canary_pyt
-
-canary_pyt.directives.keywords("fast", "regression")
-canary_pyt.directives.parameterize("cpus", [1, 2, 4])
-
-
-def test():
-    # your check here; return nonzero to fail
-    return 0
-```
+**Jobs are just Python.** A `.pyt` file is a Python script with a few directives.
+You have the entire Python ecosystem for setup, checking, and analysis, and there is
+no bespoke DSL to learn.
 
 **Results stick around and answer questions.** Every run is written to a
 persistent workspace and database. You can ask things like "what failed in the
@@ -103,9 +125,24 @@ See the [user's guide](https://canary-wm.readthedocs.io/en/latest/) for the
 full command reference, the directive catalog, resource configuration, and the
 plugin API.
 
+## Heritage
+
+`canary` grows out of [vvtest](https://github.com/sandialabs/vvtest), the test
+harness that Sandia teams have relied on for years to test large scientific
+codes. vvtest proved out the ideas that matter most: tests are ordinary
+scripts, a passing test is one that exits `0`, and a test harness has to
+understand real HPC resources instead of pretending every machine is a single
+box.
+
+`canary` keeps those ideas and rebuilds around them. It reads vvtest's `.vvt`
+files directly, so existing test suites keep working, and it adds a native
+Python test format (`.pyt`), a plugin system, a persistent results database,
+and first class support for batch schedulers. If you are coming from vvtest, the
+mental model is the same and your tests come along with you.
+
 ## Requirements
 
-Python 3.11 or newer.
+Python 3.11 or newer, on Linux or macOS.
 
 ## Install
 
@@ -177,6 +214,11 @@ git push origin releases/<date> release/<date>
 ```
 
 Pushing the `release/*` tag triggers the GitHub workflow that uploads to PyPI.
+
+## Citing
+
+If you use `canary` in published work, please cite it: see [CITATION.cff](https://github.com/sandialabs/canary/blob/main/CITATION.cff), or
+"Cite this repository" on GitHub.
 
 ## License
 
