@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import copy
+import hashlib
 import io
 import json
 import os
@@ -18,6 +19,10 @@ from _canary.generation.generator import AbstractTestGenerator
 from _canary.util.schema import validate
 
 warning_cache: set[str] = set()
+
+#: The timeout, in seconds, of a test whose ``TIMEOUT`` is 0, which ctest takes for no limit.
+#: Canary needs one, if only to size batches: a week.
+NO_TIMEOUT = 7 * 86400.0
 
 logger = canary.get_logger(__name__)
 
@@ -52,8 +57,12 @@ class CTestTestGenerator(AbstractTestGenerator):
         irs: list[canary.JobSpecIR] = []
         realpath = os.path.realpath
 
-        families = {name: safe_family(name) for name in tests}
-        for name, details in tests.items():
+        families = unique_families(tests)
+        by_name: dict[str, list[str]] = {}
+        for key, details in tests.items():
+            by_name.setdefault(details["name"], []).append(families[key])
+        for key, details in tests.items():
+            name = details.pop("name")
             path = os.path.relpath(details["ctestfile"], self.root)
             if not os.path.exists(os.path.join(self.root, path)):
                 path = os.path.relpath(realpath(details["ctestfile"]), realpath(self.root))
@@ -61,17 +70,18 @@ class CTestTestGenerator(AbstractTestGenerator):
             if depends := details.get("depends"):
                 # ctest ignores DEPENDS entries that name no test, e.g. a test only
                 # defined for some configurations.
-                if missing := [d for d in depends if d not in families]:
+                if missing := [d for d in depends if d not in by_name]:
                     logger.warning(
                         f"ctest test {name!r}: ignoring DEPENDS on undefined test(s) "
                         f"{', '.join(map(repr, missing))}"
                     )
-                details["depends"] = [families[d] for d in depends if d in families]
+                named = [family for d in depends for family in by_name.get(d, ())]
+                details["depends"] = list(dict.fromkeys(named))
 
             ir = create_ir(
                 file_root=self.root,
                 file_path=path,
-                family=families[name],
+                family=families[key],
                 ctestfile=details.pop("ctestfile"),
                 command=details.pop("command"),
                 **details,
@@ -104,7 +114,7 @@ class CTestTestGenerator(AbstractTestGenerator):
         if not tests:
             return {}
         for name, defn in tests.items():
-            transformed: dict[str, Any] = {"command": defn["command"]}
+            transformed: dict[str, Any] = {"name": defn["name"], "command": defn["command"]}
             transformed["ctestfile"] = defn["ctestfile"] or self.file.as_posix()
             for prop in defn["properties"]:
                 prop_name = prop["name"]
@@ -169,6 +179,29 @@ def safe_family(name: str) -> str:
     if family != name:
         logger.warning(f"ctest test {name!r} is named {family!r} in canary")
     return family
+
+
+def unique_families(tests: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """The canary name of each of *tests*, by its key: names that differ only in what
+    :func:`safe_family` replaces, or that one file gives twice, are told apart."""
+    families: dict[str, str] = {}
+    taken: set[tuple[str, str]] = set()
+    # A test whose name canary can use keeps it, whatever order they are defined in.
+    for key in sorted(
+        tests, key=lambda key: "/" in tests[key]["name"] or "\\" in tests[key]["name"]
+    ):
+        name, file = tests[key]["name"], str(tests[key]["ctestfile"])
+        family = safe_family(name)
+        if (file, family) in taken:
+            base = f"{family}-{hashlib.sha256(name.encode()).hexdigest()[:6]}"
+            family, n = base, 1
+            while (file, family) in taken:
+                n += 1
+                family = f"{base}-{n}"
+            logger.warning(f"ctest test {name!r} is named {family!r}: its name is another's")
+        taken.add((file, family))
+        families[key] = family
+    return families
 
 
 def create_ir(
@@ -282,7 +315,7 @@ def create_ir(
         attributes["required_files"] = required_files
 
     if timeout is not None:
-        kwargs["timeout"] = float(timeout)
+        kwargs["timeout"] = float(timeout) or NO_TIMEOUT
     elif var := canary.config.getoption("canary_cmake_test_timeout"):
         kwargs["timeout"] = float(var)
     elif var := os.getenv("CTEST_TEST_TIMEOUT"):
@@ -570,7 +603,8 @@ def parse_np(args: list[str]) -> int | None:
 
 
 def load(file: str) -> dict[str, Any]:
-    """Use ctest --show-only"""
+    """The tests ``ctest --show-only`` lists, by name; one whose name an earlier test in
+    another directory has gets a key of its own.  ``name`` is each test's name."""
     tests: dict[str, Any] = {}
     logger.debug(f"Loading ctest tests from {file}")
 
@@ -596,7 +630,11 @@ def load(file: str) -> dict[str, Any]:
         nodes = payload["backtraceGraph"]["nodes"]
         files = payload["backtraceGraph"]["files"]
         for test in payload["tests"]:
-            t = tests.setdefault(test["name"], {})
+            key, n = test["name"], 1
+            while key in tests:
+                n += 1
+                key = f"{test['name']} ({n})"
+            t = tests[key] = {"name": test["name"]}
             t["properties"] = test["properties"]
             # CMake leaves the command out when it could not find the executable at
             # configure time; ctest reports such a test as "Not Run".
@@ -610,8 +648,15 @@ def load(file: str) -> dict[str, Any]:
 
             # Determine where this test is defined
             t["ctestfile"] = None
-            if nodes and project_source_dir is not None and project_binary_dir is not None:
-                node = nodes[test["backtrace"]]
+            # A test added by a script ctest runs, as gtest_discover_tests writes, has none.
+            backtrace = test.get("backtrace")
+            if (
+                backtrace is not None
+                and nodes
+                and project_source_dir is not None
+                and project_binary_dir is not None
+            ):
+                node = nodes[backtrace]
                 while True:
                     if "parent" not in node:
                         break

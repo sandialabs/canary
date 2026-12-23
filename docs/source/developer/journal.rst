@@ -499,13 +499,13 @@ read the index as it stands.  Writing the index keeps a
 transaction writes its pages to the database and its rollback journal before committing,
 which on NFS made a reindex of 100,000 jobs take 68 s instead of 42 s.
 
-Deleting ``workspace.sqlite3`` rebuilds the index on the next command, but also loses the
-tags (``canary tag``) and the stored specs, which are not journaled.
+Deleting ``workspace.sqlite3`` rebuilds it from the journal on the next command.
 
 ``journal_meta`` stores the projection version, ``PROJECTION_VERSION``.  The index is a
 cache, so when a table, a column or a rule changes, bump the version instead of writing a
 migration: an index of another version is dropped and folded again on its next
-catch-up.  ``PRAGMA user_version`` belongs to the ``results`` schema and is not used.
+catch-up.  ``PRAGMA user_version`` is the version of the whole database (see
+:ref:`journal-versions`).
 
 A file shorter than its watermark was replaced or truncated.  Catch-up reports it and
 leaves it alone; ``reindex()`` rebuilds from what is there.
@@ -541,6 +541,30 @@ are those the main file holds, without what the WAL file has not yet checkpointe
 commands that change the workspace take its in-use lock first, which a read-only
 workspace refuses.
 
-``results`` and ``records`` are views over ``job_results``, kept for scripts that read them.  The database is never migrated: a change that needs one bumps
-the workspace's major version (:mod:`~_canary.util.layout`), and a workspace of another
-major version is refused.
+``results`` and ``records`` are views over ``job_results``, kept for scripts that read them.
+
+.. _journal-versions:
+
+Changing a stored format
+------------------------
+
+From the first release of 2027 on, a canary opens the workspace of any earlier 2027
+release.  Workspaces from before then need no upgrade.  How to change what is stored:
+
+The database
+   Bump ``SCHEMA_VERSION`` (:mod:`~_canary.persistence.database`), or only
+   ``PROJECTION_VERSION`` for the index's own tables.  A database at an earlier version is
+   dropped and folded from the journal, in one transaction, when it is next opened.
+The journal's records
+   Bump ``RECORD_VERSION`` (:mod:`~_canary.util.journal`) and give ``RECORD_UPGRADES`` the
+   function that turns a record of the old version into one of the new.  Records are
+   upgraded as they are read; the journal's files are never rewritten.  A new kind of
+   record needs no new version: a canary that does not know it skips it.
+Where files are
+   Bump the major version in :mod:`~_canary.util.layout` and add a step to ``STEPS`` in
+   ``workspace/migration.py``.  Steps run when a command opens the workspace, holding its
+   in-use lock exclusively, so the command refuses if another canary is using it.
+
+``tests/migration.py`` upgrades a workspace made by the canary under test, and each one saved
+by an earlier release in ``tests/data``.  Save one from the first release of 2027, and one
+from the last release before any of these versions changes.

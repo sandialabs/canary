@@ -32,8 +32,10 @@ import functools
 import hashlib
 import json
 import os
+import re
 import time
 import uuid
+from collections.abc import Callable
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -46,8 +48,12 @@ from .procutil import pid_exists
 
 logger = logging.get_logger(__name__)
 
-#: Version of the record envelope.  Readers skip records with any other ``v``.
+#: Version of the record envelope.  Readers skip records with any other ``v`` that
+#: :data:`RECORD_UPGRADES` does not bring to this one.
 RECORD_VERSION = 1
+#: For each earlier version, the function that turns a record of it into one of the next.
+#: The journal itself is never rewritten: records are upgraded each time they are read.
+RECORD_UPGRADES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
 
 SUFFIX = ".jsonl"
 INFLIGHT = "inflight"
@@ -57,9 +63,18 @@ PACK_PREFIX = "pack-"
 SEP = "~"
 
 
+_SURROGATES = re.compile("[\ud800-\udfff]")
+
+
 def dumps(obj: Any) -> str:
-    """The canonical JSON text of *obj*: equal values give equal text."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    """The canonical JSON text of *obj*: equal values give equal text.  A character that
+    UTF-8 cannot encode, from a file name or output in another encoding, becomes U+FFFD."""
+    text = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        text = _SURROGATES.sub("\ufffd", text)
+    return text
 
 
 def make_record(
@@ -389,6 +404,8 @@ def parse_segment(data: bytes, offset: int = 0) -> Chunk:
         except ValueError:
             record = None
         if isinstance(record, dict):
+            while RECORD_UPGRADES and record.get("v") in RECORD_UPGRADES:
+                record = RECORD_UPGRADES[record["v"]](record)
             records.append(record)
         else:
             invalid.append(line.decode("utf-8", errors="replace"))

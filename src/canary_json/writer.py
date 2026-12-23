@@ -34,7 +34,7 @@ class JsonReporter:
 
         data: dict[str, object] = {}
         for job in request.jobs:
-            data[job.id] = canary.serialize(job)
+            data[job.id] = canary.serialize(job, strict=True)
 
         try:
             with open(tmp, "w") as fh:

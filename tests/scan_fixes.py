@@ -7,6 +7,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -412,3 +413,176 @@ def test_the_whole_view_names_every_job_in_it(tmp_path):
     for path, count in (("TestResults", 2), ("TestResults/d", 1)):
         cp = run_canary(tmp_path, "run", path)
         assert cp.returncode == 0 and f"{count} total: {count} pass" in cp.stdout + cp.stderr, path
+
+
+# ---- what JSON cannot hold
+
+
+def strict_json(text):
+    def refuse(name):
+        raise ValueError(f"{name} is not JSON")
+
+    return json.loads(text, parse_constant=refuse)
+
+
+MEASURE = """\
+import canary
+
+if __name__ == "__main__":
+    with canary.get_instance().open() as f:
+        f.add_measurement("good", 1)
+        f.add_measurement("bad", {"nan": float("nan"), "inf": [float("inf"), 2.5]})
+        f.add_measurement("text", "caf\\udce9")
+"""
+
+
+@pytest.fixture(scope="module")
+def measured(tmp_path_factory):
+    root = tmp_path_factory.mktemp("measured")
+    (root / "job.pyt").write_text(MEASURE)
+    env = {**os.environb, b"LATIN": b"caf\xe9"}
+    run = subprocess.run([sys.executable, "-m", "canary", "run", "."], cwd=root, env=env)
+    assert run.returncode == 0
+    return root
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("status", "--json", "--outcome", "all"),
+        ("query", "-j", "job"),
+        ("query", "-j", "job", "env"),
+        ("info", "-j", "job", "--json"),
+        ("report", "json", "create", "-o", "report.json"),
+    ],
+    ids=" ".join,
+)
+def test_json_output_is_json(measured, command):
+    cp = run_canary(measured, *command)
+    assert cp.returncode == 0, cp.stderr
+    text = (measured / "report.json").read_text() if "report" in command else cp.stdout
+    strict_json(text)
+
+
+def test_a_value_json_or_utf8_cannot_hold_loses_no_other(measured):
+    found = strict_json(run_canary(measured, "query", "-j", "job", "measurements").stdout)
+    assert found["good"] == 1
+    assert found["bad"] == {"nan": None, "inf": [None, 2.5]}
+    assert found["text"] == "caf\ufffd"
+
+
+def test_the_index_holds_only_strict_json(measured):
+    import sqlite3
+
+    conn = sqlite3.connect(measured / ".canary/var/lib/workspace.sqlite3")
+    for table, column in (("job_measurements", "value"), ("job_events", "payload")):
+        for (text,) in conn.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL"):
+            strict_json(text)
+    conn.close()
+
+
+def test_a_result_that_cannot_be_written_is_answered_as_an_error(tmp_path):
+    from _canary.api import requests
+    from _canary.api.models import Result
+
+    def write(name, data):
+        (tmp_path / name).mkdir()
+        fields = dict(id=name, path="/x", cwd=".", user="u", submitted=0.0, finished=1.0)
+        requests.write_result(
+            tmp_path / name, Result(status_code=200, state="done", data=data, **fields)
+        )
+        return strict_json((tmp_path / name / "result.json").read_text())
+
+    assert write("latin", {"LATIN": "caf\udce9", "x": float("nan")})["data"] == {
+        "LATIN": "caf\udce9",
+        "x": None,
+    }
+    failed = write("object", {"x": object()})
+    assert (failed["status_code"], failed["state"], failed["data"]) == (500, "failed", None)
+
+
+# ---- ctest and vvtest
+
+
+def ctest_jobs(root):
+    cp = run_canary(root, "run", "--only", "all", "CTestTestfile.cmake")
+    records = json.loads(run_canary(root, "status", "--json", "--outcome", "all").stdout)
+    return {(r["file_path"], r["name"]): r["status"]["outcome"] for r in records}, cp
+
+
+needs_ctest = pytest.mark.skipif(shutil.which("ctest") is None, reason="needs ctest")
+
+
+@needs_ctest
+def test_ctest_tests_of_one_name_are_all_run(tmp_path):
+    for name, command in (("s1", "true"), ("s2", "false")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "CTestTestfile.cmake").write_text(
+            f'add_test(unit "{shutil.which(command)}")\n'
+        )
+    true, false = shutil.which("true"), shutil.which("false")
+    (tmp_path / "CTestTestfile.cmake").write_text(
+        f'subdirs("s1")\nsubdirs("s2")\nadd_test("a/b" "{true}")\nadd_test(a_b "{false}")\n'
+        'set_tests_properties(a_b PROPERTIES DEPENDS "a/b;unit")\n'
+    )
+    jobs, cp = ctest_jobs(tmp_path)
+    assert len(jobs) == 4, cp.stderr
+    assert jobs[("s1/CTestTestfile.cmake", "unit")] == "SUCCESS"
+    assert jobs[("s2/CTestTestfile.cmake", "unit")] == "FAILED"
+    assert jobs[("CTestTestfile.cmake", "a_b")] == "FAILED"  # its name is its own
+    (renamed,) = [name for file, name in jobs if name.startswith("a_b-")]
+    assert jobs[("CTestTestfile.cmake", renamed)] == "SUCCESS"
+
+
+@needs_ctest
+def test_ctest_timeout_of_zero_is_no_limit(tmp_path):
+    (tmp_path / "CTestTestfile.cmake").write_text(
+        f'add_test(z "{shutil.which("sleep")}" "0.3")\nset_tests_properties(z PROPERTIES TIMEOUT "0")\n'
+    )
+    jobs, cp = ctest_jobs(tmp_path)
+    assert list(jobs.values()) == ["SUCCESS"], cp.stderr
+
+
+@pytest.mark.skipif(shutil.which("cmake") is None, reason="needs cmake")
+def test_a_ctest_test_added_by_a_script_loads(tmp_path):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.21)\nproject(p NONE)\nenable_testing()\n"
+        f"add_test(NAME normal COMMAND {shutil.which('true')})\n"
+        f'file(WRITE ${{CMAKE_BINARY_DIR}}/found.cmake "add_test(found {shutil.which("true")})\\n")\n'
+        "set_property(DIRECTORY APPEND PROPERTY"
+        " TEST_INCLUDE_FILES ${CMAKE_BINARY_DIR}/found.cmake)\n"
+    )
+    subprocess.run(["cmake", "-S", ".", "-B", "b"], cwd=tmp_path, check=True, capture_output=True)
+    jobs, cp = ctest_jobs(tmp_path / "b")
+    assert {name for _, name in jobs} == {"found", "normal"}, cp.stderr
+
+
+@pytest.mark.parametrize("ext", ["pyt"])
+def test_jobs_that_all_have_no_time_do_not_stop_the_session(tmp_path, ext):
+    (tmp_path / f"a.{ext}").write_text("import canary_pyt\ncanary_pyt.directives.timeout(0)\n")
+    cp = run_canary(tmp_path, "run", ".")
+    assert "ZeroDivisionError" not in cp.stderr and cp.returncode != 16
+
+
+@pytest.mark.parametrize(
+    "outer,inner,when,expected",
+    [
+        ("options='a or b'", "options='c or d'", {"on_options": ["b", "c"]}, True),
+        ("options='a or b'", "options='c or d'", {"on_options": ["a"]}, False),
+        ("options='a or b'", "options='c or d'", {"on_options": ["d"]}, False),
+        ("options=a", "options=c", {"on_options": ["a", "c"]}, True),
+        ("options=a", "options=c", {"on_options": ["c"]}, False),
+        ("parameters='n>1'", "parameters='n<4 or m=1'", {"parameters": {"n": 2}}, True),
+        ("parameters='n>1'", "parameters='n<4 or n=9'", {"parameters": {"n": 5}}, False),
+        ("testname='t* or u'", "testname='*x'", {"testname": "tx"}, True),
+        ("testname='t* or u'", "testname='*x'", {"testname": "ty"}, False),
+        ("platforms='p or q'", "platforms='not r'", {}, False),
+    ],
+)
+def test_vvt_include_filters_combine(tmp_path, outer, inner, when, expected):
+    from canary_vvtest.vvt import p_VVT
+
+    (tmp_path / "inc").write_text(f"#VVT: keywords ({inner}) : k\n")
+    (tmp_path / "t.vvt").write_text(f"#VVT: include ({outer}) : inc\n")
+    (directive,) = p_VVT(tmp_path / "t.vvt")
+    assert bool(When.factory(directive.when).evaluate(**when).value) is expected

@@ -52,6 +52,7 @@ from ..util.filesystem import force_remove
 from ..util.filesystem import write_directory_tag
 from . import inuse
 from . import locator
+from . import migration
 from .locator import NotAWorkspaceError
 from .locator import workspace_path
 from .locator import workspace_tag
@@ -455,13 +456,13 @@ class Workspace:
 
         Raises:
             NotAWorkspaceError: If no workspace is found.
-            IncompatibleWorkspaceError: If its layout is of another major version.
+            IncompatibleWorkspaceError: If this canary cannot read its layout.
         """
         if (override := _get_workspace_override()) is not None:
             logger.debug(f"Loading Canary workspace from override: {override}")
             ws: Workspace = object.__new__(cls)
             ws.initialize_properties_from_root(root=override)
-            layout.check(ws.root)
+            migration.bring_up_to_date(ws.root)
             ws.db = WorkspaceDatabase.load(ws.root)
             return ws
         start = Path(start or Path.cwd())
@@ -473,7 +474,7 @@ class Workspace:
             )
         self: Workspace = object.__new__(cls)
         self.initialize_properties(anchor=anchor)
-        layout.check(self.root)
+        migration.bring_up_to_date(self.root)
         self.db = WorkspaceDatabase.load(self.root)
         return self
 

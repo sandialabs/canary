@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+from ..util import json_helper
 from ..util import logging
 from ..util.filesystem import atomic_write
 from ..util.fsqueue import FSQueue
@@ -85,9 +86,24 @@ def write_result(directory: Path, result: "Result") -> None:
     file = directory / "result.json"
     if file.exists():
         raise RuntimeError(f"request {result.id} already has a result")
-    atomic_write(file, result.model_dump_json(indent=2) + "\n")
+    atomic_write(file, _result_json(result) + "\n")
     os.chmod(file, file_mode())
     logger.info(access_line(result))
+
+
+def _result_json(result: "Result") -> str:
+    """The text of *result*, which its caller waits for: a value that cannot be written makes
+    it an error rather than no answer."""
+    try:
+        return result.model_dump_json(indent=2)
+    except ValueError:  # as text UTF-8 cannot encode, which JSON can escape
+        pass
+    try:
+        return json.dumps(json_helper.finite(result.model_dump()), indent=2)
+    except (TypeError, ValueError) as exc:
+        update = {"state": "failed", "status_code": 500, "data": None}
+        error = f"the result cannot be written as JSON: {exc}"
+        return json.dumps(result.model_copy(update={**update, "error": error}).model_dump())
 
 
 def access_line(result: "Result") -> str:

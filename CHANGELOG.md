@@ -17,6 +17,19 @@
   `[x]` vanished, and one such as `[/scratch/out.exo]` stopped `canary status`, and the
   table at the end of `canary run`, with `MarkupError`.
 
+Workspaces:
+
+- **A newer canary brings an older workspace up to date** when it opens it, for workspaces
+  made from the first release of 2027 on.  A database with other tables is rebuilt from the journal; before, any
+  change to them meant that the workspace was refused.  Files that move are moved by steps
+  run while no other canary uses the workspace.  An older canary still refuses a workspace
+  a newer one has changed.
+- **NaN and infinite measurements are `null` in JSON output** and in the database.  They were
+  written as `NaN` and `Infinity`, which are not JSON; SQLite before 3.42 refused them, and
+  with them `canary status`.  The journal keeps them.
+- **Text that is not UTF-8 is recorded**, with U+FFFD for what cannot be encoded.  One such
+  measurement lost those recorded with it, and `/canary/query` of a job's `env` never answered.
+
 Selecting tests:
 
 - **Parentheses group in a parameter expression.**  `-p '(n=1 or n=2)'` ran only `n=2`, and
@@ -26,6 +39,18 @@ Selecting tests:
 - **A malformed `-k` or `-p` is a usage error** (exit 2) that says what is wrong.  It matched
   nothing, and the run exited 7.  In a file's `when=` it is still false.
 - **`CANARY_PLATFORMS` adds platform names, as documented**; only `CANARY_PLATFORM` did.
+
+- **A filter on an `#VVT: include` and one on the same key inside the file both apply.**  With
+  `or` in them, the directive never did.
+
+CTest:
+
+- **Projects that use `gtest_discover_tests` load.**  They stopped with `'backtrace'`.
+- **Tests that share a name are all run**: those of two directories, and those such as `a/b`
+  and `a_b` whose names canary makes the same.  Only the last was.  Of two in one directory,
+  the one renamed gets a suffix.
+- **`TIMEOUT 0` is a week, not 0 seconds.**  CTest takes it for no limit.
+- **A session whose jobs all have a timeout of 0 runs.**  It stopped with a division by zero.
 
 Running jobs:
 

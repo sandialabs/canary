@@ -18,6 +18,7 @@ from ..plugins.hookspec import hookimpl
 from ..util import glyphs
 from ..util import logging
 from ..util.filesystem import other_host
+from ..util.json_helper import finite
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -290,7 +291,7 @@ def print_json(workspace: "Workspace", args: "argparse.Namespace", scope: "Scope
     except (LookupError, ValueError, FileNotFoundError) as e:
         logger.error(str(e.args[0] if e.args else e))
         return 1
-    json.dump(records, sys.stdout, indent=2)
+    json.dump(finite(records), sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0
 

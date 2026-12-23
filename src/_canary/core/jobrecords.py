@@ -34,6 +34,7 @@ from typing import TypeGuard
 from ..util.journal import RECORD_VERSION
 from ..util.journal import dumps
 from ..util.journal import make_record
+from ..util.json_helper import finite
 from .job import JobPhase
 
 #: A higher phase always wins over a lower one in the same attempt.
@@ -314,6 +315,16 @@ TABLES: tuple[Table, ...] = (
 )
 
 
+def column_json(value: Any) -> str:
+    """The JSON of *value* for a column of the index, which SQL and other tools parse: NaN
+    and infinities, which the journal keeps, are ``null`` (SQLite before 3.42 fails on them,
+    and with them every query of the results)."""
+    text = dumps(value)
+    if "NaN" in text or "Infinity" in text:
+        text = dumps(finite(value))
+    return text
+
+
 class InvalidRecord(ValueError):
     pass
 
@@ -576,7 +587,7 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
             rid,
             spec.get("id"),
             spec.get("family"),
-            dumps(spec.get("keywords") or []),
+            column_json(spec.get("keywords") or []),
             None if spec.get("file_root") is None else str(spec["file_root"]),
             None if spec.get("file_path") is None else str(spec["file_path"]),
         )
@@ -613,7 +624,7 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         raise _invalid(record, "session must be non-empty text")
     if not (_is_int(attempt) and attempt >= 0):
         raise _invalid(record, "attempt must be a non-negative integer")
-    text = dumps(payload)
+    text = column_json(payload)
     annotated = payload.get("annotation", False)
     if not isinstance(annotated, bool):
         raise _invalid(record, "annotation must be true or false")
@@ -672,7 +683,7 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         if action == OVERRULED:
             return rows
         replace = 1 if action == REPLACE else 0
-        value = dumps(payload["value"])
+        value = column_json(payload["value"])
         rows.append((MEASUREMENTS, (job, session, attempt, name, replace, t, rid, value)))
     elif kind in (JOB_RECORD, JOB_ANNOTATION):
         if payload.get("action", APPEND) not in RECORD_ACTIONS:
@@ -688,11 +699,13 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
             _optional_text(record, payload, "author"),
             _optional_text(record, payload, "date"),
             t,
-            dumps(payload.get("record")),
+            column_json(payload.get("record")),
         )
         rows.append((RECORDS, row))
     elif kind == JOB_ALLOCATION:
-        rows.append((ALLOCATIONS, (job, session, attempt, t, rid, dumps(payload.get("resources")))))
+        rows.append(
+            (ALLOCATIONS, (job, session, attempt, t, rid, column_json(payload.get("resources"))))
+        )
     return rows
 
 
@@ -706,7 +719,7 @@ def _session_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple
             raise _invalid(record, "parent must name a session and a job")
         op = _optional_text(record, payload, "op")
         row = (session, t, rid, parent.get("session"), parent.get("job"), op)
-        return [(SESSIONS, (*row, _optional_text(record, payload, "root"), dumps(payload)))]
+        return [(SESSIONS, (*row, _optional_text(record, payload, "root"), column_json(payload)))]
     phase = payload.get("phase")
     if phase not in SESSION_PHASE_RANK:
         raise _invalid(record, f"unknown session phase {phase!r}")
@@ -727,7 +740,7 @@ def _session_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple
         _optional_text(record, payload, "finished_on"),
         returncode,
         _optional_text(record, payload, "error"),
-        dumps(payload),
+        column_json(payload),
     )
     return [(SESSION_LATEST, row)]
 
@@ -739,7 +752,10 @@ def _spec_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple[Ta
     if not (isinstance(deps, list) and all(isinstance(d, str) for d in deps)):
         raise _invalid(record, "deps must be a list of spec ids")
     fields = [_optional_text(record, payload, name) for name in SPEC_FIELDS]
-    return [(SPECS, (spec_id, t, rid, data)), (SPECS_META, (spec_id, t, rid, *fields, dumps(deps)))]
+    return [
+        (SPECS, (spec_id, t, rid, data)),
+        (SPECS_META, (spec_id, t, rid, *fields, column_json(deps))),
+    ]
 
 
 def _tag_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
@@ -752,7 +768,7 @@ def _tag_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
         raise _invalid(record, "members must be a list of spec ids or null")
     if not isinstance(meta, dict):
         raise _invalid(record, "meta must be an object")
-    return (tag, t, rid, None if members is None else dumps(members), dumps(meta))
+    return (tag, t, rid, None if members is None else column_json(members), column_json(meta))
 
 
 def _op_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
@@ -772,7 +788,7 @@ def _op_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
         _optional_text(record, payload, "finished_on"),
         returncode,
         _optional_text(record, payload, "error"),
-        dumps(payload),
+        column_json(payload),
     )
 
 

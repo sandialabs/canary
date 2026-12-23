@@ -23,6 +23,7 @@ from typing import Any
 from typing import Iterator
 
 from . import yaml_helper as yaml
+from .json_helper import finite
 
 
 def load_query_data(package: str, filename: str) -> dict[str, Any] | None:
@@ -355,6 +356,7 @@ def print_json(data: Any, *, terse: bool = False) -> None:
         data: JSON-serializable object.
         terse: If ``True``, use compact separators; otherwise indent with 2 spaces.
     """
+    data = finite(data)
     if terse:
         json.dump(data, sys.stdout, separators=(",", ":"))
     else:

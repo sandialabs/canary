@@ -110,7 +110,7 @@ class ResourceQueue:
         cpus = {job.id: sum(_.count("cpus") for _ in job.required_resources()) for job in jobs}
         width: float = float(self.rpool.count("cpus"))
         cpu_work: float = sum(cpus[j.id] * runtimes[j.id] for j in jobs)
-        scale: float = max(cpu_work / width, max(runtimes.values()))
+        scale: float = max(cpu_work / width, max(runtimes.values())) or 1.0
         return [-math.hypot(cpus[j.id] / width, runtimes[j.id] / scale) for j in jobs]
 
     def put(self, *jobs: BaseJob) -> None:
