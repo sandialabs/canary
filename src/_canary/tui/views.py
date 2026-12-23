@@ -42,6 +42,7 @@ class JobView(TypedDict):
     status_label: str
     status_markup: str
     status_glyph: str
+    """Rich markup; ▶, ↻ and ○ are running, stale and not run."""
     category: str
     outcome: str
     reason: str
@@ -59,7 +60,7 @@ def job_view(record: dict[str, Any], anchor: Path | str) -> JobView:
     elif file_path and not Path(file_path).is_absolute():
         file_path = str(Path(anchor) / file_path)
     if not record["session"]:  # added, never run
-        label, markup, glyph = "NOTRUN", "[dim]NOTRUN[/]", "○"
+        label, markup, glyph = "NOTRUN", "[dim]NOTRUN[/]", "[dim]○[/]"
     else:
         s = Status.from_dict(
             {
@@ -68,7 +69,12 @@ def job_view(record: dict[str, Any], anchor: Path | str) -> JobView:
                 "reason": status["reason"],
             }
         )
-        label, markup, glyph = s.display_name(), s.display_name(style="rich"), s.glyph()
+        label, markup = s.display_name(), s.display_name(style="rich")
+        glyph = f"[{s.rich_color()}]{s.glyph() or '○'}[/]"
+    if record["phase"] == "RUNNING":
+        glyph = "[bold cyan]▶[/]"
+    elif record["stale"]:
+        glyph = "[bold yellow]↻[/]"
     duration = record["duration"]
     return JobView(
         id=record["id"],
@@ -92,10 +98,13 @@ def job_view(record: dict[str, Any], anchor: Path | str) -> JobView:
 def list_job_views() -> list[JobView]:
     """The TUI's rows for every job in the workspace (see :func:`_canary.app.queries.list_jobs`)."""
     from ..app import queries
+    from ..app.status import attach_stale
     from ..workspace.workspace import Workspace
 
-    anchor = Workspace.load().root.parent
-    return [job_view(record, anchor) for record in queries.list_jobs()]
+    workspace = Workspace.load()
+    records = queries.list_jobs()
+    attach_stale(workspace.db, {record["id"]: record for record in records})
+    return [job_view(record, workspace.root.parent) for record in records]
 
 
 def status_counts(views: list[JobView]) -> dict[str, int]:

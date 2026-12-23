@@ -769,6 +769,8 @@ def test_include_downstream_needs_jobs_named(chain):
 def test_what_depends_on_a_stale_job_is_stale(chain):
     run_canary(chain, "run", "a")
     assert stale(chain) == {"b", "c"}
+    tui = run_canary(chain, "tui", "--once").stderr
+    assert "✓ a" in tui and "↻ b" in tui and "↻ c" in tui
     run_canary(chain, "run", "c")  # it used the stale b
     assert stale(chain) == {"b", "c"}
     run_canary(chain, "run", "b")

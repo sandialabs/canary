@@ -59,7 +59,9 @@ The explorer is organized top to bottom:
   running/pending counts, per-status tallies, and elapsed time;
 * the **job table** -- one scrollable row per job showing name, ``ID``, status,
   phase, and duration; the cursor row is highlighted and marked rows show a
-  check;
+  dot.  A glyph before the name shows the status: ``✓`` pass, ``✗`` fail, ``⏱``
+  timeout, ``⚠`` error or pass with errors, ``⊘`` blocked, skipped or stopped, ``▶``
+  running, ``○`` not run, ``↻`` :ref:`stale <rerun-stale>`;
 * an optional **detail pane** for the selected job;
 * a **footer** with the active filter, position, and a context-sensitive key
   hint.
