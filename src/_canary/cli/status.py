@@ -160,6 +160,7 @@ class Status(CanarySubcommand):
         from ..app.scope import JobScope
         from ..app.scope import SessionScope
         from ..app.scope import resolve_session
+        from ..app.status import attach_stale
         from ..app.status import job_rows as status_job_rows
         from .scope import scope_from_namespace
 
@@ -426,10 +427,6 @@ def _build_summary_line(rows: list[dict]) -> str:
     return f"[bold]{total} {job_word}:[/bold] {detail}{stale}"
 
 
-#: What the Details of a job say if an upstream job ran again after it.
-STALE = "stale: an upstream job ran again"
-
-
 def attach_options(db: Any, results: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Give each of *results*' rows the ``-o`` options its spec was generated with."""
     options = db.spec_options(list(results)) if results else {}
@@ -446,13 +443,6 @@ def attach_hosts(db: Any, results: dict[str, dict[str, Any]]) -> dict[str, dict[
         for row in running:
             row["host"] = other_host(hosts.get(row["session"]))
     return results
-
-
-def attach_stale(db: Any, results: dict[str, dict[str, Any]]) -> None:
-    """Say of each of *results*' rows whether it is ``stale``: an upstream job ran again since."""
-    stale = db.stale_runs() if results else set()
-    for id, row in results.items():
-        row["stale"] = (id, row["session"]) in stale
 
 
 def display_name(row: dict[str, Any]) -> str:
@@ -506,7 +496,7 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
     elif attr == "status_reason":
         reason = row["status"].reason or ""
         if row.get("stale"):
-            return f"{STALE}; {reason}" if reason else STALE
+            return "; ".join(filter(None, ["stale: an upstream job ran again", reason]))
         return reason
     raise AttributeError(attr)
 

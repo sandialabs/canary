@@ -34,14 +34,15 @@ def lock_file(item: str, workspace: "Workspace | None") -> "RequestNode | None":
 
 @hookimpl(tryfirst=True, specname=_SPEC)
 def view_path(item: str, workspace: "Workspace | None") -> "RequestNode | None":
+    from pathlib import Path
+
     from ..app.pathspec import ViewPathsRequest
 
     if workspace is None:
         return None
     abspath = os.path.abspath(item)
     if rel_path := workspace.relative_to_view(abspath):
-        p = rel_path if os.path.isfile(abspath) else rel_path.rstrip("/") + "/%"
-        return ViewPathsRequest(value=[p])
+        return ViewPathsRequest(value=workspace.latest_view().jobs_at(Path(rel_path)))
     return None
 
 

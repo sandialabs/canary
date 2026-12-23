@@ -364,10 +364,10 @@ def test_session_directory_paths_name_the_jobs_that_ran_there(tmp_path):
         (job_dir / "artifacts").mkdir(exist_ok=True)
 
         builder = classify_pathspec([str(job_dir / "artifacts")])
-        assert builder.kind == "specids" and builder.specids == [job_id], builder.errors
+        assert [id for id, _ in builder.viewpaths] == [job_id], builder.errors
 
         builder = classify_pathspec([str(job_dir.parent)])
-        assert builder.kind == "specids" and len(builder.specids) == 3, builder.errors
+        assert len(builder.viewpaths) == 3, builder.errors
 
         builder = classify_pathspec([str(workspace.sessions_dir)])
         assert any("name a job directory inside a session" in e for e in builder.errors)

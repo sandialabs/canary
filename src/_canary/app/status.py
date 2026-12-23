@@ -14,6 +14,7 @@ from typing import Any
 from ..core.jobspec import short_id
 from ..core.status import Category
 from ..core.status import Outcome
+from ..persistence.database import WorkspaceDatabase
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
 from .failure_analysis import needs_triage
@@ -103,6 +104,13 @@ def filter_by_outcome(rows: list[dict[str, Any]], names: list[str] | None) -> li
     return [row for row in rows if wanted & names_of(row)]
 
 
+def attach_stale(db: WorkspaceDatabase, results: dict[str, dict[str, Any]]) -> None:
+    """Set each row's ``stale``: whether an upstream job ran again after it."""
+    stale = db.stale_runs()
+    for id, row in results.items():
+        row["stale"] = (id, row["session"]) in stale
+
+
 def status_records(
     workspace: Workspace,
     *,
@@ -113,10 +121,10 @@ def status_records(
     full_ids: bool = False,
 ) -> list[dict[str, Any]]:
     """The job records (:func:`~.query_helpers.row_to_job_entry`, with the ``options`` the
-    job was generated with, and ``stale``: whether an upstream job ran again since) of the jobs that did not pass; of the jobs *jobs* names (their
-    results in *session*, if given), or of *session*'s jobs.  *outcomes*, as
-    :func:`filter_by_outcome` takes them, chooses others: ``["all"]`` every job named, and
-    the default with *jobs*.  With *group*, the failure groups
+    job was generated with and whether it is ``stale``) of the jobs that did not pass; of the
+    jobs *jobs* names (their results in *session*, if given), or of *session*'s jobs.
+    *outcomes*, as :func:`filter_by_outcome` takes them, chooses others: ``["all"]`` every
+    job named, and the default with *jobs*.  With *group*, the failure groups
     (:func:`~.failure_analysis.collect_failure_groups`) of the jobs that did not pass.
     Job IDs are 7 characters unless *full_ids*.
 
@@ -135,10 +143,9 @@ def status_records(
     else:
         found = db.get_results()
     options = db.spec_options(list(found)) if found else {}
-    stale = db.stale_runs() if found else set()
+    attach_stale(db, found)
     for id, row in found.items():
         row["options"] = options.get(id)
-        row["stale"] = (id, row["session"]) in stale
     rows = sorted(found.values(), key=sortkey)
     if group:
         return collect_failure_groups(workspace, [row for row in rows if needs_triage(row)])

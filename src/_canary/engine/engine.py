@@ -32,7 +32,6 @@ from ..core import jobjournal
 from ..core import rules
 from ..core.job import JOB_ID_ENV
 from ..core.job import Job
-from ..core.job import LastRun
 from ..core.jobjournal import current_operation
 from ..execution.context import ExecutionContext
 from ..execution.runtest import Runner
@@ -310,10 +309,11 @@ class Engine:
         jobs = construct_jobs(ws, specs, session_dir)
         if parent is not None:
             refresh_masked_jobs(jobs)
-        # Taken now: selecting resets the jobs it finds to run
-        last_runs = {job.id: LastRun.of(job) for job in jobs} if inplace else {}
+        if inplace:
+            for job in jobs:
+                job.continue_last_run()  # before selecting, which resets them
         self._select(jobs, only=only)
-        ready = self._retarget(jobs, session_dir, last_runs)
+        ready = self._retarget(jobs, session_dir)
         for job in ready:
             job.workspace.parent = dict(parent) if parent else None
         if parent is None:
@@ -494,20 +494,17 @@ class Engine:
         logger.trace(f"runtime selection: only={only} session timeout={timeout}")
         selector.run()
 
-    def _retarget(
-        self, jobs: list[Job], session_dir: Path, last_runs: dict[str, LastRun]
-    ) -> list[Job]:
+    def _retarget(self, jobs: list[Job], session_dir: Path) -> list[Job]:
         """Return the unmasked jobs, moved into *session_dir* unless running in place.
 
         At this point jobs have been reconstructed and, if previous results exist,
-        restored to their last ran state.  A job of *last_runs* runs in place, where it is;
-        any other has its old session swapped for the new one.
+        restored to their last ran state.  In place, a job is left where it is;
+        otherwise its old session is swapped for the new one.
         """
         ready: list[Job] = []
         for job in jobs:
             if job.mask:
                 continue
-            job.last_run = last_runs.get(job.id)
             if not job.in_place:
                 move_to_session(job, session_dir)
             ready.append(job)

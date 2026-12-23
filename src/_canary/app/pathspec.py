@@ -42,7 +42,7 @@ from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
 
 ScanPathPayload = dict[str, list[str]]  # root -> [files]; empty list means "scan all"
-ViewPathPayload = list[str]  # e.g. ["rel/path/%", ...]
+ViewPathPayload = list[tuple[str, str]]  # (spec id, session)
 SpecIdPayload = list[str]  # full spec ids
 
 logger = logging.get_logger(__name__)
@@ -78,7 +78,7 @@ class ScanPathsRequest(RequestNode):
 
 @dataclass(frozen=True, slots=True)
 class ViewPathsRequest(RequestNode):
-    """Run request that re-runs tests from a previous session view."""
+    """Jobs named by the directories they ran in: the ID and session of each."""
 
     kind: Literal["viewpaths"] = "viewpaths"
     value: ViewPathPayload = field(default_factory=list)
@@ -257,7 +257,7 @@ def _load_workspace_or_none() -> Workspace | None:
         return None
 
 
-def session_path_request(path: Path, workspace: Workspace) -> SpecIdsRequest:
+def session_path_request(path: Path, workspace: Workspace) -> ViewPathsRequest:
     """The jobs that ran in *path*, a directory inside a session.
 
     A job directory holds a copy of the job's test file.  Scanned as an ordinary
@@ -280,7 +280,7 @@ def session_path_request(path: Path, workspace: Workspace) -> SpecIdsRequest:
             rows.append(row)
     if not rows:
         raise ValueError(f"{path}: no job of session {session} ran in this directory")
-    return SpecIdsRequest(value=[row["id"] for row in rows])
+    return ViewPathsRequest(value=[(row["id"], session) for row in rows])
 
 
 def _tag_expression(items: list[str], tags: set[str], builder: RequestBuilder) -> bool:

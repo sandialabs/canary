@@ -89,8 +89,7 @@ run left.  Every job at or below the directory runs:
    canary run TestResults/pass
    cd TestResults/pass/sim && canary run .
 
-Use it to fix a test where it ran, or to continue a run from a restart file.  Arguments after
-``--`` go to the job file:
+To continue from a restart file, tell the job file so with arguments after ``--``:
 
 .. code-block:: console
 
@@ -98,29 +97,24 @@ Use it to fix a test where it ran, or to continue a run from a restart file.  Ar
 
 In place:
 
-- Nothing in the directory is removed or replaced.  Canary copies or links only the files
-  that are missing, so edits you made there are used, and changes to the originals are not.
-- The job keeps the keywords, timeout, parameters and other directives of its last run.
-- The log is added to.  Measurements, records and annotations are kept, and a measurement
-  that is recorded again takes the new value.
+- Canary removes nothing and copies or links only the files that are missing, so your edits
+  there are used, and changes to the originals are not.
+- The job keeps the directives of its last run, and its measurements, records and
+  annotations.  A measurement that is recorded again takes the new value.
+- The last run's log is renamed ``canary-out.txt.1``.
 - Jobs downstream do not run.  They become stale (below).
 - Only a job's last run can be run in place, and not in batches.
 
 .. warning::
 
-   Files from the last run are still there, so a job can pass on output that this run did
-   not write.  Before you rely on a result, run the job in a new session.
+   A job can pass on output its last run left.  Before you rely on a result, run the job in
+   a new session.
 
 .. _rerun-stale:
 
 Stale jobs
 ----------
 
-A job is stale if a job it depends on, directly or not, ran again after it: its result used
-output that has since been replaced.  ``canary status`` says so under Details and counts the
-stale jobs, and ``canary status --json`` gives each job a ``stale`` field.  The job keeps its
-status, and is no longer stale once you run it again:
-
-.. code-block:: console
-
-   canary run JOB_ID
+A job is stale if a job it depends on, directly or not, ran again after it.  ``canary status``
+says so under Details and counts them; ``canary status --json`` has a ``stale`` field.
+Running the job again clears it.

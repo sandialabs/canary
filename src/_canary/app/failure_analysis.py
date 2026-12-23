@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 from ..core.execspace import ExecutionSpace
-from ..core.job import log_start
 from ..core.logscan import FAILURE_MEASUREMENT
 from ..core.logscan import job_log_candidates
 from ..core.logscan import scan_job_log_files
@@ -319,9 +318,7 @@ def scan_job_logs(
     log_names: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """The first traceback or error line in *job*'s logs, normalized for grouping."""
-    row = workspace.db.get_result(job.id, job.workspace.session)
-    start = {} if row is None else log_start(row["records"])
-    if found := scan_job_log_files(job, log_names, start=start):
+    if found := scan_job_log_files(job, log_names):
         return _analysis(found, workspace, frame_filter)
     return None
 

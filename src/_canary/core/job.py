@@ -242,7 +242,14 @@ def default_author() -> str:
 
 #: The record kinds only canary adds: it reads them back (``dependency``: which run of each
 #: upstream a job used).
-CANARY_KINDS = frozenset({"dependency", "in_place"})
+CANARY_KINDS = frozenset({"dependency"})
+
+
+#: What canary measures of a run, and so does not carry into the next one in place.
+CANARY_MEASUREMENTS = frozenset(
+    {FAILURE_MEASUREMENT, "duration", "samples", "cpu_percent", "num_threads"}
+    | {"memory_rss_mb", "memory_vms_mb"}
+)
 
 
 def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
@@ -282,29 +289,6 @@ def dependency_record(dep: Dependency) -> dict[str, Any]:
         "outcome": upstream.status.outcome.name,
         "when": dep.when,
     }
-
-
-@dataclasses.dataclass(frozen=True)
-class LastRun:
-    """What a run in place keeps of the job's last run.
-
-    All but what canary itself concluded from that run: its ``failure`` measurement and its
-    records (which upstream runs it used, a warning about its log).
-    """
-
-    measurements: dict[str, Any]
-    records: list[dict[str, Any]]
-
-    @classmethod
-    def of(cls, job: "Job") -> "LastRun":
-        measurements = {k: v for k, v in job.measurements.items() if k != FAILURE_MEASUREMENT}
-        # A record's id is unique in the journal, so a copy needs one of its own.
-        records = [
-            {**record, "id": uuid.uuid4().hex}
-            for record in job.records
-            if record.get("author") != "canary"
-        ]
-        return cls(measurements, records)
 
 
 class BaseJob(ABC):
@@ -579,8 +563,10 @@ class Job(BaseJob):
         self.records: list[dict[str, Any]] = []
         #: Arguments the run adds to the job's command line (``canary run ... -- ARGS``).
         self.script_args: list[str] = []
-        #: The run this one continues, in its directory: set for a job run in place.
-        self.last_run: LastRun | None = None
+        #: Whether this run continues the last one, in its directory, and what it keeps of it.
+        self.in_place = False
+        self.last_measurements: dict[str, Any] = {}
+        self.last_records: list[dict[str, Any]] = []
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -648,16 +634,6 @@ class Job(BaseJob):
         entry = make_record(kind, record, author=author)
         self.records.append(entry)
         return entry
-
-    @property
-    def in_place(self) -> bool:
-        """Whether this run continues the last one, in its directory."""
-        return self.last_run is not None
-
-    @property
-    def log_start(self) -> dict[str, int]:
-        """Where this run's output starts in its logs (:func:`log_start`)."""
-        return log_start(self.records)
 
     @property
     def id(self) -> str:
@@ -946,6 +922,7 @@ class Job(BaseJob):
             f"needed {dep.when!r}"
         )
         self.timekeeper.maybe_close()
+        self.keep_last_run()
         self.save()
 
     def is_ready(self) -> bool:
@@ -965,38 +942,40 @@ class Job(BaseJob):
         return self.workspace.joinpath("testcase.lock")
 
     def create_workspace(self) -> None:
-        """Make the job's directory with empty logs.  In place, it is kept and the log goes on."""
         self.workspace.create(exist_ok=True)
-        with self.workspace.openfile(self.stdout, "a" if self.in_place else "w") as file:
+        with self.workspace.openfile(self.stdout, "w") as file:
             stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
-            what = "Running again in place in" if self.in_place else "Creating workspace root at"
-            file.write(f"[{stamp}] {what} {self.workspace}\n")
+            file.write(f"[{stamp}] Creating workspace root at {self.workspace}\n")
         if self.stderr is not None:
-            if not self.in_place:
-                self.workspace.unlink(self.stderr, missing_ok=True)
+            self.workspace.unlink(self.stderr, missing_ok=True)
             self.workspace.touch(self.stderr)
 
     def restore_workspace(self) -> None:
-        self.workspace.remove(missing_ok=True)
-        self.create_workspace()
+        """Empty the job's directory, unless it runs in place."""
+        if not self.in_place:
+            self.workspace.remove(missing_ok=True)
+            self.create_workspace()
 
     def setup(self) -> None:
-        """Prepare the job's directory: a new one, or in place the one its last run left, to
-        which only the files missing from it are added."""
+        """Prepare the job's directory: a new one, or in place the last run's, with the files
+        missing from it."""
         self.timekeeper.stage()
-        self.measurements.reset()  # in place, those of the last run return at the end
+        self.measurements.reset()  # a run starts with none
         self.records.clear()
-        if self.last_run is not None:
-            self.records.extend(self.last_run.records)
-            self.add_record("in_place", {"log_start": self.log_sizes()}, author="canary")
         for dep in self.dependencies:
             self.add_record("dependency", dependency_record(dep), author="canary")
-        if not self.in_place:
+        if self.in_place:
+            self.set_logs_aside()
+        else:
             self.workspace.remove(missing_ok=True)
         self.create_workspace()
         copy_all_resources = bool(config.get("copy_all_resources"))
         input_inventory: list[dict[str, Any]] = []
         prefix = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
+
+        def present(dest: str) -> bool:
+            return self.in_place and os.path.lexists(self.workspace.dir / dest)
+
         with open(self.workspace.joinpath(self.stdout), "a") as file:
             file.write(f"[{prefix}] Preparing test: {self.name}\n")
             file.write(f"[{prefix}] Directory: {self.workspace.dir}\n")
@@ -1005,14 +984,14 @@ class Job(BaseJob):
             # directory goes on PYTHONPATH (get_environ_from_spec) so a test can still import
             # modules beside it, as it could through a link.  A meta job's file is one its
             # backend writes into the job's directory.
-            if not self.spec.meta and not self.has_input(self.spec.file.name):
+            if not self.spec.meta and not present(self.spec.file.name):
                 file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
                 self.workspace.copy(self.spec.file)
                 input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))
             for asset in self.spec.assets:
                 if asset.action not in ("copy", "link"):
                     continue
-                if self.has_input(asset.dst or asset.src.name):
+                if present(asset.dst or asset.src.name):
                     continue
                 if not asset.src.exists():
                     raise MissingSourceError(asset.src)
@@ -1042,34 +1021,37 @@ class Job(BaseJob):
                 input_inventory.append(
                     _input_record(self.spec.file.parent / b.dst, str(b.src), "baseline")
                 )
-        if self.last_run is not None:
-            # What was there already is what the last run's inventory says it is
-            added = {item["dest"] for item in input_inventory}
-            inputs = self.last_run.measurements.get("inputs") or []
-            input_inventory[:0] = [item for item in inputs if item["dest"] not in added]
-        self.add_measurement("inputs", input_inventory, replace=True)
+        inputs = [*self.last_measurements.get("inputs", []), *input_inventory]
+        inputs = list({item["dest"]: item for item in inputs}.values())
+        self.add_measurement("inputs", inputs, replace=True)
 
-    def has_input(self, dest: str | Path) -> bool:
-        """Whether the job runs in place and *dest*, relative to its directory, is there."""
-        return self.in_place and os.path.lexists(self.workspace.dir / dest)
+    def continue_last_run(self) -> None:
+        """Run in the last run's directory, and keep what was recorded of it, but not by canary."""
+        self.in_place = True
+        self.last_measurements = {
+            k: v for k, v in self.measurements.items() if k not in CANARY_MEASUREMENTS
+        }
+        # A record's id is unique in the journal
+        self.last_records = [
+            {**record, "id": uuid.uuid4().hex}
+            for record in self.records
+            if record["author"] != "canary"
+        ]
 
-    def log_sizes(self) -> dict[str, int]:
-        """The size of each of the job's logs, in bytes, by name."""
-        logs = {name: self.workspace.dir / name for name in (self.stdout, self.stderr) if name}
-        return {name: log.stat().st_size for name, log in logs.items() if log.is_file()}
+    def keep_last_run(self) -> None:
+        """Add what the last run recorded and this one did not.  Once the run is over: the
+        first measurement under a name is kept."""
+        self.measurements.data = {**self.last_measurements, **self.measurements.data}
+        self.records.extend(self.last_records)
+        self.last_records = []
 
-    def keep_last_measurements(self) -> None:
-        """In place, once the run has ended: keep each measurement of the last run that this
-        one did not record again.  (Added any earlier it would win: the first value recorded
-        under a name is kept.)"""
-        from . import jobjournal
-
-        if self.last_run is None:
-            return
-        jobjournal.merge_job(self)  # what the job's own processes recorded
-        for name, value in self.last_run.measurements.items():
-            if name not in self.measurements.data:
-                self.add_measurement(name, value)
+    def set_logs_aside(self) -> None:
+        """Rename the last run's logs ``NAME.1``, ``NAME.2``, ..."""
+        for name in filter(None, (self.stdout, self.stderr)):
+            log = self.workspace.dir / name
+            if log.is_file():
+                n = len(list(log.parent.glob(f"{log.name}.*"))) + 1
+                log.rename(f"{log}.{n}")
 
     def run(self) -> None:
         from .status import Outcome
@@ -1256,7 +1238,7 @@ class Job(BaseJob):
             if not name or not (path := self.workspace.joinpath(name)).is_file():
                 continue
             try:
-                text = read_log_tail(path, self.log_start.get(name, 0))
+                text = read_log_tail(path)
             except OSError:
                 continue
             if reason := raised_reason(text, exception) if exception else error_reason(text):
@@ -1355,35 +1337,19 @@ class Job(BaseJob):
             logger.debug(f"{self.display_name()}: no directory for its lock file")
 
     def read_output(self) -> str:
-        """The output of this run: a log that an earlier run in the directory began is read
-        from where this one started."""
-
-        def read(name: str) -> str:
-            data = self.workspace.joinpath(name).read_bytes()[self.log_start.get(name, 0) :]
-            return data.decode("utf-8", errors="ignore").replace("\r\n", "\n")
-
         if self.status.is_skipped():
             return f"Test skipped.  Reason: {self.status.reason}"
         file = self.workspace.joinpath(self.stdout)
         if not file.exists():
             return "Log not found"
         out = io.StringIO()
-        out.write(read(self.stdout))
+        out.write(file.read_text(errors="ignore"))
         if self.stderr:
             file = self.workspace.joinpath(self.stderr)
             if file.exists():
                 out.write("\nCaptured stderr:\n")
-                out.write(read(self.stderr))
+                out.write(file.read_text(errors="ignore"))
         return out.getvalue()
-
-
-def log_start(records: list[dict[str, Any]]) -> dict[str, int]:
-    """Where a run's output starts, in bytes, by the name of each log that an earlier run in
-    the same directory began: from the ``in_place`` record of the run's *records*."""
-    for entry in records:
-        if entry["kind"] == "in_place":
-            return entry["record"]["log_start"]
-    return {}
 
 
 def expand_placeholders(value: str, variables: Mapping[str, str]) -> str:

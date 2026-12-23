@@ -54,14 +54,11 @@ CTest:
 
 Running jobs:
 
-- **A job named by the directory it ran in runs there again, as it was left.**  This holds for
-  the results view and for a session (`cd TestResults/sim; canary run .`), which started a new
-  session before.  Nothing is removed: only missing files are copied or linked, and the log,
-  measurements, records and annotations are kept.  The directory was deleted before.  Only
-  the jobs there run, not those downstream, and only from a job's last run.
+- **A job named by the directory it ran in runs there again.**  Only missing files are added;
+  measurements and records are kept.  Before, the view's directory was deleted, and a session's
+  started a new session.  Downstream jobs do not run.
 - **`canary status` marks a job stale if a job it depends on ran again after it.**
-- **`canary rebaseline` refuses jobs whose job file differs from its source**, as when it was
-  edited where it ran.
+- **`canary rebaseline` refuses jobs whose job file differs from its source.**
 - **A session whose canary was killed is closed where its first process reaps no orphans**, as
   in a container started without `--init`.  Exited processes left there counted as running.
 - **A `%` in a job's environment is kept.**  `date +%s` became `date +{'cpu_ids': ...}`.  Only

@@ -383,6 +383,14 @@ class ResultsView:
         elif self.settings.mode == "copy":
             shutil.copytree(source, dest, dirs_exist_ok=True, symlinks=False)
 
+    def jobs_at(self, path: Path) -> list[tuple[str, str]]:
+        """The ID and session of each job whose entry is at, below or above *path*."""
+        return [
+            (id, entry.session)
+            for id, entry in self.load_manifest().entries.items()
+            if Path(entry.view_path).is_relative_to(path) or path.is_relative_to(entry.view_path)
+        ]
+
     @property
     def manifest_file(self) -> Path:
         return self.dir / ".canary-view.json"

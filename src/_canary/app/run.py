@@ -13,11 +13,9 @@ import dataclasses
 import os
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from .. import config
-from ..core import jobjournal
 from ..core.jobspec import JobSpec
 from ..core.jobspec import Mask
 from ..core.jobspec import short_id
@@ -26,6 +24,7 @@ from ..engine.collection import mask_missing
 from ..engine.engine import Engine
 from ..engine.engine import RunRequest
 from ..engine.rerun import StrategyType
+from ..util import json_helper as json
 from ..util import logging
 from ..util.misc import paused_gc
 from ..util.rich import bold
@@ -171,111 +170,40 @@ def print_preview(found: Preview) -> None:
     logger.info(f"[bold]Would run[/] {n} {pluralize('job', n)}; {m} excluded")
 
 
-def runs_in_place(workspace: Workspace, options: RunOptions, request: RequestNode | None) -> bool:
-    """Whether *options* name the jobs by the directories they ran in, in the results view or
-    in a session: they then run there again.
+def _resolve_in_place(workspace: Workspace, named: list[tuple[str, str]]) -> list[JobSpec]:
+    """The specs of the jobs *named* (ID and session), as they last ran, upstreams masked.
 
     Raises:
-        ValueError: If *options* name jobs both that way and another.
-    """
-    if request is None or request.kind not in ("specids", "viewpaths"):
-        return False
-    named = [bool(_results_path(workspace, item)) for item in options.pathspec]
-    if any(named) and not all(named):
-        raise ValueError(
-            "directories of results run in place, and jobs named by ID or name in a new "
-            "session: run them separately"
-        )
-    return any(named)
-
-
-def _results_path(workspace: Workspace, item: str) -> Path | None:
-    """*item* as an absolute path if it is in the results view or in a session."""
-    path = Path(os.path.abspath(item))
-    if workspace.relative_to_view(path) or workspace.is_session_dir(path):
-        return path
-    return None
-
-
-def _resolve_in_place(
-    workspace: Workspace, request: RequestNode, options: RunOptions
-) -> list[JobSpec]:
-    """The specs of the jobs that ran at or below the directories *options* name, each as its
-    last run had it, whatever its file says now.  Jobs downstream do not run: a message says
-    which they are.
-
-    Raises:
-        ValueError: If a directory holds an earlier run of one of them, or none ran there.
+        ValueError: If a session is not that of the job's last run, or *named* is empty.
     """
     db = workspace.db
-    if request.kind == "viewpaths":
-        ids = sorted(db.select_from_view(list(request.value)))
-    else:
-        ids = list(request.value)
+    ids = [id for id, _ in named]
     latest = db.get_results(ids, summary=True)
-    ids = [id for id in ids if id in latest]
-    if not ids:
-        raise ValueError(f"{' '.join(options.pathspec)}: no job ran there")
-    for path in filter(None, (_results_path(workspace, item) for item in options.pathspec)):
-        _refuse_earlier_run(workspace, path, latest)
-    logger.info(f"[bold]Running[/] {len(ids)} {pluralize('job', len(ids))} in place")
-    if down := sorted(db.get_downstream_ids(ids) - set(ids)):
-        named = " ".join(short_id(id) for id in down[:5]) + (" ..." if len(down) > 5 else "")
-        logger.info(
-            f"{len(down)} {pluralize('job', len(down))} downstream will be stale; "
-            f"to run them after: canary run {named}"
-        )
+    if not latest:
+        raise ValueError("no job ran there")
+    for id, session in named:
+        last = latest[id]
+        # A blocked job's entry in the view is an earlier run: run it with the others
+        blocked = len(named) > 1 and last["status"].outcome.name == "BLOCKED"
+        if last["session"] != session and not blocked:
+            raise ValueError(
+                f"{last['spec_name']}: session {session} does not hold its last run, "
+                f"{last['session']} does; to run it in a new session: canary run {short_id(id)}"
+            )
+    logger.info(f"[bold]Running[/] {len(latest)} {pluralize('job', len(latest))} in place")
+    if down := db.get_downstream_ids(ids) - set(ids):
+        logger.info(f"{len(down)} downstream {pluralize('job', len(down))} will not run")
     specs = rerun.compute_rerun_closure(db, roots=ids, downstream=False)
-    sessions: dict[str, Any] = {}
-    return [
-        _spec_of_last_run(workspace, spec, latest[spec.id]["session"], sessions)
-        if spec.id in latest
-        else spec
-        for spec in specs
-    ]
+    return [_as_last_run(workspace, s, latest[s.id]) if s.id in latest else s for s in specs]
 
 
-def _refuse_earlier_run(
-    workspace: Workspace, path: Path, latest: dict[str, dict[str, Any]]
-) -> None:
-    """Raise if *path*, in the view or a session, shows a run of a job of *latest* that is not
-    its last."""
-    sessions = workspace.sessions_dir.resolve()
-    if view := workspace.relative_to_view(path):
-        top = path.parents[len(Path(view).parts) - 1] if view != "." else path
-    else:
-        top = workspace.sessions_dir / path.relative_to(workspace.sessions_dir).parts[0]
-    for row in latest.values():
-        # A job's directory in the view is a link to the one in its session
-        shown = top / row["workspace"]
-        if not (shown.is_relative_to(path) or path.is_relative_to(shown)):
-            continue
-        real = shown.resolve()
-        if not real.is_relative_to(sessions):
-            continue
-        session = real.relative_to(sessions).parts[0]
-        if session == row["session"]:
-            continue
-        if row["status"].outcome.name == "BLOCKED" and path != shown and shown.is_relative_to(path):
-            continue  # blocked since: it starts afresh, with the jobs beside it
-        raise ValueError(
-            f"{path}: this is not the last run of {row['spec_name']}, which is in session "
-            f"{row['session']}; only a job's last run can be run in place.  To run it in a new "
-            f"session: canary run {short_id(row['id'])}"
-        )
-
-
-def _spec_of_last_run(
-    workspace: Workspace, spec: JobSpec, session: str, sessions: dict[str, Any]
-) -> JobSpec:
-    """*spec* as the job's run in *session* had it, from the journal.  *sessions*, kept from
-    call to call, saves reading a session again."""
-    ran = jobjournal.job_from_journal(
-        workspace.db.journal_dir, workspace.sessions_dir, session, spec.id, sessions
-    )
-    if ran is None:
+def _as_last_run(workspace: Workspace, spec: JobSpec, row: dict[str, Any]) -> JobSpec:
+    """*spec* with the directives of the run *row*, from its lock file."""
+    lock = workspace.sessions_dir / row["session"] / row["workspace"] / "testcase.lock"
+    if not lock.exists():
         return spec
-    return dataclasses.replace(ran.spec, dependencies=spec.dependencies, mask=spec.mask)
+    ran = json.safeload(str(lock)).spec
+    return dataclasses.replace(ran, dependencies=spec.dependencies, mask=spec.mask)
 
 
 def resolve_only(requested: str | None, kind: str | None) -> str:
@@ -335,11 +263,6 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
         Engine(workspace).apply_selection_rules(specs, **filters)
         logger.trace(f"workspace request resolved to {len(specs)} spec(s)")
         return specs
-    if runs_in_place(workspace, options, request):
-        specs = _resolve_in_place(workspace, request, options)
-        mask_missing(workspace.db, specs)
-        Engine(workspace).apply_selection_rules(specs, **filters)
-        return specs
     kind, value = request.kind, request.value
     if kind == "scanpaths":
         logger.trace(f"scanning {len(value)} root(s) for a new selection")
@@ -353,6 +276,8 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
             sids = [*sids[:2], "…", sids[-1]]
         logger.info(f"[bold]Running[/] {pluralize('spec', len(sids))} {', '.join(sids)}")
         specs = rerun.compute_rerun_closure(workspace.db, roots=value)
+    elif kind == "viewpaths":
+        specs = _resolve_in_place(workspace, value)
     elif kind == "tag":
         logger.info(f"[bold]Running[/] tests in tag {value}")
         specs = rerun.get_specs(workspace.db, tag=value)
@@ -390,7 +315,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
     only = resolve_only(options.only, kind)
-    inplace = runs_in_place(workspace, options, request)
+    inplace = kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     run_request = RunRequest(
         command=command,

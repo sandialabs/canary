@@ -205,7 +205,7 @@ def _result_rows_for_request(
         result_map = workspace.db.get_results(list(request.value))
         return list(result_map.values())
     if request.kind == "viewpaths":
-        ids = workspace.db.select_from_view(list(request.value))
+        ids = [id for id, _ in request.value]
         result_map = workspace.db.get_results(ids)
         return [result_map[spec_id] for spec_id in ids if spec_id in result_map]
     raise ValueError(f"Unsupported runhook request kind: {request.kind!r}")

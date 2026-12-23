@@ -645,7 +645,7 @@ def stale(root):
     return {row["name"] for row in rows if row["stale"]}
 
 
-@pytest.mark.parametrize("how", ["view", "in-view", "in-job", "session"])
+@pytest.mark.parametrize("how", ["view", "in-job", "session"])
 def test_a_run_in_place_continues_in_the_directory_as_it_is(solver, how):
     (where,) = job_dirs(solver, "sim")
     (where / "deck.i").write_text("edited")
@@ -654,7 +654,6 @@ def test_a_run_in_place_continues_in_the_directory_as_it_is(solver, how):
     (solver / "deck.i").write_text("v2")
     cwd, path = {
         "view": (solver, "TestResults/sim"),
-        "in-view": (solver / "TestResults", "sim"),
         "in-job": (solver / "TestResults" / "sim", "."),
         "session": (solver, str(where)),
     }[how]
@@ -663,8 +662,8 @@ def test_a_run_in_place_continues_in_the_directory_as_it_is(solver, how):
     assert job_dirs(solver, "sim") == [where]
     assert (where / "mine.txt").read_text() == "kept"
     assert (where / "sim.pyt").read_text() == SOLVER  # it was missing
-    log = (where / "canary-out.txt").read_text()
-    assert "deck v1 from step 0" in log and "deck edited from step 3" in log
+    assert "deck v1 from step 0" in (where / "canary-out.txt.1").read_text()
+    assert "deck edited from step 3" in (where / "canary-out.txt").read_text()
     assert (where / "started").read_text() == "xx"
     assert "HOOK_RAN" in (where / "env.json").read_text()
 
@@ -690,7 +689,6 @@ def test_a_run_in_place_adds_to_the_measurements_and_records(solver):
     run_canary(solver, "run", "TestResults/sim", "--", "--restart")
     records = query(solver, "records")
     assert [r["record"] for r in records if r["kind"] == "note"] == [{"text": "first"}]
-    assert sum(r["kind"] == "in_place" for r in records) == 1
     assert "no problem" in run_canary(solver, "verify").stdout
 
 
@@ -709,13 +707,11 @@ def test_jobs_downstream_of_a_run_in_place_are_stale_until_they_run(solver):
     assert stale(solver) == set()  # post was blocked: it has no result to be stale
     run_canary(solver, "run", "TestResults/sim", "--", "--restart")
     assert run_canary(solver, "run", "post").returncode == 0 and stale(solver) == set()
-    cp = run_canary(solver, "run", "TestResults/sim", "--", "--restart")
-    (command,) = re.findall(r"to run them after: canary (run \w+)", " ".join(cp.stderr.split()))
+    run_canary(solver, "run", "TestResults/sim", "--", "--restart")
     assert stale(solver) == {"post"}
     out = run_canary(solver, "status").stdout
     assert "(1 stale)" in out and "stale: an upstream job" in " ".join(out.split())
-    assert run_canary(solver, *command.split()).returncode == 0
-    assert stale(solver) == set()
+    assert run_canary(solver, "run", "post").returncode == 0 and stale(solver) == set()
 
 
 def test_what_depends_on_a_stale_job_is_stale(tmp_path):
@@ -741,8 +737,24 @@ def test_an_error_from_an_earlier_run_in_the_log_is_not_this_ones(solver):
     cp = run_canary(solver, "status", "--group")
     assert cp.returncode == 0 and "sim" in cp.stdout, cp.stderr
     assert "Segmentation" not in cp.stdout and "stopped at 3" not in cp.stdout, cp.stdout
-    # The whole log is still there to read
-    assert "stopped at 3" in run_canary(solver, "log", "-j", "sim").stdout
+    assert "stopped at 3" in (where / "canary-out.txt.1").read_text()
+
+
+def test_repeating_a_job_in_place_keeps_its_directory(solver):
+    (where,) = job_dirs(solver, "sim")
+    (where / "mine.txt").write_text("kept")
+    run_canary(solver, "run", "--repeat-until-pass", "1", "TestResults/sim")
+    assert (where / "mine.txt").exists()
+
+
+def test_a_job_blocked_in_place_keeps_its_measurements(solver):
+    run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    run_canary(solver, "run", "post")
+    run_canary(solver, "annotate", "-j", "post", "-m", "reviewer=tim")
+    run_canary(solver, "run", "TestResults/sim")  # fails
+    run_canary(solver, "run", "TestResults/post")
+    assert query(solver, "status.outcome", "post") == "BLOCKED"
+    assert query(solver, "measurements", "post")["reviewer"] == "tim"
 
 
 def test_an_earlier_run_is_not_run_in_place(solver):
@@ -750,7 +762,7 @@ def test_an_earlier_run_is_not_run_in_place(solver):
     run_canary(solver, "run", "sim")
     before = {p.name: p.read_bytes() for p in first.iterdir()}
     cp = run_canary(solver, "run", str(first))
-    assert cp.returncode != 0 and "not the last run of sim" in " ".join(cp.stderr.split())
+    assert cp.returncode != 0 and "does not hold its last run" in " ".join(cp.stderr.split())
     assert {p.name: p.read_bytes() for p in first.iterdir()} == before
 
 
@@ -783,7 +795,7 @@ def test_rebaseline_refuses_a_job_file_that_differs_from_its_source(tmp_path):
     assert run_canary(copy.parent, "run", ".").returncode == 0
     bases = [tmp_path / name / "base.txt" for name in ("a", "b")]
     cp = run_canary(tmp_path / "TestResults", "rebaseline", ".")
-    assert cp.returncode != 0 and "differs from its source" in " ".join(cp.stderr.split())
+    assert cp.returncode != 0 and "nothing rebaselined" in " ".join(cp.stderr.split())
     assert [b.read_text() for b in bases] == ["old", "old"]
     (tmp_path / "a" / "a.pyt").write_text(copy.read_text())  # the source is now what ran
     assert run_canary(tmp_path / "TestResults", "rebaseline", ".").returncode == 0
