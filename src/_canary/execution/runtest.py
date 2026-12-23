@@ -409,6 +409,7 @@ class JobExecutor:
             job.timekeeper.close(at=time.time())
             job.on_finish()
             _record_log_scan(job)
+            job.keep_last_run()
 
             try:
                 job.save()

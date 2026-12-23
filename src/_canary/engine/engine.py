@@ -266,21 +266,11 @@ class Engine:
         return self.execute(s, view_t=view_t, request=request)
 
     @_in_use
-    def preview(
-        self, specs: list["JobSpec"], *, only: str = "not_pass", inplace: bool = False
-    ) -> list[Job]:
+    def preview(self, specs: list["JobSpec"], *, only: str = "not_pass") -> list[Job]:
         """The jobs of *specs*, masked as :meth:`prepare` would mask them (the runtime
-        selection reports what it excludes); nothing is written and no session is made.
-
-        Raises:
-            RuntimeError: If *inplace* is requested but a job's results do not exist, as
-                :meth:`prepare` would.
-        """
+        selection reports what it excludes); nothing is written and no session is made."""
         jobs = construct_jobs(self.workspace, specs, self.workspace.sessions_dir / "dry-run")
         self._select(jobs, only=only)
-        for job in jobs:
-            if inplace and not job.mask and not job.workspace.dir.exists():
-                raise RuntimeError(f"{job}: requested to run in place but results do not exist")
         return jobs
 
     @_in_use
@@ -301,15 +291,15 @@ class Engine:
 
         Args:
             specs: Job specs to run.
-            inplace: If True, run jobs in their existing result directories.
+            inplace: If True, each job continues its last run, in that run's directory.
             only: Rerun strategy (e.g. ``'not_pass'``).
             request: What the invocation asked of the run; ``session.lock`` records it.
             name: The new session's name; a timestamp by default.
             parent: The job of this workspace that launched the session.
 
         Raises:
-            ValueError: If a session named *name* exists.
-            RuntimeError: If *inplace* is requested but a job's results do not exist.
+            ValueError: If a session named *name* exists, or *inplace* is asked of jobs that
+                run in batches.
         """
         ws = self.workspace
         session_name = name or new_session_name()
@@ -319,13 +309,21 @@ class Engine:
         jobs = construct_jobs(ws, specs, session_dir)
         if parent is not None:
             refresh_masked_jobs(jobs)
+        if inplace:
+            for job in jobs:
+                job.continue_last_run()  # before selecting, which resets them
         self._select(jobs, only=only)
-        ready = self._retarget(jobs, session_dir, inplace=inplace)
+        ready = self._retarget(jobs, session_dir)
         for job in ready:
             job.workspace.parent = dict(parent) if parent else None
         if parent is None:
             pm = config.pluginmanager.hook
             if (runners := pm.canary_session_jobs(jobs=ready, session_dir=session_dir)) is not None:
+                if inplace:
+                    raise ValueError(
+                        "jobs run in batches cannot run in place: run them without a "
+                        "scheduler, or by ID in a new session"
+                    )
                 ready = runners
         logger.trace(
             f"prepare: session {session_name} parent={parent}: "
@@ -496,7 +494,7 @@ class Engine:
         logger.trace(f"runtime selection: only={only} session timeout={timeout}")
         selector.run()
 
-    def _retarget(self, jobs: list[Job], session_dir: Path, *, inplace: bool) -> list[Job]:
+    def _retarget(self, jobs: list[Job], session_dir: Path) -> list[Job]:
         """Return the unmasked jobs, moved into *session_dir* unless running in place.
 
         At this point jobs have been reconstructed and, if previous results exist,
@@ -507,10 +505,7 @@ class Engine:
         for job in jobs:
             if job.mask:
                 continue
-            elif inplace:
-                if not job.workspace.dir.exists():
-                    raise RuntimeError(f"{job}: requested to run in place but results do not exist")
-            else:
+            if not job.in_place:
                 move_to_session(job, session_dir)
             ready.append(job)
         return ready

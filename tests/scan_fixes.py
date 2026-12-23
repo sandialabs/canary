@@ -586,3 +586,217 @@ def test_vvt_include_filters_combine(tmp_path, outer, inner, when, expected):
     (tmp_path / "t.vvt").write_text(f"#VVT: include ({outer}) : inc\n")
     (directive,) = p_VVT(tmp_path / "t.vvt")
     assert bool(When.factory(directive.when).evaluate(**when).value) is expected
+
+
+SOLVER = """\
+import argparse
+import os
+import canary
+import canary_pyt
+canary_pyt.directives.copy("deck.i")
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--restart", action="store_true")
+    step = int(open("restart.dat").read()) if p.parse_args().restart else 0
+    print("deck", open("deck.i").read().strip(), "from step", step)
+    step += 3
+    with open("restart.dat", "w") as file:
+        file.write(str(step))
+    if step < 6:
+        raise canary.TestFailed(f"stopped at {step}")
+
+if __name__ == "__main__":
+    main()
+"""
+
+
+@pytest.fixture
+def solver(tmp_path):
+    """A job that needs two runs to finish, a job that depends on it, and one run of each."""
+    (tmp_path / "sim.pyt").write_text(SOLVER)
+    (tmp_path / "deck.i").write_text("v1")
+    (tmp_path / "post.pyt").write_text(
+        'import canary_pyt\ncanary_pyt.directives.depends_on("sim")\n'
+    )
+    (tmp_path / "canaryconf.py").write_text(
+        "import canary\n"
+        "@canary.hookimpl\n"
+        "def canary_runtest_start(case):\n"
+        "    open('started', 'a').write('x')\n"
+        "    case.variables['HOOK_RAN'] = 'yes'\n"
+    )
+    assert "stopped at 3" in run_canary(tmp_path, "run", ".").stdout
+    return tmp_path
+
+
+def job_dirs(root, name):
+    """Where job *name* ran, oldest first.  (A session links to the upstream jobs it reused.)"""
+    dirs = (root / ".canary" / "sessions").glob(f"*/{name}")
+    return sorted(d for d in dirs if not d.is_symlink())
+
+
+def query(root, what, job="sim"):
+    return json.loads(run_canary(root, "query", "-j", job, what).stdout)
+
+
+def stale(root):
+    rows = json.loads(run_canary(root, "status", "--json", "--outcome", "all").stdout)
+    return {row["name"] for row in rows if row["stale"]}
+
+
+@pytest.mark.parametrize("how", ["view", "in-job", "session"])
+def test_a_run_in_place_continues_in_the_directory_as_it_is(solver, how):
+    (where,) = job_dirs(solver, "sim")
+    (where / "deck.i").write_text("edited")
+    (where / "sim.pyt").unlink()
+    (where / "mine.txt").write_text("kept")
+    (solver / "deck.i").write_text("v2")
+    cwd, path = {
+        "view": (solver, "TestResults/sim"),
+        "in-job": (solver / "TestResults" / "sim", "."),
+        "session": (solver, str(where)),
+    }[how]
+    cp = run_canary(cwd, "run", path, "--", "--restart")
+    assert cp.returncode == 0 and "1 total: 1 pass" in cp.stdout + cp.stderr, cp.stderr
+    assert job_dirs(solver, "sim") == [where]
+    assert (where / "mine.txt").read_text() == "kept"
+    assert (where / "sim.pyt").read_text() == SOLVER  # it was missing
+    assert "deck v1 from step 0" in (where / "canary-out.txt.1").read_text()
+    assert "deck edited from step 3" in (where / "canary-out.txt").read_text()
+    assert (where / "started").read_text() == "xx"
+    assert "HOOK_RAN" in (where / "env.json").read_text()
+
+
+def test_a_run_in_place_adds_to_the_measurements_and_records(solver):
+    run_canary(solver, "annotate", "-j", "sim", "-m", "reviewer=tim", "-m", "step=3")
+    run_canary(solver, "annotate", "-j", "sim", "-r", "note", "text=first")
+    assert "failure" in query(solver, "measurements")
+    (solver / "TestResults" / "sim" / "sim.pyt").write_text(
+        SOLVER.replace(
+            "    if step < 6:",
+            "    with canary.get_instance().open() as f:\n"
+            "        f.add_measurement('step', step)\n"
+            "    if step < 6:",
+        )
+    )
+    cp = run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    assert cp.returncode == 0 and "recorded" not in cp.stderr, cp.stderr
+    measurements = query(solver, "measurements")
+    assert measurements["step"] == 6 and measurements["reviewer"] == "tim"
+    assert "failure" not in measurements  # it passed
+    assert {item["dest"] for item in measurements["inputs"]} == {"sim.pyt", "deck.i"}
+    run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    records = query(solver, "records")
+    assert [r["record"] for r in records if r["kind"] == "note"] == [{"text": "first"}]
+    assert "no problem" in run_canary(solver, "verify").stdout
+
+
+def test_a_run_in_place_uses_the_directives_of_the_last_run(solver):
+    (solver / "sim.pyt").write_text(
+        SOLVER.replace("canary_pyt.directives.copy", "canary_pyt.directives.keywords('new')\n#")
+    )
+    # Collected again, with other directives, but not run
+    assert run_canary(solver, "run", "-k", "nosuch", "--empty-ok", ".").returncode == 0
+    (solver / "TestResults" / "sim" / "deck.i").unlink()
+    cp = run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    assert cp.returncode == 0, cp.stderr + cp.stdout  # deck.i was copied again
+
+
+def test_jobs_downstream_of_a_run_in_place_are_stale_until_they_run(solver):
+    assert stale(solver) == set()  # post was blocked: it has no result to be stale
+    run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    assert run_canary(solver, "run", "post").returncode == 0 and stale(solver) == set()
+    run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    assert stale(solver) == {"post"}
+    out = run_canary(solver, "status").stdout
+    assert "(1 stale)" in out and "stale: an upstream job" in " ".join(out.split())
+    assert run_canary(solver, "run", "post").returncode == 0 and stale(solver) == set()
+
+
+def test_what_depends_on_a_stale_job_is_stale(tmp_path):
+    for name, on in (("a", None), ("b", "a"), ("c", "b")):
+        depends = f"canary_pyt.directives.depends_on({on!r})\n" if on else ""
+        (tmp_path / f"{name}.pyt").write_text("import canary_pyt\n" + depends)
+    assert run_canary(tmp_path, "run", ".").returncode == 0 and stale(tmp_path) == set()
+    run_canary(tmp_path, "run", "TestResults/a")
+    assert stale(tmp_path) == {"b", "c"}
+    run_canary(tmp_path, "run", "TestResults/c")  # it used the stale b
+    assert stale(tmp_path) == {"b", "c"}
+    run_canary(tmp_path, "run", "TestResults/b")
+    assert stale(tmp_path) == {"c"}
+
+
+def test_an_error_from_an_earlier_run_in_the_log_is_not_this_ones(solver):
+    (where,) = job_dirs(solver, "sim")
+    with (where / "canary-out.txt").open("a") as file:
+        file.write("Segmentation fault (core dumped)\n")
+    (where / "sim.pyt").write_text("raise SystemExit(3)\n")
+    cp = run_canary(solver, "run", "TestResults/sim")
+    assert cp.returncode != 0 and "Segmentation" not in cp.stdout + cp.stderr, cp.stdout
+    cp = run_canary(solver, "status", "--group")
+    assert cp.returncode == 0 and "sim" in cp.stdout, cp.stderr
+    assert "Segmentation" not in cp.stdout and "stopped at 3" not in cp.stdout, cp.stdout
+    assert "stopped at 3" in (where / "canary-out.txt.1").read_text()
+
+
+def test_repeating_a_job_in_place_keeps_its_directory(solver):
+    (where,) = job_dirs(solver, "sim")
+    (where / "mine.txt").write_text("kept")
+    run_canary(solver, "run", "--repeat-until-pass", "1", "TestResults/sim")
+    assert (where / "mine.txt").exists()
+
+
+def test_a_job_blocked_in_place_keeps_its_measurements(solver):
+    run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    run_canary(solver, "run", "post")
+    run_canary(solver, "annotate", "-j", "post", "-m", "reviewer=tim")
+    run_canary(solver, "run", "TestResults/sim")  # fails
+    run_canary(solver, "run", "TestResults/post")
+    assert query(solver, "status.outcome", "post") == "BLOCKED"
+    assert query(solver, "measurements", "post")["reviewer"] == "tim"
+
+
+def test_an_earlier_run_is_not_run_in_place(solver):
+    (first,) = job_dirs(solver, "sim")
+    run_canary(solver, "run", "sim")
+    before = {p.name: p.read_bytes() for p in first.iterdir()}
+    cp = run_canary(solver, "run", str(first))
+    assert cp.returncode != 0 and "does not hold its last run" in " ".join(cp.stderr.split())
+    assert {p.name: p.read_bytes() for p in first.iterdir()} == before
+
+
+def test_the_view_runs_in_place_with_a_job_blocked_since_it_ran(solver):
+    run_canary(solver, "run", "TestResults/sim", "--", "--restart")
+    assert run_canary(solver, "run", "post").returncode == 0
+    run_canary(solver, "run", "sim")  # fails, and blocks post
+    cp = run_canary(solver / "TestResults", "run", ".", "--", "--restart")
+    assert cp.returncode == 0 and "2 total: 2 pass" in cp.stdout + cp.stderr, cp.stderr
+
+
+def test_a_run_in_place_is_not_batched(solver):
+    cp = run_canary(solver, "run", "-b", "scheduler=shell", "TestResults/sim")
+    assert cp.returncode != 0 and "cannot run in place" in " ".join(cp.stderr.split())
+
+
+def test_rebaseline_refuses_a_job_file_that_differs_from_its_source(tmp_path):
+    body = (
+        "import canary_pyt\n"
+        "canary_pyt.directives.baseline(src='out.txt', dst='base.txt')\n"
+        "open('out.txt', 'w').write('new')\n"
+    )
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"{name}.pyt").write_text(body)
+        (tmp_path / name / "base.txt").write_text("old")
+    assert run_canary(tmp_path, "run", ".").returncode == 0
+    copy = tmp_path / "TestResults" / "a" / "a" / "a.pyt"
+    copy.write_text(body.replace("new", "edited"))
+    assert run_canary(copy.parent, "run", ".").returncode == 0
+    bases = [tmp_path / name / "base.txt" for name in ("a", "b")]
+    cp = run_canary(tmp_path / "TestResults", "rebaseline", ".")
+    assert cp.returncode != 0 and "nothing rebaselined" in " ".join(cp.stderr.split())
+    assert [b.read_text() for b in bases] == ["old", "old"]
+    (tmp_path / "a" / "a.pyt").write_text(copy.read_text())  # the source is now what ran
+    assert run_canary(tmp_path / "TestResults", "rebaseline", ".").returncode == 0
+    assert [b.read_text() for b in bases] == ["edited", "new"]

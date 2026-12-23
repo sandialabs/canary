@@ -44,6 +44,7 @@ from .expression import Expression
 from .jobspec import BaselineCopyAction
 from .jobspec import BaselineScriptAction
 from .jobspec import short_id
+from .logscan import FAILURE_MEASUREMENT
 from .logscan import error_reason
 from .logscan import raised_reason
 from .logscan import read_log_tail
@@ -242,6 +243,20 @@ def default_author() -> str:
 #: The record kinds only canary adds: it reads them back (``dependency``: which run of each
 #: upstream a job used).
 CANARY_KINDS = frozenset({"dependency"})
+
+
+#: What canary measures of a run, and so does not carry into the next one in place.
+CANARY_MEASUREMENTS = frozenset(
+    [
+        FAILURE_MEASUREMENT,
+        "duration",
+        "samples",
+        "cpu_percent",
+        "num_threads",
+        "memory_rss_mb",
+        "memory_vms_mb",
+    ]
+)
 
 
 def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
@@ -555,6 +570,10 @@ class Job(BaseJob):
         self.records: list[dict[str, Any]] = []
         #: Arguments the run adds to the job's command line (``canary run ... -- ARGS``).
         self.script_args: list[str] = []
+        #: Whether this run continues the last one, in its directory, and what it keeps of it.
+        self.in_place = False
+        self.last_measurements: dict[str, Any] = {}
+        self.last_records: list[dict[str, Any]] = []
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -910,6 +929,7 @@ class Job(BaseJob):
             f"needed {dep.when!r}"
         )
         self.timekeeper.maybe_close()
+        self.keep_last_run()
         self.save()
 
     def is_ready(self) -> bool:
@@ -938,20 +958,31 @@ class Job(BaseJob):
             self.workspace.touch(self.stderr)
 
     def restore_workspace(self) -> None:
-        self.workspace.remove(missing_ok=True)
-        self.create_workspace()
+        """Empty the job's directory, unless it runs in place."""
+        if not self.in_place:
+            self.workspace.remove(missing_ok=True)
+            self.create_workspace()
 
     def setup(self) -> None:
+        """Prepare the job's directory: a new one, or in place the last run's, with the files
+        missing from it."""
         self.timekeeper.stage()
-        self.measurements.reset()  # a run starts with none (a rerun in place, too)
+        self.measurements.reset()  # a run starts with none
         self.records.clear()
         for dep in self.dependencies:
             self.add_record("dependency", dependency_record(dep), author="canary")
-        self.workspace.remove(missing_ok=True)
+        if self.in_place:
+            self.set_logs_aside()
+        else:
+            self.workspace.remove(missing_ok=True)
         self.create_workspace()
         copy_all_resources = bool(config.get("copy_all_resources"))
         input_inventory: list[dict[str, Any]] = []
         prefix = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
+
+        def present(dest: str) -> bool:
+            return self.in_place and os.path.lexists(self.workspace.dir / dest)
+
         with open(self.workspace.joinpath(self.stdout), "a") as file:
             file.write(f"[{prefix}] Preparing test: {self.name}\n")
             file.write(f"[{prefix}] Directory: {self.workspace.dir}\n")
@@ -960,12 +991,14 @@ class Job(BaseJob):
             # directory goes on PYTHONPATH (get_environ_from_spec) so a test can still import
             # modules beside it, as it could through a link.  A meta job's file is one its
             # backend writes into the job's directory.
-            if not self.spec.meta:
+            if not self.spec.meta and not present(self.spec.file.name):
                 file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
                 self.workspace.copy(self.spec.file)
                 input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))
             for asset in self.spec.assets:
                 if asset.action not in ("copy", "link"):
+                    continue
+                if present(asset.dst or asset.src.name):
                     continue
                 if not asset.src.exists():
                     raise MissingSourceError(asset.src)
@@ -995,7 +1028,37 @@ class Job(BaseJob):
                 input_inventory.append(
                     _input_record(self.spec.file.parent / b.dst, str(b.src), "baseline")
                 )
-        self.add_measurement("inputs", input_inventory, replace=True)
+        inputs = [*self.last_measurements.get("inputs", []), *input_inventory]
+        inputs = list({item["dest"]: item for item in inputs}.values())
+        self.add_measurement("inputs", inputs, replace=True)
+
+    def continue_last_run(self) -> None:
+        """Run in the last run's directory, and keep what was recorded of it, but not by canary."""
+        self.in_place = True
+        self.last_measurements = {
+            k: v for k, v in self.measurements.items() if k not in CANARY_MEASUREMENTS
+        }
+        # A record's id is unique in the journal
+        self.last_records = [
+            {**record, "id": uuid.uuid4().hex}
+            for record in self.records
+            if record["author"] != "canary"
+        ]
+
+    def keep_last_run(self) -> None:
+        """Add what the last run recorded and this one did not.  Once the run is over: the
+        first measurement under a name is kept."""
+        self.measurements.data = {**self.last_measurements, **self.measurements.data}
+        self.records.extend(self.last_records)
+        self.last_records = []
+
+    def set_logs_aside(self) -> None:
+        """Rename the last run's logs ``NAME.1``, ``NAME.2``, ..."""
+        for name in filter(None, (self.stdout, self.stderr)):
+            log = self.workspace.dir / name
+            if log.is_file():
+                n = len(list(log.parent.glob(f"{log.name}.*"))) + 1
+                log.rename(f"{log}.{n}")
 
     def run(self) -> None:
         from .status import Outcome

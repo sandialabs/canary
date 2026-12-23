@@ -1273,6 +1273,29 @@ class WorkspaceDatabase:
         upstream = self.get_upstream_ids(downstream.union(seeds))
         return upstream, downstream
 
+    def stale_runs(self) -> set[tuple[str, str]]:
+        """The last run, as ``(spec_id, session)``, of each job that has an upstream job,
+        direct or not, that ran again after it."""
+        from .journal_index import LATEST_RUN
+
+        self.catch_up()
+        sql = f"""
+            WITH RECURSIVE
+            ran AS (
+              SELECT spec_id, session, attempt FROM job_latest AS l
+              WHERE {LATEST_RUN} AND l.category IS NOT 'NOTRUN'
+            ),
+            stale(id) AS (
+              SELECT d.spec_id FROM spec_deps e
+              JOIN ran d ON d.spec_id = e.spec_id JOIN ran u ON u.spec_id = e.dep_id
+              WHERE u.attempt > d.attempt
+              UNION
+              SELECT e.spec_id FROM spec_deps e JOIN stale s ON e.dep_id = s.id
+            )
+            SELECT spec_id, session FROM ran JOIN stale ON id = spec_id
+        """  # nosec B608
+        return set(self.connection.execute(sql))
+
     def get_downstream_ids(self, seeds: Collection[str]) -> set[str]:
         """Return all transitive dependants of *seeds* (specs that depend on them).
 

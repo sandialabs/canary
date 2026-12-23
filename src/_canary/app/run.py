@@ -14,8 +14,11 @@ import os
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
+from typing import cast
 
 from .. import config
+from ..core.job import Job
+from ..core.jobspec import JobSpec
 from ..core.jobspec import Mask
 from ..core.jobspec import short_id
 from ..engine import rerun
@@ -23,6 +26,7 @@ from ..engine.collection import mask_missing
 from ..engine.engine import Engine
 from ..engine.engine import RunRequest
 from ..engine.rerun import StrategyType
+from ..util import json_helper as json
 from ..util import logging
 from ..util.misc import paused_gc
 from ..util.rich import bold
@@ -144,7 +148,7 @@ def preview(options: RunOptions) -> Preview:
     with workspace.db.dry_run(), paused_gc():
         # --tag would save a selection, and say so; a dry run saves nothing.
         specs = _resolve_specs(workspace, request, dataclasses.replace(options, tag=None))
-        jobs = Engine(workspace).preview(specs, only=only, inplace=kind == "viewpaths")
+        jobs = Engine(workspace).preview(specs, only=only)
     latest = workspace.db.get_results([job.id for job in jobs])
     chosen = [
         {
@@ -166,6 +170,42 @@ def print_preview(found: Preview) -> None:
         print(f"{short_id(job['id'])}  {job['name']}  {job['last'] or '-'}")
     n, m = len(found.jobs), sum(found.excluded.values())
     logger.info(f"[bold]Would run[/] {n} {pluralize('job', n)}; {m} excluded")
+
+
+def _resolve_in_place(workspace: Workspace, named: list[tuple[str, str]]) -> list[JobSpec]:
+    """The specs of the jobs *named* (ID and session), as they last ran, upstreams masked.
+
+    Raises:
+        ValueError: If a session is not that of the job's last run, or *named* is empty.
+    """
+    db = workspace.db
+    ids = [id for id, _ in named]
+    latest = db.get_results(ids, summary=True)
+    if not latest:
+        raise ValueError("no job ran there")
+    for id, session in named:
+        last = latest[id]
+        # A blocked job's entry in the view is an earlier run: run it with the others
+        blocked = len(named) > 1 and last["status"].outcome.name == "BLOCKED"
+        if last["session"] != session and not blocked:
+            raise ValueError(
+                f"{last['spec_name']}: session {session} does not hold its last run, "
+                f"{last['session']} does; to run it in a new session: canary run {short_id(id)}"
+            )
+    logger.info(f"[bold]Running[/] {len(latest)} {pluralize('job', len(latest))} in place")
+    if down := db.get_downstream_ids(ids) - set(ids):
+        logger.info(f"{len(down)} downstream {pluralize('job', len(down))} will not run")
+    specs = rerun.compute_rerun_closure(db, roots=ids, downstream=False)
+    return [_as_last_run(workspace, s, latest[s.id]) if s.id in latest else s for s in specs]
+
+
+def _as_last_run(workspace: Workspace, spec: JobSpec, row: dict[str, Any]) -> JobSpec:
+    """*spec* with the directives of the run *row*, from its lock file."""
+    lock = workspace.sessions_dir / row["session"] / row["workspace"] / "testcase.lock"
+    if not lock.exists():
+        return spec
+    ran = cast(Job, json.safeload(str(lock)))
+    return dataclasses.replace(ran.spec, dependencies=spec.dependencies, mask=spec.mask)
 
 
 def resolve_only(requested: str | None, kind: str | None) -> str:
@@ -239,8 +279,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
         logger.info(f"[bold]Running[/] {pluralize('spec', len(sids))} {', '.join(sids)}")
         specs = rerun.compute_rerun_closure(workspace.db, roots=value)
     elif kind == "viewpaths":
-        logger.info("[bold]Running[/] tests from view paths")
-        specs = rerun.get_specs_from_view(workspace.db, prefixes=value)
+        specs = _resolve_in_place(workspace, value)
     elif kind == "tag":
         logger.info(f"[bold]Running[/] tests in tag {value}")
         specs = rerun.get_specs(workspace.db, tag=value)

@@ -222,10 +222,10 @@ keyed by job ID:
 
 Records and measurements stay in the database after a session's lock files are removed.
 
-.. warning::
+.. note::
 
-   Rerunning jobs in place, from the view, replaces that run's measurements and records
-   (see :doc:`/running/rerun`).  Run a new session to keep both.
+   A job run :ref:`in place <rerun-in-place>` keeps the measurements and records of its last
+   run.  A measurement it records again takes the new value.
 
 If a measurement is missing
 ---------------------------

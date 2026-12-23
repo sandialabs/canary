@@ -48,7 +48,7 @@ passed.  Canary logs a note when it applies this default; pass ``--only`` to ove
 it, as in ``canary run --only failed a1b2c3d``.
 
 A job that runs invalidates the results of the jobs that depend on it, so those run too,
-whatever ``--only`` says about them.  Running one file, ``canary run b.pyt``, still
+whatever ``--only`` says about them, unless it runs :ref:`in place <rerun-in-place>`.  Running one file, ``canary run b.pyt``, still
 finds the jobs it depends on in other files: their existing results are used, and an
 upstream job that never ran runs first.
 
@@ -75,18 +75,46 @@ or only the jobs that diffed:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
    :script: [{"args": "canary run -k diff", "returns": 2, "cwd": "examples"}]
 
-Rerun jobs from the view
-------------------------
+.. _rerun-in-place:
 
-Pass a directory inside the workspace view to rerun the jobs whose results are listed
-there and below it:
+Rerun jobs in place
+-------------------
+
+Name a job by ID or name to run it in a new directory.  Name it by the directory it ran in,
+in the ``TestResults`` view or in a session, to run it again *there*, on top of what its last
+run left.  Every job at or below the directory runs:
 
 .. code-block:: console
 
-   canary run ./TestResults/pass
+   canary run TestResults/pass
+   cd TestResults/pass/sim && canary run .
+
+To continue from a restart file, tell the job file so with arguments after ``--``:
+
+.. code-block:: console
+
+   canary run TestResults/sim -- --restart
+
+In place:
+
+- Canary removes nothing and copies or links only the files that are missing, so your edits
+  there are used, and changes to the originals are not.
+- The job keeps the directives of its last run, and its measurements, records and
+  annotations.  A measurement that is recorded again takes the new value.
+- The last run's log is renamed ``canary-out.txt.1``.
+- Jobs downstream do not run.  They become stale (below).
+- Only a job's last run can be run in place, and not in batches.
 
 .. warning::
 
-   A rerun from the view runs the jobs in place and replaces that session's
-   measurements, records, and annotations for those jobs.  Use it to fix a test before
-   you commit it.  Run a new session to keep the history of each run.
+   A job can pass on output its last run left.  Before you rely on a result, run the job in
+   a new session.
+
+.. _rerun-stale:
+
+Stale jobs
+----------
+
+A job is stale if a job it depends on, directly or not, ran again after it.  ``canary status``
+says so under Details and counts them; ``canary status --json`` has a ``stale`` field.
+Running the job again clears it.

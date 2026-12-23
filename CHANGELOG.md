@@ -54,6 +54,11 @@ CTest:
 
 Running jobs:
 
+- **A job named by the directory it ran in runs there again.**  Only missing files are added;
+  measurements and records are kept.  Before, the view's directory was deleted, and a session's
+  started a new session.  Downstream jobs do not run.
+- **`canary status` marks a job stale if a job it depends on ran again after it.**
+- **`canary rebaseline` refuses jobs whose job file differs from its source.**
 - **A session whose canary was killed is closed where its first process reaps no orphans**, as
   in a container started without `--init`.  Exited processes left there counted as running.
 - **A `%` in a job's environment is kept.**  `date +%s` became `date +{'cpu_ids': ...}`.  Only

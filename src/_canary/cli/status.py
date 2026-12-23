@@ -160,6 +160,7 @@ class Status(CanarySubcommand):
         from ..app.scope import JobScope
         from ..app.scope import SessionScope
         from ..app.scope import resolve_session
+        from ..app.status import attach_stale
         from ..app.status import job_rows as status_job_rows
         from .scope import scope_from_namespace
 
@@ -185,6 +186,7 @@ class Status(CanarySubcommand):
             results = attach_hosts(db, attach_options(db, found))
         else:
             results = attach_hosts(db, attach_options(db, db.get_results(summary=True)))
+        attach_stale(db, results)
 
         from ..app.status import filter_by_outcome
 
@@ -325,12 +327,12 @@ def limit_passed(
     rows: list[dict[str, Any]], limit: int = MAX_PASSED
 ) -> tuple[list[dict[str, Any]], int]:
     """*rows* without those of the jobs that passed after the first *limit*, and how many
-    that leaves out."""
+    that leaves out.  A stale one is always kept."""
     from ..core.status import Category
 
     shown, passed = [], 0
     for row in rows:
-        if row["status"].category is Category.PASS:
+        if row["status"].category is Category.PASS and not row.get("stale"):
             passed += 1
             if passed > limit:
                 continue
@@ -390,9 +392,11 @@ def _build_summary_line(rows: list[dict]) -> str:
 
     job_word = "job" if total == 1 else "jobs"
     passed = counts.get("passed", 0)
+    n_stale = sum(bool(row.get("stale")) for row in rows)
+    stale = f" [yellow]({n_stale} stale)[/yellow]" if n_stale else ""
 
     if passed == total:
-        return f"[green]{total} {job_word}: {total} passed[/green]"
+        return f"[green]{total} {job_word}: {total} passed[/green]{stale}"
 
     parts: list[str] = []
     if passed:
@@ -420,7 +424,7 @@ def _build_summary_line(rows: list[dict]) -> str:
             )
             parts.append(f"[{color}]{n} {key}[/{color}]")
     detail = ", ".join(parts)
-    return f"[bold]{total} {job_word}:[/bold] {detail}"
+    return f"[bold]{total} {job_word}:[/bold] {detail}{stale}"
 
 
 def attach_options(db: Any, results: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -490,7 +494,10 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
             return f"[cyan]RUNNING{where}[/cyan]"
         return status.display_name(style="rich")
     elif attr == "status_reason":
-        return row["status"].reason or ""
+        reason = row["status"].reason or ""
+        if row.get("stale"):
+            return "; ".join(filter(None, ["stale: an upstream job ran again", reason]))
+        return reason
     raise AttributeError(attr)
 
 

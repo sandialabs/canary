@@ -70,6 +70,10 @@ Arguments may mix IDs, names, and directories.  Canary resolves them all before 
 updates any baseline, so an unknown ID stops the command without changing anything,
 and a job selected by more than one argument is rebaselined once.
 
+Canary also refuses, and changes nothing, if the job file of any selected job differs from
+its source: you edited the copy in the job's directory, or the source since the run.  Update
+the source, run the job in a new session, and rebaseline that.
+
 To rebaseline one job, change to its directory and run ``canary rebaseline .``:
 
 .. code-block:: console

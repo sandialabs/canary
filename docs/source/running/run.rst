@@ -189,7 +189,8 @@ Run from view paths
 ~~~~~~~~~~~~~~~~~~~~
 
 A path inside the ``TestResults/`` view can be passed directly to ``canary run``
-to re-execute only the jobs whose results live at that location:
+to run the jobs whose results live at that location again, in their directories as they are
+(see :ref:`rerun-in-place`):
 
 .. code-block:: console
 
