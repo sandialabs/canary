@@ -17,5 +17,6 @@ Canary keeps every job's status, output, measurements, and records in the worksp
    /results/query
    /results/measurements
    /results/provenance
+   /results/study
    /results/debugging
    /results/tui

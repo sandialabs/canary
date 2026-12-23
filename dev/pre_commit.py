@@ -355,6 +355,7 @@ class Check(CanarySubcommand):
                 "src/canary_markdown",
                 "src/canary_nvidia",
                 "src/canary_pyt",
+                "src/canary_study",
                 "src/canary_vvtest",
                 "dev",
                 "README.md",

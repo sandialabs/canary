@@ -270,6 +270,8 @@ def make_api_docs(prefix: str):
             name, os.path.join(canary, f"../{name}"), skip_dirs=["tests", "templates"]
         )
 
+    maker.add_package("canary_study", os.path.join(canary, "../canary_study"), skip_dirs=["tests"])
+
     maker.add_package(
         "canary_vvtest",
         os.path.join(canary, "../canary_vvtest"),

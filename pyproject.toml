@@ -101,6 +101,7 @@ canary_json = "canary_json"
 canary_junit = "canary_junit"
 canary_markdown = "canary_markdown"
 canary_pyt = "canary_pyt"
+canary_study = "canary_study"
 canary_vvtest = "canary_vvtest"
 
 [tool.setuptools]
@@ -122,6 +123,7 @@ canary_json = ["py.typed"]
 canary_junit = ["py.typed"]
 canary_markdown = ["py.typed"]
 canary_pyt = ["data/*.json"]
+canary_study = ["py.typed", "data/*.json"]
 canary_vvtest = ["data/*.json", "third_party/script_util/COPYRIGHT"]
 
 [tool.ruff]
@@ -174,6 +176,7 @@ testpaths = [
     "src/canary_markdown/tests",
     "src/canary_nvidia/tests",
     "src/canary_pyt/tests",
+    "src/canary_study/tests",
     "src/canary_vvtest/tests",
 ]
 norecursedirs = "mock data generators"
@@ -210,6 +213,7 @@ source = [
     "canary_markdown",
     "canary_nvidia",
     "canary_pyt",
+    "canary_study",
     "canary_vvtest",
 ]
 command_line = """-m pytest --import-mode=importlib
@@ -228,6 +232,7 @@ command_line = """-m pytest --import-mode=importlib
     ./src/canary_markdown/tests
     ./src/canary_nvidia/tests
     ./src/canary_pyt/tests
+    ./src/canary_study/tests
     ./src/canary_vvtest/tests"""
 
 [tool.coverage.html]
@@ -377,6 +382,7 @@ known_first_party = [
     "canary_markdown",
     "canary_nvidia",
     "canary_pyt",
+    "canary_study",
     "canary_vvtest",
 ]
 ignore = ["DEP002", "DEP003", "DEP004"]

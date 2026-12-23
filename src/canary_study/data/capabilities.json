@@ -1,0 +1,17 @@
+{
+  "schema_version": "2.0.0",
+  "namespace": "study",
+  "capabilities": {
+    "study": {
+      "summary": "A study is a named collection of tags, jobs and other studies, with a description, records and measurements. It is not in the job graph and does not run. Experimental.",
+      "members": "A tag, a job (its ID or full name) or another study; not a path, pattern or keyword (tag those first). A tag's jobs are fixed when it is added.",
+      "typical": [
+        "canary study create STUDY -m MESSAGE MEMBER ...",
+        "canary study add STUDY MEMBER ... (a tag again: update its jobs)",
+        "canary study remove STUDY MEMBER ...",
+        "canary study annotate STUDY -r note text=TEXT -m NAME=VALUE",
+        "canary study describe [STUDY]"
+      ]
+    }
+  }
+}

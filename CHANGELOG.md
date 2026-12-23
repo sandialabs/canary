@@ -42,6 +42,9 @@ Selecting tests:
   the workspace: `canary tag TAG .` tags those under the current directory.
 - **`canary tag -m MESSAGE TAG` gives a tag a message**, when it is made or later.
   `canary tag` lists it.  `-m` no longer renames: use `--move`.
+- **`canary study` collects tags, jobs and other studies** (experimental), with a
+  description, records and measurements.  `canary study describe` prints them as a tree with
+  each job's outcome.  A study does not run.
 - **`canary tag --force` has no short form**: `-f` names a file of paths, as elsewhere.
 - **`canary add --tag` is removed and `canary run --tag` is deprecated**: use `canary tag`.
   They replaced a tag of the same name without asking.
