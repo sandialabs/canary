@@ -21,7 +21,7 @@ of one round.  A *study* collects the rounds and says what they were for:
    $ canary study create plug -m 'What makes the plug form?' baseline synthetic_heating
    $ canary study annotate plug -r note text='Softening is enough' -m plug_velocity=355
    $ canary study describe plug
-   plug  What makes the plug form?
+   plug  FAIL  What makes the plug form?
      - note: text=Softening is enough
      - plug_velocity = 355
      baseline  Reproduce the prior result
@@ -29,14 +29,17 @@ of one round.  A *study* collects the rounds and says what they were for:
        baseline/plate.h=2  SUCCESS
      synthetic_heating  Heat only the band
        heating/heated.h=1  FAILED
-       heating/heated.h=2  NOT RUN
+       heating/heated.h=2  NOTRUN
 
 A member of a study is a tag, a job (its ID or full name) or another study.  To add the jobs
 of a path or a keyword, tag them first.  ``canary study add`` and ``canary study remove``
-change the members.
+change the members, and ``canary study delete`` deletes a study but not its members.
+
+``canary run plug`` runs the jobs below a study, each once.  A study's status is that of its
+worst job, worked out when it is printed: ``INCOMPLETE`` if a member no longer exists.
 
 A study holds a tag, or another study, by name: when that changes, so does the study.  A job is
 fixed.  A tag that is deleted or renamed shows as ``REMOVED``.
 
-A study is not a job: it is not in the dependency graph and does not run.  ``canary study
+A study is not a job: it is not in the dependency graph.  ``canary study
 annotate`` takes the records and measurements :ref:`canary annotate <canary-annotate>` does.

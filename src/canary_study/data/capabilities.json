@@ -3,14 +3,16 @@
   "namespace": "study",
   "capabilities": {
     "study": {
-      "summary": "A study is a named collection of tags, jobs and other studies, with a description, records and measurements. It is not in the job graph and does not run. Experimental.",
+      "summary": "A study is a named collection of tags, jobs and other studies, with a description, records and measurements. It is not in the job graph; canary run STUDY runs the jobs below it, each once. Its status is that of its worst job. Experimental.",
       "members": "A tag, a job (its ID or full name) or another study; not a path, pattern or keyword (tag those first). A tag stands for the jobs it has now.",
       "typical": [
         "canary study create STUDY -m MESSAGE MEMBER ...",
         "canary study add STUDY MEMBER ...",
         "canary study remove STUDY MEMBER ...",
         "canary study annotate STUDY -r note text=TEXT -m NAME=VALUE",
-        "canary study describe [STUDY]"
+        "canary study describe [STUDY]",
+        "canary study delete STUDY",
+        "canary run STUDY"
       ]
     }
   }

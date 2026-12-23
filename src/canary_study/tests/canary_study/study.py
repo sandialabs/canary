@@ -37,14 +37,14 @@ def test_describe(workspace):
     study("create", "-m", "Does damage help?", "damage", "plug")
     study("annotate", "plug", "-r", "note", "text=Softening", "-m", "velocity=355")
     assert study("describe").stdout.splitlines() == [
-        "damage  Does damage help?",
-        "  plug  Why a plug?",
+        "damage  NOTRUN  Does damage help?",
+        "  plug  NOTRUN  Why a plug?",
         "    - note: text=Softening",
         "    - velocity = 355",
         "    baseline  Reproduce it",
         "      base/base.h=1  SUCCESS",
         "      base/base.h=2  SUCCESS",
-        "    heat/heat.h=1  NOT RUN",
+        "    heat/heat.h=1  NOTRUN",
     ]
 
 
@@ -77,7 +77,7 @@ def test_full_name_picks_one_of_two_jobs_with_a_name(workspace):
     canary_cmd("add", ".")
     assert "names 2 jobs: give an ID (" in study("create", "plug", "base.h=1", returns=3).stderr
     study("create", "plug", "other/base.h=1")
-    assert "other/base.h=1  NOT RUN" in study("describe", "plug").stdout
+    assert "other/base.h=1  NOTRUN" in study("describe", "plug").stdout
 
 
 def test_annotate_keeps_a_measurement_unless_told_to_replace_it(workspace):
@@ -103,3 +103,28 @@ def test_a_name_is_one_study_or_tag(workspace):
     study("create", "damage", "plug", returns=3)
     study("create", "plug", returns=3)
     study("create", "baseline", returns=3)
+
+
+def test_run_runs_the_jobs_below_a_study_once(workspace):
+    study("create", "plug", "baseline", "base.h=1")
+    study("create", "damage", "plug", "heat.h=1")
+    ran = canary_cmd("run", "--dry-run", "damage").stdout
+    assert [ran.count(n) for n in ("base.h=1", "base.h=2", "heat.h=1", "heat.h=2")] == [1, 1, 1, 0]
+    canary_cmd("run", "damage")
+    assert "damage  PASS" in study("describe").stdout
+
+
+def test_status_is_that_of_the_worst_job(workspace):
+    (workspace / "bad.pyt").write_text("if __name__ == '__main__':\n    raise SystemExit(1)\n")
+    canary_cmd("add", "bad.pyt")
+    study("create", "plug", "baseline", "bad")
+    canary_cmd("run", "plug", returns=8)
+    assert "plug  FAIL" in study("describe").stdout
+
+
+def test_a_study_with_a_member_gone_is_incomplete(workspace):
+    study("create", "plug", "baseline")
+    study("create", "damage", "plug")
+    study("delete", "plug")
+    assert study("describe").stdout.splitlines() == ["damage  INCOMPLETE  ", "  plug  REMOVED"]
+    assert "no study named 'plug'" in canary_cmd("run", "damage", returns=3).stderr

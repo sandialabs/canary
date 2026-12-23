@@ -10,13 +10,16 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import NamedTuple
 
 import canary
 
 if TYPE_CHECKING:
     from _canary.app.annotate import AnnotateOptions
+    from _canary.app.pathspec import SpecIdsRequest
 
 DIRECTORY = "var/lib/study"
+WORST_FIRST = ("FAIL", "ABORTED", "NOTRUN", "NONE", "PASS")
 
 
 @canary.hookimpl
@@ -34,6 +37,20 @@ def canary_skills() -> dict[str, Any] | None:
     return canary.load_query_data("canary_study.data", "skills.json")
 
 
+@canary.hookimpl
+def canary_resolve_pathspec(
+    item: str, workspace: canary.Workspace | None
+) -> "SpecIdsRequest | None":
+    from _canary.app.pathspec import SpecIdsRequest
+
+    if workspace is None or not is_study(workspace, item):
+        return None
+    ids = job_ids(workspace, item)
+    if not ids:
+        raise ValueError(f"study {item!r} holds no jobs")
+    return SpecIdsRequest(value=sorted(ids))
+
+
 class StudyCommand(canary.CanarySubcommand):
     name = "study"
     group = "results"
@@ -45,6 +62,7 @@ examples:
   canary study remove ASB subgrid
   canary study annotate ASB -r note text='Softening is enough' -m plug_velocity=355
   canary study describe ASB
+  canary run ASB
 
 A member is a tag, a job (its ID or full name) or another study.  A tag stands for the jobs it
 has now.  To use a path, pattern or keyword, tag it first.
@@ -79,6 +97,8 @@ has now.  To use a path, pattern or keyword, tag it first.
             metavar="NAME=VALUE",
         )
         p.add_argument("--replace", action="store_true", help="Replace measurements it has")
+        p = sub.add_parser("delete", help="Delete a study, but not its members")
+        p.add_argument("name")
         p = sub.add_parser("describe", help="Print a study as a tree")
         p.add_argument("name", nargs="?", help="[default: every study that is in no other]")
 
@@ -98,6 +118,9 @@ has now.  To use a path, pattern or keyword, tag it first.
                 add(workspace, args.name, args.members)
             elif args.subcommand == "remove":
                 remove(workspace, args.name, args.members)
+            elif args.subcommand == "delete":
+                load(workspace, args.name)
+                study_file(workspace, args.name).unlink()
             else:
                 options = AnnotateOptions(
                     records=[parse_record(record) for record in args.records],
@@ -112,11 +135,18 @@ def study_file(workspace: canary.Workspace, name: str) -> Path:
     return workspace.root / DIRECTORY / f"{name}.json"
 
 
+def study_names(workspace: canary.Workspace) -> list[str]:
+    return sorted(file.stem for file in (workspace.root / DIRECTORY).glob("*.json"))
+
+
+def is_study(workspace: canary.Workspace, name: str) -> bool:
+    return name in study_names(workspace)
+
+
 def load(workspace: canary.Workspace, name: str) -> dict[str, Any]:
-    try:
-        return json.loads(study_file(workspace, name).read_text())
-    except FileNotFoundError:
-        raise ValueError(f"no study named {name!r}") from None
+    if not is_study(workspace, name):
+        raise ValueError(f"no study named {name!r}")
+    return json.loads(study_file(workspace, name).read_text())
 
 
 def save(workspace: canary.Workspace, study: dict[str, Any]) -> None:
@@ -132,7 +162,7 @@ def create(workspace: canary.Workspace, name: str, message: str, members: list[s
     from _canary.util.string import check_tag_name
 
     check_tag_name(name)
-    if study_file(workspace, name).exists() or workspace.is_tag(name):
+    if is_study(workspace, name) or workspace.is_tag(name):
         raise ValueError(f"a study or tag named {name!r} exists")
     study = {
         "v": 1,
@@ -197,7 +227,7 @@ def annotate(workspace: canary.Workspace, name: str, options: "AnnotateOptions")
 
 def studies_in(workspace: canary.Workspace, name: str) -> set[str]:
     """*name* and the studies below it; empty if it is not a study."""
-    if not study_file(workspace, name).exists():
+    if not is_study(workspace, name):
         return set()
     names = {name}
     for member in load(workspace, name)["members"]:
@@ -206,11 +236,24 @@ def studies_in(workspace: canary.Workspace, name: str) -> set[str]:
     return names
 
 
+def job_ids(workspace: canary.Workspace, name: str) -> set[str]:
+    ids: set[str] = set()
+    for member in load(workspace, name)["members"]:
+        if "study" in member:
+            ids |= job_ids(workspace, member["study"])
+        elif "job" in member:
+            ids.add(member["job"])
+        elif workspace.is_tag(member["tag"]):
+            ids |= workspace.db.tag_spec_ids(member["tag"])
+        else:
+            raise ValueError(f"study {name!r} holds {member['tag']!r}, which is no longer a tag")
+    return ids
+
+
 def resolve(workspace: canary.Workspace, name: str) -> dict[str, Any]:
-    is_study = study_file(workspace, name).exists()
-    if is_study and workspace.is_tag(name):
+    if is_study(workspace, name) and workspace.is_tag(name):
         raise ValueError(f"{name!r} is both a study and a tag: rename the tag")
-    if is_study:
+    if is_study(workspace, name):
         return {"study": name}
     if workspace.is_tag(name):
         return {"tag": name}
@@ -230,31 +273,55 @@ def describe(workspace: canary.Workspace, name: str | None) -> None:
         load(workspace, name)
         names = [name]
     else:
-        names = sorted(file.stem for file in (workspace.root / DIRECTORY).glob("*.json"))
+        names = study_names(workspace)
         held = {m.get("study") for n in names for m in load(workspace, n)["members"]}
         names = [n for n in names if n not in held]
-    jobs = job_lines(workspace)
+    jobs = load_jobs(workspace)
     for name in names:
         print_study(workspace, name, jobs, indent="")
 
 
-def job_lines(workspace: canary.Workspace) -> dict[str, str]:
-    db = workspace.db
-    results = db.get_results(summary=True)
-    stale = db.tag_spec_ids("STALE")
-    lines = {}
-    for spec in db.load_specs():
-        outcome = results[spec.id]["status"].outcome.name if spec.id in results else "NOT RUN"
-        lines[spec.id] = f"{spec.fullname}  {outcome}{'  STALE' if spec.id in stale else ''}"
-    return lines
+class Job(NamedTuple):
+    name: str
+    category: str
+    outcome: str
+    stale: bool
+
+    def __str__(self) -> str:
+        return f"{self.name}  {self.outcome}{'  STALE' if self.stale else ''}"
 
 
-def print_study(workspace: canary.Workspace, name: str, jobs: dict[str, str], indent: str) -> None:
-    if not study_file(workspace, name).exists():
+def load_jobs(workspace: canary.Workspace) -> dict[str, Job]:
+    results = workspace.db.get_results(summary=True)
+    stale = workspace.db.tag_spec_ids("STALE")
+    jobs = {}
+    for spec in workspace.db.load_specs():
+        category, outcome = "NOTRUN", "NOTRUN"
+        if spec.id in results:
+            status = results[spec.id]["status"]
+            category, outcome = status.category.name, status.outcome.name
+        jobs[spec.id] = Job(spec.fullname, category, outcome, spec.id in stale)
+    return jobs
+
+
+def study_status(workspace: canary.Workspace, name: str, jobs: dict[str, Job]) -> str:
+    try:
+        held = [jobs[id] for id in job_ids(workspace, name)]
+    except (ValueError, KeyError):
+        return "INCOMPLETE"
+    if not held:
+        return "EMPTY"
+    categories = {job.category for job in held}
+    status = next(category for category in WORST_FIRST if category in categories)
+    return f"{status}  STALE" if any(job.stale for job in held) else status
+
+
+def print_study(workspace: canary.Workspace, name: str, jobs: dict[str, Job], indent: str) -> None:
+    if not is_study(workspace, name):
         print(f"{indent}{name}  REMOVED")
         return
     study = load(workspace, name)
-    print(f"{indent}{name}  {study['description']}")
+    print(f"{indent}{name}  {study_status(workspace, name, jobs)}  {study['description']}")
     indent += "  "
     for record in study["records"]:
         if record["kind"] == "measurement":
@@ -272,7 +339,7 @@ def print_study(workspace: canary.Workspace, name: str, jobs: dict[str, str], in
             print(f"{indent}{jobs.get(member['job'], member['name'] + '  REMOVED')}")
 
 
-def print_tag(workspace: canary.Workspace, tag: str, jobs: dict[str, str], indent: str) -> None:
+def print_tag(workspace: canary.Workspace, tag: str, jobs: dict[str, Job], indent: str) -> None:
     if not workspace.is_tag(tag):
         print(f"{indent}{tag}  REMOVED")
         return

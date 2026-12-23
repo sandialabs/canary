@@ -44,7 +44,7 @@ Selecting tests:
   `canary tag` lists it.  `-m` no longer renames: use `--move`.
 - **`canary study` collects tags, jobs and other studies** (experimental), with a
   description, records and measurements.  `canary study describe` prints them as a tree with
-  each job's outcome.  A study does not run.
+  each job's outcome, and `canary run STUDY` runs their jobs.
 - **`canary tag --force` has no short form**: `-f` names a file of paths, as elsewhere.
 - **`canary add --tag` is removed and `canary run --tag` is deprecated**: use `canary tag`.
   They replaced a tag of the same name without asking.
