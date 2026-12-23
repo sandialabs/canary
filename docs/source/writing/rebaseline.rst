@@ -82,6 +82,9 @@ files declare, match the expression, and applies to every argument.  It does not
 select by result.  To rebaseline only the jobs that diffed, pass their IDs, which
 ``canary status`` lists.
 
+A baseline script that fails does not stop the other jobs from being rebaselined.
+``canary rebaseline`` then names the jobs it did not rebaseline and exits 1.
+
 Review the changes in your source tree afterward, as you would any other edit, and
 run the jobs again to see them pass.
 

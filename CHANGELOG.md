@@ -40,7 +40,9 @@ Running jobs:
 - **A job that reported its result as its worker was delayed is not marked as having died.**
 - **An rc file can unset a variable** of the job's environment.
 - **Input files are hashed in blocks**, not read whole into memory.
-- **`canary rebaseline` reports a baseline script that fails.**
+- **`canary rebaseline` reports a baseline script that fails**, rebaselines the other jobs,
+  and exits 1.  It exited 0.  `/canary/rebaseline` answers `500`, naming the jobs.
+- **A job's log is scanned for errors in pieces**, not read whole into memory.
 
 Command line and output:
 

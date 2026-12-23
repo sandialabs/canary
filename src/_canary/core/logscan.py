@@ -6,7 +6,10 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
+from collections.abc import Iterator
 from pathlib import Path
+from typing import IO
 from typing import Any
 
 _TRACEBACK_START_RE = re.compile(r"^Traceback \(most recent call last\):\s*$", re.MULTILINE)
@@ -24,6 +27,13 @@ _MPI_ABORT_RE = re.compile(r"(?P<message>(?:MPI_ABORT|mpirun noticed that proces
 _EXODIFF_RE = re.compile(
     r"(?P<message>(?:exodiff: Files are different|Error: exodiff found that .*|vdiff found .*failed))"
 )
+#: The known errors other than a traceback, the most telling first.
+_ERRORS = (
+    (_COMMAND_NOT_FOUND_RE, "CommandError"),
+    (_SEGFAULT_RE, "SignalError"),
+    (_MPI_ABORT_RE, "MPIAbort"),
+    (_EXODIFF_RE, "DiffError"),
+)
 _SECONDARY_TRACEBACK_MARKERS = (
     "During handling of the above exception",
     "The above exception was the direct cause of the following exception",
@@ -32,6 +42,9 @@ _DEFAULT_LOG_CANDIDATES = ("execute.log", "canary-out.txt")
 _ERROR_LINE_RE = re.compile(r"^.*?\b(?:ERROR|error):\s*\S.*$", re.MULTILINE)
 _REASON_LIMIT = 200
 _TAIL_BYTES = 256 * 1024
+_CHUNK_CHARS = 8 * 1024 * 1024
+#: A traceback that starts this near the end of a chunk is left to the next one.
+_CARRY_CHARS = 256 * 1024
 
 
 def job_log_candidates(job: Any) -> list[str]:
@@ -48,7 +61,53 @@ def scan_log_text(text: str) -> dict[str, Any] | None:
     Returns ``signature``, ``exception_type``, ``frames``, ``secondary_errors`` and
     ``log_line``, or None when the log holds neither.
     """
-    if blocks := parse_tracebacks(text):
+    return _scan([(text, 0)])
+
+
+def scan_log_file(path: Path) -> dict[str, Any] | None:
+    """What :func:`scan_log_text` finds in the log at *path*, read a chunk at a time: a log may
+    be larger than memory."""
+    with path.open(encoding="utf-8", errors="replace") as fh:
+        return _scan(_chunks(fh))
+
+
+def _chunks(fh: IO[str]) -> Iterator[tuple[str, int]]:
+    """The text of *fh* in chunks of whole lines, each with the number of lines before it."""
+    lines, held = 0, ""
+    while text := fh.read(_CHUNK_CHARS):
+        chunk = held + text
+        end = len(chunk)
+        if len(text) == _CHUNK_CHARS:  # there may be more
+            end = chunk.rfind("\n") + 1 or end
+            start = chunk.rfind("\nTraceback (most recent call last):", 0, end) + 1
+            if start and end - start < _CARRY_CHARS:
+                end = start
+        yield chunk[:end], lines
+        lines += chunk.count("\n", 0, end)
+        held = chunk[end:]
+    if held:
+        yield held, lines
+
+
+def _scan(chunks: Iterable[tuple[str, int]]) -> dict[str, Any] | None:
+    blocks: list[dict[str, Any]] = []
+    errors: dict[str, dict[str, Any]] = {}  # the first of each type
+    for text, before in chunks:
+        for block in parse_tracebacks(text):
+            block["line"] += before
+            blocks.append(block)
+        if blocks:
+            continue
+        for pattern, exception_type in _ERRORS:
+            if exception_type not in errors and (match := pattern.search(text)):
+                errors[exception_type] = {
+                    "signature": match.group("message").strip(),
+                    "exception_type": exception_type,
+                    "frames": [],
+                    "secondary_errors": [],
+                    "log_line": before + text.count("\n", 0, match.start()) + 1,
+                }
+    if blocks:
         primary, secondary = choose_primary_traceback(blocks)
         return {
             "signature": primary["exception_line"],
@@ -57,21 +116,7 @@ def scan_log_text(text: str) -> dict[str, Any] | None:
             "secondary_errors": [block["exception_line"] for block in secondary],
             "log_line": primary["line"],
         }
-    for pattern, exception_type in (
-        (_COMMAND_NOT_FOUND_RE, "CommandError"),
-        (_SEGFAULT_RE, "SignalError"),
-        (_MPI_ABORT_RE, "MPIAbort"),
-        (_EXODIFF_RE, "DiffError"),
-    ):
-        if match := pattern.search(text):
-            return {
-                "signature": match.group("message").strip(),
-                "exception_type": exception_type,
-                "frames": [],
-                "secondary_errors": [],
-                "log_line": text[: match.start()].count("\n") + 1,
-            }
-    return None
+    return next((errors[name] for _, name in _ERRORS if name in errors), None)
 
 
 #: The measurement canary records on a job that failed, when its logs say why: what
@@ -88,7 +133,7 @@ def scan_job_log_files(job: Any, names: list[str] | None = None) -> dict[str, An
         path = job.workspace.joinpath(name)
         if not path.is_file():
             continue
-        if (found := scan_log_text(path.read_text(encoding="utf-8", errors="replace"))) is not None:
+        if (found := scan_log_file(path)) is not None:
             return {**found, "log": name}
     return None
 
@@ -134,8 +179,8 @@ def parse_tracebacks(text: str) -> list[dict[str, Any]]:
                 "exception_line": exception_line,
                 "exception_type": exception_type,
                 "frames": frames,
-                "line": text[: match.start()].count("\n") + 1,
-                "text": segment,
+                "line": text.count("\n", 0, match.start()) + 1,
+                "chained": any(marker in segment for marker in _SECONDARY_TRACEBACK_MARKERS),
             }
         )
     return blocks
@@ -147,8 +192,7 @@ def choose_primary_traceback(
     if len(blocks) == 1:
         return blocks[0], []
     for block in blocks:
-        text = block["text"]
-        if any(marker in text for marker in _SECONDARY_TRACEBACK_MARKERS):
+        if block["chained"]:
             continue
         if block["exception_type"] == "UnboundLocalError":
             continue

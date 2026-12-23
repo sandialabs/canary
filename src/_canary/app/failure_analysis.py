@@ -14,7 +14,7 @@ from ..core.execspace import ExecutionSpace
 from ..core.logscan import FAILURE_MEASUREMENT
 from ..core.logscan import job_log_candidates
 from ..core.logscan import scan_job_log_files
-from ..core.logscan import scan_log_text
+from ..core.logscan import scan_log_file
 from ..core.status import Outcome
 from ..workspace.workspace import Workspace
 
@@ -337,7 +337,7 @@ def _analysis(
 def analyze_failure_log(
     workspace: Workspace, path: Path, *, frame_filter: re.Pattern[str], status_reason: str
 ) -> dict[str, Any] | None:
-    found = scan_log_text(path.read_text(encoding="utf-8", errors="replace"))
+    found = scan_log_file(path)
     if found is not None:
         frame = pick_frame(found.pop("frames"), frame_filter, workspace)
         return {

@@ -342,3 +342,43 @@ def test_every_variable_is_documented():
         found.update(re.findall(r"""["'](CANARY(?:_|CFG)[A-Z0-9_]+)["']""", file.read_text()))
     missing = sorted(name for name in found if f"``{name}``" not in text)
     assert not missing, f"add to {page.name}: {missing}"
+
+
+# ---- logs and baselines
+
+
+@pytest.mark.parametrize("chunk", [128, 200, 257, 10**6])
+def test_log_scanned_in_chunks_is_scanned_as_a_whole(tmp_path, monkeypatch, chunk):
+    from _canary.core import logscan
+
+    monkeypatch.setattr(logscan, "_CHUNK_CHARS", chunk)
+    trace = 'Traceback (most recent call last):\n  File "a.py", line 3, in f\nValueError: no\n'
+    noise = "".join(f"step {i}\r\n" for i in range(50))
+    log = tmp_path / "log"
+    for text in (
+        noise,
+        noise + "Segmentation fault (core dumped)\n" + noise,
+        noise + "Segmentation fault\n" + noise + trace + noise,
+        noise + trace + noise + trace.replace("no", "yes"),
+        "x" * 500 + "\n" + trace,
+    ):
+        log.write_bytes(text.encode())
+        assert logscan.scan_log_file(log) == logscan.scan_log_text(log.read_text())
+
+
+def test_rebaseline_fails_if_a_baseline_script_does(tmp_path):
+    for name, code in (("bad", 3), ("good", 0)):
+        (tmp_path / f"{name}.pyt").write_text(
+            "import sys, canary, canary_pyt\n"
+            "canary_pyt.directives.baseline(flag='--bl')\n"
+            "if __name__ == '__main__':\n"
+            f"    if '--bl' in sys.argv: open('ran', 'w').close(); sys.exit({code})\n"
+            "    raise canary.TestDiffed\n"
+        )
+    run_canary(tmp_path, "run", ".")
+    cp = run_canary(tmp_path, "rebaseline", ".")
+    output = cp.stdout + cp.stderr
+    assert cp.returncode == 1, output
+    assert "Rebaselined 1 job(s)" in output
+    assert "1 of 2 job(s) not rebaselined: bad" in output
+    assert len(list(tmp_path.glob(".canary/sessions/**/ran"))) == 2  # the failure stopped neither

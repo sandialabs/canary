@@ -52,6 +52,9 @@ EXPECTED_PUBLIC_NAMES = frozenset(
         "TestInstance",
         "TestMultiInstance",
         "MissingTestInstance",
+        "get_instance",
+        "get_job",
+        "get_logger",
         # generators
         "AbstractSpecGenerator",
         "AbstractTestGenerator",
