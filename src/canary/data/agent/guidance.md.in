@@ -26,7 +26,7 @@ This repository uses Canary as its workflow and execution layer.
 - `canary run PATH`
 - `canary status`
 - `canary status --group`
-- `canary status --json --outcome all -s latest`
+- `canary status --json --outcome all -s LATEST`
 - `canary learn capabilities overview`
 - `canary learn skills . --list`
 

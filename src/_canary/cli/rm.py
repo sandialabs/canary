@@ -113,7 +113,7 @@ def rm_session(session: str, *, hard: bool, undo: bool, force: bool = False) -> 
     from ..workspace.workspace import Workspace
 
     if undo and session in LATEST:
-        # it skips removed sessions, so it would name another one
+        # LATEST skips removed sessions, so it would name another one
         logger.error(
             "canary rm --undo: name the session to restore; canary info lists the removed ones"
         )

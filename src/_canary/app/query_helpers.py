@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     pass
 
 
-#: Names of the session that finished last.  ``latest`` works too, undocumented.
+#: Names for the latest session; the lowercase one is undocumented.
 LATEST = ("LATEST", "latest")
 
 

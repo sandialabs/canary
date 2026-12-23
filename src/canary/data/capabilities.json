@@ -724,7 +724,7 @@
         ]
       },
       "log": {
-        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr) from its latest run, or with -s SESSION from its run there, --tail N its last N lines. -s SESSION (or latest) alone: what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed; a job's runs are canary info -j JOB.",
+        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr) from its latest run, or with -s SESSION from its run there, --tail N its last N lines. -s SESSION (or LATEST) alone: what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed; a job's runs are canary info -j JOB.",
         "typical": [
           "canary log",
           "canary log --tail 5 --json",
@@ -738,7 +738,7 @@
         ]
       },
       "location": {
-        "purpose": "Print where a job's files are (-j JOB: --workdir, the default, --log, --input, or --source; with -s SESSION, in that session's run) or, with -s SESSION alone (or latest), a session's directory. The old positional JOB still works with a warning; -i, -l, -x and the old -s (source) were removed.",
+        "purpose": "Print where a job's files are (-j JOB: --workdir, the default, --log, --input, or --source; with -s SESSION, in that session's run) or, with -s SESSION alone (or LATEST), a session's directory. The old positional JOB still works with a warning; -i, -l, -x and the old -s (source) were removed.",
         "typical": [
           "canary location -j JOBID",
           "canary location -j JOBID --log",
@@ -773,7 +773,7 @@
         ]
       },
       "status": {
-        "purpose": "Print the status of jobs: a one-line summary, and a table of the jobs that did not pass and the first 10 that passed (--outcome NAMES for others, --outcome all for every job).  Use --json for machine-readable output: the jobs that did not pass, unless --outcome chooses others.  -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, every job named whatever its outcome, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
+        "purpose": "Print the status of jobs: a one-line summary, and a table of the jobs that did not pass and the first 10 that passed (--outcome NAMES for others, --outcome all for every job).  Use --json for machine-readable output: the jobs that did not pass, unless --outcome chooses others.  -s SESSION (or LATEST) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, every job named whatever its outcome, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
         "typical": [
           "canary status",
           "canary status --outcome all",
@@ -824,7 +824,7 @@
         }
       },
       "info": {
-        "purpose": "Without -j, -s or -t, the workspace (root, version, specs, test roots, tags) and its sessions, oldest first, a session a batch launched under its own.  -t TAG: the tag and its specs.  -s SESSION (or latest): the session (state, start and finish, command, outcome counts) and its jobs, a job that ran others in sessions of its own (an HPC batch) with those jobs under it.  -j JOB (repeatable; - reads IDs from stdin): the job (file, keywords, parameters, timeout, dependencies with their latest outcomes; when it was blocked, the failures upstream at any depth) and each of its runs (session, the job that launched it, outcome, duration, exit code), a batch's runs with its jobs under them; with -s SESSION only its run there.  Both list the staged inputs whose source is gone now (missing_inputs).  --json prints the same as JSON.",
+        "purpose": "Without -j, -s or -t, the workspace (root, version, specs, test roots, tags) and its sessions, oldest first, a session a batch launched under its own.  -t TAG: the tag and its specs.  -s SESSION (or LATEST): the session (state, start and finish, command, outcome counts) and its jobs, a job that ran others in sessions of its own (an HPC batch) with those jobs under it.  -j JOB (repeatable; - reads IDs from stdin): the job (file, keywords, parameters, timeout, dependencies with their latest outcomes; when it was blocked, the failures upstream at any depth) and each of its runs (session, the job that launched it, outcome, duration, exit code), a batch's runs with its jobs under them; with -s SESSION only its run there.  Both list the staged inputs whose source is gone now (missing_inputs).  --json prints the same as JSON.",
         "typical": [
           "canary info",
           "canary info --json",

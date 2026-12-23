@@ -58,7 +58,7 @@ class RunHookOptions:
     session: str | None = field(
         default=None,
         description='The session whose runs to replay on (a name, prefix, or "LATEST"; '
-        "default: latest, or for *jobs* their latest runs)",
+        "default: LATEST, or for *jobs* their latest runs)",
     )
 
 
