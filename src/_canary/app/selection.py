@@ -82,7 +82,8 @@ def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpe
     exists = workspace.is_tag(name)
     if exists and record.keys() == {"tag", "message"}:
         specs = workspace.db.load_specs_by_tagname(name)
-        meta = workspace.db.get_selection_metadata(name) | {"message": message}
+        meta = workspace.db.get_selection_metadata(name)
+        meta["message"] = message
         with workspace.operation("tag", {"action": "message", **record}):
             workspace.db.put_selection(specs=specs, **meta)
         return specs
