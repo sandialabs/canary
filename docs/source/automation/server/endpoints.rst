@@ -46,8 +46,8 @@ There is one route for each command, and its fields are the command's long optio
      - ``/canary/query`` ``{"job": ["ID"], "path": "PATH"}``
    * - ``canary query -s S PATH --list``
      - ``/canary/query`` ``{"session": "S", "path": "PATH", "list": true}``
-   * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag -m OLD NEW``
-     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``
+   * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag --move OLD NEW``, ``tag -m TEXT NAME``
+     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``, ``{"tag": "NAME", "message": "TEXT"}``
    * - ``canary annotate -j ID -m x=1``
      - ``/canary/annotate`` ``{"job": ["ID"], "measurements": {"x": 1}}``
    * - ``canary run``, ``canary add``, ``canary rebaseline``, ``canary hpc run``
@@ -99,7 +99,8 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    ``pathspec`` names (as for ``/canary/run``) and ``keywords``, ``owners`` (lists),
    ``parameter`` and ``regex`` keep; one of these is required.  ``force`` replaces a tag
    that exists: ``{"tag": T, "selected": N}``.  ``/canary/add`` tests before tagging
-   them.  With ``delete``, delete ``tag``: ``{"deleted": T}``.  With ``move`` (the old
+   them.  ``message`` is the tag's message; alone, it replaces that of a tag that
+   exists.  With ``delete``, delete ``tag``: ``{"deleted": T}``.  With ``move`` (the old
    name), rename it to ``tag``: ``{"renamed": OLD, "to": T}``.  Without ``tag``, list
    the tags: ``{"tags": [{"tag", "tests", "created_on", "metadata"}, ...]}``.  An
    existing tag (also the new name of a ``move``) without ``force``: ``409``; a missing

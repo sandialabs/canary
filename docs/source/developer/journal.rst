@@ -99,7 +99,7 @@ another is part of the first.
 ``op.begin`` holds the command line, the host environment (with the working directory) and,
 for ``run``, ``add`` and ``tag`` (or ``select``), the ``request``: the options the
 command was given, with the paths it scans resolved (``scanpaths``, ``from_root``), and for
-``tag`` the ``action`` (``create``, ``rename`` or ``delete``).  Options a plugin adds are in
+``tag`` the ``action`` (``create``, ``message``, ``rename`` or ``delete``).  Options a plugin adds are in
 the command line only.  The request says why the workspace changed, not what changed:
 doing it again would not give the same specs, which depend on the files on disk, the
 plugins and what was stored before.  What changed is in the ``spec`` and ``tag`` records

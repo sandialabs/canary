@@ -40,7 +40,8 @@ examples:
   canary run fn                       run the tests tagged 'fn'
   canary run fn or gpu                run the tests tagged 'fn' or 'gpu'
   canary run fn and not gpu           run the tests tagged 'fn' but not 'gpu'
-  canary tag -m fn fast_nightly       rename the tag 'fn' to 'fast_nightly'
+  canary tag -m 'Reproduces #12' fn   give the tag 'fn' a message
+  canary tag --move fn fast_nightly   rename the tag 'fn' to 'fast_nightly'
   canary tag -d fast_nightly          delete the tag (its tests stay in the workspace)
   canary tag --force -k fast fn       re-tag: 'fn' becomes the tests with keyword fast
 
@@ -66,8 +67,9 @@ directory of the same name: write ./name for the path.
         group.add_argument(
             "--force", dest="force", action="store_true", help=description(TagOptions, "force")
         )
-        group.add_argument(
-            "-m", "--move", dest="move_tag", metavar="oldtag", help="Rename oldtag to tag"
+        group.add_argument("--move", dest="move_tag", metavar="oldtag", help="Rename oldtag to tag")
+        parser.add_argument(
+            "-m", "--message", dest="message", help=description(TagOptions, "message")
         )
         parser.add_argument(
             "tag", nargs="?", help="Name the matching tests 'tag' [default: list the tags]"
@@ -85,11 +87,13 @@ directory of the same name: write ./name for the path.
         from .options import from_namespace
 
         if args.tag is None:
-            if args.delete_tag or args.move_tag or args.paths_file:
-                raise ValueError("-d, -m and -f need a tag name")
+            if args.delete_tag or args.move_tag or args.paths_file or args.message:
+                raise ValueError("-d, --move, -f and -m need a tag name")
             return list_tags()
-        if (args.delete_tag or args.move_tag) and (args.pathspec or args.paths_file):
-            raise ValueError("-d and -m take tag names only, not a pathspec")
+        if (args.delete_tag or args.move_tag) and (
+            args.pathspec or args.paths_file or args.message
+        ):
+            raise ValueError("-d and --move take tag names only")
         if args.delete_tag:
             app.delete_selection(args.tag)
         elif args.move_tag:
@@ -111,7 +115,7 @@ directory of the same name: write ./name for the path.
 
 
 def list_tags() -> int:
-    """Print each tag, the number of tests it names, when it was made, and how."""
+    """Print each tag, the number of tests it names, when it was made and how, and its message."""
     from ..workspace.workspace import Workspace
 
     db = Workspace.load().db
@@ -120,14 +124,16 @@ def list_tags() -> int:
         logger.info("No tags (create one with 'canary tag NAME PATH ...')")
         return 0
     ops = {op["op"]: op for op in db.get_operations()}
-    rows = [("TAG", "TESTS", "CREATED", "MADE BY")]
+    rows = [("TAG", "TESTS", "CREATED", "MADE BY", "MESSAGE")]
     for tag, count in counts.items():
         meta = db.get_selection_metadata(tag)
         created = str(meta.get("created_on") or "")[:16].replace("T", " ")
-        rows.append((tag, str(count), created, made_by(meta, ops.get(meta.get("op")))))
-    widths = [max(len(row[i]) for row in rows) for i in range(3)]
+        message = meta["message"]["text"].partition("\n")[0] if meta.get("message") else ""
+        made = made_by(meta, ops.get(meta.get("op"))).replace("\n", " ")
+        rows.append((tag, str(count), created, made, message))
+    widths = [max(map(len, column)) for column in zip(*rows)]
     for row in rows:
-        print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)) + "  " + row[3])
+        print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
     return 0
 
 
