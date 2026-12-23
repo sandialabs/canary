@@ -440,7 +440,7 @@ def _record_log_scan(job: "Job") -> None:
         elif status.category.value == "FAIL" or status.outcome.name == "PASS_WITH_ERRORS":
             if FAILURE_MEASUREMENT in job.measurements.data:
                 return
-            if failure := scan_job_log_files(job):
+            if failure := scan_job_log_files(job, start=job.log_start):
                 job.add_measurement(FAILURE_MEASUREMENT, failure)
     except Exception:
         logger.exception("Failed to scan the logs of job %s", job.short_id)

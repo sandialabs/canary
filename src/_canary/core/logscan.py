@@ -141,21 +141,24 @@ def _scan(chunks: Iterable[tuple[str, int]]) -> dict[str, Any] | None:
 FAILURE_MEASUREMENT = "failure"
 
 
-def scan_job_log_files(job: Any, names: list[str] | None = None) -> dict[str, Any] | None:
+def scan_job_log_files(
+    job: Any, names: list[str] | None = None, *, start: dict[str, int]
+) -> dict[str, Any] | None:
     """What :func:`scan_log_text` finds in the first of *job*'s logs (or of its files *names*)
-    that holds a traceback or known error line, with that file's name as ``log``."""
+    that holds a traceback or known error line, with that file's name as ``log``.  Each file is
+    read from its byte *start*, where the job's run began (:attr:`Job.log_start`)."""
     for name in names or job_log_candidates(job):
         path = job.workspace.joinpath(name)
         if not path.is_file():
             continue
-        if (found := scan_log_file(path, job.log_start.get(name, 0))) is not None:
+        if (found := scan_log_file(path, start.get(name, 0))) is not None:
             return {**found, "log": name}
     return None
 
 
 def log_warning(job: Any) -> dict[str, Any] | None:
     """A ``warning`` record body for a passing *job* whose log holds a traceback or error line."""
-    if found := scan_job_log_files(job):
+    if found := scan_job_log_files(job, start=job.log_start):
         return {key: found[key] for key in ("signature", "exception_type", "log", "log_line")}
     return None
 

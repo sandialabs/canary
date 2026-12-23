@@ -557,9 +557,6 @@ class Job(BaseJob):
         self.script_args: list[str] = []
         #: Whether this run starts in the directory of the job's last run, as that left it.
         self.in_place: bool = False
-        #: Where this run's output starts, in bytes, in a log that an earlier run in the same
-        #: directory began.
-        self.log_start: dict[str, int] = {}
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -627,6 +624,11 @@ class Job(BaseJob):
         entry = make_record(kind, record, author=author)
         self.records.append(entry)
         return entry
+
+    @property
+    def log_start(self) -> dict[str, int]:
+        """Where this run's output starts in its logs (:func:`log_start`)."""
+        return log_start(self.records)
 
     @property
     def id(self) -> str:
@@ -1015,12 +1017,13 @@ class Job(BaseJob):
         self.records.clear()
         for dep in self.dependencies:
             self.add_record("dependency", dependency_record(dep), author="canary")
-        self.add_record("in_place", {"session": self.workspace.session}, author="canary")
+        logs = {name: self.workspace.joinpath(name) for name in (self.stdout, self.stderr) if name}
+        starts = {name: log.stat().st_size for name, log in logs.items() if log.is_file()}
+        self.add_record(
+            "in_place", {"session": self.workspace.session, "log_start": starts}, author="canary"
+        )
         if inputs is not None:
             self.add_measurement("inputs", inputs, replace=True)
-        for name in filter(None, (self.stdout, self.stderr)):
-            if (log := self.workspace.joinpath(name)).is_file():
-                self.log_start[name] = log.stat().st_size
         stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
         with self.workspace.openfile(self.stdout, "a") as file:
             file.write(f"[{stamp}] Running again in place\n")
@@ -1310,7 +1313,7 @@ class Job(BaseJob):
 
     def read_output(self) -> str:
         """The output of this run: a log that an earlier run in the directory began is read
-        from where this one started, in the process that ran it."""
+        from where this one started."""
 
         def read(name: str) -> str:
             data = self.workspace.joinpath(name).read_bytes()[self.log_start.get(name, 0) :]
@@ -1329,6 +1332,15 @@ class Job(BaseJob):
                 out.write("\nCaptured stderr:\n")
                 out.write(read(self.stderr))
         return out.getvalue()
+
+
+def log_start(records: list[dict[str, Any]]) -> dict[str, int]:
+    """Where a run's output starts, in bytes, by the name of each log that an earlier run in
+    the same directory began: from the ``in_place`` record of the run's *records*."""
+    for entry in records:
+        if entry["kind"] == "in_place" and entry["author"] == "canary":
+            return entry["record"]["log_start"]
+    return {}
 
 
 def expand_placeholders(value: str, variables: Mapping[str, str]) -> str:

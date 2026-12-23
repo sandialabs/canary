@@ -674,6 +674,11 @@ def test_an_error_from_an_earlier_run_in_the_log_is_not_this_ones(solver):
     (where / "sim.pyt").write_text("raise SystemExit(3)\n")
     cp = run_canary(solver, "run", "--in-place", "sim")
     assert cp.returncode != 0 and "Segmentation" not in cp.stdout + cp.stderr, cp.stdout
+    cp = run_canary(solver, "status", "--group")
+    assert cp.returncode == 0 and "sim" in cp.stdout, cp.stderr
+    assert "Segmentation" not in cp.stdout and "stopped at 3" not in cp.stdout, cp.stdout
+    # The whole log is still there to read
+    assert "stopped at 3" in run_canary(solver, "log", "-j", "sim").stdout
 
 
 def test_a_path_to_results_is_refused_without_in_place(solver):
