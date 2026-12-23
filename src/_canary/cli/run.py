@@ -89,6 +89,13 @@ def add_run_arguments(parser: "Parser") -> None:
         help=description(RunOptions, "only"),
     )
     parser.add_argument(
+        "--include-downstream",
+        dest="include_downstream",
+        action="store_true",
+        default=False,
+        help=description(RunOptions, "include_downstream"),
+    )
+    parser.add_argument(
         "--fail-fast",
         dest="fail_fast",
         action="store_true",

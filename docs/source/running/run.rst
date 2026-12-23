@@ -224,8 +224,10 @@ Run configuration summary
 
    * - Option
      - Purpose
-   * - ``--only {all,changed,failed,not_pass,not_run}``
+   * - ``--only {all,changed,failed,not_pass,not_run,stale}``
      - Rerun strategy (see :ref:`usage-rerun`)
+   * - ``--include-downstream``
+     - Also run the jobs that depend on those named
    * - ``--empty-ok``
      - Allow empty test set (no error on zero matches)
    * - ``--fail-fast``

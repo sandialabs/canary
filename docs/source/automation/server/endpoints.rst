@@ -68,9 +68,10 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    Run tests, as ``canary run`` does; the fields are its options.  ``pathspec`` (paths,
    spec ids or a selection tag; none: the workspace's tests), ``keywords``, ``owners``
    (lists), ``parameter``, ``regex``, ``only`` (``all``, ``not_pass``, ``failed``,
-   ``not_run``, ``changed``), ``on_options``, ``parsing_policy``, ``tag``, ``workers``,
-   ``timeout`` (seconds by type, e.g. ``{"session": 600}``), ``fail_fast``, ``empty_ok``,
-   ``copy_all_resources``, ``view`` (e.g. ``{"mode": "copy"}``), ``dry_run``.  With
+   ``not_run``, ``changed``, ``stale``), ``include_downstream``, ``on_options``,
+   ``parsing_policy``, ``tag``, ``workers``, ``timeout`` (seconds by type, e.g.
+   ``{"session": 600}``), ``fail_fast``, ``empty_ok``, ``copy_all_resources``, ``view``
+   (e.g. ``{"mode": "copy"}``), ``dry_run``.  With
    ``dry_run: true`` nothing runs or is stored, and the data is what would run:
    ``{"exit_code": 0, "jobs": [{"id", "name", "last"}, ...], "excluded": {REASON: N}}``
    (``last``: the job's latest outcome, ``null`` if it never ran).  Runs always use the

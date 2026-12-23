@@ -202,6 +202,8 @@ Rerun strategies
      - Jobs that have never run
    * - ``changed``
      - Jobs whose source file or copied or linked files changed since their last run
+   * - ``stale``
+     - Jobs that depend on a job that ran again after them
 
 The default is ``all`` when you name jobs by ID or run from a view.  See :doc:`/running/rerun` for examples.
 
