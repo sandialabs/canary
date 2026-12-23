@@ -1156,7 +1156,7 @@ class WorkspaceDatabase:
         if row is None:
             raise NotASelection(tag)
         meta = json.loads(row[0])
-        meta["created_on"] = datetime.datetime.fromtimestamp(row[1]).isoformat()
+        meta.setdefault("created_on", datetime.datetime.fromtimestamp(row[1]).isoformat())
         meta["tag"] = tag
         return meta
 

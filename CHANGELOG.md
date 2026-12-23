@@ -40,6 +40,8 @@ Selecting tests:
   depended on one outside the root.
 - **`canary tag TAG` with no pathspec and no filter is an error.**  It tagged every test in
   the workspace: `canary tag TAG .` tags those under the current directory.
+- **`canary tag -m MESSAGE TAG` gives a tag a message**, when it is made or later.
+  `canary tag` lists it.  `-m` no longer renames: use `--move`.
 - **`canary tag --force` has no short form**: `-f` names a file of paths, as elsewhere.
 - **`canary add --tag` is removed and `canary run --tag` is deprecated**: use `canary tag`.
   They replaced a tag of the same name without asking.

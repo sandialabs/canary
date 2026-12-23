@@ -183,6 +183,7 @@ class TagRequest(BaseModel):
     force: bool = Field(default=False, description=description(TagOptions, "force"))
     delete: bool = Field(default=False, description="Delete the tag")
     move: str | None = Field(default=None, description="Rename this tag to tag")
+    message: str | None = Field(default=None, description=description(TagOptions, "message"))
 
 
 def tag(request: TagRequest, ctx: Context) -> Any:
@@ -190,9 +191,10 @@ def tag(request: TagRequest, ctx: Context) -> Any:
 
     ``tag`` with a ``pathspec`` or filters (``keywords``, ``owners``, ``parameter``,
     ``regex``), and ``force``, creates it: ``{"tag", "selected": N}`` (``409`` if it exists
-    and not ``force``).  With ``delete``: ``{"deleted": tag}``; with ``move`` (the old name):
-    ``{"renamed": old, "to": tag}``; ``404`` for a tag that is not there.  Without ``tag``:
-    ``{"tags": [...]}``, each ``{"tag", "tests", "created_on", "metadata"}``.
+    and not ``force``).  A ``message`` alone replaces that of a tag that exists.  With
+    ``delete``: ``{"deleted": tag}``; with ``move`` (the old name): ``{"renamed": old, "to":
+    tag}``; ``404`` for a tag that is not there.  Without ``tag``: ``{"tags": [...]}``, each
+    ``{"tag", "tests", "created_on", "metadata"}``.
     """
     if request.tag is None:
         if request.delete or request.move:
@@ -200,8 +202,8 @@ def tag(request: TagRequest, ctx: Context) -> Any:
         return {"tags": list_tags(ctx)}
     if request.delete and request.move:
         raise RequestError(400, "delete and move cannot be combined")
-    if (request.delete or request.move) and request.pathspec:
-        raise RequestError(400, "delete and move take tag names only, not a pathspec")
+    if (request.delete or request.move) and (request.pathspec or request.message):
+        raise RequestError(400, "delete and move take tag names only")
     if request.delete:
         with selection_errors():
             app_delete_selection(request.tag, ctx.workspace)
@@ -220,6 +222,7 @@ def tag(request: TagRequest, ctx: Context) -> Any:
             regex=request.regex,
             pathspec=request.pathspec,
             force=request.force,
+            message=request.message,
         )
         with selection_errors():
             specs = app_tag(options, ctx.workspace)

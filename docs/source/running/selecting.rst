@@ -77,9 +77,9 @@ recorded):
 .. code-block:: console
 
    $ canary tag
-   TAG           TESTS  CREATED           MADE BY
+   TAG           TESTS  CREATED           MADE BY                                     MESSAGE
    fast_nightly  12     2026-12-16 16:32  canary tag -k fast -k nightly fast_nightly
-   gpu_tests     4      2026-12-16 16:33  canary tag -p 'gpus>0' gpu_tests
+   gpu_tests     4      2026-12-16 16:33  canary tag -p 'gpus>0' gpu_tests            All pass on the A100s
 
 ``canary info -t TAG`` shows a tag's tests.  ``canary tag`` adds no tests: a path
 names the tests added from it, so ``canary add`` them first.  A path with none is an error,
@@ -89,6 +89,20 @@ one of the tests named leaves out those that depend on it.
 
 ``canary tag TAG .`` tags every test under the current directory; a bare ``canary tag TAG``
 is an error.
+
+Say what a tag is for
+---------------------
+
+``-m MESSAGE`` gives a tag a message, when it is made or later:
+
+.. code-block:: console
+
+   canary tag -m 'Reproduce the published result' baseline ./baseline
+   canary run baseline
+   canary tag -m 'Within 2% at every mesh' baseline
+
+A tag has one message: a new one replaces it.  ``canary tag`` shows its first line, and
+``canary info -t TAG`` all of it, with its author and date.
 
 Combine tags
 ------------

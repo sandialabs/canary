@@ -72,8 +72,10 @@ def test_tag_creates_lists_moves_and_deletes_a_tag(root, serving):
     ran = wait_result(root, "r")
     assert ran["state"] == "done" and ran["data"]["exit_code"] == 0  # only ok/ ran
 
+    _do(root, "m", "/canary/tag", tag="mine", message="worked")
     (listed,) = _do(root, "l1", "/canary/tag")["data"]["tags"]
     assert (listed["tag"], listed["tests"]) == ("mine", 1) and listed["created_on"]
+    assert listed["metadata"]["message"]["text"] == "worked"
     info = _do(root, "i", "/canary/info", tag="mine")["data"]
     assert (info["tag"], info["spec_count"]) == ("mine", 1)
     assert _do(root, "i2", "/canary/info")["data"]["tags"] == ["mine"]
