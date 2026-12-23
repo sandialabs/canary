@@ -15,7 +15,6 @@ from .. import config
 from ..core import jobjournal
 from ..core.job import Measurements
 from ..engine import rerun
-from ..engine.rerun import RerunRule
 from ..engine.rerun import StrategyType
 from ..engine.selector import RuntimeSelector
 from ..plugins import canaryconf
@@ -183,7 +182,7 @@ def _resolve_hook_jobs(
         for job in jobs
     }
     selector = RuntimeSelector(jobs, workspace=workspace.root)
-    selector.add_rule(RerunRule(strategy=options.only or "all"))
+    selector.add_rule(rerun.rerun_rule(workspace.db, options.only or "all"))
     selector.run()
     for job in jobs:
         job.status, job.timekeeper, job.measurements, job.state, job.records = saved[job.id]

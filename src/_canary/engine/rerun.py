@@ -29,6 +29,7 @@ Built-in strategies:
 - ``not_run`` — run specs that have never produced a result.
 - ``changed`` — run specs whose source file, or any file it copies or links
   into its workspace (``assets``), changed since the last run.
+- ``stale`` — run the specs :meth:`WorkspaceDatabase.stale_runs` finds.
 """
 
 import os
@@ -39,7 +40,6 @@ from typing import Iterable
 from typing import Literal
 
 from ..core.jobspec import Mask
-from ..core.jobspec import short_id
 from ..core.rules import RuleOutcome
 from ..core.rules import RuntimeRule
 from ..persistence.database import PartialSpec
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
 
 
-StrategyType = Literal["all", "not_pass", "failed", "not_run", "changed"]
+StrategyType = Literal["all", "not_pass", "failed", "not_run", "changed", "stale"]
 
 # Category name of a passing result.  ``PartialSpec.result_category`` stores the
 # string name of the latest result's ``Category``; PASS covers SUCCESS as well
@@ -220,11 +220,19 @@ class _Changed(Strategy):
         )
 
 
+class _Stale(Strategy):
+    """Known only to the database: :func:`rerun_rule` applies it."""
+
+    name = "stale"
+    help = "run tests that depend on a test that ran again after them"
+
+
 register(_All())
 register(_NotPass())
 register(_Failed())
 register(_NotRun())
 register(_Changed())
+register(_Stale())
 
 
 def compute_rerun_closure(
@@ -290,7 +298,7 @@ def get_specs(
 
 def only_help() -> str:
     """Return the ``--only`` help text, one aligned line per strategy."""
-    order = ("all", "failed", "not_run", "changed", "not_pass")
+    order = ("all", "failed", "not_run", "changed", "stale", "not_pass")
     width = max(len(name) for name in order)
     lines = ["Which previously-known tests to run after selection\n"]
     lines.extend(f"  {STRATEGIES[name].name:<{width}} - {STRATEGIES[name].help}" for name in order)
@@ -300,8 +308,7 @@ def only_help() -> str:
 class RerunRule(RuntimeRule):
     """Mask jobs that a rerun strategy says should not run this session.
 
-    The five named strategies (``all``, ``not_pass``, ``failed``, ``not_run``,
-    ``changed``) are defined once in this module and shared with the
+    The named strategies are defined once in this module and shared with the
     database root-selection so the two layers cannot diverge.  The ``ids:<a,b>``
     form is not a rerun strategy but an explicit allow-list: only the listed
     spec IDs run.
@@ -333,11 +340,14 @@ class RerunRule(RuntimeRule):
         if self.strategy == "ids":
             if job.spec.id in self._ids:
                 return RuleOutcome(ok=True)
-            if len(self._ids) > 4:
-                ids = [short_id(self._ids[0]), short_id(self._ids[1]), "…", short_id(self._ids[-1])]
-            else:
-                ids = [short_id(id) for id in self._ids]
-            return RuleOutcome(False, reason="test ID not in [bold]%s[/]" % ", ".join(ids))
+            return RuleOutcome(False, reason="not selected")
         assert self._impl is not None
         decision = self._impl.should_run(job)
         return RuleOutcome(ok=decision.run, reason=decision.reason)
+
+
+def rerun_rule(db: WorkspaceDatabase, only: str) -> RerunRule:
+    """The rule for ``--only`` *only*."""
+    if only == "stale":
+        only = "ids:" + ",".join(id for id, _ in db.stale_runs())
+    return RerunRule(only)

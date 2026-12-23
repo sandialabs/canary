@@ -36,6 +36,8 @@ Choose what to rerun with ``--only``
    * - ``changed``
      - Jobs whose file, or a file copied or linked into the job, changed since the
        last run; a job that never ran counts as changed
+   * - ``stale``
+     - Jobs that depend on a job that ran again after them (see :ref:`rerun-stale`)
 
 .. code-block:: console
 
@@ -47,8 +49,17 @@ defaults to ``all``.  Asking for a job by name means you want it to run, even if
 passed.  Canary logs a note when it applies this default; pass ``--only`` to override
 it, as in ``canary run --only failed a1b2c3d``.
 
-A job that runs invalidates the results of the jobs that depend on it, so those run too,
-whatever ``--only`` says about them, unless it runs :ref:`in place <rerun-in-place>`.  Running one file, ``canary run b.pyt``, still
+A job named by ID, name or results directory runs alone, and the jobs that depend on it
+become :ref:`stale <rerun-stale>`.  Add ``--include-downstream`` to run those too:
+
+.. code-block:: console
+
+   canary run --include-downstream a1b2c3d
+
+Otherwise, as in ``canary run .``, the selected jobs that depend on one that runs run too,
+whatever ``--only`` says about them.
+
+Running one file, ``canary run b.pyt``, still
 finds the jobs it depends on in other files: their existing results are used, and an
 upstream job that never ran runs first.
 
@@ -102,7 +113,7 @@ In place:
 - The job keeps the directives of its last run, and its measurements, records and
   annotations.  A measurement that is recorded again takes the new value.
 - The last run's log is renamed ``canary-out.txt.1``.
-- Jobs downstream do not run.  They become stale (below).
+- ``--include-downstream`` runs the jobs downstream in place too.
 - Only a job's last run can be run in place, and not in batches.
 
 .. warning::
@@ -117,4 +128,4 @@ Stale jobs
 
 A job is stale if a job it depends on, directly or not, ran again after it.  ``canary status``
 says so under Details and counts them; ``canary status --json`` has a ``stale`` field.
-Running the job again clears it.
+Running the job again clears it; ``canary run --only stale`` runs them all.

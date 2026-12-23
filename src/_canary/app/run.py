@@ -66,6 +66,10 @@ class RunOptions(AddOptions):
         description=rerun.only_help()
         + "\n\n  [default: not_pass; all when given spec ids or view paths]",
     )
+    include_downstream: bool = field(
+        default=False,
+        description="Also run the jobs that depend on those named by ID, name or results directory",
+    )
     fail_fast: bool = field(
         default=False, description="Stop after the first job that does not pass"
     )
@@ -172,7 +176,20 @@ def print_preview(found: Preview) -> None:
     logger.info(f"[bold]Would run[/] {n} {pluralize('job', n)}; {m} excluded")
 
 
-def _resolve_in_place(workspace: Workspace, named: list[tuple[str, str]]) -> list[JobSpec]:
+def _named_specs(workspace: Workspace, ids: list[str], include_downstream: bool) -> list[JobSpec]:
+    """The specs *ids* names, with those downstream if asked, upstreams masked."""
+    db = workspace.db
+    if not include_downstream and (down := db.get_downstream_ids(ids) - set(ids)):
+        logger.info(
+            f"{len(down)} downstream {pluralize('job', len(down))} will not run "
+            "(--include-downstream runs them)"
+        )
+    return rerun.compute_rerun_closure(db, roots=ids, downstream=include_downstream)
+
+
+def _resolve_in_place(
+    workspace: Workspace, named: list[tuple[str, str]], include_downstream: bool
+) -> list[JobSpec]:
     """The specs of the jobs *named* (ID and session), as they last ran, upstreams masked.
 
     Raises:
@@ -192,10 +209,9 @@ def _resolve_in_place(workspace: Workspace, named: list[tuple[str, str]]) -> lis
                 f"{last['spec_name']}: session {session} does not hold its last run, "
                 f"{last['session']} does; to run it in a new session: canary run {short_id(id)}"
             )
+    specs = _named_specs(workspace, ids, include_downstream)
+    latest = db.get_results([spec.id for spec in specs if not spec.mask], summary=True)
     logger.info(f"[bold]Running[/] {len(latest)} {pluralize('job', len(latest))} in place")
-    if down := db.get_downstream_ids(ids) - set(ids):
-        logger.info(f"{len(down)} downstream {pluralize('job', len(down))} will not run")
-    specs = rerun.compute_rerun_closure(db, roots=ids, downstream=False)
     return [_as_last_run(workspace, s, latest[s.id]) if s.id in latest else s for s in specs]
 
 
@@ -258,6 +274,9 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     No request means every test in the workspace.
     """
     filters = options.engine_filters()
+    kind = None if request is None else request.kind
+    if options.include_downstream and kind not in ("specids", "viewpaths"):
+        raise ValueError("--include-downstream: name jobs by ID, name or results directory")
     if request is None:
         logger.info("[bold]Running[/] tests in the workspace")
         specs = rerun.get_specs(workspace.db)
@@ -265,7 +284,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
         Engine(workspace).apply_selection_rules(specs, **filters)
         logger.trace(f"workspace request resolved to {len(specs)} spec(s)")
         return specs
-    kind, value = request.kind, request.value
+    value = request.value
     if kind == "scanpaths":
         logger.trace(f"scanning {len(value)} root(s) for a new selection")
         return Engine(workspace).create_selection(
@@ -277,9 +296,9 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
         if len(sids) > 3:
             sids = [*sids[:2], "…", sids[-1]]
         logger.info(f"[bold]Running[/] {pluralize('spec', len(sids))} {', '.join(sids)}")
-        specs = rerun.compute_rerun_closure(workspace.db, roots=value)
+        specs = _named_specs(workspace, value, options.include_downstream)
     elif kind == "viewpaths":
-        specs = _resolve_in_place(workspace, value)
+        specs = _resolve_in_place(workspace, value, options.include_downstream)
     elif kind == "tag":
         logger.info(f"[bold]Running[/] tests in tag {value}")
         specs = rerun.get_specs(workspace.db, tag=value)

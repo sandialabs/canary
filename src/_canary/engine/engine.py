@@ -486,7 +486,7 @@ class Engine:
         """Apply runtime selection rules; masks jobs in place and resets unmasked ones."""
         selector = select.RuntimeSelector(jobs, workspace=self.workspace.root)
         selector.add_rule(rules.ResourceCapacityRule())
-        selector.add_rule(rerun.RerunRule(strategy=only))
+        selector.add_rule(rerun.rerun_rule(self.workspace.db, only))
         timeout = config.get_timeout("session")
         if timeout is not None and timeout >= 0.0:
             timeout *= config.timeout_multiplier()

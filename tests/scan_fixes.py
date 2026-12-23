@@ -714,17 +714,65 @@ def test_jobs_downstream_of_a_run_in_place_are_stale_until_they_run(solver):
     assert run_canary(solver, "run", "post").returncode == 0 and stale(solver) == set()
 
 
-def test_what_depends_on_a_stale_job_is_stale(tmp_path):
-    for name, on in (("a", None), ("b", "a"), ("c", "b")):
-        depends = f"canary_pyt.directives.depends_on({on!r})\n" if on else ""
-        (tmp_path / f"{name}.pyt").write_text("import canary_pyt\n" + depends)
-    assert run_canary(tmp_path, "run", ".").returncode == 0 and stale(tmp_path) == set()
-    run_canary(tmp_path, "run", "TestResults/a")
-    assert stale(tmp_path) == {"b", "c"}
-    run_canary(tmp_path, "run", "TestResults/c")  # it used the stale b
-    assert stale(tmp_path) == {"b", "c"}
-    run_canary(tmp_path, "run", "TestResults/b")
-    assert stale(tmp_path) == {"c"}
+@pytest.fixture
+def chain(tmp_path):
+    """Jobs a, b and c that passed: c depends on b, and b on a, which fails if ``fail`` exists."""
+    (tmp_path / "a.pyt").write_text(
+        "import os\n"
+        "if __name__ == '__main__':\n"
+        f"    raise SystemExit(os.path.exists({str(tmp_path / 'fail')!r}))\n"
+    )
+    for name, on in (("b", "a"), ("c", "b")):
+        (tmp_path / f"{name}.pyt").write_text(
+            f"import canary_pyt\ncanary_pyt.directives.depends_on({on!r})\n"
+        )
+    assert run_canary(tmp_path, "run", ".").returncode == 0
+    return tmp_path
+
+
+def would_run(root, *args):
+    cp = run_canary(root, "run", "--dry-run", *args)
+    return [line.split()[1] for line in cp.stdout.splitlines()]
+
+
+@pytest.mark.parametrize("job", ["a", "TestResults/a"])
+def test_a_job_named_runs_alone_unless_downstream_is_included(chain, job):
+    assert would_run(chain, job) == ["a"]
+    assert would_run(chain, "--include-downstream", job) == ["a", "b", "c"]
+    assert run_canary(chain, "run", "--include-downstream", job).returncode == 0
+    assert stale(chain) == set()
+
+
+def test_only_stale_runs_the_jobs_status_calls_stale(chain):
+    assert would_run(chain, "--only", "stale") == []
+    run_canary(chain, "run", "a")
+    assert would_run(chain, "--only", "stale") == ["b", "c"] == sorted(stale(chain))
+    assert would_run(chain, "--only", "stale", "c") == ["c"]
+    assert run_canary(chain, "run", "--only", "stale").returncode == 0
+    assert stale(chain) == set()
+
+
+def test_blocked_jobs_run_with_what_did_not_pass_and_not_with_stale(chain):
+    (chain / "fail").touch()
+    run_canary(chain, "run", "--include-downstream", "a")
+    (chain / "fail").unlink()
+    assert would_run(chain, "--only", "failed", ".") == ["a", "b", "c"]
+    run_canary(chain, "run", "a")
+    assert would_run(chain, "--only", "stale") == [] and would_run(chain, ".") == ["b", "c"]
+
+
+def test_include_downstream_needs_jobs_named(chain):
+    cp = run_canary(chain, "run", "--include-downstream", ".")
+    assert cp.returncode != 0 and "name jobs by ID" in cp.stderr
+
+
+def test_what_depends_on_a_stale_job_is_stale(chain):
+    run_canary(chain, "run", "a")
+    assert stale(chain) == {"b", "c"}
+    run_canary(chain, "run", "c")  # it used the stale b
+    assert stale(chain) == {"b", "c"}
+    run_canary(chain, "run", "b")
+    assert stale(chain) == {"c"}
 
 
 def test_an_error_from_an_earlier_run_in_the_log_is_not_this_ones(solver):

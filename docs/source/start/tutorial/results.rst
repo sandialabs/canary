@@ -48,7 +48,7 @@ Rerun what did not pass
 
 ``canary run`` without a path reruns jobs in the existing workspace. By
 default it reruns the jobs whose latest result did not pass, and ``--only``
-chooses a different set: ``all``, ``failed``, ``not_run`` or ``changed``. The
+chooses a different set: ``all``, ``failed``, ``not_run``, ``changed`` or ``stale``. The
 selection options work too:
 
 .. doc-run::

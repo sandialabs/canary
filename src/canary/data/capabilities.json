@@ -695,6 +695,8 @@
           "canary run TAG",
           "canary run TAG1 or TAG2 and not TAG3",
           "canary run JOBID",
+          "canary run --include-downstream JOBID (also what depends on it)",
+          "canary run --only stale (what depends on a job that ran again)",
           "canary run PATH -- ARGUMENTS_FOR_TEST_SCRIPT",
           "canary run --dry-run PATH (the jobs it would run, one a line on stdout: ID, name, latest outcome; the exclusions on stderr; runs and stores nothing)"
         ]
