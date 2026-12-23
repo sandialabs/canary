@@ -35,9 +35,8 @@ A member of a study is a tag, a job (its ID or full name) or another study.  To 
 of a path or a keyword, tag them first.  ``canary study add`` and ``canary study remove``
 change the members.
 
-A tag's jobs are fixed when it is added.  If the tag changes, the study does not, until
-``canary study add`` adds the tag again.  A study within a study is held by name, so changes to
-it show.
+A study holds a tag, or another study, by name: when that changes, so does the study.  A job is
+fixed.  A tag that is deleted or renamed shows as ``REMOVED``.
 
 A study is not a job: it is not in the dependency graph and does not run.  ``canary study
 annotate`` takes the records and measurements :ref:`canary annotate <canary-annotate>` does.

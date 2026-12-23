@@ -48,15 +48,12 @@ def test_describe(workspace):
     ]
 
 
-def test_tag_jobs_are_fixed_until_it_is_added_again(workspace):
-    def jobs():
-        return study("describe", "plug").stdout.count("h=")
-
+def test_a_study_follows_its_tags(workspace):
     study("create", "plug", "baseline")
     canary_cmd("tag", "--force", "baseline", ".")
-    assert jobs() == 2
-    study("add", "plug", "baseline")
-    assert jobs() == 4
+    assert study("describe").stdout.count("h=") == 4
+    canary_cmd("tag", "-d", "baseline")
+    assert "  baseline  REMOVED" in study("describe").stdout
 
 
 def test_add_and_remove(workspace):

@@ -46,8 +46,8 @@ examples:
   canary study annotate ASB -r note text='Softening is enough' -m plug_velocity=355
   canary study describe ASB
 
-A member is a tag, a job (its ID or full name) or another study.  A tag's jobs are fixed when
-it is added: add it again to update them.  To use a path, pattern or keyword, tag it first.
+A member is a tag, a job (its ID or full name) or another study.  A tag stands for the jobs it
+has now.  To use a path, pattern or keyword, tag it first.
 """
 
     def setup_parser(self, parser: canary.Parser) -> None:
@@ -60,7 +60,7 @@ it is added: add it again to update them.  To use a path, pattern or keyword, ta
         p.add_argument("name")
         p.add_argument("-m", "--message", default="", help="What the study is for")
         p.add_argument("members", nargs="*", metavar="member")
-        p = sub.add_parser("add", help="Add members, or update their jobs")
+        p = sub.add_parser("add", help="Add members")
         p.add_argument("name")
         p.add_argument("members", nargs="+", metavar="member")
         p = sub.add_parser("remove", help="Remove members")
@@ -160,10 +160,7 @@ def add_members(workspace: canary.Workspace, study: dict[str, Any], names: list[
         new = resolve(workspace, name)
         if "study" in new and study["name"] in studies_in(workspace, name):
             raise ValueError(f"{name!r} is or holds {study['name']!r}")
-        tags = [member.get("tag") for member in members]
-        if "tag" in new and name in tags:
-            members[tags.index(name)] = new
-        elif new not in members:
+        if new not in members:
             members.append(new)
 
 
@@ -215,10 +212,9 @@ def resolve(workspace: canary.Workspace, name: str) -> dict[str, Any]:
         raise ValueError(f"{name!r} is both a study and a tag: rename the tag")
     if is_study:
         return {"study": name}
-    db = workspace.db
     if workspace.is_tag(name):
-        return {"tag": name, "jobs": [spec.id for spec in db.load_specs_by_tagname(name)]}
-    specs = db.load_specs()
+        return {"tag": name}
+    specs = workspace.db.load_specs()
     found = [s for s in specs if name in (s.name, s.fullname)]
     found = found or [s for s in specs if name and s.id.startswith(name)]
     if not found:
@@ -271,15 +267,16 @@ def print_study(workspace: canary.Workspace, name: str, jobs: dict[str, str], in
         if "study" in member:
             print_study(workspace, member["study"], jobs, indent)
         elif "tag" in member:
-            print(f"{indent}{member['tag']}  {tag_message(workspace, member['tag'])}")
-            for id in member["jobs"]:
-                print(f"{indent}  {jobs.get(id, id[:7] + '  REMOVED')}")
+            print_tag(workspace, member["tag"], jobs, indent)
         else:
             print(f"{indent}{jobs.get(member['job'], member['name'] + '  REMOVED')}")
 
 
-def tag_message(workspace: canary.Workspace, tag: str) -> str:
+def print_tag(workspace: canary.Workspace, tag: str, jobs: dict[str, str], indent: str) -> None:
     if not workspace.is_tag(tag):
-        return ""
+        print(f"{indent}{tag}  REMOVED")
+        return
     message = workspace.db.get_selection_metadata(tag).get("message")
-    return message["text"] if message else ""
+    print(f"{indent}{tag}  {message['text'] if message else ''}")
+    for spec in workspace.db.load_specs_by_tagname(tag):
+        print(f"{indent}  {jobs[spec.id]}")
