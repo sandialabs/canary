@@ -63,28 +63,8 @@ Running one file, ``canary run b.pyt``, still
 finds the jobs it depends on in other files: their existing results are used, and an
 upstream job that never ran runs first.
 
-Select jobs by previous status
-------------------------------
-
-Filters apply on top of ``--only``.  In a workspace with results, the previous status of
-each job is also one of its keywords, so ``-k`` selects by result.  Start with a run
-that has failures:
-
-.. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run ./status", "returns": 14, "cwd": "examples"}]
-
-Rerun every job that did not succeed:
-
-.. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary run -k 'not success'", "returns": 14, "cwd": "examples"}]
-
-or only the jobs that diffed:
-
-.. doc-run::
-   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary run -k diff", "returns": 2, "cwd": "examples"}]
+Filters apply on top of ``--only``: ``canary run --only failed -k solver`` reruns the jobs
+that failed and have the keyword ``solver``.  A job's result is not one of its keywords.
 
 .. _rerun-in-place:
 

@@ -107,8 +107,8 @@ argument is a Python expression in which each name is true if the job has that k
    :script: [{"args": "canary find -k 'basic and second' .", "cwd": "examples"}]
 
 Use ``not`` to exclude: ``-k 'not conduction'`` selects the jobs without the
-``conduction`` keyword.  After a first run, a job's previous status is also a keyword,
-which is how you select jobs by result (see :doc:`/running/rerun`).
+``conduction`` keyword.  To select jobs by result, use ``--only`` (see
+:doc:`/running/rerun`).
 
 .. _filter-parameters:
 
