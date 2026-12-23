@@ -14,8 +14,10 @@ import os
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
+from typing import cast
 
 from .. import config
+from ..core.job import Job
 from ..core.jobspec import JobSpec
 from ..core.jobspec import Mask
 from ..core.jobspec import short_id
@@ -202,8 +204,8 @@ def _as_last_run(workspace: Workspace, spec: JobSpec, row: dict[str, Any]) -> Jo
     lock = workspace.sessions_dir / row["session"] / row["workspace"] / "testcase.lock"
     if not lock.exists():
         return spec
-    ran = json.safeload(str(lock)).spec
-    return dataclasses.replace(ran, dependencies=spec.dependencies, mask=spec.mask)
+    ran = cast(Job, json.safeload(str(lock)))
+    return dataclasses.replace(ran.spec, dependencies=spec.dependencies, mask=spec.mask)
 
 
 def resolve_only(requested: str | None, kind: str | None) -> str:

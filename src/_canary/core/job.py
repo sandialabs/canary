@@ -247,8 +247,15 @@ CANARY_KINDS = frozenset({"dependency"})
 
 #: What canary measures of a run, and so does not carry into the next one in place.
 CANARY_MEASUREMENTS = frozenset(
-    {FAILURE_MEASUREMENT, "duration", "samples", "cpu_percent", "num_threads"}
-    | {"memory_rss_mb", "memory_vms_mb"}
+    [
+        FAILURE_MEASUREMENT,
+        "duration",
+        "samples",
+        "cpu_percent",
+        "num_threads",
+        "memory_rss_mb",
+        "memory_vms_mb",
+    ]
 )
 
 
