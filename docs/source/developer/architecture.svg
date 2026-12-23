@@ -64,7 +64,7 @@
   <!-- rank 5: app -->
   <rect x="130" y="205" width="650" height="80" class="box" fill="#e6f4ea"/>
   <text x="140" y="227" class="pkg">app/   one implementation of each operation</text>
-  <text x="140" y="248" class="sub">Options dataclasses: RunOptions · CollectOptions · SelectOptions · FindOptions · RebaselineOptions · …</text>
+  <text x="140" y="248" class="sub">Options dataclasses: RunOptions · CollectOptions · TagOptions · FindOptions · RebaselineOptions · …</text>
   <text x="140" y="263" class="sub">(app/options.py turns them into argparse arguments for the CLI and pydantic request models for the API)</text>
   <text x="140" y="278" class="sub">run · collect · select · find · rebaseline · runhook · run_in_subprocess · queries (the read layer)</text>
 

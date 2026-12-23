@@ -74,8 +74,101 @@ def test_a_run_of_paths_keeps_only_what_it_selects_and_makes_no_tag(suite):
     canary_cmd("run", "-k", "slow", "t")
     assert stored(suite) == ["slow.n=1", "slow.n=2", "slow.n=3"]
     assert tag_counts(suite) == {}
-    canary_cmd("run", "--tag", "f", "-k", "fast", "-p", "n=2", "t")
+
+
+def test_run_tag_still_works_with_a_deprecation_warning(suite):
+    cp = canary_cmd("run", "--tag", "f", "-k", "fast", "-p", "n=2", "t")
+    assert "canary run --tag is deprecated" in cp.stdout + cp.stderr
     assert tag_counts(suite) == {"f": 1}
+
+
+def tagged(root, tag):
+    with canary.config.override():
+        return sorted(spec.name for spec in Workspace.load(root).db.load_specs_by_tagname(tag))
+
+
+def test_tag_takes_the_pathspec_of_run(suite):
+    canary_cmd("add", "t")
+    fast = ["fast.n=1", "fast.n=2", "fast.n=3"]
+    (suite / "paths.json").write_text('{"testpaths": [{"root": "t", "paths": ["slow.pyt"]}]}')
+    canary_cmd("tag", "dir", "t")
+    canary_cmd("tag", "file", "t/fast.pyt")
+    canary_cmd("tag", "case", "t/fast.pyt::fast.n=2", "t/slow.pyt")
+    canary_cmd("tag", "-f", "paths.json", "listed")
+    canary_cmd("tag", "-p", "n<3", "filtered", "t/fast.pyt")
+    canary_cmd("tag", "byname", "fast.n=1")
+    canary_cmd("tag", "combined", "dir", "and", "not", "listed")
+    assert len(tagged(suite, "dir")) == 6
+    assert tagged(suite, "file") == tagged(suite, "combined") == fast
+    assert tagged(suite, "case") == ["fast.n=2", "slow.n=1", "slow.n=2", "slow.n=3"]
+    assert tagged(suite, "listed") == ["slow.n=1", "slow.n=2", "slow.n=3"]
+    assert tagged(suite, "filtered") == ["fast.n=1", "fast.n=2"]
+    assert tagged(suite, "byname") == ["fast.n=1"]
+
+
+def test_tag_refuses_paths_with_no_added_tests(suite):
+    canary_cmd("add", "t/fast.pyt")
+    cp = canary_cmd("tag", "x", "t/fast.pyt::fast.n=9", "t/slow.pyt", "t/fast.pyt", returns=3)
+    for path in ("t/fast.pyt::fast.n=9", "t/slow.pyt"):
+        assert str(suite / path) in cp.stdout + cp.stderr
+    assert "canary add" in cp.stdout + cp.stderr
+    canary_cmd("tag", "x", "git@.", returns=3)
+    assert tag_counts(suite) == {} and len(stored(suite)) == 3
+
+
+def test_tag_needs_a_pathspec_or_a_filter(suite):
+    canary_cmd("add", "t")
+    assert "canary tag x ." in canary_cmd("tag", "x", returns=3).stderr
+    canary_cmd("tag", "-f", "paths.json", returns=3)
+    canary_cmd("tag", "x", ".")
+    canary_cmd("tag", "-d", "x", "t", returns=3)
+    assert tag_counts(suite) == {"x": 6}
+
+
+def test_tag_keeps_what_the_tests_in_a_path_depend_on(suite):
+    (suite / "t2").mkdir()
+    (suite / "t2" / "next.pyt").write_text(
+        'import canary\ncanary.directives.keywords("post")\n'
+        'canary.directives.depends_on("fast.n=1")\n'
+    )
+    canary_cmd("add", "t", "t2")
+    canary_cmd("tag", "file", "t/fast.pyt")
+    canary_cmd("tag", "stage2", "t2")
+    canary_cmd("tag", "-k", "post", "filtered", "t2")
+    assert tagged(suite, "stage2") == tagged(suite, "filtered") == ["fast.n=1", "next"]
+    canary_cmd("tag", "-k", "fast", "none", "t2", returns=1)  # only the dependency matches
+    canary_cmd("tag", "job", "next")  # a job's name is that job
+    canary_cmd("tag", "cut", "stage2", "and", "not", "file")
+    assert tagged(suite, "job") == tagged(suite, "cut") == ["next"]
+    assert canary_cmd("info", "-t", "job").returncode == 0
+
+
+def test_tag_leaves_out_tests_whose_file_is_gone(suite):
+    (suite / "t" / "gone.pyt").write_text(
+        'import canary\ncanary.directives.depends_on("slow.n=1")\n'
+    )
+    canary_cmd("add", "t")
+    (suite / "t" / "gone.pyt").unlink()
+    canary_cmd("add", "t")
+    canary_cmd("tag", "-k", "fast", "fast", "t")
+    assert tagged(suite, "fast") == ["fast.n=1", "fast.n=2", "fast.n=3"]
+
+
+def test_select_from_a_tag_without_what_its_test_depends_on(suite):
+    (suite / "t" / "next.pyt").write_text(
+        'import canary\ncanary.directives.depends_on("fast.n=1")\n'
+    )
+    canary_cmd("add", "t")
+    canary_cmd("tag", "job", "next")
+    canary_cmd("select", "--from", "job", "same")
+    assert tagged(suite, "same") == ["next"]
+
+
+def test_tag_keeps_the_tests_with_a_result(suite):
+    (suite / "t" / "bad.pyt").write_text(PYT.format(keyword="bad").replace("pass", "return 1"))
+    subprocess.run([sys.executable, "-m", "canary", "run", "t"], check=False)
+    canary_cmd("tag", "broken", "FAILED")
+    assert tagged(suite, "broken") == ["bad.n=1", "bad.n=2", "bad.n=3"]
 
 
 def test_tag_names_lists_renames_and_deletes(suite):
@@ -103,8 +196,8 @@ def test_tag_only_chooses_among_the_workspace_s_tests(suite):
     cp = canary_cmd("tag", "-k", "fast", "none", returns=1)
     assert "'none' was not created" in cp.stderr + cp.stdout
     assert tag_counts(suite) == {}
-    canary_cmd("tag", "slow")
-    cp = canary_cmd("tag", "-f", "-k", "fast", "slow", returns=1)
+    canary_cmd("tag", "slow", "t")
+    cp = canary_cmd("tag", "--force", "-k", "fast", "slow", returns=1)
     assert (
         "'slow' was left unchanged (remove it with 'canary tag -d slow')" in cp.stderr + cp.stdout
     )
@@ -139,7 +232,7 @@ def test_collect_still_works_with_a_deprecation_warning(suite):
         in cp.stdout + cp.stderr
     )
     assert operations(suite)[-1] == ("add", ["canary", "collect", "-k", "slow", "t"])
-    canary_cmd("tag", "s")
+    canary_cmd("tag", "s", "t")
     assert tag_counts(suite) == {"s": 3}
 
 
@@ -156,12 +249,14 @@ def operations(root):
 
 
 def test_canary_log_journals_add_and_every_tag_command(suite):
-    canary_cmd("add", "--tag", "all", "t")
+    canary_cmd("add", "t")
+    canary_cmd("tag", "all", "t")
     canary_cmd("tag", "-k", "fast or slow", "both")
     canary_cmd("tag", "-m", "both", "either")
     canary_cmd("tag", "-d", "either")
     assert operations(suite) == [
-        ("add", ["canary", "add", "--tag", "all", "t"]),
+        ("add", ["canary", "add", "t"]),
+        ("tag", ["canary", "tag", "all", "t"]),
         ("tag", ["canary", "tag", "-k", "fast or slow", "both"]),
         ("tag", ["canary", "tag", "-m", "both", "either"]),
         ("tag", ["canary", "tag", "-d", "either"]),
@@ -169,7 +264,7 @@ def test_canary_log_journals_add_and_every_tag_command(suite):
     log = canary_cmd("log").stdout
     assert "canary tag -k 'fast or slow' both" in log
     listing = canary_cmd("tag").stdout.splitlines()
-    assert listing[1].endswith("canary add --tag all t")
+    assert listing[1].endswith("canary tag all t")
 
 
 def test_a_tag_is_fixed_unless_forced(suite):
@@ -183,7 +278,7 @@ def test_a_tag_is_fixed_unless_forced(suite):
     cp = canary_cmd("tag", "-k", "fast", "s", returns=3)
     assert "--force" in cp.stdout + cp.stderr
     assert families() == {"slow"}
-    canary_cmd("tag", "-f", "-k", "fast", "s")
+    canary_cmd("tag", "--force", "-k", "fast", "s")
     assert families() == {"fast"}
 
 

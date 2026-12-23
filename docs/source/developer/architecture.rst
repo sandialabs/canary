@@ -100,7 +100,7 @@ or ``_canary.cli``, except ``plugins`` and the hook modules (``history.hooks``,
            +----------------------> app.run(RunOptions) <----------------+
 
 Each operation's inputs are a stdlib dataclass in ``app``, such as
-``RunOptions``, ``AddOptions``, ``SelectOptions``, ``FindOptions`` or
+``RunOptions``, ``AddOptions``, ``TagOptions``, ``FindOptions`` or
 ``RebaselineOptions``. Every field is declared with ``app.options.field()``: its
 type, its default and a description. The dataclass knows nothing of the
 interfaces that build it; each interface derives its own view of it:

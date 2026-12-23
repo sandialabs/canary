@@ -38,10 +38,10 @@ from _canary.app.run import RunOptions
 from _canary.app.run import preview as app_preview
 from _canary.app.run import run as app_run
 from _canary.app.selection import SelectionExists
-from _canary.app.selection import SelectOptions
+from _canary.app.selection import TagOptions
 from _canary.app.selection import delete_selection as app_delete_selection
 from _canary.app.selection import rename_selection as app_rename_selection
-from _canary.app.selection import select as app_select
+from _canary.app.selection import tag as app_tag
 from _canary.config import ConfigError
 from _canary.persistence.database import NotASelection
 from _canary.stop import SessionTerminated
@@ -131,7 +131,7 @@ def preview_result(
 
 
 def check_run_paths(pathspec: list[str], ctx: Context) -> None:
-    """Refuse a run whose pathspec does not resolve (``400``), or scans outside the
+    """Refuse a pathspec that does not resolve (``400``), or names a path outside the
     workspace and the allowed roots (``403``)."""
     try:
         request = resolve_pathspec(pathspec)
@@ -172,27 +172,24 @@ class TagRequest(BaseModel):
         "its new name) [default: list the tags]",
     )
     keywords: list[str] = Field(
-        default_factory=list, description=description(SelectOptions, "keywords")
+        default_factory=list, description=description(TagOptions, "keywords")
     )
-    owners: list[str] = Field(
-        default_factory=list, description=description(SelectOptions, "owners")
+    owners: list[str] = Field(default_factory=list, description=description(TagOptions, "owners"))
+    parameter: str | None = Field(default=None, description=description(TagOptions, "parameter"))
+    regex: str | None = Field(default=None, description=description(TagOptions, "regex"))
+    pathspec: list[str] = Field(
+        default_factory=list, description=description(TagOptions, "pathspec")
     )
-    parameter: str | None = Field(default=None, description=description(SelectOptions, "parameter"))
-    regex: str | None = Field(default=None, description=description(SelectOptions, "regex"))
-    from_tag: str | None = Field(default=None, description=description(SelectOptions, "from_tag"))
-    from_root: list[str] = Field(
-        default_factory=list, description=description(SelectOptions, "from_root")
-    )
-    force: bool = Field(default=False, description=description(SelectOptions, "force"))
+    force: bool = Field(default=False, description=description(TagOptions, "force"))
     delete: bool = Field(default=False, description="Delete the tag")
     move: str | None = Field(default=None, description="Rename this tag to tag")
 
 
 def tag(request: TagRequest, ctx: Context) -> Any:
-    """Tag the tests that match the filters, rename or delete a tag, or list the tags: `canary tag`.
+    """Create, rename or delete a tag, or list the tags: `canary tag`.
 
-    ``tag`` with filters (``keywords``, ``owners``, ``parameter``, ``regex``, ``from_tag``,
-    ``from_root``, ``force``) creates it: ``{"tag", "selected": N}`` (``409`` if it exists
+    ``tag`` with a ``pathspec`` or filters (``keywords``, ``owners``, ``parameter``,
+    ``regex``), and ``force``, creates it: ``{"tag", "selected": N}`` (``409`` if it exists
     and not ``force``).  With ``delete``: ``{"deleted": tag}``; with ``move`` (the old name):
     ``{"renamed": old, "to": tag}``; ``404`` for a tag that is not there.  Without ``tag``:
     ``{"tags": [...]}``, each ``{"tag", "tests", "created_on", "metadata"}``.
@@ -203,6 +200,8 @@ def tag(request: TagRequest, ctx: Context) -> Any:
         return {"tags": list_tags(ctx)}
     if request.delete and request.move:
         raise RequestError(400, "delete and move cannot be combined")
+    if (request.delete or request.move) and request.pathspec:
+        raise RequestError(400, "delete and move take tag names only, not a pathspec")
     if request.delete:
         with selection_errors():
             app_delete_selection(request.tag, ctx.workspace)
@@ -211,20 +210,19 @@ def tag(request: TagRequest, ctx: Context) -> Any:
         with selection_errors():
             app_rename_selection(request.move, request.tag, ctx.workspace)
         return {"renamed": request.move, "to": request.tag}
-    check_paths([os.path.abspath(p) for p in request.from_root], ctx)
+    check_run_paths(request.pathspec, ctx)
     try:
-        options = SelectOptions(
+        options = TagOptions(
             tag=request.tag,
             keywords=request.keywords,
             owners=request.owners,
             parameter=request.parameter,
             regex=request.regex,
-            from_tag=request.from_tag,
-            from_root=request.from_root,
+            pathspec=request.pathspec,
             force=request.force,
         )
         with selection_errors():
-            specs = app_select(options, ctx.workspace)
+            specs = app_tag(options, ctx.workspace)
     except ValueError as exc:
         raise RequestError(400, str(exc)) from None
     return {"tag": request.tag, "selected": len(specs)}

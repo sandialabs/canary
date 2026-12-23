@@ -48,7 +48,7 @@ def test_a_run_outside_the_workspace_is_refused(root, outside):
         _forbidden(wait_result(root, "link"))
         drop(root, "add", {"path": "/canary/add", "request": {"pathspec": [str(outside)]}})
         _forbidden(wait_result(root, "add"))
-        tag = {"path": "/canary/tag", "request": {"tag": "t", "from_root": [str(outside)]}}
+        tag = {"path": "/canary/tag", "request": {"tag": "t", "pathspec": [str(outside)]}}
         drop(root, "tag", tag)
         _forbidden(wait_result(root, "tag"))
         hpc = {

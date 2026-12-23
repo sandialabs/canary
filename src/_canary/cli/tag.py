@@ -25,7 +25,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Tag(CanarySubcommand):
-    """Tag the workspace's tests that match the filters, or list the tags."""
+    """Tag the workspace's tests in a pathspec or matching filters, or list the tags."""
 
     name = "tag"
     group = "discovery"
@@ -33,16 +33,23 @@ class Tag(CanarySubcommand):
     epilog = """\
 examples:
   canary tag                          list the tags and how many tests each has
+  canary tag mesh ./mesh              tag the tests in ./mesh 'mesh'
+  canary tag mesh mesh.pyt::mesh.h=1  tag the cases of family mesh with h=1
+  canary tag mesh -f paths.json       tag the tests in the paths a file lists
   canary tag -k fast -k nightly fn    tag the tests with keywords fast and nightly 'fn'
   canary run fn                       run the tests tagged 'fn'
   canary run fn or gpu                run the tests tagged 'fn' or 'gpu'
   canary run fn and not gpu           run the tests tagged 'fn' but not 'gpu'
   canary tag -m fn fast_nightly       rename the tag 'fn' to 'fast_nightly'
   canary tag -d fast_nightly          delete the tag (its tests stay in the workspace)
-  canary tag -f -k fast fn            re-tag: 'fn' becomes the tests with keyword fast
+  canary tag broken FAILED            tag the tests that fail now 'broken'
+  canary tag --force -k fast fn       re-tag: 'fn' becomes the tests with keyword fast
+
+Only tests already in the workspace are tagged (canary add adds them).  A path tags the
+tests in it with those they depend on; a path with none is an error.
 
 A tag is a fixed set of tests, as a git tag is a fixed commit: adding tests again does not
-change it.  Re-tag with -f, or delete it and tag again.
+change it.  Re-tag with --force, or delete it and tag again.
 
 A tag name has letters, digits, '_' and '.'.  In a pathspec, a tag wins over a file or
 directory of the same name: write ./name for the path.
@@ -50,36 +57,27 @@ directory of the same name: write ./name for the path.
 
     def setup_parser(self, parser: "Parser") -> None:
         from ..app.options import description
-        from ..app.selection import SelectOptions
+        from ..app.selection import TagOptions
 
         add_selection_arguments(parser)
         group = parser.get_group(GROUP)
         group.add_argument(
-            "--from", dest="from_tag", metavar="tag", help=description(SelectOptions, "from_tag")
-        )
-        group.add_argument(
-            "-r",
-            "--from-root",
-            dest="from_root",
-            action="append",
-            metavar="root",
-            help=description(SelectOptions, "from_root"),
-        )
-        group.add_argument(
             "-d", "--delete", dest="delete_tag", action="store_true", help="Delete the tag"
         )
         group.add_argument(
-            "-f",
-            "--force",
-            dest="force",
-            action="store_true",
-            help=description(SelectOptions, "force"),
+            "--force", dest="force", action="store_true", help=description(TagOptions, "force")
         )
         group.add_argument(
             "-m", "--move", dest="move_tag", metavar="oldtag", help="Rename oldtag to tag"
         )
         parser.add_argument(
             "tag", nargs="?", help="Name the matching tests 'tag' [default: list the tags]"
+        )
+        parser.add_argument(
+            "-f", dest="paths_file", metavar="file", help=description(TagOptions, "paths_file")
+        )
+        parser.add_argument(
+            "pathspec", nargs="*", metavar="pathspec", help=description(TagOptions, "pathspec")
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
@@ -88,16 +86,20 @@ directory of the same name: write ./name for the path.
         from .options import from_namespace
 
         if args.tag is None:
-            if args.delete_tag or args.move_tag:
-                raise ValueError("name the tag to delete, or the new name of the tag to move")
+            if args.delete_tag or args.move_tag or args.paths_file:
+                raise ValueError(
+                    "name the tag to create or delete, or the new name of the one to move"
+                )
             return list_tags()
+        if (args.delete_tag or args.move_tag) and (args.pathspec or args.paths_file):
+            raise ValueError("-d and -m take tag names only, not a pathspec")
         if args.delete_tag:
             app.delete_selection(args.tag)
         elif args.move_tag:
             app.rename_selection(args.move_tag, args.tag)
         else:
             existed = Workspace.load().is_tag(args.tag)
-            specs = app.select(from_namespace(app.SelectOptions, args))
+            specs = app.tag(from_namespace(app.TagOptions, args))
             if not specs:
                 if existed:
                     logger.warning(
@@ -118,7 +120,7 @@ def list_tags() -> int:
     db = Workspace.load().db
     counts = db.tag_counts()
     if not counts:
-        logger.info("No tags (create one with 'canary tag [filters] NAME')")
+        logger.info("No tags (create one with 'canary tag NAME PATH ...')")
         return 0
     ops = {op["op"]: op for op in db.get_operations()}
     rows = [("TAG", "TESTS", "CREATED", "MADE BY")]
@@ -132,11 +134,6 @@ def list_tags() -> int:
     return 0
 
 
-# The CLI names of an operation journaled under another name: the deprecated
-# ``canary collect`` journals as ``add``.
-COMMAND_NAMES = {"add": ("add", "collect")}
-
-
 def made_by(meta: dict, op: dict | None = None) -> str:
     """How a tag was made: the command line of *op*, the operation that made it (``canary
     log``), or the filters *meta* records if *op* ran no canary command (the API, the server).
@@ -145,8 +142,7 @@ def made_by(meta: dict, op: dict | None = None) -> str:
     import sys
 
     argv = [arg.removeprefix(f"{sys.prefix}/bin/") for arg in (op or {}).get("argv") or []]
-    command = (op or {}).get("command")
-    if argv[:1] == ["canary"] and set(COMMAND_NAMES.get(command, (command,))) & set(argv[1:]):
+    if argv[:1] == ["canary"] and (op or {}).get("command") in argv[1:]:
         return shlex.join(argv)
     words: list[str] = []
     if meta.get("from_tag"):
@@ -163,5 +159,7 @@ def made_by(meta: dict, op: dict | None = None) -> str:
         words += ["--owner", owner]
     if meta.get("regex"):
         words += ["--regex", meta["regex"]]
-    words += list(meta.get("scanpaths") or {})
+    if meta.get("paths_file"):
+        words += ["-f", meta["paths_file"]]
+    words += [*(meta.get("scanpaths") or {}), *(meta.get("pathspec") or [])]
     return shlex.join(words) if words else "(every test in the workspace)"

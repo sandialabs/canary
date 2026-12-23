@@ -33,22 +33,15 @@ class Add(CanarySubcommand):
 examples:
   canary add -k fast tests            add the tests under tests/ with keyword fast
   canary run                          run the workspace's tests that have not passed
-  canary add --tag fast -k fast tests also save them as the selection 'fast'
+  canary tag -k fast fast tests       name them 'fast'
   canary run fast                     run them
 """
 
     def setup_parser(self, parser: "Parser") -> None:
-        from ..app.add import AddOptions
-        from ..app.options import description
-        from .options import tag_name
-        from .select import GROUP
         from .select import add_selection_arguments
 
         add_generation_arguments(parser)
         add_selection_arguments(parser)
-        parser.get_group(GROUP).add_argument(
-            "--tag", dest="tag", type=tag_name, help=description(AddOptions, "tag")
-        )
         parser.add_argument(
             "pathspec",
             nargs="*",

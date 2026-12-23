@@ -80,7 +80,10 @@ def add_run_arguments(parser: "Parser") -> None:
     add_generation_arguments(parser)
     add_selection_arguments(parser)
     parser.get_group(SELECTION).add_argument(
-        "--tag", dest="tag", type=tag_name, help=description(RunOptions, "tag")
+        "--tag",
+        dest="tag",
+        type=tag_name,
+        help=argparse.SUPPRESS,  # deprecated
     )
     parser.add_argument(
         "--only",

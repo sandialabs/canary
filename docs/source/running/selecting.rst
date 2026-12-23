@@ -47,23 +47,19 @@ keeps its results and shows in ``canary status``, but never runs; if the file co
 back, adding it again unmasks it.  A test whose file exists is never stale, though an
 ``add`` with other ``-o`` options may not generate it.
 
-To run just what one ``add`` kept, name it with ``--tag``: the tag holds that
-``add``'s tests, replacing a tag of the same name, while the workspace keeps everything
-added so far.
-
-.. code-block:: console
-
-   canary add -k fast --tag fast ./tests
-   canary run fast
-
 Tag tests
 ---------
 
-``canary tag TAG`` names the workspace's tests that match its filters:
+``canary tag TAG`` names the workspace's tests in a pathspec, those that match its
+filters, or both.  The pathspec is that of ``canary run``: paths, ``file::case``, ``-f
+FILE``, job IDs, or an expression of tags.
 
 .. code-block:: console
 
    canary add ./tests
+   canary tag unit ./tests/unit
+   canary tag coarse ./tests/mesh.pyt::mesh.h=0.1
+   canary tag -k fast fast_unit ./tests/unit
    canary tag -k fast -k nightly fast_nightly
    canary tag -p 'gpus>0' gpu_tests
    canary run fast_nightly
@@ -85,17 +81,14 @@ recorded):
    fast_nightly  12     2026-12-16 16:32  canary tag -k fast -k nightly fast_nightly
    gpu_tests     4      2026-12-16 16:33  canary tag -p 'gpus>0' gpu_tests
 
-``canary info -t TAG`` shows a tag's tests.  ``canary tag``
-never searches the file system: add the tests first.
+``canary info -t TAG`` shows a tag's tests.  ``canary tag`` adds no tests: a path
+names the tests added from it, so ``canary add`` them first.  A path with none is an error,
+as is a match of a glob with none or a ``git@`` path.  As in ``canary run``, a path brings
+the tests that its tests depend on, and a job ID or tag does not.  A filter that leaves out
+one of the tests named leaves out those that depend on it.
 
-``--from-root ROOT`` limits the choice to tests whose files are under ``ROOT``, when the
-workspace holds tests from several source trees, and ``--from TAG`` filters the tests of an
-existing tag instead of the whole workspace:
-
-.. code-block:: console
-
-   canary tag --from-root ./tests/unit unit
-   canary tag --from nightly -k fast nightly_fast
+``canary tag TAG .`` tags every test under the current directory; a bare ``canary tag TAG``
+is an error.
 
 Combine tags
 ------------
@@ -112,8 +105,7 @@ operator is an error.
    canary run nightly and not long          # the nightly tests that are not long
    canary run '(nightly or aria) and not long'
 
-To keep a combination, tag the tests of one tag that match filters (``canary tag --from
-nightly -k 'not long' nightly_short``), or add with ``--tag``.
+To keep a combination, tag it: ``canary tag nightly_short nightly and not long``.
 
 .. _result-tags:
 
@@ -130,13 +122,14 @@ your tags:
    canary run FAILED or BLOCKED
    canary run nightly and STALE
 
-They run even jobs that passed.  You cannot give these names to a tag.
+They run even jobs that passed.  You cannot give these names to a tag, but ``canary tag
+broken FAILED`` tags the jobs that fail now.
 
 Re-tag, rename or delete a tag
 ------------------------------
 
 A tag is a fixed set of tests, as a git tag names a fixed commit: adding again adds
-tests to the workspace, not to its tags.  ``-f/--force`` re-tags: ``canary tag -f -k
+tests to the workspace, not to its tags.  ``--force`` re-tags: ``canary tag --force -k
 fast fast`` makes ``fast`` the tests with keyword ``fast`` now.
 
 Deleting a tag leaves its tests in the workspace.
@@ -149,9 +142,9 @@ Deleting a tag leaves its tests in the workspace.
 ``canary select``
 -----------------
 
-``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary add --tag
-TAG PATH ...``, and ``canary select TAG`` with no paths is
-``canary tag TAG``.  It still works, with a warning.
+``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary add PATH
+...`` then ``canary tag TAG PATH ...``.  It still works, with a warning.  So does ``canary
+run --tag TAG PATH``.
 
 ``canary collect``
 ------------------
