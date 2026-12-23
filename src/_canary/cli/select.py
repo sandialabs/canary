@@ -70,15 +70,14 @@ class Select(CanarySubcommand):
 
         deprecated(
             "canary select",
-            "'canary add [filters] --tag TAG PATH ...' adds and tags tests, and "
-            "'canary tag [filters] TAG' tags the workspace's tests",
+            "'canary add PATH ...' adds tests, and 'canary tag TAG PATH ...' tags them",
         )
         if args.delete_tag:
             app.delete_selection(args.tag, command="select")
         elif args.move_tag:
             app.rename_selection(args.move_tag, args.tag, command="select")
         else:
-            app.select(from_namespace(app.SelectOptions, args), command="select")
+            app.select(from_namespace(app.SelectOptions, args))
             logger.info(f"To run this selection execute '[bold]canary run {args.tag}[/]'")
         return 0
 

@@ -46,8 +46,8 @@ There is one route for each command, and its fields are the command's long optio
      - ``/canary/query`` ``{"job": ["ID"], "path": "PATH"}``
    * - ``canary query -s S PATH --list``
      - ``/canary/query`` ``{"session": "S", "path": "PATH", "list": true}``
-   * - ``canary tag [-k EXPR] NAME``, ``tag``, ``tag -d NAME``, ``tag -m OLD NEW``
-     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``
+   * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag -m OLD NEW``
+     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``
    * - ``canary annotate -j ID -m x=1``
      - ``/canary/annotate`` ``{"job": ["ID"], "measurements": {"x": 1}}``
    * - ``canary run``, ``canary add``, ``canary rebaseline``, ``canary hpc run``
@@ -69,7 +69,7 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    spec ids or a selection tag; none: the workspace's tests), ``keywords``, ``owners``
    (lists), ``parameter``, ``regex``, ``only`` (``all``, ``not_pass``, ``failed``,
    ``not_run``, ``changed``, ``stale``), ``include_downstream``, ``on_options``,
-   ``parsing_policy``, ``tag``, ``workers``, ``timeout`` (seconds by type, e.g.
+   ``parsing_policy``, ``tag`` (deprecated), ``workers``, ``timeout`` (seconds by type, e.g.
    ``{"session": 600}``), ``fail_fast``, ``empty_ok``, ``copy_all_resources``, ``view``
    (e.g. ``{"mode": "copy"}``), ``dry_run``.  With
    ``dry_run: true`` nothing runs or is stored, and the data is what would run:
@@ -95,17 +95,18 @@ cancelled or unfinished, through no fault of theirs.  If jobs passed but their
    ``data``: ``{"added": N}``, the number kept.  A path that does not exist: ``400``.
 
 ``/canary/tag``
-   As ``canary tag``.  With ``tag``, create the tag from all the workspace's tests, or from
-   ``from_tag``'s, filtered by ``from_root`` (paths), ``keywords``, ``owners`` (lists),
-   ``parameter`` and ``regex``; ``force`` replaces a tag that exists:
-   ``{"tag": T, "selected": N}``.  To tag tests not in the workspace yet, ``/canary/add``
-   them with ``tag``.  With ``delete``, delete ``tag``: ``{"deleted": T}``.  With ``move``
-   (the old name), rename it to ``tag``: ``{"renamed": OLD, "to": T}``.  Without ``tag``,
-   list the tags: ``{"tags": [{"tag", "tests", "created_on", "metadata"}, ...]}``.  An
+   As ``canary tag``.  With ``tag``, create the tag from the workspace's tests that
+   ``pathspec`` names (as for ``/canary/run``) and ``keywords``, ``owners`` (lists),
+   ``parameter`` and ``regex`` keep; one of these is required.  ``force`` replaces a tag
+   that exists: ``{"tag": T, "selected": N}``.  ``/canary/add`` tests before tagging
+   them.  With ``delete``, delete ``tag``: ``{"deleted": T}``.  With ``move`` (the old
+   name), rename it to ``tag``: ``{"renamed": OLD, "to": T}``.  Without ``tag``, list
+   the tags: ``{"tags": [{"tag", "tests", "created_on", "metadata"}, ...]}``.  An
    existing tag (also the new name of a ``move``) without ``force``: ``409``; a missing
-   ``tag``, ``move`` or ``from_tag``: ``404``; ``delete`` or ``move`` without a tag, or both:
-   ``400``.  It is a work route, so a list waits behind running work; ``/canary/info``
-   lists ``tags`` at once.  Run a tag with ``/canary/run`` and ``pathspec: ["tag"]``.
+   ``tag`` or ``move``: ``404``; nothing to tag, a pathspec item that names no test,
+   ``delete`` or ``move`` without a tag, or both: ``400``.  It is a work route, so a
+   list waits behind running work; ``/canary/info`` lists ``tags`` at once.  Run a tag
+   with ``/canary/run`` and ``pathspec: ["tag"]``.
 
 ``/canary/rebaseline``
    Accept the latest results of ``targets`` (job ids or names, or results directories;

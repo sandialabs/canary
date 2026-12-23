@@ -64,7 +64,7 @@ an earlier session is linked in at its usual path, so a test that reads
 Tag tests
 ---------
 
-``canary tag TAG`` names the workspace's tests that match its filters, so you can
+``canary tag TAG`` names the workspace's tests in a path or matching a filter, so you can
 run them later with ``canary run TAG``:
 
 .. doc-run::

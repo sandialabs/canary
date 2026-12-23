@@ -17,6 +17,7 @@ from ..generation.scanpaths import case_selectors
 from ..util import logging
 from ..util.string import check_tag_name
 from . import selector as select
+from .rerun import compute_rerun_closure
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
@@ -151,7 +152,8 @@ class SpecSelector:
         Returns:
             The list of selected JobSpecs.
         """
-        resolved = self.db.load_specs_by_tagname(source_tag)
+        ids = self.db.tag_spec_ids(source_tag)
+        resolved = compute_rerun_closure(self.db, ids, downstream=False)
         specs = self.select_from_specs(
             resolved,
             prefixes=prefixes,
@@ -160,6 +162,7 @@ class SpecSelector:
             owners=owners,
             regex=regex,
         )
+        specs = [spec for spec in specs if spec.id in ids]
         if not specs:
             return specs
         self.db.put_selection(

@@ -43,9 +43,11 @@ from .runhook import run_finish_hook
 from .runhook import run_sessionfinish_hook
 from .selection import SelectionExists
 from .selection import SelectOptions
+from .selection import TagOptions
 from .selection import delete_selection
 from .selection import rename_selection
 from .selection import select
+from .selection import tag
 
 __all__ = [
     "bootstrap",
@@ -70,6 +72,8 @@ __all__ = [
     "AddOptions",
     "select",
     "SelectOptions",
+    "tag",
+    "TagOptions",
     "SelectionFilters",
     "SelectionExists",
     "delete_selection",

@@ -591,18 +591,7 @@ class WorkspaceDatabase:
         Raises:
             NotASelection: If *tag* does not exist in the database.
         """
-        rows = self.connection.execute(
-            """
-            SELECT s.spec_id, s.data
-            FROM specs s
-            JOIN selections ss ON ss.spec_id = s.spec_id
-            WHERE ss.tag = ?
-            """,
-            (tag,),
-        ).fetchall()
-        if not rows:
-            raise NotASelection(tag)
-        return self._reconstruct_specs(rows)
+        return self.load_specs(list(self._tag_members(tag)))
 
     def _reconstruct_specs(self, rows: list[tuple[str, bytes]]) -> list[JobSpec]:
         """Deserialise spec rows and rehydrate dependency references.

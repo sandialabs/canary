@@ -129,19 +129,6 @@ def test_add_accepts_only_filesystem_paths(tmp_path, monkeypatch):
             app.add(app.AddOptions(pathspec=["mine"]))
 
 
-def test_add_with_a_tag_saves_what_it_keeps_as_the_tag_replacing_it(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    for name in ("a", "b"):
-        (tmp_path / f"{name}.pyt").write_text(PYT_BODY)
-    with canary.config.override():
-        app.add(app.AddOptions(pathspec=["a.pyt"], tag="t"))
-        app.add(app.AddOptions(pathspec=["b.pyt"], tag="t"))
-        workspace = Workspace.load(tmp_path)
-        assert {s.family for s in workspace.db.load_specs()} == {"a", "b"}  # add adds
-        tagged = workspace.db.load_specs_by_tagname("t")
-        assert {s.family for s in tagged} == {"b"}  # the tag is the latest add's
-
-
 def test_add_masks_the_tests_whose_file_is_gone_and_unmasks_them_if_it_returns(
     tmp_path, monkeypatch
 ):
@@ -185,7 +172,8 @@ def test_a_run_skips_a_test_whose_file_is_gone_and_marks_it_stale(tmp_path, monk
     for name in ("a", "b"):
         (tmp_path / "src" / f"{name}.pyt").write_text(PYT_BODY)
     with canary.config.override():
-        app.add(app.AddOptions(pathspec=["src"], tag="t"))
+        app.add(app.AddOptions(pathspec=["src"]))
+        app.tag(app.TagOptions(tag="t", pathspec=["src"]))
         (tmp_path / "src" / "b.pyt").unlink()
         assert app.run(app.RunOptions(pathspec=pathspec)) == 0
         workspace = Workspace.load(tmp_path)

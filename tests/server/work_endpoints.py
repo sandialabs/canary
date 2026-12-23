@@ -60,13 +60,13 @@ def test_add_of_a_missing_path_is_rejected_by_the_worker(root, serving):
 def test_tag_creates_lists_moves_and_deletes_a_tag(root, serving):
     _do(root, "c", "/canary/add", pathspec=["ok", "failing", "slow"])
     assert _do(root, "l0", "/canary/tag")["data"]["tags"] == []  # no tag: list the tags
-    made = _do(root, "s1", "/canary/tag", tag="mine", from_root=["ok"])
+    made = _do(root, "s1", "/canary/tag", tag="mine", pathspec=["ok"])
     assert (made["state"], made["data"]) == ("done", {"tag": "mine", "selected": 1, "exit_code": 0})
     again = _do(root, "s2", "/canary/tag", tag="mine")
     assert (again["state"], again["status_code"]) == ("rejected", 409)
-    forced = _do(root, "s2f", "/canary/tag", tag="mine", from_root=["failing"], force=True)
+    forced = _do(root, "s2f", "/canary/tag", tag="mine", pathspec=["failing"], force=True)
     assert forced["data"]["selected"] == 1
-    _do(root, "s2g", "/canary/tag", tag="mine", from_root=["ok"], force=True)
+    _do(root, "s2g", "/canary/tag", tag="mine", pathspec=["ok"], force=True)
 
     drop(root, "r", run(["mine"]))
     ran = wait_result(root, "r")
@@ -93,9 +93,9 @@ def test_tag_filters_choose_the_tests(root, serving):
     _do(root, "c", "/canary/add", pathspec=["ok", "failing", "slow"])
     made = _do(root, "s1", "/canary/tag", tag="named", regex="sys.exit\\(1\\)")
     assert (made["state"], made["data"]["selected"]) == ("done", 1)
-    both = _do(root, "s2", "/canary/tag", tag="derived", from_tag="named", keywords=[":all:"])
+    both = _do(root, "s2", "/canary/tag", tag="derived", pathspec=["named"], keywords=[":all:"])
     assert both["data"]["selected"] == 1
-    assert _do(root, "s3", "/canary/tag", tag="x", from_tag="nope")["status_code"] == 404
+    assert _do(root, "s3", "/canary/tag", tag="x", pathspec=["nope"])["status_code"] == 400
 
 
 def test_tag_refuses_what_the_command_does(root, serving):
@@ -111,7 +111,7 @@ def test_tag_refuses_what_the_command_does(root, serving):
 
 def test_tag_from_a_root_outside_the_workspace_is_refused(root, serving, tmp_path_factory):
     outside = tmp_path_factory.mktemp("outside")
-    result = _do(root, "s", "/canary/tag", tag="t", from_root=[str(outside)])
+    result = _do(root, "s", "/canary/tag", tag="t", pathspec=[str(outside)])
     assert (result["state"], result["status_code"]) == ("rejected", 403)
 
 

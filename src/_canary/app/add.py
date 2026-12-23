@@ -81,11 +81,6 @@ class AddOptions(SelectionFilters):
         description="If pedantic, stop if file parsing errors occur; if permissive, keep each "
         "unparsable file as a masked job [default: the parsing_policy setting, else pedantic]",
     )
-    tag: str | None = field(
-        default=None,
-        description="Also save the tests a pathspec of paths selects as the selection 'tag', "
-        "replacing any selection of that name",
-    )
 
 
 def open_workspace(work_tree: str) -> Workspace:
@@ -104,8 +99,7 @@ def add(options: AddOptions, workspace: Workspace | None = None) -> list["JobSpe
 
     *workspace* defaults to the one enclosing the current directory, created there if
     there is none.  Only the specs the filters and ``file::case`` selectors keep (and
-    what they depend on) are stored, so a bare ``canary run`` runs them.  With
-    ``options.tag``, the kept specs are also saved as that selection.
+    what they depend on) are stored, so a bare ``canary run`` runs them.
     """
     scanpaths = resolve_scanpaths(options.pathspec, options.paths_file)
     workspace = workspace or open_workspace(os.getcwd())
@@ -113,11 +107,7 @@ def add(options: AddOptions, workspace: Workspace | None = None) -> list["JobSpe
     request = {**request_record(options), "scanpaths": scanpaths}
     with workspace.operation("add", request) as op:
         specs = Engine(workspace).create_selection(
-            options.tag,
-            scanpaths,
-            options.on_options,
-            options.parsing_policy,
-            **options.engine_filters(),
+            None, scanpaths, options.on_options, options.parsing_policy, **options.engine_filters()
         )
         op["specs"] = len(specs)
     return specs

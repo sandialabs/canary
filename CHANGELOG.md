@@ -32,6 +32,17 @@ Workspaces:
 
 Selecting tests:
 
+- **`canary tag TAG` takes the pathspec `canary run` does**: `canary tag mesh ./mesh`,
+  `canary tag coarse mesh.pyt::mesh.h=0.1`, `canary tag smoke -f paths.json`, job IDs, or
+  tags (`canary tag all nightly or aria`, `canary tag broken FAILED`).  It names tests
+  already in the workspace; a path brings those its tests depend on, and one with no tests
+  is an error.  It replaces `--from`, and `-r/--from-root`, which dropped a test that
+  depended on one outside the root.
+- **`canary tag TAG` with no pathspec and no filter is an error.**  It tagged every test in
+  the workspace: `canary tag TAG .` tags those under the current directory.
+- **`canary tag --force` has no short form**: `-f` names a file of paths, as elsewhere.
+- **`canary add --tag` is removed and `canary run --tag` is deprecated**: use `canary tag`.
+  They replaced a tag of the same name without asking.
 - **Parentheses group in a parameter expression.**  `-p '(n=1 or n=2)'` ran only `n=2`, and
   `(n=1)` matched nothing, as in `when="parameters=..."`: the name after a `(` was taken for
   a string.

@@ -30,6 +30,7 @@ from ..engine.engine import RunRequest
 from ..engine.rerun import StrategyType
 from ..util import json_helper as json
 from ..util import logging
+from ..util.deprecation import deprecated
 from ..util.misc import paused_gc
 from ..util.rich import bold
 from ..util.string import pluralize
@@ -63,6 +64,10 @@ class RunOptions(AddOptions):
     results view (the workspace's tests if empty).
     """
 
+    tag: str | None = field(
+        default=None,
+        description="Deprecated: also save the tests a pathspec of paths selects as this tag",
+    )
     only: StrategyType | None = field(
         default=None,
         description=rerun.only_help()
@@ -275,6 +280,8 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
 
     No request means every test in the workspace.
     """
+    if options.tag is not None:
+        deprecated("canary run --tag", "tag the tests with 'canary tag NAME PATH ...'")
     filters = options.engine_filters()
     kind = None if request is None else request.kind
     if options.include_downstream and kind not in ("specids", "viewpaths", "tag"):
