@@ -44,12 +44,12 @@ Choose what to rerun with ``--only``
    canary run --only all .
    canary run --only failed .
 
-When you name jobs by ID, or give a path inside the ``TestResults`` view, ``--only``
-defaults to ``all``.  Asking for a job by name means you want it to run, even if it
-passed.  Canary logs a note when it applies this default; pass ``--only`` to override
-it, as in ``canary run --only failed a1b2c3d``.
+When you name jobs by ID or :ref:`result <result-tags>`, or give a path inside the
+``TestResults`` view, ``--only`` defaults to ``all``. Asking for a job by name means you
+want it to run, even if it passed. Canary logs a note when it applies this default; pass
+``--only`` to override it, as in ``canary run --only failed a1b2c3d``.
 
-A job named by ID, name or results directory runs alone, and the jobs that depend on it
+Jobs named by ID, name, tag or results directory run alone, and those that depend on them
 become :ref:`stale <rerun-stale>`.  Add ``--include-downstream`` to run those too:
 
 .. code-block:: console
@@ -108,4 +108,4 @@ Stale jobs
 
 A job is stale if a job it depends on, directly or not, ran again after it.  ``canary status``
 says so under Details and counts them; ``canary status --json`` has a ``stale`` field.
-Running the job again clears it; ``canary run --only stale`` runs them all.
+Running the job again clears it; ``canary run STALE`` runs them all (see :ref:`result-tags`).

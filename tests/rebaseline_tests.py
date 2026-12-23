@@ -247,7 +247,7 @@ class _FakeDB:
         self.last_prefixes = prefixes
         return list(self._view_selected)
 
-    def get_partial_specs(self, *, tag=None):
+    def get_partial_specs(self):
         return list(self._partial_specs)
 
     def load_specs(self, ids=None, include_upstreams=False):

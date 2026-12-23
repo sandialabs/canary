@@ -24,6 +24,10 @@ from pathlib import Path
 import pytest
 
 import canary
+from _canary.app.pathspec import ScanPathsRequest
+from _canary.app.pathspec import SpecIdsRequest
+from _canary.app.pathspec import TagRequest
+from _canary.app.pathspec import ViewPathsRequest
 from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import Dependency
 from _canary.core.job import Job
@@ -259,23 +263,25 @@ def test_explicit_only_always_wins_over_request_kind():
     """An explicit --only is honored regardless of the request kind."""
     from _canary.app.run import resolve_only
 
-    assert resolve_only("failed", "specids") == "failed"
+    assert resolve_only("failed", SpecIdsRequest()) == "failed"
 
 
 def test_id_and_view_requests_default_to_all():
     """Re-running by ID or view path defaults to 'all' when --only is unset."""
     from _canary.app.run import resolve_only
 
-    assert resolve_only(None, "specids") == "all"
-    assert resolve_only(None, "viewpaths") == "all"
+    assert resolve_only(None, SpecIdsRequest()) == "all"
+    assert resolve_only(None, ViewPathsRequest()) == "all"
+    assert resolve_only(None, TagRequest(value="nightly and STALE")) == "all"
+    assert resolve_only(None, TagRequest(value="^smoke")) == "not_pass"  # an older name
 
 
 def test_other_requests_default_to_not_pass():
     """Scan-path and tag requests keep the not_pass default when --only is unset."""
     from _canary.app.run import resolve_only
 
-    assert resolve_only(None, "scanpaths") == "not_pass"
-    assert resolve_only(None, "tag") == "not_pass"
+    assert resolve_only(None, ScanPathsRequest()) == "not_pass"
+    assert resolve_only(None, TagRequest(value="nightly")) == "not_pass"
 
 
 # ---------------------------------------------------------------------------

@@ -34,6 +34,7 @@ from .. import config
 from ..core.expression import ParseError
 from ..core.expression import identifiers
 from ..core.expression import is_compound
+from ..core.status import RESULT_TAGS
 from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
 from ..util import logging
@@ -193,7 +194,7 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
     hook = config.pluginmanager.hook.canary_resolve_pathspec
     # Tags win over paths of the same name (``./name`` still names the path); one lookup
     # of the workspace's tags for the whole pathspec.
-    tags = set(workspace.db.tags) if workspace is not None and items else set()
+    tags = {*workspace.db.tags, *RESULT_TAGS} if workspace is not None and items else set()
     if tags and _tag_expression(items, tags, builder):
         return builder
     unresolved: list[str] = []

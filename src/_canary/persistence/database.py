@@ -47,6 +47,7 @@ from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
+from ..core.status import RESULT_TAGS
 from ..core.status import Status
 from ..util import json_helper as json
 from ..util import layout
@@ -1191,12 +1192,24 @@ class WorkspaceDatabase:
         ).fetchall()
         return {row[0]: row[1] for row in rows}
 
+    def _tag_members(self, tag: str) -> set[str]:
+        if tag == "STALE":
+            return {id for id, _ in self.stale_runs()}
+        if tag in RESULT_TAGS:
+            sql = "SELECT spec_id FROM job_latest_results WHERE status_outcome = ?"
+        elif self.is_selection(tag):
+            sql = "SELECT spec_id FROM selections WHERE tag = ?"
+        else:
+            raise NotASelection(tag)
+        return {row[0] for row in self.connection.execute(sql, (tag,))}
+
     def tag_spec_ids(self, expression: str) -> set[str]:
         """The IDs of the specs the tag, or tag expression, *expression* names.
 
         ``nightly or aria and not long`` is the specs tagged nightly, and those tagged aria
         but not long (``and`` binds tighter than ``or``, as in ``-k``).  ``not long`` is
-        every spec in the workspace not tagged long.
+        every spec in the workspace not tagged long.  Names may be
+        :data:`~_canary.core.status.RESULT_TAGS`.
 
         Raises:
             NotASelection: If a name in *expression* is not a tag.
@@ -1204,15 +1217,9 @@ class WorkspaceDatabase:
         from ..core.expression import Expression
         from ..core.expression import identifiers
 
+        self.catch_up()
         names = [expression] if self.is_selection(expression) else identifiers(expression)
-        members: dict[str, set[str]] = {}
-        for tag in names:
-            if not self.is_selection(tag):
-                raise NotASelection(tag)
-            rows = self.connection.execute(
-                "SELECT spec_id FROM selections WHERE tag = ?", (tag,)
-            ).fetchall()
-            members[tag] = {row[0] for row in rows}
+        members = {tag: self._tag_members(tag) for tag in names}
         if len(names) == 1 and names[0] == expression:
             return members[expression]
         compiled = Expression.compile(expression)
@@ -1358,24 +1365,15 @@ class WorkspaceDatabase:
             graph[spec_id].append(dep_id)
         return graph
 
-    def get_partial_specs(self, *, tag: str | None = None) -> list["PartialSpec"]:
-        """Return lightweight :class:`PartialSpec` summaries for all (or tagged) specs.
+    def get_partial_specs(self) -> list["PartialSpec"]:
+        """Return lightweight :class:`PartialSpec` summaries for all specs.
 
         Joins ``specs``, ``specs_meta``, and the latest ``results`` row for each
         spec into a single query.  Used by rerun strategies to decide which specs
         to re-execute without deserialising full ``JobSpec`` blobs.
-
-        Args:
-            tag: If given, restrict to specs that belong to this selection.
         """
-
-        params: list[str] = []
-        join = ""
-        if tag is not None:
-            join = "JOIN selections ss ON ss.spec_id = sm.spec_id AND ss.tag = ?"
-            params = [tag]
         self.catch_up()
-        sql = f"""
+        sql = """
         WITH latest_results AS (
           SELECT spec_id, timekeeper, status_category, status_outcome, status_reason,
             status_code
@@ -1394,9 +1392,8 @@ class WorkspaceDatabase:
         FROM specs_meta sm
         LEFT JOIN latest_results lr
           ON lr.spec_id = sm.spec_id
-        {join}
-        """  # nosec B608
-        rows = self.connection.execute(sql, params).fetchall()
+        """
+        rows = self.connection.execute(sql).fetchall()
         candidates: list[PartialSpec] = []
         for row in rows:
             start: float = self._timekeeper_started_at(row[3])

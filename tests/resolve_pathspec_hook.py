@@ -234,6 +234,9 @@ def test_tag_names_are_letters_digits_underscores_and_dots():
     for name in ("fast-nightly", "a+b", "^smoke", "a/b", ".x", "a b", "", "and", "or", "not"):
         with pytest.raises(ValueError, match="cannot name a tag"):
             check_tag_name(name)
+    for name in ("FAILED", "STALE", "LATEST"):  # canary's own
+        with pytest.raises(ValueError, match="cannot name a tag"):
+            check_tag_name(name)
 
 
 @pytest.mark.usefixtures("lookups")

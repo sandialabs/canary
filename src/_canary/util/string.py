@@ -16,6 +16,8 @@ from typing import Any
 from typing import Generator
 from typing import Mapping
 
+from ..core.status import RESULT_TAGS
+
 
 def get_tokens(path) -> Generator[tokenize.TokenInfo, None, None]:
     """Tokenize a Python source string, yielding ``TokenInfo`` objects.
@@ -191,4 +193,6 @@ def check_tag_name(text: str) -> str:
             "letter, digit or '_', other than 'and', 'or' and 'not' (which combine tags: "
             "nightly or aria and not long)"
         )
+    if text in RESULT_TAGS or text == "LATEST":
+        raise ValueError(f"{text!r} cannot name a tag: canary defines it")
     return text

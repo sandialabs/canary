@@ -761,6 +761,30 @@ def test_blocked_jobs_run_with_what_did_not_pass_and_not_with_stale(chain):
     assert would_run(chain, "--only", "stale") == [] and would_run(chain, ".") == ["b", "c"]
 
 
+def test_a_result_names_the_jobs_that_have_it(chain):
+    (chain / "fail").touch()
+    run_canary(chain, "run", "--include-downstream", "a")
+    assert would_run(chain, "FAILED") == ["a"]
+    assert would_run(chain, "--include-downstream", "FAILED") == ["a", "b", "c"]
+    assert would_run(chain, "FAILED", "or", "BLOCKED") == ["a", "b", "c"]
+    run_canary(chain, "tag", "-k", "a or b", "mine")
+    assert would_run(chain, "mine and BLOCKED") == ["b"]
+    assert "not a valid" in run_canary(chain, "run", "failed").stderr
+
+
+def test_stale_names_jobs_that_passed_and_a_run_says_it_skips_them(chain):
+    run_canary(chain, "run", "a")
+    cp = run_canary(chain, "run", "--dry-run", ".")
+    assert cp.stdout == "" and "2 stale jobs not run" in cp.stderr
+    assert would_run(chain, "STALE") == ["b", "c"]
+
+
+def test_a_tag_runs_only_its_jobs(chain):
+    run_canary(chain, "tag", "-k", "a or b", "mine")
+    assert would_run(chain, "--only", "all", "mine") == ["a", "b"]
+    assert would_run(chain, "--only", "all", "--include-downstream", "mine") == ["a", "b", "c"]
+
+
 def test_include_downstream_needs_jobs_named(chain):
     cp = run_canary(chain, "run", "--include-downstream", ".")
     assert cp.returncode != 0 and "name jobs by ID" in cp.stderr
