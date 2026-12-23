@@ -41,6 +41,7 @@ from ..stop import StopExecution
 from ..util import logging
 from ..util.misc import paused_gc
 from ..util.returncode import compute_returncode
+from ..util.string import pluralize
 from ..workspace import inuse
 from ..workspace.session import LOG_FILE as SESSION_LOG
 from ..workspace.session import Session
@@ -493,6 +494,10 @@ class Engine:
             selector.add_rule(rules.SessionTimeoutRule(timeout=timeout))
         logger.trace(f"runtime selection: only={only} session timeout={timeout}")
         selector.run()
+        if only == "not_pass":
+            stale = selector.masked & self.workspace.db.tag_spec_ids("STALE")
+            if n := len(stale):
+                logger.info(f"{n} stale {pluralize('job', n)} not run; to run: canary run STALE")
 
     def _retarget(self, jobs: list[Job], session_dir: Path) -> list[Job]:
         """Return the unmasked jobs, moved into *session_dir* unless running in place.

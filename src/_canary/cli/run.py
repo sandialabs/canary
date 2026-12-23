@@ -240,6 +240,7 @@ canary run root:sub/f.pyt::f.np=4      same, with root as the file_root
 canary run 7yral9i                     rerun test job with hash 7yral9i
 canary run smoke                       run the tests tagged smoke (canary tag ... smoke)
 canary run smoke or gpu and not long   run the tests tagged smoke, and those tagged gpu but not long
+canary run FAILED or STALE             run the jobs whose latest result is that
 
   glob semantics:
 Wildcarded filesystem pathspecs use Python glob semantics (%(stars)s, %(qmark)s, %(brackets)s,

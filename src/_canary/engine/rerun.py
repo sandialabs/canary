@@ -267,16 +267,12 @@ def compute_rerun_closure(
     return resolved
 
 
-def get_specs(
-    db: WorkspaceDatabase, *, strategy: StrategyType = "all", tag: str | None = None
-) -> list["JobSpec"]:
+def get_specs(db: WorkspaceDatabase, *, strategy: StrategyType = "all") -> list["JobSpec"]:
     """Compute the full rerun spec set using a named strategy.
 
     Args:
         db: The workspace database to query.
         strategy: Name of a registered rerun strategy (see :data:`STRATEGIES`).
-        tag: Optional tag, or tag expression (``nightly or aria and not long``), to restrict the
-            query to.
 
     Returns:
         Expanded rerun spec list; empty list if the strategy selects no roots.
@@ -285,12 +281,7 @@ def get_specs(
         ValueError: If *strategy* is not a registered strategy name.
     """
     rerun_strategy = get_strategy(strategy)
-    if tag is None or db.is_selection(tag):
-        pspecs = db.get_partial_specs(tag=tag)
-    else:
-        ids = db.tag_spec_ids(tag)
-        pspecs = [pspec for pspec in db.get_partial_specs() if pspec.id in ids]
-    roots = {pspec.id for pspec in pspecs if rerun_strategy.selects_root(pspec)}
+    roots = {pspec.id for pspec in db.get_partial_specs() if rerun_strategy.selects_root(pspec)}
     if not roots:
         return []
     return compute_rerun_closure(db, roots=roots)
@@ -349,5 +340,5 @@ class RerunRule(RuntimeRule):
 def rerun_rule(db: WorkspaceDatabase, only: str) -> RerunRule:
     """The rule for ``--only`` *only*."""
     if only == "stale":
-        only = "ids:" + ",".join(id for id, _ in db.stale_runs())
+        only = "ids:" + ",".join(db.tag_spec_ids("STALE"))
     return RerunRule(only)

@@ -213,6 +213,10 @@ class Outcome(IntEnum):
         }.get(self, "")
 
 
+#: Tags computed from the latest results.
+RESULT_TAGS = frozenset(o.name for o in Outcome if o is not Outcome.NONE) | {"STALE"}
+
+
 @dataclass(slots=True)
 class Status:
     """Composite result descriptor for a single job execution.

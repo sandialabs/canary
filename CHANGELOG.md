@@ -58,6 +58,11 @@ Running jobs:
   measurements and records are kept.  Before, the view's directory was deleted, and a session's
   started a new session.
 - **`canary status` marks a job stale if a job it depends on ran again after it.**
+- **`canary run FAILED` runs the jobs that failed.**  Every outcome is such a tag, as is
+  `STALE`, and they combine with yours: `canary run nightly and STALE`.  `canary run .` says how many
+  stale jobs it skips.
+- **`canary run TAG` runs only the jobs tagged**, not those outside the tag that depend on
+  them, unless `--include-downstream` is given.
 - **`canary run JOB` runs only the jobs named**, not those that depend on them, which become
   stale.  `--include-downstream` runs those too; `--only stale` runs every stale job.
 - **`canary rebaseline` refuses jobs whose job file differs from its source.**

@@ -68,6 +68,9 @@ Tag tests
    canary tag -p 'gpus>0' gpu_tests
    canary run fast_nightly
 
+``canary run TAG`` runs the tagged tests that have not passed, and with
+``--include-downstream`` those that depend on them.
+
 A tag name has letters, digits, ``_`` and ``.``.  In a pathspec, a tag wins over a file
 or directory of the same name: write ``./name`` for the path.
 
@@ -111,6 +114,23 @@ operator is an error.
 
 To keep a combination, tag the tests of one tag that match filters (``canary tag --from
 nightly -k 'not long' nightly_short``), or add with ``--tag``.
+
+.. _result-tags:
+
+Name jobs by result
+-------------------
+
+Each outcome (``FAILED``, ``DIFFED``, ``TIMEOUT``, ``BLOCKED``, ...) is a tag of the jobs whose
+latest result it is.  ``STALE`` is the :ref:`stale <rerun-stale>` jobs.  They combine with
+your tags:
+
+.. code-block:: console
+
+   canary run FAILED
+   canary run FAILED or BLOCKED
+   canary run nightly and STALE
+
+They run even jobs that passed.  You cannot give these names to a tag.
 
 Re-tag, rename or delete a tag
 ------------------------------

@@ -11,6 +11,7 @@ derives its arguments from it, the API its request, and the TUI builds one.
 
 import dataclasses
 import os
+import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
@@ -21,6 +22,7 @@ from ..core.job import Job
 from ..core.jobspec import JobSpec
 from ..core.jobspec import Mask
 from ..core.jobspec import short_id
+from ..core.status import RESULT_TAGS
 from ..engine import rerun
 from ..engine.collection import mask_missing
 from ..engine.engine import Engine
@@ -64,11 +66,12 @@ class RunOptions(AddOptions):
     only: StrategyType | None = field(
         default=None,
         description=rerun.only_help()
-        + "\n\n  [default: not_pass; all when given spec ids or view paths]",
+        + "\n\n  [default: not_pass; all for spec ids, view paths and results (FAILED, STALE)]",
     )
     include_downstream: bool = field(
         default=False,
-        description="Also run the jobs that depend on those named by ID, name or results directory",
+        description="Also run the jobs that depend on those named by ID, name, tag or results "
+        "directory",
     )
     fail_fast: bool = field(
         default=False, description="Stop after the first job that does not pass"
@@ -148,7 +151,7 @@ def preview(options: RunOptions) -> Preview:
         raise ValueError(
             "--dry-run: no workspace here; `canary find PATH` lists the jobs under PATH"
         ) from None
-    only = resolve_only(options.only, kind)
+    only = resolve_only(options.only, request)
     with workspace.db.dry_run(), paused_gc():
         # --tag would save a selection, and say so; a dry run saves nothing.
         specs = _resolve_specs(workspace, request, dataclasses.replace(options, tag=None))
@@ -224,17 +227,16 @@ def _as_last_run(workspace: Workspace, spec: JobSpec, row: dict[str, Any]) -> Jo
     return dataclasses.replace(ran.spec, dependencies=spec.dependencies, mask=spec.mask)
 
 
-def resolve_only(requested: str | None, kind: str | None) -> str:
-    """Return the effective rerun strategy for a request of *kind*.
-
-    An explicit strategy always wins.  Otherwise re-running specific tests by ID
-    or view path defaults to ``all`` (run exactly what was named, even if it
-    already passed); every other request defaults to ``not_pass``.  The ID/view
-    default is logged so the choice is visible rather than silent.
-    """
+def resolve_only(requested: str | None, request: RequestNode | None) -> str:
+    """The ``--only`` strategy: *requested*, else ``all`` if *request* names jobs by ID, view
+    path or result, else ``not_pass``."""
     if requested is not None:
         return requested
-    if kind in ("specids", "viewpaths"):
+    kind = None if request is None else request.kind
+    if kind in ("specids", "viewpaths") or (
+        isinstance(request, TagRequest)
+        and RESULT_TAGS.intersection(re.split(r"[\s()]+", request.value))
+    ):
         logger.info(
             "Re-running the requested tests with [bold]--only all[/] (pass --only to change)"
         )
@@ -275,8 +277,8 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     """
     filters = options.engine_filters()
     kind = None if request is None else request.kind
-    if options.include_downstream and kind not in ("specids", "viewpaths"):
-        raise ValueError("--include-downstream: name jobs by ID, name or results directory")
+    if options.include_downstream and kind not in ("specids", "viewpaths", "tag"):
+        raise ValueError("--include-downstream: name jobs by ID, name, tag or results directory")
     if request is None:
         logger.info("[bold]Running[/] tests in the workspace")
         specs = rerun.get_specs(workspace.db)
@@ -301,7 +303,8 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
         specs = _resolve_in_place(workspace, value, options.include_downstream)
     elif kind == "tag":
         logger.info(f"[bold]Running[/] tests in tag {value}")
-        specs = rerun.get_specs(workspace.db, tag=value)
+        ids = list(workspace.db.tag_spec_ids(value))
+        specs = _named_specs(workspace, ids, options.include_downstream)
     else:
         raise ValueError(f"Unknown run request kind: {kind!r}")
 
@@ -335,7 +338,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         workspace = open_workspace(work_tree)
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
-    only = resolve_only(options.only, kind)
+    only = resolve_only(options.only, request)
     inplace = kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     run_request = RunRequest(
