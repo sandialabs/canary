@@ -32,7 +32,7 @@ def canary_resource_pool_update(config: "canary.Config", pool: "canary.ResourceP
 
 
 @canary.hookimpl
-def canary_runtest_start(case: "canary.Job") -> None:
+def canary_runtest_environment(case: "canary.Job") -> None:
     if "CUDA_VISIBLE_DEVICES" in case.variables:
         # User already set visible devices: don't override.
         return

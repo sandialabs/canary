@@ -106,12 +106,12 @@ def test_a_dry_run_saves_no_tag(workspace):
 
 
 def test_a_dry_run_in_a_view_needs_the_results_as_the_run_does(workspace):
-    run = canary(workspace, "run", "--dry-run", "TestResults/plain")
+    run = canary(workspace, "run", "--dry-run", "--in-place", "TestResults/plain")
     assert run.returncode == 0 and "plain" in run.stdout, run.stderr
     (session,) = (workspace / ".canary" / "sessions").iterdir()
     shutil.rmtree(session / "plain")
-    run = canary(workspace, "run", "--dry-run", "TestResults/plain")
-    assert run.returncode != 0 and "results do not exist" in run.stderr, run.stderr
+    run = canary(workspace, "run", "--dry-run", "--in-place", "TestResults/plain")
+    assert run.returncode != 0 and "is gone" in run.stderr, run.stderr
 
 
 def test_dry_run_nests_and_drops_what_would_be_journaled(tmp_path: Path):

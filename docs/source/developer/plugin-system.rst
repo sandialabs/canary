@@ -85,7 +85,8 @@ item: per generator, per spec or per job.
    canary_runtests_start
    canary_runtests                        a backend; default_runtests is trylast
      canary_runtest_launcher              choose how the job's command is launched
-     canary_runtest_start                 stage the working directory, job.setup()
+     canary_runtest_start                 stage the working directory, job.setup(); not in place
+     canary_runtest_environment           set case.variables
      canary_runtest                       job.run()
      canary_runtest_finish                job.finish(), plugin post-processing
    canary_runtests_finish

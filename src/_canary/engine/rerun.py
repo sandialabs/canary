@@ -227,7 +227,9 @@ register(_NotRun())
 register(_Changed())
 
 
-def compute_rerun_closure(db: WorkspaceDatabase, roots: Iterable[str]) -> list["JobSpec"]:
+def compute_rerun_closure(
+    db: WorkspaceDatabase, roots: Iterable[str], *, downstream: bool = True
+) -> list["JobSpec"]:
     """Expand a set of root spec IDs into a fully closed rerun spec list.
 
     The closure includes:
@@ -241,34 +243,20 @@ def compute_rerun_closure(db: WorkspaceDatabase, roots: Iterable[str]) -> list["
     Args:
         db: The workspace database to query.
         roots: Spec IDs that are the seeds of the rerun.
+        downstream: Whether to include the dependents of *roots*.
 
     Returns:
         A list of :class:`~_canary.core.jobspec.JobSpec` objects.  Upstream specs
         that are not in the run set have ``spec.mask`` set to a skip mask.
     """
     roots = set(roots)
-    upstream, downstream = db.get_updownstream_ids(seeds=list(roots))
-    runspecs = roots | downstream
-    getspecs = runspecs | upstream
+    runspecs = roots | db.get_downstream_ids(roots) if downstream else roots
+    getspecs = runspecs | db.get_upstream_ids(runspecs)
     resolved = db.load_specs(ids=list(getspecs))
     for spec in resolved:
         if spec.id not in runspecs:
             spec.mask = Mask.upstream()
     return resolved
-
-
-def get_specs_from_view(db: WorkspaceDatabase, *, prefixes: list[str]) -> list["JobSpec"]:
-    """Return the rerun closure for specs identified by ID prefixes in the view.
-
-    Args:
-        db: The workspace database to query.
-        prefixes: Short spec ID prefixes (e.g. 7-char hex strings) to look up.
-
-    Returns:
-        Expanded rerun spec list; see :func:`compute_rerun_closure`.
-    """
-    roots = db.select_from_view(prefixes=prefixes)
-    return compute_rerun_closure(db, roots=roots)
 
 
 def get_specs(

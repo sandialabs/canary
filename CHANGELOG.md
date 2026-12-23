@@ -54,9 +54,14 @@ CTest:
 
 Running jobs:
 
-- **`canary run` warns when it runs jobs in place**, which a path in `TestResults/` asks for.
-  That deletes each job's directory and replaces the results of its last run.  The warning
-  gives the command that runs the same jobs in a new session.
+- **`canary run --in-place JOB` continues a job's last run in its directory**, from a
+  restart file for example.  Nothing there is copied or removed, and `canary_runtest_start`
+  is not called.  Arguments after `--` go to the job file.  Only the jobs named run.
+- **`canary run` refuses paths in `TestResults/` or a session without `--in-place`.**  It ran
+  the jobs there after deleting their directories.  `canary rebaseline .` works there as before.
+- **The hook `canary_runtest_environment` sets a job's environment** each time it runs, in
+  place or not.  The GPU and CTest plugins use it.  Plugins that set `case.variables` in
+  `canary_runtest_start` still work, but not for a job run in place.
 - **A session whose canary was killed is closed where its first process reaps no orphans**, as
   in a container started without `--init`.  Exited processes left there counted as running.
 - **A `%` in a job's environment is kept.**  `date +%s` became `date +{'cpu_ids': ...}`.  Only

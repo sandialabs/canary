@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
+import io
 import re
 from collections.abc import Iterable
 from collections.abc import Iterator
 from pathlib import Path
 from typing import IO
 from typing import Any
+from typing import BinaryIO
 
 _TRACEBACK_START_RE = re.compile(r"^Traceback \(most recent call last\):\s*$", re.MULTILINE)
 _FRAME_RE = re.compile(
@@ -64,11 +66,24 @@ def scan_log_text(text: str) -> dict[str, Any] | None:
     return _scan([(text, 0)])
 
 
-def scan_log_file(path: Path) -> dict[str, Any] | None:
+def scan_log_file(path: Path, start: int = 0) -> dict[str, Any] | None:
     """What :func:`scan_log_text` finds in the log at *path*, read a chunk at a time: a log may
-    be larger than memory."""
-    with path.open(encoding="utf-8", errors="replace") as fh:
-        return _scan(_chunks(fh))
+    be larger than memory.  With *start*, only what follows that many bytes is scanned, and
+    ``log_line`` still counts from the top of the file."""
+    with path.open("rb") as raw:
+        before = sum(block.count(b"\n") for block in _blocks(raw, start))
+        with io.TextIOWrapper(raw, encoding="utf-8", errors="replace") as fh:
+            found = _scan(_chunks(fh))
+    if found is not None:
+        found["log_line"] += before
+    return found
+
+
+def _blocks(fh: BinaryIO, size: int) -> Iterator[bytes]:
+    """The next *size* bytes of *fh*, a mebibyte at a time."""
+    while size > 0 and (block := fh.read(min(size, 1 << 20))):
+        size -= len(block)
+        yield block
 
 
 def _chunks(fh: IO[str]) -> Iterator[tuple[str, int]]:
@@ -133,7 +148,7 @@ def scan_job_log_files(job: Any, names: list[str] | None = None) -> dict[str, An
         path = job.workspace.joinpath(name)
         if not path.is_file():
             continue
-        if (found := scan_log_file(path)) is not None:
+        if (found := scan_log_file(path, job.log_start.get(name, 0))) is not None:
             return {**found, "log": name}
     return None
 
@@ -200,11 +215,11 @@ def choose_primary_traceback(
     return blocks[0], blocks[1:]
 
 
-def read_log_tail(path: Path) -> str:
-    """The last 256 KiB of the log at *path*: enough for the traceback of a test that just exited."""
+def read_log_tail(path: Path, start: int = 0) -> str:
+    """The last 256 KiB of the log at *path*, from byte *start* on: enough for the traceback of a test that just exited."""
     with path.open("rb") as fh:
         size = fh.seek(0, 2)
-        fh.seek(max(0, size - _TAIL_BYTES))
+        fh.seek(max(start, size - _TAIL_BYTES))
         return fh.read().decode("utf-8", errors="replace")
 
 

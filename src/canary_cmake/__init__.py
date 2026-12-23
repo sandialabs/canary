@@ -66,7 +66,7 @@ def canary_fetch_execute(args: Any) -> "int | None":
 
 
 @canary.hookimpl
-def canary_runtest_start(case: canary.Job) -> None:
+def canary_runtest_environment(case: canary.Job) -> None:
     if case.spec.file.suffix == ".cmake":
         setup_ctest(case)
 

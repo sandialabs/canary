@@ -145,6 +145,13 @@ def add_run_arguments(parser: "Parser") -> None:
         "-w", dest="wipe", action="store_true", default=False, help=description(RunOptions, "wipe")
     )
     parser.add_argument(
+        "--in-place",
+        dest="in_place",
+        action="store_true",
+        default=False,
+        help=description(RunOptions, "in_place"),
+    )
+    parser.add_argument(
         "--dry-run",
         dest="dry_run",
         action="store_true",

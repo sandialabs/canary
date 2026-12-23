@@ -513,7 +513,16 @@
           "arguments": [
             "case"
           ],
-          "default_behavior": "A normal (non-firstresult) hook; every implementation runs. The built-in default (tryfirst) calls case.setup() and saves the job first, so plugin implementations can build on the prepared workspace."
+          "default_behavior": "A normal (non-firstresult) hook; every implementation runs. The built-in default (tryfirst) calls case.setup() and saves the job first, so plugin implementations can build on the prepared workspace. Not called for canary run --in-place, which uses the directory as it is."
+        },
+        "canary_runtest_environment": {
+          "purpose": "Sets case.variables before the job command executes, each time the job runs, in place or not.",
+          "firstresult": false,
+          "cwd": "Called inside the job's working directory.",
+          "arguments": [
+            "case"
+          ],
+          "default_behavior": "No built-in default. It must not change the directory."
         }
       },
       "post": {
@@ -565,7 +574,8 @@
       "execution": {
         "canary_runtests": "Override or provide a test-session execution backend (firstresult). The backend runs runner.jobs and reaches the workspace only through runner.context (_canary.execution.context.ExecutionContext: root, sessions_dir, cache_dir, record(job)); call record(job) whenever a job's state changes.",
         "canary_runtest_launcher": "Return a Launcher for an individual Job.",
-        "canary_runtest_start": "Setup phase for one Job.",
+        "canary_runtest_start": "Setup phase for one Job (not called in place).",
+        "canary_runtest_environment": "Set one Job's environment variables; called each time it runs, in place or not.",
         "canary_runtest": "Execution phase for one Job. A firstresult hook: the built-in runner is registered trylast, so plugins (and the --repeat-* implementations) can override execution by returning a non-None value, or return None to fall through to the default runner.",
         "canary_runtest_finish": "Finish/post-processing phase for one Job.",
         "canary_runtests_start": "Called once in the executing process before jobs are dispatched to workers; paired with canary_runtests_finish.",

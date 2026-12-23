@@ -342,14 +342,12 @@ def test_run_in_a_job_directory_reruns_that_job(tmp_path):
     (tmp_path / "suite" / "agg.pyt").write_text(AGGREGATE_PYT)
     with working_dir(tmp_path):
         assert CanaryCommand("run")("-w", "suite").returncode == 0
-        job_id, job_dir = _job_dir(Workspace.load(), "agg")
+        _, job_dir = _job_dir(Workspace.load(), "agg")
     with working_dir(job_dir):
-        cp = CanaryCommand("run")(".", capture_output=True, text=True, check=False)
+        cp = CanaryCommand("run")("--in-place", ".", capture_output=True, text=True, check=False)
     out = cp.stdout + cp.stderr
     assert cp.returncode == 0, out
     assert "Duplicate test exec paths" not in out
-    assert "Rerunning agg from its directory in session" in out
-    assert f"canary run {job_id[:7]}" in out
     assert "1 total" in out
 
 

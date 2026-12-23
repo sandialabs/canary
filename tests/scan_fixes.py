@@ -411,7 +411,7 @@ def test_the_whole_view_names_every_job_in_it(tmp_path):
         (tmp_path / file).write_text("import canary\n")
     run_canary(tmp_path, "run", ".")
     for path, count in (("TestResults", 2), ("TestResults/d", 1)):
-        cp = run_canary(tmp_path, "run", path)
+        cp = run_canary(tmp_path, "run", "--in-place", path)
         assert cp.returncode == 0 and f"{count} total: {count} pass" in cp.stdout + cp.stderr, path
 
 
@@ -588,15 +588,125 @@ def test_vvt_include_filters_combine(tmp_path, outer, inner, when, expected):
     assert bool(When.factory(directive.when).evaluate(**when).value) is expected
 
 
-def test_a_run_in_place_warns_and_names_the_run_that_is_not(tmp_path):
-    (tmp_path / "a.pyt").write_text("import canary\n")
-    assert "in place" not in run_canary(tmp_path, "run", ".").stderr
-    for args in (["TestResults/a"], ["--dry-run", "TestResults"]):
-        warning = run_canary(tmp_path, "run", *args).stderr
-        assert "Running in place, from the results view, is discouraged" in warning, args
-    sessions = tmp_path / ".canary" / "sessions"
-    assert len(list(sessions.glob("*/a"))) == 1
-    (command,) = re.findall(r"use: canary (run \w+)", " ".join(warning.split()))
-    cp = run_canary(tmp_path, *command.split())
-    assert "in place" not in cp.stderr
-    assert len(list(sessions.glob("*/a"))) == 2
+SOLVER = """\
+import argparse
+import os
+import canary
+import canary_pyt
+canary_pyt.directives.copy("deck.i")
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--restart", action="store_true")
+    step = int(open("restart.dat").read()) if p.parse_args().restart else 0
+    print("deck", open("deck.i").read().strip(), "from step", step)
+    step += 3
+    with open("restart.dat", "w") as file:
+        file.write(str(step))
+    if step < 6:
+        raise canary.TestFailed(f"stopped at {step}")
+
+if __name__ == "__main__":
+    main()
+"""
+
+
+@pytest.fixture
+def solver(tmp_path):
+    """A job that needs two runs to finish, a job that depends on it, and one run of each."""
+    (tmp_path / "sim.pyt").write_text(SOLVER)
+    (tmp_path / "deck.i").write_text("v1")
+    (tmp_path / "post.pyt").write_text(
+        'import canary_pyt\ncanary_pyt.directives.depends_on("sim")\n'
+    )
+    (tmp_path / "canaryconf.py").write_text(
+        "import canary\n"
+        "@canary.hookimpl\n"
+        "def canary_runtest_start(case):\n"
+        "    open('started', 'a').write('x')\n"
+        "@canary.hookimpl\n"
+        "def canary_runtest_environment(case):\n"
+        "    case.variables['HOOK_RAN'] = 'yes'\n"
+    )
+    assert "stopped at 3" in run_canary(tmp_path, "run", ".").stdout
+    return tmp_path
+
+
+def job_dirs(root, name):
+    """Where job *name* ran, oldest first.  (A session links to the upstream jobs it reused.)"""
+    dirs = (root / ".canary" / "sessions").glob(f"*/{name}")
+    return sorted(d for d in dirs if not d.is_symlink())
+
+
+def test_an_in_place_run_continues_in_the_directory_as_it_is(solver):
+    (where,) = job_dirs(solver, "sim")
+    (where / "deck.i").write_text("edited")
+    (where / "mine.txt").write_text("kept")
+    (solver / "deck.i").write_text("v2")
+    before = {p.name: p.read_bytes() for p in where.iterdir()}
+    cp = run_canary(solver, "run", "--in-place", "sim", "--", "--restart")
+    assert cp.returncode == 0, cp.stdout + cp.stderr
+    assert job_dirs(solver, "sim") == [where]
+    log = (where / "canary-out.txt").read_text()
+    assert "deck v1 from step 0" in log and "deck edited from step 3" in log
+    changed = {p.name for p in where.iterdir() if p.read_bytes() != before.get(p.name)}
+    # The program's own file, and the ones canary keeps for itself
+    assert changed <= {"restart.dat", "canary-out.txt", "env.json", "testcase.lock"}, changed
+    assert (where / "started").read_text() == "x"
+    assert "HOOK_RAN" in (where / "env.json").read_text()
+
+
+def test_an_in_place_run_runs_only_the_jobs_named(solver):
+    before = job_dirs(solver, "post")
+    cp = run_canary(solver, "run", "--in-place", "sim", "--", "--restart")
+    assert job_dirs(solver, "post") == before
+    assert "1 total: 1 pass" in cp.stdout + cp.stderr
+    (command,) = re.findall(r"to run them after: canary (run \w+)", " ".join(cp.stderr.split()))
+    assert run_canary(solver, *command.split()).returncode == 0
+    assert len(job_dirs(solver, "post")) == len(before) + 1
+    assert len(job_dirs(solver, "sim")) == 1
+
+
+def test_an_error_from_an_earlier_run_in_the_log_is_not_this_ones(solver):
+    (where,) = job_dirs(solver, "sim")
+    with (where / "canary-out.txt").open("a") as file:
+        file.write("Segmentation fault (core dumped)\n")
+    (where / "sim.pyt").write_text("raise SystemExit(3)\n")
+    cp = run_canary(solver, "run", "--in-place", "sim")
+    assert cp.returncode != 0 and "Segmentation" not in cp.stdout + cp.stderr, cp.stdout
+
+
+def test_a_path_to_results_is_refused_without_in_place(solver):
+    (where,) = job_dirs(solver, "sim")
+    before = {p.name: p.read_bytes() for p in where.iterdir()}
+    for args, cwd in (
+        (["TestResults/sim"], solver),
+        (["TestResults"], solver),
+        (["--dry-run", "TestResults/sim"], solver),
+        ([str(where)], solver),
+        (["."], solver / "TestResults"),
+        (["."], solver / "TestResults" / "sim"),
+        (["."], where),
+    ):
+        cp = run_canary(cwd, "run", *args)
+        assert cp.returncode != 0 and "add --in-place" in " ".join(cp.stderr.split()), (args, cwd)
+    assert {p.name: p.read_bytes() for p in where.iterdir()} == before
+    assert run_canary(solver / "TestResults" / "sim", "rebaseline", ".").returncode == 0
+
+
+def test_in_place_says_why_it_cannot(solver):
+    for args, reason in (
+        (["post"], "post has not run"),
+        (["sim.pyt"], "name the jobs to run in place"),
+        ([], "name the jobs to run in place"),
+        (["-w", "sim"], "-w"),
+    ):
+        cp = run_canary(solver, "run", "--in-place", *args)
+        assert cp.returncode != 0 and reason in " ".join(cp.stderr.split()), (args, cp.stderr)
+    (first,) = job_dirs(solver, "sim")
+    run_canary(solver, "run", "sim")
+    cp = run_canary(solver, "run", "--in-place", str(first))
+    assert cp.returncode != 0 and "ran again after" in " ".join(cp.stderr.split()), cp.stderr
+    shutil.rmtree(job_dirs(solver, "sim")[1])
+    cp = run_canary(solver, "run", "--in-place", "sim")
+    assert cp.returncode != 0 and "is gone" in cp.stderr, cp.stderr

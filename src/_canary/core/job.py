@@ -241,7 +241,7 @@ def default_author() -> str:
 
 #: The record kinds only canary adds: it reads them back (``dependency``: which run of each
 #: upstream a job used).
-CANARY_KINDS = frozenset({"dependency"})
+CANARY_KINDS = frozenset({"dependency", "in_place"})
 
 
 def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
@@ -555,6 +555,11 @@ class Job(BaseJob):
         self.records: list[dict[str, Any]] = []
         #: Arguments the run adds to the job's command line (``canary run ... -- ARGS``).
         self.script_args: list[str] = []
+        #: Whether this run starts in the directory of the job's last run, as that left it.
+        self.in_place: bool = False
+        #: Where this run's output starts, in bytes, in a log that an earlier run in the same
+        #: directory began.
+        self.log_start: dict[str, int] = {}
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -997,6 +1002,29 @@ class Job(BaseJob):
                 )
         self.add_measurement("inputs", input_inventory, replace=True)
 
+    def continue_in_place(self) -> None:
+        """Start another run in the job's directory as its last run left it: in place of
+        :meth:`setup`.  Only canary's own files change, the log (appended to) and the lock.
+
+        The new run has measurements and records of its own.  The inputs in the directory
+        are the last run's, so it keeps the measurement of them.
+        """
+        inputs = self.measurements.data.get("inputs")
+        self.timekeeper.stage()
+        self.measurements.reset()
+        self.records.clear()
+        for dep in self.dependencies:
+            self.add_record("dependency", dependency_record(dep), author="canary")
+        self.add_record("in_place", {"session": self.workspace.session}, author="canary")
+        if inputs is not None:
+            self.add_measurement("inputs", inputs, replace=True)
+        for name in filter(None, (self.stdout, self.stderr)):
+            if (log := self.workspace.joinpath(name)).is_file():
+                self.log_start[name] = log.stat().st_size
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
+        with self.workspace.openfile(self.stdout, "a") as file:
+            file.write(f"[{stamp}] Running again in place\n")
+
     def run(self) -> None:
         from .status import Outcome
 
@@ -1182,7 +1210,7 @@ class Job(BaseJob):
             if not name or not (path := self.workspace.joinpath(name)).is_file():
                 continue
             try:
-                text = read_log_tail(path)
+                text = read_log_tail(path, self.log_start.get(name, 0))
             except OSError:
                 continue
             if reason := raised_reason(text, exception) if exception else error_reason(text):
@@ -1281,18 +1309,25 @@ class Job(BaseJob):
             logger.debug(f"{self.display_name()}: no directory for its lock file")
 
     def read_output(self) -> str:
+        """The output of this run: a log that an earlier run in the directory began is read
+        from where this one started, in the process that ran it."""
+
+        def read(name: str) -> str:
+            data = self.workspace.joinpath(name).read_bytes()[self.log_start.get(name, 0) :]
+            return data.decode("utf-8", errors="ignore").replace("\r\n", "\n")
+
         if self.status.is_skipped():
             return f"Test skipped.  Reason: {self.status.reason}"
         file = self.workspace.joinpath(self.stdout)
         if not file.exists():
             return "Log not found"
         out = io.StringIO()
-        out.write(file.read_text(errors="ignore"))
+        out.write(read(self.stdout))
         if self.stderr:
             file = self.workspace.joinpath(self.stderr)
             if file.exists():
                 out.write("\nCaptured stderr:\n")
-                out.write(file.read_text(errors="ignore"))
+                out.write(read(self.stderr))
         return out.getvalue()
 
 

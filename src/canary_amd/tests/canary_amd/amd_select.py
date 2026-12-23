@@ -33,7 +33,7 @@ def test_amd_sets_visible_devices_for_amd_gpus(monkeypatch):
         }
     )
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert job.variables["HIP_VISIBLE_DEVICES"] == "0,1"
     assert job.variables["ROCR_VISIBLE_DEVICES"] == "0,1"
@@ -48,7 +48,7 @@ def test_amd_sets_visible_devices_for_rocm_vendor(monkeypatch):
         {"gpus": [{"node": "local", "id": "0", "slots": 1, "properties": {"vendor": "ROCM"}}]}
     )
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert job.variables["HIP_VISIBLE_DEVICES"] == "0"
     assert job.variables["ROCR_VISIBLE_DEVICES"] == "0"
@@ -68,7 +68,7 @@ def test_amd_deduplicates_local_ids_for_multinode(monkeypatch):
         }
     )
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert job.variables["HIP_VISIBLE_DEVICES"] == "0"
     assert job.variables["ROCR_VISIBLE_DEVICES"] == "0"
@@ -83,7 +83,7 @@ def test_amd_does_not_claim_unknown_vendor(monkeypatch):
         {"gpus": [{"node": "local", "id": "0", "slots": 1, "properties": {"vendor": "UNKNOWN"}}]}
     )
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert "HIP_VISIBLE_DEVICES" not in job.variables
     assert "ROCR_VISIBLE_DEVICES" not in job.variables
@@ -96,7 +96,7 @@ def test_amd_does_not_claim_missing_vendor(monkeypatch):
 
     job = FakeJob({"gpus": [{"node": "local", "id": "0", "slots": 1, "properties": {}}]})
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert "HIP_VISIBLE_DEVICES" not in job.variables
     assert "ROCR_VISIBLE_DEVICES" not in job.variables
@@ -111,7 +111,7 @@ def test_amd_does_not_claim_nvidia_vendor(monkeypatch):
         {"gpus": [{"node": "local", "id": "0", "slots": 1, "properties": {"vendor": "NVIDIA"}}]}
     )
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert "HIP_VISIBLE_DEVICES" not in job.variables
     assert "ROCR_VISIBLE_DEVICES" not in job.variables
@@ -127,7 +127,7 @@ def test_amd_does_not_override_existing_case_variable(monkeypatch):
     )
     job.variables["ROCR_VISIBLE_DEVICES"] = "7"
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert job.variables == {"ROCR_VISIBLE_DEVICES": "7"}
 
@@ -138,7 +138,7 @@ def test_amd_no_gpus_noop(monkeypatch):
 
     job = FakeJob({})
 
-    amd.canary_runtest_start(job)
+    amd.canary_runtest_environment(job)
 
     assert "HIP_VISIBLE_DEVICES" not in job.variables
     assert "ROCR_VISIBLE_DEVICES" not in job.variables

@@ -30,6 +30,7 @@ class JobRunner:
     def __call__(self, job):
         try:
             canary.config.pluginmanager.hook.canary_runtest_start(case=job)
+            canary.config.pluginmanager.hook.canary_runtest_environment(case=job)
             canary.config.pluginmanager.hook.canary_runtest(case=job)
         finally:
             canary.config.pluginmanager.hook.canary_runtest_finish(case=job)

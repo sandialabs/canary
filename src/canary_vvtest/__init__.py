@@ -120,9 +120,14 @@ def canary_cdash_name(case: canary.Job) -> str | None:
 
 
 @canary.hookimpl
-def canary_runtest_start(case: "canary.Job") -> None:
+def canary_runtest_environment(case: "canary.Job") -> None:
     if case.spec.file_path.suffix == ".vvt":
         add_config_dirs_to_paths(case)
+
+
+@canary.hookimpl
+def canary_runtest_start(case: "canary.Job") -> None:
+    if case.spec.file_path.suffix == ".vvt":
         with canary.filesystem.working_dir(case.workspace.dir):
             write_vvtest_util(case)
 

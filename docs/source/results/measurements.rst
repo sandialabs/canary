@@ -224,8 +224,8 @@ Records and measurements stay in the database after a session's lock files are r
 
 .. warning::
 
-   Rerunning jobs in place, from the view, replaces that run's measurements and records.
-   Avoid it (see :ref:`rerun-in-place`): rerun jobs by name or ID, which keeps both runs.
+   ``canary run --in-place`` replaces the last run's measurements and records (see
+   :ref:`rerun-in-place`).  Without it, both runs are kept.
 
 If a measurement is missing
 ---------------------------

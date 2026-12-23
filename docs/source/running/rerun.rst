@@ -77,27 +77,46 @@ or only the jobs that diffed:
 
 .. _rerun-in-place:
 
-Avoid rerunning in place
-------------------------
+Continue a run in place
+-----------------------
 
-.. warning::
-
-   Do not pass ``canary run`` a path inside the ``TestResults/`` view, or run ``canary run .``
-   from there.  It reruns the jobs in place, in the session of their last run:
-
-   - Each job's directory is deleted and made again.  Everything in it is lost, including
-     restart files, so this cannot continue a simulation.
-   - The last run's status, measurements, records, and annotations are replaced.
-   - Jobs that used the last run's results still refer to them, though they are gone.
-
-   Canary prints a warning and goes on.
-
-Running in place is there for developers used to frameworks, such as vvtest, in which a
-failing test is fixed where it ran.  In Canary, name the jobs instead:
+A job normally runs in a new directory in a new session, and its earlier runs are kept.
+To continue its last run instead, from a restart file for example, run it in place:
 
 .. code-block:: console
 
-   canary run JOB_ID
+   canary run --in-place JOB_ID -- --restart
 
-Each job then runs in a new directory in a new session, and the earlier run is kept.  A
-job's name works too, and ``canary status`` lists both.
+The job starts in the directory of its last run exactly as that run left it:
+
+- Canary copies, links and removes nothing, so the copies of the job file and its inputs in
+  the directory are used, with any edits you made there.  Changes to the originals are not
+  seen.
+- ``canary_runtest_start`` is not called, since the
+  directory is prepared.  ``canary_runtest_environment`` is, so the job sees the GPUs it is
+  given this time.
+- The log is appended to.  The status, measurements and records of the last run are
+  replaced, except the record of its inputs.  An ``in_place`` record says what was done.
+- Only the jobs you name run.  Canary lists the jobs downstream, to run afterward.
+
+Canary does not know how your code restarts: the job file must tell it.  Arguments after
+``--`` are passed to the job file:
+
+.. code-block:: python
+
+   parser = argparse.ArgumentParser()
+   parser.add_argument("--restart", action="store_true")
+   args = parser.parse_args()
+
+   command = ["solver", "-i", "deck.i"]
+   if args.restart:
+       command += ["--restart", "latest"]
+
+``--in-place`` does not work with jobs run in batches (``-b`` or ``canary hpc run``) or with
+``--exec-prefix``.
+
+.. note::
+
+   ``canary run`` refuses a path inside the ``TestResults/`` view or a session, such as
+   ``canary run .`` from a job's directory, unless you add ``--in-place``.  Other commands,
+   such as ``canary rebaseline .``, work there.

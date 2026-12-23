@@ -84,6 +84,6 @@ the FPGAs a job was given in its environment variables:
 .. code-block:: python
 
    @canary.hookimpl
-   def canary_runtest_start(case):
+   def canary_runtest_environment(case):
        if "fpgas" in case.resources:
            case.variables["FPGA_DEVICES"] = ",".join(r["id"] for r in case.resources["fpgas"])

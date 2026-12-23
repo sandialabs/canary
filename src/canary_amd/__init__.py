@@ -56,7 +56,7 @@ def _list_gpus(config: canary.Config) -> list[dict] | None:
 
 
 @canary.hookimpl
-def canary_runtest_start(case: "canary.Job") -> None:
+def canary_runtest_environment(case: "canary.Job") -> None:
     if any(var in case.variables for var in _AMD_VISIBLE_DEVICES_VARIABLES):
         # User already set a visible-devices variable: don't override.
         return

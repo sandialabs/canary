@@ -659,7 +659,10 @@ def canary_runtest_start(case: "Job") -> None:
     This is a normal (non-firstresult) hook: every implementation runs.  The
     default implementation (``tryfirst``) runs ``case.setup()`` first; plugin
     implementations then run and may build on the prepared workspace (e.g.
-    writing files into ``case.workspace.dir`` or setting ``case.variables``).
+    writing files into ``case.workspace.dir``).
+
+    It is not called for a job run in place (``canary run --in-place``), whose directory is
+    already prepared.  Set ``case.variables`` in ``canary_runtest_environment``, which is.
 
     Args:
         The test case.
@@ -667,6 +670,23 @@ def canary_runtest_start(case: "Job") -> None:
     Note:
       The workspace directory is created before this hook fires and every
       implementation runs with ``cwd`` set to ``case.workspace.dir``.
+    """
+
+
+@hookspec
+def canary_runtest_environment(case: "Job") -> None:
+    """Set the environment of a test case, for the resources it was given.
+
+    This is a normal (non-firstresult) hook, called each time the job runs, after
+    ``canary_runtest_start``.  A job run in place (``canary run --in-place``) starts in its
+    directory as it is, so ``canary_runtest_start`` is not called for it, but this hook is.
+    An implementation sets ``case.variables`` and must not change the job's directory.
+
+    Args:
+        The test case.
+
+    Note:
+      Every implementation runs with ``cwd`` set to ``case.workspace.dir``.
     """
 
 

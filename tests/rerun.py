@@ -668,6 +668,6 @@ def test_run_view_directory_reruns_the_jobs_under_it(tmp_path):
         assert run("tests").returncode == 0
         for path, expected in (("TestResults/grp", {"a", "b"}), ("TestResults/grp/a", {"a"})):
             before = timekeepers()
-            assert run("--only", "all", path).returncode == 0, path
+            assert run("--in-place", "--only", "all", path).returncode == 0, path
             after = timekeepers()
             assert {name for name in after if after[name] != before[name]} == expected, path

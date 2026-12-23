@@ -322,10 +322,18 @@ class Engine:
         self._select(jobs, only=only)
         ready = self._retarget(jobs, session_dir, inplace=inplace)
         for job in ready:
-            job.workspace.parent = dict(parent) if parent else None
+            if inplace:
+                job.workspace.parent = ws.db.session_parent(job.workspace.session or "")
+            else:
+                job.workspace.parent = dict(parent) if parent else None
         if parent is None:
             pm = config.pluginmanager.hook
             if (runners := pm.canary_session_jobs(jobs=ready, session_dir=session_dir)) is not None:
+                if inplace:
+                    raise ValueError(
+                        "--in-place: jobs run in batches cannot run in place; run them "
+                        "without a scheduler, inside an allocation if they need one"
+                    )
                 ready = runners
         logger.trace(
             f"prepare: session {session_name} parent={parent}: "
@@ -510,6 +518,7 @@ class Engine:
             elif inplace:
                 if not job.workspace.dir.exists():
                     raise RuntimeError(f"{job}: requested to run in place but results do not exist")
+                job.in_place = True
             else:
                 move_to_session(job, session_dir)
             ready.append(job)
