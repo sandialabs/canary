@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use canary in your work, please cite it."
+type: software
+title: "canary: testing and workflows for scientific software"
+abstract: >-
+  Canary finds, schedules and runs tests, simulations and analysis jobs on
+  laptops and HPC clusters, and keeps their results, measurements and
+  provenance in a workspace that people and AI agents can query.
+authors:
+  - family-names: Fuller
+    given-names: Tim
+    affiliation: "Sandia National Laboratories"
+  - family-names: Swan
+    given-names: Matt
+  - family-names: LoPrinzi
+    given-names: Mario
+  - family-names: Mosby
+    given-names: Matthew
+  - family-names: Baxley
+    given-names: Stuart
+  - family-names: Wibking
+    given-names: Ben
+  - family-names: Ibanez
+    given-names: Dan
+license: MIT
+repository-code: "https://github.com/sandialabs/canary"
+url: "https://canary-wm.readthedocs.io"
+keywords:
+  - high-performance computing
+  - scientific workflows
+  - regression testing
+  - simulation
+  - provenance

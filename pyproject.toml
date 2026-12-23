@@ -1,14 +1,29 @@
 [build-system]
 build-backend = "setuptools.build_meta"
 
-requires = [ "setuptools>=64" ]
+requires = [ "setuptools>=77" ]
 
 [project]
 name = "canary-wm"
-description = "canary: application testing with Python"
+description = "Run tests, simulations and analysis workflows on laptops and HPC clusters, and keep every result"
 readme = "README.md"
-keywords = [ "test", "unittest" ]
-license = { "file" = "LICENSE" }
+keywords = [
+    "hpc",
+    "workflow",
+    "simulation",
+    "scientific-computing",
+    "regression-testing",
+    "test-runner",
+    "parameter-sweep",
+    "provenance",
+    "slurm",
+    "flux",
+    "pbs",
+    "ctest",
+    "ai-agents",
+]
+license = "MIT"
+license-files = [ "LICENSE", "COPYRIGHT", "AUTHORS" ]
 authors = [
     { name = "Tim Fuller" },
     { name = "Others (See AUTHORS)" },
@@ -19,9 +34,8 @@ requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 6 - Mature",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Science/Research",
     "Operating System :: MacOS",
-    "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX",
     "Operating System :: Unix",
     "Programming Language :: Python :: 3 :: Only",
@@ -29,8 +43,10 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
     "Topic :: Software Development :: Libraries",
     "Topic :: Software Development :: Testing",
+    "Topic :: System :: Distributed Computing",
     "Topic :: Utilities",
 ]
 dependencies = [
@@ -66,6 +82,8 @@ optional-dependencies.dev = [
 optional-dependencies.requests = [ "requests" ]
 
 urls.Documentation = "https://canary-wm.readthedocs.io/en/production/"
+urls.Changelog = "https://github.com/sandialabs/canary/blob/main/CHANGELOG.md"
+urls.Homepage = "https://canary-wm.readthedocs.io"
 urls.Issues = "https://github.com/sandialabs/canary/issues"
 urls.Repository = "https://github.com/sandialabs/canary"
 scripts.canary = "canary:console_main"
