@@ -195,6 +195,7 @@ class Outcome(IntEnum):
     def glyph(self) -> str:
         """Return a single Unicode glyph representing this outcome (e.g. ✓, ✗, ⏱)."""
         return {
+            Outcome.SUCCESS: "✓",
             Outcome.XFAIL: "✓",
             Outcome.XDIFF: "✓",
             Outcome.PASS_WITH_ERRORS: "⚠",

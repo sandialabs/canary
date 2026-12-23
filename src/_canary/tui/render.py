@@ -91,7 +91,7 @@ def render_table(state: "ExplorerState") -> Table:
     """Render the visible job rows (the scrolled window).
 
     The first column shows the cursor (``›``); the second shows a mark
-    (``✓``) for rows selected for a bulk action such as rerun.
+    (``•``) for rows selected for a bulk action such as rerun.
     """
     table = Table(expand=True)
     table.add_column("", width=1, no_wrap=True)  # cursor marker
@@ -111,8 +111,8 @@ def render_table(state: "ExplorerState") -> Table:
     for i, job in enumerate(rows):
         selected = i == window_cursor
         cursor_marker = "›" if selected else " "
-        mark = Text("✓", style="bold cyan") if state.is_marked(job["id"]) else Text(" ")
-        name = Text(job["name"])
+        mark = Text("•", style="bold cyan") if state.is_marked(job["id"]) else Text(" ")
+        name = Text.from_markup(job["status_glyph"]).append(f" {job['name']}")
         row_style = "reverse" if selected else None
         table.add_row(
             cursor_marker,

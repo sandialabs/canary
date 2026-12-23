@@ -82,6 +82,8 @@ Running jobs:
 
 Command line and output:
 
+- **`canary tui` shows each job's status, and whether it is stale, before its name.**  A dot
+  marks the rows selected.  Passes in the HTML report have a check.
 - **`canary -f FILE` with no such file is an error** (exit 2).  It ran with the defaults.
 - **`canary config set --global` creates `~/.config`** if need be.
 - **`canary run --show-capture` shows logs as written.**  A `[/path]` in one stopped it there.

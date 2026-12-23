@@ -10,11 +10,16 @@ navigation, filtering, and detail behaviour the runner and any future
 interface rely on.
 """
 
+import io
+
+import pytest
 from rich.console import Console
 
+from _canary.core.status import Status
 from _canary.tui.render import render_frame
 from _canary.tui.render import render_table
 from _canary.tui.state import ExplorerState
+from _canary.tui.views import job_view
 
 
 def _summary(root="/ws/.canary"):
@@ -498,3 +503,31 @@ def test_frame_fits_terminal_height_when_sized():
         assert rendered <= height, f"frame overflowed at LINES={height}: {rendered} lines"
         # And the selected (last) row is within the visible window.
         assert 0 <= st.window_cursor < max(1, st.viewport_height)
+
+
+@pytest.mark.parametrize(
+    "outcome, changes, glyph",
+    [
+        ("SUCCESS", {}, "✓"),
+        ("FAILED", {}, "✗"),
+        ("BLOCKED", {}, "⊘"),
+        ("NONE", {"phase": "RUNNING"}, "▶"),
+        ("NONE", {"phase": "PENDING"}, "○"),
+        ("NONE", {"session": ""}, "○"),
+        ("SUCCESS", {"stale": True}, "↻"),
+    ],
+)
+def test_a_glyph_before_the_name_shows_the_status(outcome, changes, glyph):
+    status = Status.from_dict({"outcome": outcome})
+    record = {
+        **_view("a", status.category.value),
+        "file_root": "/tests",
+        "status": {"category": status.category.value, "outcome": outcome, "reason": None},
+        "stale": False,
+        **changes,
+    }
+    st = ExplorerState()
+    st.update_jobs([job_view(record, "/")])
+    console = Console(width=100, record=True, file=io.StringIO())
+    console.print(render_table(st))
+    assert f"│ {glyph} a " in console.export_text()
