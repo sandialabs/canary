@@ -35,14 +35,13 @@ examples:
   canary tag                          list the tags and how many tests each has
   canary tag mesh ./mesh              tag the tests in ./mesh 'mesh'
   canary tag mesh mesh.pyt::mesh.h=1  tag the cases of family mesh with h=1
-  canary tag mesh -f paths.json       tag the tests in the paths a file lists
+  canary tag broken FAILED            tag the tests that fail now 'broken'
   canary tag -k fast -k nightly fn    tag the tests with keywords fast and nightly 'fn'
   canary run fn                       run the tests tagged 'fn'
   canary run fn or gpu                run the tests tagged 'fn' or 'gpu'
   canary run fn and not gpu           run the tests tagged 'fn' but not 'gpu'
   canary tag -m fn fast_nightly       rename the tag 'fn' to 'fast_nightly'
   canary tag -d fast_nightly          delete the tag (its tests stay in the workspace)
-  canary tag broken FAILED            tag the tests that fail now 'broken'
   canary tag --force -k fast fn       re-tag: 'fn' becomes the tests with keyword fast
 
 Only tests already in the workspace are tagged (canary add adds them).  A path tags the
@@ -87,9 +86,7 @@ directory of the same name: write ./name for the path.
 
         if args.tag is None:
             if args.delete_tag or args.move_tag or args.paths_file:
-                raise ValueError(
-                    "name the tag to create or delete, or the new name of the one to move"
-                )
+                raise ValueError("-d, -m and -f need a tag name")
             return list_tags()
         if (args.delete_tag or args.move_tag) and (args.pathspec or args.paths_file):
             raise ValueError("-d and -m take tag names only, not a pathspec")

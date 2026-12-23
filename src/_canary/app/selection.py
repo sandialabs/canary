@@ -45,8 +45,8 @@ class TagOptions(SelectionFilters):
     tag: str = field(default="", description="Name the matching tests 'tag' (required)")
     pathspec: list[str] = field(
         default_factory=list,
-        description="Tag the workspace's tests in these paths, or these tests, tags or results "
-        "directories, as canary run names them (see 'canary help --pathspec')",
+        description="The workspace's tests to tag: paths, tests, tags or results directories, "
+        "as for canary run (see 'canary help --pathspec')",
     )
     paths_file: str | None = field(
         default=None,
@@ -61,8 +61,6 @@ class TagOptions(SelectionFilters):
 def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpec"]:
     """Tag the workspace's tests that *options* names, with those the tests in a path depend on.
 
-    Nothing is added to the workspace.
-
     Raises:
         SelectionExists: If ``options.tag`` exists, unless ``options.force``.
         ValueError: If *options* names no tests, or an item of the pathspec matches none.
@@ -74,8 +72,7 @@ def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpe
     record = request_record(options)
     if not record.keys() - {"tag", "force"}:
         raise ValueError(
-            f"name the tests to tag: canary tag {name} PATH ..., or a filter such as -k "
-            f"(canary tag {name} . for every test under this directory)"
+            f"name the tests to tag, as in 'canary tag {name} .', or give a filter such as -k"
         )
     request = resolve_pathspec(options.pathspec, options.paths_file)
     with workspace.operation("tag", {"action": "create", **record}):
@@ -83,9 +80,9 @@ def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpe
         ids = named_ids(request, workspace)
         filters = options.engine_filters()
         closure = compute_rerun_closure(workspace.db, ids, downstream=False)
-        # Masked: what the tests named depend on, and those whose file is gone.
+        # Masked: dependencies of the tests named, and tests whose file is gone.
         kept = [s.id for s in engine.select_from_specs(closure, **filters) if not s.mask]
-        # As in ``canary run``, paths bring what their tests depend on; jobs and tags do not.
+        # As in canary run, only paths bring what their tests depend on.
         specs = workspace.db.load_specs(
             kept, include_upstreams=isinstance(request, ScanPathsRequest)
         )
@@ -114,6 +111,7 @@ def ids_in_paths(specs: list["JobSpec"], scanpaths: dict[str, list[str]]) -> lis
 
     Raises ``ValueError`` listing each path, or ``file::case``, with none.
     """
+    # One lookup per path: a file of paths may list thousands.
     below: dict[str, list["JobSpec"]] = defaultdict(list)
     for spec in specs:
         file = Path(os.path.normpath(spec.file))
@@ -122,8 +120,6 @@ def ids_in_paths(specs: list["JobSpec"], scanpaths: dict[str, list[str]]) -> lis
     ids: set[str] = set()
     missing: list[str] = []
     for root, paths in scanpaths.items():
-        if root.startswith("git@"):
-            raise ValueError(f"{root}: canary tag does not take git@ paths; name the directory")
         for entry in paths or ["."]:
             path, case = split_case_selector(entry)
             found = below.get(os.path.normpath(os.path.join(root, path)), [])
@@ -141,8 +137,8 @@ def ids_in_paths(specs: list["JobSpec"], scanpaths: dict[str, list[str]]) -> lis
 
 @dataclass(kw_only=True)
 class SelectOptions(AddOptions):
-    """The selection *tag* (deprecated: :class:`TagOptions`): specs added from *pathspec*, or
-    already in the workspace."""
+    """Deprecated (see :class:`TagOptions`): the selection *tag*, from *pathspec* or the
+    workspace."""
 
     tag: str | None = field(default=None, description="Name this selection 'tag' (required)")
     from_tag: str | None = field(default=None, description="Select from this selection's tests")

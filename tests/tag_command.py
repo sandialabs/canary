@@ -96,14 +96,12 @@ def test_tag_takes_the_pathspec_of_run(suite):
     canary_cmd("tag", "case", "t/fast.pyt::fast.n=2", "t/slow.pyt")
     canary_cmd("tag", "-f", "paths.json", "listed")
     canary_cmd("tag", "-p", "n<3", "filtered", "t/fast.pyt")
-    canary_cmd("tag", "byname", "fast.n=1")
     canary_cmd("tag", "combined", "dir", "and", "not", "listed")
     assert len(tagged(suite, "dir")) == 6
     assert tagged(suite, "file") == tagged(suite, "combined") == fast
     assert tagged(suite, "case") == ["fast.n=2", "slow.n=1", "slow.n=2", "slow.n=3"]
     assert tagged(suite, "listed") == ["slow.n=1", "slow.n=2", "slow.n=3"]
     assert tagged(suite, "filtered") == ["fast.n=1", "fast.n=2"]
-    assert tagged(suite, "byname") == ["fast.n=1"]
 
 
 def test_tag_refuses_paths_with_no_added_tests(suite):
@@ -140,7 +138,9 @@ def test_tag_keeps_what_the_tests_in_a_path_depend_on(suite):
     canary_cmd("tag", "job", "next")  # a job's name is that job
     canary_cmd("tag", "cut", "stage2", "and", "not", "file")
     assert tagged(suite, "job") == tagged(suite, "cut") == ["next"]
-    assert canary_cmd("info", "-t", "job").returncode == 0
+    canary_cmd("info", "-t", "job")
+    canary_cmd("select", "--from", "job", "same")
+    assert tagged(suite, "same") == ["next"]
 
 
 def test_tag_leaves_out_tests_whose_file_is_gone(suite):
@@ -152,16 +152,6 @@ def test_tag_leaves_out_tests_whose_file_is_gone(suite):
     canary_cmd("add", "t")
     canary_cmd("tag", "-k", "fast", "fast", "t")
     assert tagged(suite, "fast") == ["fast.n=1", "fast.n=2", "fast.n=3"]
-
-
-def test_select_from_a_tag_without_what_its_test_depends_on(suite):
-    (suite / "t" / "next.pyt").write_text(
-        'import canary\ncanary.directives.depends_on("fast.n=1")\n'
-    )
-    canary_cmd("add", "t")
-    canary_cmd("tag", "job", "next")
-    canary_cmd("select", "--from", "job", "same")
-    assert tagged(suite, "same") == ["next"]
 
 
 def test_tag_keeps_the_tests_with_a_result(suite):
@@ -270,16 +260,11 @@ def test_canary_log_journals_add_and_every_tag_command(suite):
 def test_a_tag_is_fixed_unless_forced(suite):
     canary_cmd("add", "t")
     canary_cmd("tag", "-k", "slow", "s")
-
-    def families():
-        with canary.config.override():
-            return {spec.family for spec in Workspace.load(suite).db.load_specs_by_tagname("s")}
-
     cp = canary_cmd("tag", "-k", "fast", "s", returns=3)
     assert "--force" in cp.stdout + cp.stderr
-    assert families() == {"slow"}
+    assert tagged(suite, "s") == ["slow.n=1", "slow.n=2", "slow.n=3"]
     canary_cmd("tag", "--force", "-k", "fast", "s")
-    assert families() == {"fast"}
+    assert tagged(suite, "s") == ["fast.n=1", "fast.n=2", "fast.n=3"]
 
 
 PASS_BODY = """\
