@@ -100,9 +100,11 @@ def test_a_removed_session_stays_listed_and_marked(broken):
 def test_latest_skips_a_removed_session(broken):
     root, second = broken
     first = sessions(root)[0]["name"]
-    assert canary(root, "rm", "-s", "latest").returncode == 0
-    run = canary(root, "location", "-s", "latest")
-    assert run.stdout.strip().endswith(first), run.stdout
+    assert canary(root, "rm", "-s", "LATEST").returncode == 0
+    for name in ("LATEST", "latest"):
+        run = canary(root, "location", "-s", name)
+        assert run.stdout.strip().endswith(first), run.stdout
+    assert canary(root, "location", "-s", "Latest").returncode != 0
     run = canary(root, "rm", "-s", second)
     assert run.returncode == 0 and "already removed" in run.stderr, run.stderr
 
@@ -139,6 +141,7 @@ def test_hard_deletes_the_session_from_the_journal_and_the_disk(broken):
         (["--undo"], "--undo needs -s SESSION"),
         (["-s", "latest", "."], "give PATH or -s, not both"),
         ([], "name the workspace to remove (canary rm PATH, e.g. canary rm .)"),
+        (["-s", "LATEST", "--undo"], "name the session to restore"),
         (["-s", "latest", "--undo"], "name the session to restore"),
     ],
 )

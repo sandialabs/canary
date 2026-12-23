@@ -29,7 +29,7 @@ class RunHook(CanarySubcommand):
         "[pad]canary runhook canary_runtest_finish -k fast\n\n"
         "[pad]canary runhook canary_runtest_finish -j JOB\n\n"
         "[pad]canary runhook canary_runtest_finish -j JOB -s 2026-11-11T16-21-16\n\n"
-        "[pad]canary runhook canary_session_finish -s latest"
+        "[pad]canary runhook canary_session_finish -s LATEST"
     )
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -63,7 +63,7 @@ class RunHook(CanarySubcommand):
             job_help="Replay the hook on JOB (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs "
             "from stdin, one per line",
             session_help="Replay it on the runs in SESSION (a name, a unique prefix, or "
-            '"latest") [default: latest]',
+            '"LATEST") [default: LATEST]',
             positional=False,
         )
         finish.add_argument(
@@ -80,9 +80,9 @@ class RunHook(CanarySubcommand):
         sessionfinish.add_argument(
             "-s",
             "--session",
-            default="latest",
-            help='The session to replay the hook on (a name, a unique prefix, or "latest") '
-            "[default: latest]",
+            default="LATEST",
+            help='The session to replay the hook on (a name, a unique prefix, or "LATEST") '
+            "[default: LATEST]",
         )
 
     def execute(self, args: argparse.Namespace) -> int:

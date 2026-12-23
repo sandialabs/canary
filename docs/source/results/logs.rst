@@ -11,7 +11,7 @@ Logs and job locations
 the workspace's history.  ``canary location`` prints where a job's directories and files
 are, or a session's directory, so you can ``cd`` to them or hand them to another tool.
 Both name a job with ``-j JOB`` (its name or the ID that ``canary status`` prints) and a
-session with ``-s SESSION`` (its name, a unique prefix, or ``latest``).  Together, ``-j JOB -s SESSION``
+session with ``-s SESSION`` (its name, a unique prefix, or ``LATEST``).  Together, ``-j JOB -s SESSION``
 pick the job's run in that session.
 
 :Commands: :ref:`canary log <canary-log>`, :ref:`canary location <canary-location>`
@@ -123,7 +123,7 @@ a line (``--tail N`` for the last ``N``, ``--json`` for the records as JSON):
 
 .. code-block:: console
 
-   $ canary log -s latest --tail 2
+   $ canary log -s LATEST --tail 2
    [2026-12-12 09:20:42,118] INFO: 09:20:42.11  job   3f2a91c  finished   rank=1/1 ...
    [2026-12-12 09:20:42,130] INFO: 09:20:42.13  progress       unit=job done=1/1 ...
 

@@ -70,7 +70,7 @@ def locate(
     """Return ``{"id", "path"}`` for each of *testspecs* in the current workspace.
 
     The path is the job's view entry if it exists, else its session directory, or with
-    *session* (a name, unique prefix, or ``latest``) its directory in that session's run;
+    *session* (a name, unique prefix, or ``LATEST``) its directory in that session's run;
     with *show_log* its first log file; with *show_input* / *show_source_dir* the
     spec's input file or its directory, where it is now (see :func:`source_remapper`)
     unless *remap* is false.  *start* is the workspace root or a path in it (default:
@@ -111,7 +111,7 @@ def locate(
 
 def locate_session(session: str, start: Path | str | None = None) -> dict[str, str]:
     """``{"session", "path"}``: the full name and directory of *session* (a name, unique
-    prefix, or ``latest``) in the workspace at *start* (default: the current directory).
+    prefix, or ``LATEST``) in the workspace at *start* (default: the current directory).
 
     Raises:
         ValueError: If no session, or more than one, matches.

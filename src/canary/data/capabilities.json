@@ -193,14 +193,14 @@
       "lock_file": "session.lock",
       "measurement_api": {
         "method": "Session.add_measurement(name, value)",
-        "query_example": "canary query -s latest measurements.<name>"
+        "query_example": "canary query -s LATEST measurements.<name>"
       },
       "lifecycle": {
         "start_hook": "canary_session_start(session)",
         "finish_hook": "canary_session_finish(session)",
         "run": "Engine.execute (_canary.engine.engine.Engine) runs a prepared Session: it builds a Runner for the runnable jobs and invokes canary_runtests."
       },
-      "latest": "The session that finished last, as the index records it (Workspace.latest_session()); -s latest names it."
+      "latest": "The session that finished last, as the index records it (Workspace.latest_session()); -s LATEST names it."
     },
     "resources": {
       "summary": "Canary uses a topology-aware ResourcePool to prevent oversubscription and to assign runtime resource IDs to jobs.",
@@ -314,7 +314,7 @@
       "usage": "canary query -j JOB ... [-s SESSION] [PATH] | canary query -s SESSION [PATH]  (with --list, --clean, --terse)",
       "targets": {
         "-j JOB": "A job ID prefix or a name.  Repeatable; -j - reads IDs from stdin, one per line.  With one job the output is its value; with more, an object keyed by each job as it was named.  A job that does not exist is an error on stderr, and the exit code is 1 after the others are printed.",
-        "-s SESSION": "A session name, a unique prefix, or \"latest\".  With -j, the jobs' runs in that session (an error for a job that did not run there); alone, the session itself."
+        "-s SESSION": "A session name, a unique prefix, or \"LATEST\".  With -j, the jobs' runs in that session (an error for a job that did not run there); alone, the session itself."
       },
       "job": {
         "summary": "The job's latest run, or with -s SESSION its run there: its testcase.lock, with measurements by name.  Without -s, a note on stderr says when the job ran in more than one session.  A job's runs, its dependencies' outcomes, the failures upstream that blocked it and its missing inputs are canary info -j JOB.",
@@ -349,9 +349,9 @@
           "--terse": "Compact single-line JSON."
         },
         "examples": [
-          "canary query -s latest",
-          "canary query -s latest summary.outcomes",
-          "canary query -s latest summary.not_passed",
+          "canary query -s LATEST",
+          "canary query -s LATEST summary.outcomes",
+          "canary query -s LATEST summary.not_passed",
           "canary query -s 2026-09-03T18-10-19 argv"
         ]
       },
@@ -388,7 +388,7 @@
           "examples": [
             "canary status --json --outcome all",
             "canary status --json --full-ids",
-            "canary status -s latest --json --outcome all",
+            "canary status -s LATEST --json --outcome all",
             "canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'"
           ]
         },
@@ -413,7 +413,7 @@
           "examples": [
             "canary status --group",
             "canary status --group --json",
-            "canary status -s latest --group --json"
+            "canary status -s LATEST --group --json"
           ]
         }
       },
@@ -724,7 +724,7 @@
         ]
       },
       "log": {
-        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr) from its latest run, or with -s SESSION from its run there, --tail N its last N lines. -s SESSION (or latest) alone: what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed; a job's runs are canary info -j JOB.",
+        "purpose": "Without -j or -s, the operation history in the order operations started (state, duration, return code, outcomes, command; --tail N the last N). -j JOB (repeatable; - reads IDs from stdin): the job's stdout (-e stderr) from its latest run, or with -s SESSION from its run there, --tail N its last N lines. -s SESSION (or LATEST) alone: what canary logged for the session (canary-events.log in the session's directory, written as it runs). Piped, the output is the file as it is (no header or pager; with several jobs each line starts JOB:), so search it with grep. The old positional JOB still works with a warning; --grep, --list, --events, --raw and --stat were removed; a job's runs are canary info -j JOB.",
         "typical": [
           "canary log",
           "canary log --tail 5 --json",
@@ -733,18 +733,18 @@
           "canary log -j JOBID -s SESSION",
           "canary log -j JOBID | grep REGEX",
           "canary log -j JOB1 -j JOB2 | grep REGEX",
-          "canary log -s latest --tail 50",
+          "canary log -s LATEST --tail 50",
           "canary log -s SESSION --json"
         ]
       },
       "location": {
-        "purpose": "Print where a job's files are (-j JOB: --workdir, the default, --log, --input, or --source; with -s SESSION, in that session's run) or, with -s SESSION alone (or latest), a session's directory. The old positional JOB still works with a warning; -i, -l, -x and the old -s (source) were removed.",
+        "purpose": "Print where a job's files are (-j JOB: --workdir, the default, --log, --input, or --source; with -s SESSION, in that session's run) or, with -s SESSION alone (or LATEST), a session's directory. The old positional JOB still works with a warning; -i, -l, -x and the old -s (source) were removed.",
         "typical": [
           "canary location -j JOBID",
           "canary location -j JOBID --log",
           "canary location -j JOBID --source",
           "canary location -j JOBID -s SESSION",
-          "canary location -s latest"
+          "canary location -s LATEST"
         ]
       },
       "query": {
@@ -753,7 +753,7 @@
           "canary query -j JOBID",
           "canary query -j JOBID status.outcome",
           "canary query -j JOBID -s SESSION records",
-          "canary query -s latest summary.outcomes"
+          "canary query -s LATEST summary.outcomes"
         ]
       },
       "reports": {
@@ -773,7 +773,7 @@
         ]
       },
       "status": {
-        "purpose": "Print the status of jobs: a one-line summary, and a table of the jobs that did not pass and the first 10 that passed (--outcome NAMES for others, --outcome all for every job).  Use --json for machine-readable output: the jobs that did not pass, unless --outcome chooses others.  -s SESSION (or latest) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, every job named whatever its outcome, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
+        "purpose": "Print the status of jobs: a one-line summary, and a table of the jobs that did not pass and the first 10 that passed (--outcome NAMES for others, --outcome all for every job).  Use --json for machine-readable output: the jobs that did not pass, unless --outcome chooses others.  -s SESSION (or LATEST) shows that session's results instead of each job's latest; -j JOB (repeatable; a pattern such as 'slurm-*' names every job it matches) shows the job's latest result, every job named whatever its outcome, and with -s SESSION its result there.  A job's runs: canary info -j JOB; a session's batches: canary info -s SESSION.",
         "typical": [
           "canary status",
           "canary status --outcome all",
@@ -824,12 +824,12 @@
         }
       },
       "info": {
-        "purpose": "Without -j, -s or -t, the workspace (root, version, specs, test roots, tags) and its sessions, oldest first, a session a batch launched under its own.  -t TAG: the tag and its specs.  -s SESSION (or latest): the session (state, start and finish, command, outcome counts) and its jobs, a job that ran others in sessions of its own (an HPC batch) with those jobs under it.  -j JOB (repeatable; - reads IDs from stdin): the job (file, keywords, parameters, timeout, dependencies with their latest outcomes; when it was blocked, the failures upstream at any depth) and each of its runs (session, the job that launched it, outcome, duration, exit code), a batch's runs with its jobs under them; with -s SESSION only its run there.  Both list the staged inputs whose source is gone now (missing_inputs).  --json prints the same as JSON.",
+        "purpose": "Without -j, -s or -t, the workspace (root, version, specs, test roots, tags) and its sessions, oldest first, a session a batch launched under its own.  -t TAG: the tag and its specs.  -s SESSION (or LATEST): the session (state, start and finish, command, outcome counts) and its jobs, a job that ran others in sessions of its own (an HPC batch) with those jobs under it.  -j JOB (repeatable; - reads IDs from stdin): the job (file, keywords, parameters, timeout, dependencies with their latest outcomes; when it was blocked, the failures upstream at any depth) and each of its runs (session, the job that launched it, outcome, duration, exit code), a batch's runs with its jobs under them; with -s SESSION only its run there.  Both list the staged inputs whose source is gone now (missing_inputs).  --json prints the same as JSON.",
         "typical": [
           "canary info",
           "canary info --json",
           "canary info -t TAGNAME --json",
-          "canary info -s latest",
+          "canary info -s LATEST",
           "canary info -s SESSION --json",
           "canary info -j JOBID",
           "canary info -j JOBID --json",
@@ -867,7 +867,7 @@
         "Write or modify job definitions; record measurements in a canaryhooks.py canary_runtest_finish(case) hook.",
         "Run canary run PATH (or TAG, or JOBID). The exit code is 0 only if every job passed.",
         "Inspect non-passing jobs with canary status --json (--outcome all for every job).",
-        "Query structured data: canary query -j JOBID measurements.NAME, canary query -s latest measurements.NAME.",
+        "Query structured data: canary query -j JOBID measurements.NAME, canary query -s LATEST measurements.NAME.",
         "Decide the next action and rerun with canary run --only failed PATH, or canary run JOBID."
       ],
       "recommended_queries": [
@@ -875,7 +875,7 @@
         "canary learn capabilities hooks.post",
         "canary status --json",
         "canary query -j JOBID measurements",
-        "canary query -s latest measurements",
+        "canary query -s LATEST measurements",
         "canary status --group --json"
       ],
       "common_mistakes": [
@@ -890,7 +890,7 @@
       "python_api": [
         "from _canary.api import query, status reads the workspace in the current directory and returns plain dicts and lists.",
         "status.ok(), status.summary(), status.failed() for outcomes.",
-        "query.measurement_table(key=NAME) (latest session; session=None for the latest run of each job), query.measurement(JOBID, NAME), query.raw_session_value('latest', 'measurements.NAME'), query.job_history(JOBID).",
+        "query.measurement_table(key=NAME) (latest session; session=None for the latest run of each job), query.measurement(JOBID, NAME), query.raw_session_value('LATEST', 'measurements.NAME'), query.job_history(JOBID).",
         "_canary.api.run.run(PATH) runs in-process but does not load canaryhooks.py; use the canary run CLI when hooks must fire. A script that calls it needs an if __name__ == '__main__': guard."
       ],
       "server": [

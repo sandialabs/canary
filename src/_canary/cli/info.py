@@ -55,7 +55,7 @@ class Info(CanarySubcommand):
     epilog = (
         "Examples:\n\n"
         "[pad]canary info\n\n"
-        "[pad]canary info -s latest\n\n"
+        "[pad]canary info -s LATEST\n\n"
         "[pad]canary info -j abc1234\n\n"
         "[pad]canary info -j abc1234 -s 2026-11-11T16-21-16 --json"
     )
@@ -70,7 +70,7 @@ class Info(CanarySubcommand):
             job_help="Show JOB (an ID prefix, a name, or a glob pattern) and its runs; repeatable; - reads IDs "
             "from stdin, one per line",
             session_help="With -j, the jobs' runs in SESSION only; alone, SESSION and the tree "
-            'of its jobs (a name, a unique prefix, or "latest")',
+            'of its jobs (a name, a unique prefix, or "LATEST")',
             positional=False,
         )
         parser.add_argument("-t", "--tag", help="Show the tag TAG and the specs in it")

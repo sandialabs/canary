@@ -426,7 +426,7 @@ def canary_session_start(session: "Session") -> None:
     Args:
         session: The session object.  Call ``session.add_measurement(name,
             value)`` to attach structured data queryable via
-            ``canary query -s latest measurements.<name>``.
+            ``canary query -s LATEST measurements.<name>``.
     """
 
 

@@ -25,7 +25,7 @@
       "work": "/canary/run, /canary/hpc/run, /canary/add, /canary/tag, /canary/annotate, /canary/rebaseline: one at a time, in arrival order, each in its own process; data.exit_code",
       "read": "/canary/status, /canary/info, /canary/log, /canary/location, /canary/query, /canary/learn/*, /canary/help, /canary/schema: concurrently (server:read_workers), limited to server:read_timeout s",
       "control": "/requests/{id} (a read: the result, or status.json while unfinished), /requests/{id}/cancel and /server/stop: the first two for the request's owner or an admin, stop for an admin; cancel and stop answer at once and are POST only",
-      "scope": "One route per command, its body the command's long options. A route that names jobs or a session takes job (a list: -j; an ID prefix, a name or a glob pattern) and session (-s: a name, a unique prefix or latest); several jobs answer as an object keyed by each job as named."
+      "scope": "One route per command, its body the command's long options. A route that names jobs or a session takes job (a list: -j; an ID prefix, a name or a glob pattern) and session (-s: a name, a unique prefix or LATEST); several jobs answer as an object keyed by each job as named."
     },
     "files": {
       "server.json": "public: version, state, started, heartbeat, beat, canary_version, build (a hash of canary's source files: changes with any edit), running, queued. Alive if beat changes between reads (clocks are never compared).",

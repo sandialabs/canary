@@ -50,7 +50,7 @@ stdin), or by a path in the view or a selection tag:
    canary runhook canary_runtest_finish smoke
 
 A named job's hook is replayed on its latest run.  ``-s`` picks a session's runs instead,
-by name, prefix or ``latest``: alone, every job of that session; with ``-j``, those jobs'
+by name, prefix or ``LATEST``: alone, every job of that session; with ``-j``, those jobs'
 runs in it.
 
 .. code-block:: console

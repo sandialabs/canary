@@ -82,6 +82,7 @@ Running jobs:
 
 Command line and output:
 
+- **`LATEST` names the latest session**: `canary status -s LATEST`.
 - **`canary -f FILE` with no such file is an error** (exit 2).  It ran with the defaults.
 - **`canary config set --global` creates `~/.config`** if need be.
 - **`canary run --show-capture` shows logs as written.**  A `[/path]` in one stopped it there.

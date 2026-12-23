@@ -49,7 +49,7 @@ def _with_launched(
 
 
 def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
-    """*session* (a name, a unique prefix, or ``latest``): how it ran (``started_on``,
+    """*session* (a name, a unique prefix, or ``LATEST``): how it ran (``started_on``,
     ``finished_on``, ``state``, ``returncode``, ``error``, ``argv``, ``environment``),
     whether it is ``removed`` (``canary rm -s``), the job
     that launched it (``parent``), its ``outcomes``, as ``jobs`` the jobs that ran in it,

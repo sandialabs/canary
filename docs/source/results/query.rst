@@ -48,14 +48,14 @@ Inspect a session
 -----------------
 
 ``-s SESSION`` alone shows a session's record: what was asked for, its environment, its
-measurements, its jobs, and its outcome counts.  ``latest`` names the most recent
+measurements, its jobs, and its outcome counts.  ``LATEST`` names the most recent
 session; otherwise give its name or a unique prefix.  ``PATH`` and ``--list`` work as for
 a job.
 
 .. code-block:: console
 
-   canary query -s latest
-   canary query -s latest --list
+   canary query -s LATEST
+   canary query -s LATEST --list
 
 With both, ``-j JOB -s SESSION`` shows the job's record from that session's run of it, as
 the job looked then:
@@ -79,7 +79,7 @@ the same as JSON.
 
 .. code-block:: console
 
-   canary info -s latest
+   canary info -s LATEST
    canary info -j JOB_ID
    canary info -j JOB_ID --json | jq '.runs[] | [.session, .outcome]'
 
@@ -97,7 +97,7 @@ are shortened to seven characters unless you add ``--full-ids``.
 .. code-block:: console
 
    canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'
-   canary status --json --outcome all -s latest | jq -r '.[] | select(.status.category=="FAIL") | .id'
+   canary status --json --outcome all -s LATEST | jq -r '.[] | select(.status.category=="FAIL") | .id'
 
 A row per session comes from ``canary info --json``: its ``sessions``, oldest first, each
 with the job that launched it (``parent``), its times, state, command and outcome counts.

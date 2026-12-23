@@ -81,7 +81,7 @@ the query layer:
 
    from _canary.app import queries
 
-   session = queries.session_document("latest")
+   session = queries.session_document("LATEST")
 
 Read configuration with ``canary.config.getoption(name)``, and the resource pool with
 ``canary.config.resource_manager.get_pool()``.

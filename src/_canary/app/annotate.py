@@ -72,7 +72,7 @@ class AnnotateOptions:
     )
     session: str | None = field(
         default=None,
-        description="With job, the run in this session (a name, a prefix or 'latest'; default: "
+        description="With job, the run in this session (a name, a prefix or 'LATEST'; default: "
         "the job's latest run)",
     )
 
