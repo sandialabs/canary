@@ -182,20 +182,19 @@ and start a new one:
 
    canary run -w .
 
-``-w`` works only with paths to scan.  Canary refuses it when you name job IDs or a
-selection tag, which refer to jobs in the workspace it would delete.
+``-w`` works only with paths to scan.  Canary refuses it when you name job IDs, view
+paths, or a selection tag, which refer to jobs in the workspace it would delete.
 
-Rerun one job
-~~~~~~~~~~~~~
+Run from view paths
+~~~~~~~~~~~~~~~~~~~~
 
-Give a job's name or ID, which ``canary status`` lists, to run it and the jobs downstream
-of it again in a new session:
+A path inside the ``TestResults/`` view can be passed directly to ``canary run``
+to run the jobs whose results live at that location again, in their directories as they are
+(see :ref:`rerun-in-place`):
 
 .. code-block:: console
 
-   canary run JOB_ID
-
-To continue its last run in the same directory instead, see :ref:`rerun-in-place`.
+   canary run ./TestResults/path/to/subdirectory/
 
 Run several sessions at once
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

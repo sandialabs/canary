@@ -168,11 +168,7 @@ than ``None`` and does not call the rest.  Every other hook calls all its implem
    * - ``canary_runtest_start``
      - no
      - tryfirst (built-in setup)
-     - Per-job setup; runs before the job command, except in place
-   * - ``canary_runtest_environment``
-     - no
-     -
-     - Set the job's environment variables; runs each time the job does
+     - Per-job setup; runs before the job command
    * - ``canary_runtest``
      - yes
      - trylast (default runner)
@@ -326,13 +322,7 @@ Running jobs
 ``canary_runtest_start(case)``
    Per-job setup, in the job's execution directory, before its command runs.  The
    default (``tryfirst``) creates the directory and calls ``case.setup()``; plugin
-   implementations run after it and may write files.  It is not called for a job run with
-   ``canary run --in-place``, whose directory is used as it is.
-
-``canary_runtest_environment(case)``
-   Set ``case.variables``, after ``canary_runtest_start`` and before the command runs.  It
-   is called each time the job runs, in place or not, so use it for variables that depend
-   on ``case.resources``.  It must not change the job's directory.
+   implementations run after it and may write files or set ``case.variables``.
 
 ``canary_runtest(case)``
    Run the job.  The first implementation that returns a value other than ``None``

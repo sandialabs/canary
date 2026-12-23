@@ -336,6 +336,7 @@ def test_rebaseline_applies_keyword_filter_before_loading_jobs(monkeypatch, tmp_
     workspace.db._view_selected = ["id-a", "id-b"]
 
     monkeypatch.setattr(rebaseline_mod.Workspace, "load", lambda *a, **k: workspace)
+    monkeypatch.setattr(rebaseline_mod, "job_file_drifted", lambda job: False)
     monkeypatch.setattr(
         rebaseline_mod.config,
         "pluginmanager",
@@ -390,6 +391,7 @@ def _patch_rebaseline_app(monkeypatch, workspace):
     calls: list[str] = []
     hook = SimpleNamespace(canary_runtest_rebaseline=lambda case: calls.append(case.id))
     monkeypatch.setattr(rebaseline_mod.Workspace, "load", lambda *a, **k: workspace)
+    monkeypatch.setattr(rebaseline_mod, "job_file_drifted", lambda job: False)
     monkeypatch.setattr(
         rebaseline_mod, "config", SimpleNamespace(pluginmanager=SimpleNamespace(hook=hook))
     )

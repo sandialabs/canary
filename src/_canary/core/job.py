@@ -44,6 +44,7 @@ from .expression import Expression
 from .jobspec import BaselineCopyAction
 from .jobspec import BaselineScriptAction
 from .jobspec import short_id
+from .logscan import FAILURE_MEASUREMENT
 from .logscan import error_reason
 from .logscan import raised_reason
 from .logscan import read_log_tail
@@ -281,6 +282,29 @@ def dependency_record(dep: Dependency) -> dict[str, Any]:
         "outcome": upstream.status.outcome.name,
         "when": dep.when,
     }
+
+
+@dataclasses.dataclass(frozen=True)
+class LastRun:
+    """What a run in place keeps of the job's last run.
+
+    All but what canary itself concluded from that run: its ``failure`` measurement and its
+    records (which upstream runs it used, a warning about its log).
+    """
+
+    measurements: dict[str, Any]
+    records: list[dict[str, Any]]
+
+    @classmethod
+    def of(cls, job: "Job") -> "LastRun":
+        measurements = {k: v for k, v in job.measurements.items() if k != FAILURE_MEASUREMENT}
+        # A record's id is unique in the journal, so a copy needs one of its own.
+        records = [
+            {**record, "id": uuid.uuid4().hex}
+            for record in job.records
+            if record.get("author") != "canary"
+        ]
+        return cls(measurements, records)
 
 
 class BaseJob(ABC):
@@ -555,8 +579,8 @@ class Job(BaseJob):
         self.records: list[dict[str, Any]] = []
         #: Arguments the run adds to the job's command line (``canary run ... -- ARGS``).
         self.script_args: list[str] = []
-        #: Whether this run starts in the directory of the job's last run, as that left it.
-        self.in_place: bool = False
+        #: The run this one continues, in its directory: set for a job run in place.
+        self.last_run: LastRun | None = None
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -624,6 +648,11 @@ class Job(BaseJob):
         entry = make_record(kind, record, author=author)
         self.records.append(entry)
         return entry
+
+    @property
+    def in_place(self) -> bool:
+        """Whether this run continues the last one, in its directory."""
+        return self.last_run is not None
 
     @property
     def log_start(self) -> dict[str, int]:
@@ -936,12 +965,15 @@ class Job(BaseJob):
         return self.workspace.joinpath("testcase.lock")
 
     def create_workspace(self) -> None:
+        """Make the job's directory with empty logs.  In place, it is kept and the log goes on."""
         self.workspace.create(exist_ok=True)
-        with self.workspace.openfile(self.stdout, "w") as file:
+        with self.workspace.openfile(self.stdout, "a" if self.in_place else "w") as file:
             stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
-            file.write(f"[{stamp}] Creating workspace root at {self.workspace}\n")
+            what = "Running again in place in" if self.in_place else "Creating workspace root at"
+            file.write(f"[{stamp}] {what} {self.workspace}\n")
         if self.stderr is not None:
-            self.workspace.unlink(self.stderr, missing_ok=True)
+            if not self.in_place:
+                self.workspace.unlink(self.stderr, missing_ok=True)
             self.workspace.touch(self.stderr)
 
     def restore_workspace(self) -> None:
@@ -949,12 +981,18 @@ class Job(BaseJob):
         self.create_workspace()
 
     def setup(self) -> None:
+        """Prepare the job's directory: a new one, or in place the one its last run left, to
+        which only the files missing from it are added."""
         self.timekeeper.stage()
-        self.measurements.reset()  # a run starts with none (a rerun in place, too)
+        self.measurements.reset()  # in place, those of the last run return at the end
         self.records.clear()
+        if self.last_run is not None:
+            self.records.extend(self.last_run.records)
+            self.add_record("in_place", {"log_start": self.log_sizes()}, author="canary")
         for dep in self.dependencies:
             self.add_record("dependency", dependency_record(dep), author="canary")
-        self.workspace.remove(missing_ok=True)
+        if not self.in_place:
+            self.workspace.remove(missing_ok=True)
         self.create_workspace()
         copy_all_resources = bool(config.get("copy_all_resources"))
         input_inventory: list[dict[str, Any]] = []
@@ -967,12 +1005,14 @@ class Job(BaseJob):
             # directory goes on PYTHONPATH (get_environ_from_spec) so a test can still import
             # modules beside it, as it could through a link.  A meta job's file is one its
             # backend writes into the job's directory.
-            if not self.spec.meta:
+            if not self.spec.meta and not self.has_input(self.spec.file.name):
                 file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
                 self.workspace.copy(self.spec.file)
                 input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))
             for asset in self.spec.assets:
                 if asset.action not in ("copy", "link"):
+                    continue
+                if self.has_input(asset.dst or asset.src.name):
                     continue
                 if not asset.src.exists():
                     raise MissingSourceError(asset.src)
@@ -1002,31 +1042,34 @@ class Job(BaseJob):
                 input_inventory.append(
                     _input_record(self.spec.file.parent / b.dst, str(b.src), "baseline")
                 )
+        if self.last_run is not None:
+            # What was there already is what the last run's inventory says it is
+            added = {item["dest"] for item in input_inventory}
+            inputs = self.last_run.measurements.get("inputs") or []
+            input_inventory[:0] = [item for item in inputs if item["dest"] not in added]
         self.add_measurement("inputs", input_inventory, replace=True)
 
-    def continue_in_place(self) -> None:
-        """Start another run in the job's directory as its last run left it: in place of
-        :meth:`setup`.  Only canary's own files change, the log (appended to) and the lock.
+    def has_input(self, dest: str | Path) -> bool:
+        """Whether the job runs in place and *dest*, relative to its directory, is there."""
+        return self.in_place and os.path.lexists(self.workspace.dir / dest)
 
-        The new run has measurements and records of its own.  The inputs in the directory
-        are the last run's, so it keeps the measurement of them.
-        """
-        inputs = self.measurements.data.get("inputs")
-        self.timekeeper.stage()
-        self.measurements.reset()
-        self.records.clear()
-        for dep in self.dependencies:
-            self.add_record("dependency", dependency_record(dep), author="canary")
-        logs = {name: self.workspace.joinpath(name) for name in (self.stdout, self.stderr) if name}
-        starts = {name: log.stat().st_size for name, log in logs.items() if log.is_file()}
-        self.add_record(
-            "in_place", {"session": self.workspace.session, "log_start": starts}, author="canary"
-        )
-        if inputs is not None:
-            self.add_measurement("inputs", inputs, replace=True)
-        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
-        with self.workspace.openfile(self.stdout, "a") as file:
-            file.write(f"[{stamp}] Running again in place\n")
+    def log_sizes(self) -> dict[str, int]:
+        """The size of each of the job's logs, in bytes, by name."""
+        logs = {name: self.workspace.dir / name for name in (self.stdout, self.stderr) if name}
+        return {name: log.stat().st_size for name, log in logs.items() if log.is_file()}
+
+    def keep_last_measurements(self) -> None:
+        """In place, once the run has ended: keep each measurement of the last run that this
+        one did not record again.  (Added any earlier it would win: the first value recorded
+        under a name is kept.)"""
+        from . import jobjournal
+
+        if self.last_run is None:
+            return
+        jobjournal.merge_job(self)  # what the job's own processes recorded
+        for name, value in self.last_run.measurements.items():
+            if name not in self.measurements.data:
+                self.add_measurement(name, value)
 
     def run(self) -> None:
         from .status import Outcome
@@ -1338,7 +1381,7 @@ def log_start(records: list[dict[str, Any]]) -> dict[str, int]:
     """Where a run's output starts, in bytes, by the name of each log that an earlier run in
     the same directory began: from the ``in_place`` record of the run's *records*."""
     for entry in records:
-        if entry["kind"] == "in_place" and entry["author"] == "canary":
+        if entry["kind"] == "in_place":
             return entry["record"]["log_start"]
     return {}
 

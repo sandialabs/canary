@@ -113,7 +113,7 @@ def status_records(
     full_ids: bool = False,
 ) -> list[dict[str, Any]]:
     """The job records (:func:`~.query_helpers.row_to_job_entry`, with the ``options`` the
-    job was generated with) of the jobs that did not pass; of the jobs *jobs* names (their
+    job was generated with, and ``stale``: whether an upstream job ran again since) of the jobs that did not pass; of the jobs *jobs* names (their
     results in *session*, if given), or of *session*'s jobs.  *outcomes*, as
     :func:`filter_by_outcome` takes them, chooses others: ``["all"]`` every job named, and
     the default with *jobs*.  With *group*, the failure groups
@@ -135,8 +135,10 @@ def status_records(
     else:
         found = db.get_results()
     options = db.spec_options(list(found)) if found else {}
+    stale = db.stale_runs() if found else set()
     for id, row in found.items():
         row["options"] = options.get(id)
+        row["stale"] = (id, row["session"]) in stale
     rows = sorted(found.values(), key=sortkey)
     if group:
         return collect_failure_groups(workspace, [row for row in rows if needs_triage(row)])
@@ -145,6 +147,7 @@ def status_records(
     records = [row_to_job_entry(workspace, row, cache) for row in rows]
     for record, row in zip(records, rows):
         record["options"] = row.get("options")
+        record["stale"] = row["stale"]
         if not full_ids:
             record["id"] = short_id(record["id"])
     return records

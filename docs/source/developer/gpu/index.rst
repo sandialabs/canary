@@ -38,7 +38,7 @@ A backend implements three hooks.
    The oversubscribe multiplier (``--oversubscribe gpus=N``) runs after this
    hook, so it applies to discovered GPUs.
 
-``canary_runtest_environment(case)``
+``canary_runtest_start(case)``
    Sets the visible-devices variables in ``case.variables`` from the GPUs
    assigned to the job in ``case.resources["gpus"]``.  The value is the
    instances' ``id`` values, joined by commas, with duplicates removed in order

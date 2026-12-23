@@ -340,23 +340,16 @@ class JobExecutor:
             job.timekeeper.stage(at=staged_at)
             queue.put({"event": "job_staged", "timestamp": staged_at})
 
-            # Prepare the job's directory by firing canary_runtest_start, unless the job runs
-            # in place: then its directory is used as it is.  The builtin tryfirst impl
-            # creates the workspace and calls case.setup(); it then chdirs into the
+            # Fire canary_runtest_start.  The builtin tryfirst impl creates
+            # the workspace and calls case.setup(); it then chdirs into the
             # workspace so that all subsequent (user) hookimpls run with cwd
             # = case.workspace.dir.  JobExecutor restores the cwd afterwards.
             set_up = False
             _pre_start_cwd = Path.cwd()
             try:
-                if job.in_place:
-                    job.continue_in_place()
-                    job.save()
-                else:
-                    logger.debug("canary_runtest_start: begin [%s]", job.short_id)
-                    pm.canary_runtest_start(case=job)
-                    logger.debug("canary_runtest_start: end   [%s]", job.short_id)
-                os.chdir(job.workspace.dir)
-                pm.canary_runtest_environment(case=job)
+                logger.debug("canary_runtest_start: begin [%s]", job.short_id)
+                pm.canary_runtest_start(case=job)
+                logger.debug("canary_runtest_start: end   [%s]", job.short_id)
                 set_up = True
             except Exception as e:
                 mark_broken("Test setup", e)
@@ -416,6 +409,7 @@ class JobExecutor:
             job.timekeeper.close(at=time.time())
             job.on_finish()
             _record_log_scan(job)
+            job.keep_last_measurements()
 
             try:
                 job.save()

@@ -344,7 +344,7 @@ def test_run_in_a_job_directory_reruns_that_job(tmp_path):
         assert CanaryCommand("run")("-w", "suite").returncode == 0
         _, job_dir = _job_dir(Workspace.load(), "agg")
     with working_dir(job_dir):
-        cp = CanaryCommand("run")("--in-place", ".", capture_output=True, text=True, check=False)
+        cp = CanaryCommand("run")(".", capture_output=True, text=True, check=False)
     out = cp.stdout + cp.stderr
     assert cp.returncode == 0, out
     assert "Duplicate test exec paths" not in out

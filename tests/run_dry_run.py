@@ -4,7 +4,6 @@
 """``canary run --dry-run``: what the run would run, and why the rest is excluded; nothing
 runs or is stored."""
 
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -105,13 +104,9 @@ def test_a_dry_run_saves_no_tag(workspace):
     assert "nightly" not in canary(workspace, "tag").stdout
 
 
-def test_a_dry_run_in_a_view_needs_the_results_as_the_run_does(workspace):
-    run = canary(workspace, "run", "--dry-run", "--in-place", "TestResults/plain")
+def test_a_dry_run_in_a_view_lists_the_jobs_there(workspace):
+    run = canary(workspace, "run", "--dry-run", "TestResults/plain")
     assert run.returncode == 0 and "plain" in run.stdout, run.stderr
-    (session,) = (workspace / ".canary" / "sessions").iterdir()
-    shutil.rmtree(session / "plain")
-    run = canary(workspace, "run", "--dry-run", "--in-place", "TestResults/plain")
-    assert run.returncode != 0 and "is gone" in run.stderr, run.stderr
 
 
 def test_dry_run_nests_and_drops_what_would_be_journaled(tmp_path: Path):

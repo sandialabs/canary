@@ -222,10 +222,10 @@ keyed by job ID:
 
 Records and measurements stay in the database after a session's lock files are removed.
 
-.. warning::
+.. note::
 
-   ``canary run --in-place`` replaces the last run's measurements and records (see
-   :ref:`rerun-in-place`).  Without it, both runs are kept.
+   A job run :ref:`in place <rerun-in-place>` keeps the measurements and records of its last
+   run.  A measurement it records again takes the new value.
 
 If a measurement is missing
 ---------------------------

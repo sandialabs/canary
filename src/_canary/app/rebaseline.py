@@ -58,13 +58,17 @@ def rebaseline(options: RebaselineOptions, workspace: Workspace | None = None) -
     without partial updates.  A job selected by more than one target is rebaselined
     once; no targets select nothing.
 
+    None is rebaselined if the job file of any, as it ran, differs from its source: the new
+    baseline would hold results that the source does not give.
+
     A job whose baseline script fails does not stop the others.
 
     Returns:
         The number of jobs rebaselined.
 
     Raises:
-        BaselineError: After every job was tried, if the baseline script of any failed.
+        BaselineError: Before any job is, if a job file differs from its source.  After every
+            job was tried, if the baseline script of any failed.
     """
     if not options.targets:
         logger.warning("No jobs selected for rebaseline")
@@ -76,6 +80,19 @@ def rebaseline(options: RebaselineOptions, workspace: Workspace | None = None) -
     if not jobs:
         logger.warning("No jobs selected for rebaseline")
         return 0
+
+    if drifted := [job for job in jobs if job_file_drifted(job)]:
+        for job in drifted:
+            logger.error(
+                f"{job.display_name()}: {job.workspace.dir / job.spec.file.name} differs from "
+                f"its source, {job.spec.file}"
+            )
+        raise BaselineError(
+            f"nothing rebaselined: the job file of {len(drifted)} of {len(jobs)} job(s) differs "
+            "from its source.  Make the source what you want to keep, run it in a new session "
+            f"(canary run {' '.join(job.id[:7] for job in drifted[:5])}"
+            f"{' ...' if len(drifted) > 5 else ''}), and rebaseline that"
+        )
 
     with workspace.operation("rebaseline") as op, inuse.using(workspace.root):
         op["jobs"] = len(jobs)
@@ -94,6 +111,15 @@ def rebaseline(options: RebaselineOptions, workspace: Workspace | None = None) -
             )
 
     return len(jobs)
+
+
+def job_file_drifted(job: "Job") -> bool:
+    """Whether the copy of its job file that *job* ran differs from the source, because either
+    was edited since the copy was made.  (A meta job's file is made for it.)"""
+    copy = job.workspace.dir / job.spec.file.name
+    if job.spec.meta or not copy.is_file():
+        return False
+    return not job.spec.file.is_file() or copy.read_bytes() != job.spec.file.read_bytes()
 
 
 def resolve_rebaseline_targets(

@@ -48,7 +48,7 @@ passed.  Canary logs a note when it applies this default; pass ``--only`` to ove
 it, as in ``canary run --only failed a1b2c3d``.
 
 A job that runs invalidates the results of the jobs that depend on it, so those run too,
-whatever ``--only`` says about them.  Running one file, ``canary run b.pyt``, still
+whatever ``--only`` says about them, unless it runs :ref:`in place <rerun-in-place>`.  Running one file, ``canary run b.pyt``, still
 finds the jobs it depends on in other files: their existing results are used, and an
 upstream job that never ran runs first.
 
@@ -77,46 +77,50 @@ or only the jobs that diffed:
 
 .. _rerun-in-place:
 
-Continue a run in place
------------------------
+Rerun jobs in place
+-------------------
 
-A job normally runs in a new directory in a new session, and its earlier runs are kept.
-To continue its last run instead, from a restart file for example, run it in place:
+Name a job by ID or name to run it in a new directory.  Name it by the directory it ran in,
+in the ``TestResults`` view or in a session, to run it again *there*, on top of what its last
+run left.  Every job at or below the directory runs:
 
 .. code-block:: console
 
-   canary run --in-place JOB_ID -- --restart
+   canary run TestResults/pass
+   cd TestResults/pass/sim && canary run .
 
-The job starts in the directory of its last run exactly as that run left it:
+Use it to fix a test where it ran, or to continue a run from a restart file.  Arguments after
+``--`` go to the job file:
 
-- Canary copies, links and removes nothing, so the copies of the job file and its inputs in
-  the directory are used, with any edits you made there.  Changes to the originals are not
-  seen.
-- ``canary_runtest_start`` is not called, since the
-  directory is prepared.  ``canary_runtest_environment`` is, so the job sees the GPUs it is
-  given this time.
-- The log is appended to.  The status, measurements and records of the last run are
-  replaced, except the record of its inputs.  An ``in_place`` record says what was done.
-- Only the jobs you name run.  Canary lists the jobs downstream, to run afterward.
+.. code-block:: console
 
-Canary does not know how your code restarts: the job file must tell it.  Arguments after
-``--`` are passed to the job file:
+   canary run TestResults/sim -- --restart
 
-.. code-block:: python
+In place:
 
-   parser = argparse.ArgumentParser()
-   parser.add_argument("--restart", action="store_true")
-   args = parser.parse_args()
+- Nothing in the directory is removed or replaced.  Canary copies or links only the files
+  that are missing, so edits you made there are used, and changes to the originals are not.
+- The job keeps the keywords, timeout, parameters and other directives of its last run.
+- The log is added to.  Measurements, records and annotations are kept, and a measurement
+  that is recorded again takes the new value.
+- Jobs downstream do not run.  They become stale (below).
+- Only a job's last run can be run in place, and not in batches.
 
-   command = ["solver", "-i", "deck.i"]
-   if args.restart:
-       command += ["--restart", "latest"]
+.. warning::
 
-``--in-place`` does not work with jobs run in batches (``-b`` or ``canary hpc run``) or with
-``--exec-prefix``.
+   Files from the last run are still there, so a job can pass on output that this run did
+   not write.  Before you rely on a result, run the job in a new session.
 
-.. note::
+.. _rerun-stale:
 
-   ``canary run`` refuses a path inside the ``TestResults/`` view or a session, such as
-   ``canary run .`` from a job's directory, unless you add ``--in-place``.  Other commands,
-   such as ``canary rebaseline .``, work there.
+Stale jobs
+----------
+
+A job is stale if a job it depends on, directly or not, ran again after it: its result used
+output that has since been replaced.  ``canary status`` says so under Details and counts the
+stale jobs, and ``canary status --json`` gives each job a ``stale`` field.  The job keeps its
+status, and is no longer stale once you run it again:
+
+.. code-block:: console
+
+   canary run JOB_ID
