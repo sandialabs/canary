@@ -56,7 +56,7 @@ class JobReconstructor:
         """Load jobs from database with latest results.
 
         Args:
-            ids: Optional list of specific job IDs to load.
+            ids: Job IDs to load.  ``None`` loads all jobs, and an empty list none.
 
         Returns:
             List of Job objects in static dependency order.
@@ -80,7 +80,7 @@ class JobReconstructor:
             else:
                 space = ExecutionSpace(root=self.sessions_dir, path=spec.exec_dir)
                 unrun[spec.id] = Job(spec=spec, workspace=space, dependencies=deps)
-        if ids:
+        if ids is not None:
             wanted = set(ids)
             return [job for job in lookup.values() if job.id in wanted]
         return list(lookup.values())

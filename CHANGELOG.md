@@ -42,6 +42,10 @@ Running jobs:
 - **Input files are hashed in blocks**, not read whole into memory.
 - **`canary rebaseline` reports a baseline script that fails**, rebaselines the other jobs,
   and exits 1.  It exited 0.  `/canary/rebaseline` answers `500`, naming the jobs.
+- **`canary rebaseline` rebaselines nothing when nothing matches.**  With `-k` matching no
+  job, or a directory with no tests, it rebaselined every job in the workspace.
+- **`canary run TestResults` runs the jobs in the results view**, as `canary run
+  TestResults/DIR` does.  It found no jobs to run, nor did `canary runhook HOOK TestResults`.
 - **A job's log is scanned for errors in pieces**, not read whole into memory.
 
 Command line and output:

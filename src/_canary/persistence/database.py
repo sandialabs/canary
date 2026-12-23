@@ -417,7 +417,7 @@ class WorkspaceDatabase:
         """Load and deserialise :class:`~_canary.core.jobspec.JobSpec` objects from the database.
 
         Args:
-            ids: Spec IDs to load.  ``None`` loads all specs.  Short prefixes
+            ids: Spec IDs to load.  ``None`` loads all specs, and an empty list none.  Short prefixes
                 are expanded via :meth:`resolve_spec_ids`.
             include_upstreams: If ``True``, upstream prerequisite specs are
                 included in the returned list even if they are not in *ids*.
@@ -425,7 +425,7 @@ class WorkspaceDatabase:
         Returns:
             Specs in topological order (dependencies before dependants).
         """
-        if not ids:
+        if ids is None:
             rows = self.connection.execute("SELECT * FROM specs").fetchall()
             return self._reconstruct_specs(rows)
         self.resolve_spec_ids(ids)
@@ -454,7 +454,7 @@ class WorkspaceDatabase:
             "SELECT * FROM specs WHERE spec_id NOT IN "  # nosec B608
             f"(SELECT spec_id FROM job_latest AS l WHERE NOT {in_removed_session('l')})"
         )
-        if not ids:
+        if ids is None:
             rows = self.connection.execute(sql).fetchall()
         else:
             with self._temp_ids(ids):
@@ -684,7 +684,8 @@ class WorkspaceDatabase:
         *ids* names is listed whatever it is.
 
         Args:
-            ids: Restrict results to these spec IDs.  ``None`` returns all specs.
+            ids: Restrict results to these spec IDs.  ``None`` returns all specs, and an
+                empty list none.
             include_upstreams: Also include upstream prerequisite specs.
             summary: Leave out ``measurements`` and ``records``, the bulk of each row
                 (most of the cost for large workspaces).
@@ -696,7 +697,7 @@ class WorkspaceDatabase:
         rows: list[tuple[str, ...]]
         cols = ", ".join(_SUMMARY_RESULT_COLUMNS if summary else RESULTS_COLUMNS)
         self.catch_up()
-        if not ids:
+        if ids is None:
             sql = f"SELECT {cols} FROM job_latest_results"  # nosec B608
             rows = self.connection.execute(sql).fetchall()
         else:
@@ -1389,6 +1390,7 @@ class WorkspaceDatabase:
         escaped_prefixes = []
         clauses = []
         for prefix in prefixes:
+            prefix = prefix.removeprefix("./")  # the view itself is "."
             if prefix.endswith("%"):
                 # Only the trailing % is a wildcard; % and _ inside the prefix are literal.
                 escaped_prefixes.append(_escape_like(prefix[:-1]) + "%")
