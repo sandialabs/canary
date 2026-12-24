@@ -38,8 +38,10 @@ When a test file is deleted
 
 A job whose test file is gone stays in the workspace with its results, and ``canary status`` still
 shows it, but it does not run.  Canary notices when ``canary add`` scans the file's directory, or
-when a run would include the job, and says ``stale: a.pyt no longer exists``.  If the file comes
-back, add it again.
+when a run would include the job.  If the file comes back, add it again.
+
+This happens only when the file is gone.  A job that ``canary add`` does not make with other ``-o``
+options still runs.
 
 Tag jobs
 --------
@@ -50,12 +52,13 @@ Tag jobs
    canary tag unit ./tests/unit
    canary tag coarse ./tests/mesh.pyt::mesh.h=0.1
    canary tag -k fast fast_unit ./tests/unit
+   canary tag -k fast -k nightly fast_nightly
    canary tag -p 'gpus>0' gpu_tests
    canary run fast_unit
 
 ``canary tag TAG`` tags the jobs you name, those that pass its filters, or both.  Name jobs by path,
 ``file::job``, job ID, a testpaths file (``-f``) or other tags.  To tag every job under the current
-directory, use ``canary tag TAG .``.  ``canary run TAG`` runs the jobs of the tag that have not passed.
+directory, use ``canary tag TAG .``; ``canary tag TAG`` alone is an error.  ``canary run TAG`` runs the jobs of the tag that have not passed.
 
 Rules for what a tag holds:
 

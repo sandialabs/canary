@@ -25,7 +25,7 @@ built.
    The ideas a user needs to hold in their head: jobs, sessions, workspaces, statuses,
    resources, configuration.  Explain; don't list every option.
 ``writing/``
-   Writing test and job files: ``.pyt`` files, parameters, dependencies, baselines.
+   Writing test files: ``.pyt`` files, parameters, dependencies, baselines.
 ``running/``
    Finding, selecting, and running jobs, locally or through a scheduler.
 ``results/``

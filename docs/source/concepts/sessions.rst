@@ -89,7 +89,8 @@ Canary writes this file; do not edit it.
 
 If canary is killed, nothing is left to write the end of the session.  The next ``canary run``
 or ``canary reindex`` on the same host marks it ``crashed``, sets ``finished_on``, and marks
-its unfinished jobs ``INTERRUPTED``.  From another host, use ``canary reindex --close SESSION``.
+its unfinished jobs ``INTERRUPTED``.  Its ``returncode`` and ``summary`` stay ``null``.  From
+another host, use ``canary reindex --close SESSION``.
 The jobs that had finished keep their results, and ``canary run`` runs the others again.
 
 config.json

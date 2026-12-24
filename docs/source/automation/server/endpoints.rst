@@ -87,9 +87,10 @@ Runs jobs, as ``canary run`` does, always in the server's workspace.
 ``pathspec``
    A list of paths, job IDs or tags.  Without it, the request runs the workspace's jobs.
 ``only``
-   ``not_pass`` (the default), ``all``, ``failed``, ``not_run``, ``changed`` or ``stale``.  By
-   default, jobs that passed do not run again, and a request for only such jobs ends with exit
-   code 7.  Pass ``"all"`` to run them.
+   ``all``, ``not_pass``, ``failed``, ``not_run``, ``changed`` or ``stale``.  The default is
+   ``all`` when ``pathspec`` names job IDs, results directories or a result such as ``FAILED``,
+   and ``not_pass`` otherwise.  With ``not_pass``, a request for only jobs that passed runs
+   nothing and ends with exit code 7.
 ``keywords``, ``owners``
    Lists.
 ``parameter``, ``regex``
@@ -220,7 +221,8 @@ Adds records and measurements to finished runs, as ``canary annotate -j`` does.
 ``measurements``
    An object of names and values.  Each measurement also gets a ``measurement`` record.
 ``replace``
-   Replace measurements that the run already has.
+   Replace measurements that the run already has.  Without it they are kept, and are not in the
+   answer.
 ``author``
    By default, the server's user.
 
@@ -238,7 +240,7 @@ run is changed in place, so it does not become the job's latest.
    * - ``404``
      - The job or session does not exist, or the job has no result there
    * - ``409``
-     - The run is not done, or it has the measurement and ``replace`` is not set
+     - The run is not done
 
 Reads
 -----

@@ -900,9 +900,9 @@
         "Expecting canary run PATH to rerun jobs that already passed (the default is --only not_pass; use --only all; canary run --dry-run PATH shows what would run)."
       ],
       "python_api": [
-        "canary.app.queries reads the workspace in the current directory and returns plain dicts and lists.",
+        "After import canary, canary.app.queries (an attribute, not a module to import from) reads the workspace in the current directory and returns plain dicts and lists.",
         "list_jobs(), session_jobs('LATEST'), job_document(JOBID), job_history(JOBID), session_document('LATEST'), failure_groups(session='LATEST').",
-        "_canary.app.run(...) runs in-process but does not load canaryhooks.py; use the canary run CLI when hooks must fire. A script that calls it needs an if __name__ == '__main__': guard."
+        "_canary.app.run(_canary.app.RunOptions(pathspec=[PATH])) runs in-process but does not load canaryhooks.py; use the canary run CLI when hooks must fire. A script that calls it needs an if __name__ == '__main__': guard."
       ],
       "server": [
         "A workspace may have a request server (canary server start on the machine that does the work). It is running while .canary/var/server/server.json exists and its beat changes.",

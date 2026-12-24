@@ -125,9 +125,3 @@ Add an option to ``canary run`` that sets an environment variable for every job:
        for spec in selector.specs:
            if not spec.mask:
                spec.environment["LLVM_PROFILE_FILE"] = f"{spec.name}.profraw"
-
-See also
---------
-
-* :doc:`/developer/plugin-system` for how plugins are registered, and the order of hooks.
-* :doc:`/developer/plugins/hooks` for the hook reference.

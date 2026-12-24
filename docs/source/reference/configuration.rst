@@ -109,7 +109,7 @@ The view controls how ``TestResults/`` is populated after each run:
        name: TestResults    # Directory name for the results view
        mode: symlink        # How result files are placed: symlink, hardlink, or copy
        when: auto           # When to update the view: auto, live, never, on_success, or on_failure
-       only: all            # Which results to include: all, failed, or passed
+       only: all            # Which results to include: all, failed, not_pass, or passed
 
 .. list-table::
    :header-rows: 1
@@ -133,7 +133,7 @@ The view controls how ``TestResults/`` is populated after each run:
      - ``auto``
      - When the view is updated (below)
    * - ``only``
-     - ``all``, ``failed``, ``passed``
+     - ``all``, ``failed``, ``not_pass``, ``passed``
      - ``all``
      - Which jobs' results it holds
 

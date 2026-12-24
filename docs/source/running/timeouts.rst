@@ -26,9 +26,9 @@ Set it in the test file, in seconds or as a string such as ``"20m"``:
    import canary_pyt
    canary_pyt.directives.timeout("20m")
 
-A file that does not gets the timeout of its keywords: 2 minutes with ``fast``, 15 minutes
-with ``long``, and 5 minutes with neither.  Change these for a project in a configuration
-file, or for one command with ``-c``:
+Without the directive, a job gets the timeout of its keywords: 2 minutes with ``fast``, 15
+minutes with ``long``, and 5 minutes with neither.  Change these for a project in a
+configuration file:
 
 .. code-block:: yaml
 
@@ -37,11 +37,14 @@ file, or for one command with ``-c``:
      long: 1h
      default: 10m
 
+or for one run with ``--timeout``:
+
 .. code-block:: console
 
-   canary -c timeout:fast:60s run .
+   canary run --timeout fast=60s --timeout default=10m .
 
-Any keyword can have a timeout; see :ref:`config-timeout`.
+``--timeout all=T`` gives every job the same timeout.  Any keyword can have one of its own; see
+:ref:`config-timeout`.
 
 The clock starts when the job's script starts.  Copying and linking its files does not count.
 

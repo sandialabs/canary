@@ -47,8 +47,8 @@ ID, or the full name, which starts with the file's directory.
 IDs
 ---
 
-A job's ID is a hash of its family, its parameters, and its file's path.  Commands print and
-accept its first 7 characters.
+A job's ID is a hash of its family, its parameters, its file's path, and any ``-o`` options that
+changed how it was made.  Commands print its first 7 characters and accept any unique prefix.
 
 The file's contents are not part of the ID.  You can edit a test and its earlier results and run
 times still belong to it.  Renaming or moving the file, or changing a parameter's value, makes

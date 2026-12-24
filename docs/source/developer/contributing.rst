@@ -47,8 +47,8 @@ Run the checks before you open the pull request:
 
    canary pre-commit
 
-It formats and lints the code, checks its types, and runs the tests.  Add ``-e`` to run the
-examples as well.  Open the pull request against ``main``.
+It formats and lints the code, checks its types, and runs the tests.  Then run
+``canary pre-commit -e``, which runs only the examples.  Open the pull request against ``main``.
 
 Changing the documentation
 --------------------------

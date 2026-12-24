@@ -75,8 +75,8 @@ Practical notes:
   routes.
 * Read ``data.exit_code`` for work, not only ``state``: a run whose tests fail is still
   ``done``.  :ref:`run-exit-codes` lists the codes, and so does ``/canary/help``, as
-  ``exit_codes``.  A common one is ``7``, nothing ran: tests that passed do not run again
-  without ``only: "all"``.
+  ``exit_codes``.  A common one is ``7``, nothing ran: jobs that passed do not run again when
+  you name them by path or tag, unless you send ``only: "all"``.
 * Send relative paths.  They mean the same wherever each machine mounts the workspace.  The server
   looks for an absolute path on its own machine, where it may not exist.
 * Reads (status, queries) answer while work runs; work requests wait their turn.

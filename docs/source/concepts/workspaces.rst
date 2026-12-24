@@ -24,12 +24,6 @@ At the command line, type:
 
 This creates a new folder named ``.canary`` that contains all of the necessary workspace files.
 
-.. note::
-
-   Job IDs use each test file's path relative to its version-control checkout (``.git``,
-   ``.hg``, and other distributed VCS roots), so IDs match across machines.  Outside a checkout
-   the absolute path is used.  See :ref:`spec-id-anchor`.
-
 The workspace can be inspected via ``canary info``:
 
 .. doc-run::
@@ -128,8 +122,8 @@ Key files and directories:
 
 ``var/lib/journal/``
   The record of every added spec, tag, job state, measurement and record, one file per
-  process that wrote them.  It is the workspace's history: the whole database is folded
-  from it.
+  process that wrote them.  It is the workspace's history, and the database is made from it.
+  Back it up if you need to keep old results.
 
 ``var/lib/workspace.sqlite3``
   The SQLite database, an index of the journal that makes queries fast.  It holds job
