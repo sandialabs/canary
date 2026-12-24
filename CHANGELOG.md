@@ -4,6 +4,9 @@
 
 Breaking changes:
 
+- **`canary.app` is removed.**  It was the layer behind canary's own commands.  Read results
+  with `canary.Workspace.load().load_jobs()`, or the JSON of `canary status`, `canary info` and
+  `canary query`.  To run jobs from a script, call `canary run`.
 - **`canary_pyt.directives.stages` and `canary.directives.stages` are removed.**  They did
   nothing: a job file that called either stopped with an error when it was loaded.
 - **The `scratch` configuration section is removed.**  Canary never read it.  A

@@ -8,7 +8,7 @@ An interactive, read-only explorer over the current workspace, built on
 ``rich`` (already a Canary dependency).  It is a thin interface *adapter*: all
 data comes from the application query surface (:mod:`_canary.app.queries`) and
 no business logic lives here, so the CLI, TUI, and future GUI/REST interfaces
-all sit on the same ``canary.app`` layer.
+all sit on the same ``_canary.app`` layer.
 
 Structure:
 

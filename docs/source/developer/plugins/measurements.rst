@@ -91,24 +91,26 @@ Session aggregation
        n = sum("accuracy" in job.measurements.data for job in session.jobs)
        session.add_measurement("jobs_with_accuracy", n)
 
-Reading measurements from Python
---------------------------------
+Reading measurements
+--------------------
 
-Code that reads results, such as an agent, can use the read API.  It returns plain
-dicts and lists for the workspace in the current directory:
+In Python, ``load_jobs`` returns the latest result of each job in the workspace:
 
 .. code-block:: python
 
    import canary
 
-   queries = canary.app.queries
+   for job in canary.Workspace.load().load_jobs():
+       if job.measurements.data.get("accuracy", 0) > 0.95:
+           mark_as_success(job.id)
 
-   for job in queries.session_jobs("LATEST"):
-       if job["measurements"].get("accuracy", 0) > 0.95:
-           mark_as_success(job["id"])
+The commands print JSON, for one session's jobs or for one job:
 
-   queries.job_document("JOB_ID")["measurements"]["loss"]
-   queries.session_document("LATEST")["measurements"]["campaign"]
+.. code-block:: console
+
+   canary status -s LATEST --json --outcome all
+   canary query -j JOB_ID measurements.loss
+   canary query -s LATEST measurements.campaign
 
 The request server serves the same data from ``/canary/query`` with
 ``{"job": ["ID"], "path": "records"}`` (:doc:`/automation/server/endpoints`).
@@ -121,8 +123,8 @@ If a hook's measurement is missing
   ``canary -p MODULE run ...``.  What canary logged (``canary log -s SESSION``) says ``Using hooks
   from FILE`` for each one.
 - Does the hook take an argument named ``case`` (or ``session``)?
-- Was the run started with the ``canary run`` command?  The in-process
-  ``_canary.app.run_request.run`` does not load ``canaryhooks.py``.
+- Was the run started with the ``canary run`` command?  A bare in-process run
+  does not load ``canaryhooks.py``.
 - Was the value added from inside the test process?  ``Job.add_measurement`` called there
   is lost; use ``canary.get_instance().open()``.
 
