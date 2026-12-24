@@ -54,10 +54,6 @@ skipped
 
 The job skipped itself: it raised ``canary.TestSkipped`` or exited with code ``80``.  A job that ``canary_pyt.directives.skipif`` excludes is left out when jobs are generated, and has no status.
 
-.. admonition:: Tip
-
-   In Python, raise ``canary.TestSkipped`` rather than exiting with ``80`` yourself.
-
 .. _stat-diffed:
 
 diffed
@@ -65,20 +61,12 @@ diffed
 
 A test diffs if it exits with code ``64``.
 
-.. admonition:: Tip
-
-   In Python, raise ``canary.TestDiffed`` rather than exiting with ``64`` yourself.
-
 .. _stat-failed:
 
 failed
 ------
 
 A test fails if it exits with any nonzero code not described here.  Exit code ``65`` is the code ``canary.TestFailed`` uses.
-
-.. admonition:: Tip
-
-   To mark a test as failed explicitly, raise ``canary.TestFailed``.
 
 .. _stat-timeout:
 
@@ -179,25 +167,33 @@ The category is what summaries and reports group by.
 Exit codes
 ----------
 
-A job's exit code sets its status.  Canary's own codes are the integer values of the outcomes:
+A job's exit code sets its status.  In Python, raise the exception in the table rather than
+exiting with the code:
 
 .. list-table::
-   :widths: 15 85
+   :widths: 20 30 50
    :header-rows: 1
 
    * - Exit code
      - Status
+     - Exception
    * - ``0``
      - ``success``
+     -
    * - ``64``
-     - ``diffed``; raise ``canary.TestDiffed``
+     - ``diffed``
+     - ``canary.TestDiffed``
    * - ``65``
-     - ``failed``; raise ``canary.TestFailed``
+     - ``failed``
+     - ``canary.TestFailed``
    * - ``68``
      - ``timeout``
+     - ``canary.TestTimedOut``
    * - ``80``
-     - ``skipped``; raise ``canary.TestSkipped``
-   * - other non-zero
+     - ``skipped``
+     - ``canary.TestSkipped``
+   * - other nonzero
      - ``failed``
+     -
 
 ``.vvt`` files read the same codes from ``vvtest_util.skip_exit_status`` and ``vvtest_util.diff_exit_status``.  vvtest's own skip code, ``63``, is a failure in Canary.
