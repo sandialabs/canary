@@ -23,6 +23,8 @@
   also refuses a name that more than one job has, and an ID prefix that more than one job
   starts with, listing each job, as `-j` does; it ran the first it found.
   `canary meta create` now accepts such names.
+- **`/canary/log` takes a meta job**, as `canary log -j META` does: it answers the runs of
+  the jobs below it, `{"id", "name", "runs"}`.  It answered `404`.
 
 Exit codes:
 

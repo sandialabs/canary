@@ -392,3 +392,34 @@ def test_a_tail_of_a_large_log_uses_little_memory(tmp_path):
         tracemalloc.stop()
     assert text.splitlines()[-1].startswith("line 0399999") and omitted
     assert peak < 8 * 1024 * 1024, peak
+
+
+def test_log_of_a_meta_job_lists_the_runs_below_it(tmp_path):
+    for name, body in (("ok", PASSING), ("failing", FAILING)):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"{name}.pyt").write_text(body)
+
+    def canary(*args):
+        return subprocess.run(
+            [sys.executable, "-m", "canary", *args], cwd=tmp_path, capture_output=True, text=True
+        )
+
+    canary("run", "ok", "failing")
+    create = canary("meta", "create", "-m", "Does failing fail?", "study", "ok", "failing")
+    assert create.returncode == 0, create.stderr
+
+    def get(**body):
+        return accept(
+            f"q{uuid.uuid4().hex}",
+            {"path": "/canary/log", "request": body},
+            principal=Principal("u", ALL_SCOPES),
+            workspace_root=tmp_path / ".canary",
+        )
+
+    log = _done(get(job=["study"]))
+    assert log["name"] == "study" and len(log["id"]) == 64
+    cli = json.loads(canary("log", "-j", "study", "--json").stdout)
+    assert [r["name"] for r in log["runs"]] == [r["name"] for r in cli] == ["failing", "ok"]
+    assert [r["name"] for r in _done(get(job=["study"], tail=1))["runs"]] == ["ok"]
+    assert get(job=["study"], session="latest").status_code == 400
+    assert get(job=["study"], error=True).status_code == 400
