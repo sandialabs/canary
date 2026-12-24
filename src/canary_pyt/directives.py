@@ -1512,7 +1512,8 @@ def filter_warnings(arg: bool) -> None:
     Parameters
     ----------
 
-    * ``arg``: If ``True``, the test will be skipped.
+    * ``arg``: If ``True``, warnings raised while the file is scanned are not written to the
+      console.
 
     .vvt Parameters
     ---------------
@@ -1525,7 +1526,6 @@ def filter_warnings(arg: bool) -> None:
 
     .. code:: python
 
-       import sys
        import canary_pyt
        canary_pyt.directives.filter_warnings(True)
 
