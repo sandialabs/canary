@@ -171,7 +171,7 @@ def baseline(
     .. code-block:: python
 
        import canary_pyt
-       canary_pyt.directives.baseline(src, dst, when=...)
+       canary_pyt.directives.baseline(src=..., dst=..., when=...)
        canary_pyt.directives.baseline(flag=..., when=...)
 
     ``.vvt``:
@@ -205,19 +205,21 @@ def baseline(
     .. code-block:: python
 
        import canary_pyt
-       canary_pyt.directives.baseline("file.exo", "file.base_exo", when="platforms='not darwin'")
+       canary_pyt.directives.baseline(
+           src="file.exo", dst="file.base_exo", when="platforms='not darwin'"
+       )
 
     .. code-block:: python
 
        # VVT: baseline (platforms="not darwin") : file.exo,file.base_exo
 
-    will replace ``file.base_exo`` with ``file.exo`` when the baseline stage is ran in its results directory:
+    will replace ``file.base_exo`` with ``file.exo`` when ``canary rebaseline`` is run on the
+    job's results:
 
     .. code-block:: console
 
        $ canary run [options]
-       $ cd $(canary -C TestResults location /TESTID)
-       $ canary rebaseline .
+       $ canary rebaseline JOB
 
 
     """
