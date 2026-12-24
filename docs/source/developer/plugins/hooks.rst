@@ -13,9 +13,8 @@ decorating a function of the same name with ``@canary.hookimpl``.  This page is 
 catalog of hooks, grouped by the phase of a run they belong to.  For the order of the
 phases, see :doc:`/developer/plugin-system`.
 
-Projects that only want to record measurements or summarize a session need three of
-them, described in :doc:`/automation/extending/customization`:
-``canary_runtest_start``, ``canary_runtest_finish``, and ``canary_session_finish``.
+Projects that only want to record measurements or summarize a session need the few
+described in :doc:`/automation/extending/customization`.
 
 A hook called when a phase starts or finishes is named ``canary_PHASE_start`` or
 ``canary_PHASE_finish``.  Seven were once spelled without the last underscore
