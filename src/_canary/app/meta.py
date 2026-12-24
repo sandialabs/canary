@@ -47,12 +47,15 @@ def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
         key=lambda run: (run["name"], run["id"]),
     )
     runs = {(run["id"], run["session"]) for run in basis}
-    records = [
-        record | {"out_of_date": {(b["id"], b["session"]) for b in record["basis"]} != runs}
-        if "basis" in record
-        else record
-        for record in spec.attributes["records"]
-    ]
+    attributes = dict(spec.attributes)
+    bases = attributes.pop("bases", {})
+    records = []
+    for record in attributes["records"]:
+        if "basis" in record:
+            then = bases[record["basis"]]
+            out_of_date = {(b["id"], b["session"]) for b in then} != runs
+            record = record | {"basis": then, "out_of_date": out_of_date}
+        records.append(record)
     return {
         "id": id,
         "spec_name": spec.name,
@@ -65,7 +68,7 @@ def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
         "status": status,
         "timekeeper": Timekeeper(),
         "meta": True,
-        **spec.attributes,
+        **attributes,
         "records": records,
         "basis": basis,
     }
