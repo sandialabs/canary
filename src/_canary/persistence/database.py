@@ -557,7 +557,7 @@ class WorkspaceDatabase:
         olds = [id]
         if renamed_to is not None:
             rows = self.connection.execute("SELECT old FROM spec_aliases WHERE new = ?", (id,))
-            olds.extend(row[0] for row in rows)
+            olds.extend(row[0] for row in rows if row[0] != renamed_to.id)
 
         def records(op: str) -> list[dict[str, Any]]:
             out = [_spec_record(op, *row) for row in stored]

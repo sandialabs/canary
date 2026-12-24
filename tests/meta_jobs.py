@@ -309,3 +309,7 @@ def test_mv_renames_a_meta_job_where_it_stands(workspace):
     meta("mv", "mesh", "grid")
     assert info(old[:7])["name"] == info(moved["id"][:7])["name"] == "grid"
     assert "exists" in meta("mv", "grid", "ASB", returns=3).stderr
+    meta("mv", "grid", "baseline")  # back to its first name: no alias from its ID to itself
+    assert info("baseline")["id"] == old
+    rows = workspace.db.connection.execute("SELECT 1 FROM spec_aliases WHERE old = new")
+    assert rows.fetchall() == []
