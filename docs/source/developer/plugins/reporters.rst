@@ -13,8 +13,8 @@ It is an ordinary plugin with either or both of:
 * a command that reports the latest result of every job in the workspace, and
 * a ``canary_session_finish`` hook that reports the jobs of the session that just ran.
 
-:doc:`/automation/extending/reports` has a complete reporter that does both.  The
-reference implementation is ``src/canary_junit/__init__.py``.
+:doc:`/automation/extending/reports` has a complete reporter that does both, and
+``src/canary_junit/__init__.py`` is the one behind ``canary junit``.
 
 Built-in reporters
 ------------------

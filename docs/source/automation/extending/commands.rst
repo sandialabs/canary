@@ -29,26 +29,10 @@ Because a command has to exist before Canary parses the command line, load its p
 with ``-p``, ``canaryhooks.py``, ``CANARY_PLUGINS``, or an entry point; see
 :doc:`/automation/extending/plugins`.
 
-The class attributes and methods are:
-
-``name``
-   The subcommand name.  Choose one that no built-in command uses.
-
-``description``
-   The one-line help shown in ``canary --help``.
-
-``group``
-   The heading to list the command under in ``canary --help``.  The built-in headings
-   are ``discovery``, ``execution``, ``schedulers``, ``results``, ``reporting``,
-   ``workspace`` and ``help & configuration``.  A command without a group is listed under
-   ``other commands``.
-
-``setup_parser(parser)``
-   Adds the command's arguments to ``parser`` (``parser.add_argument``, as in
-   ``argparse``).
-
-``execute(args)``
-   Runs the command and returns its exit code.
+``name`` and ``description`` are what ``canary --help`` shows, ``setup_parser`` adds the
+command's arguments, and ``execute`` runs it and returns its exit code.
+:doc:`/developer/plugins/commands` lists the other attributes, such as the heading the command
+is listed under.
 
 Options a plugin adds to an existing command, such as ``canary run --csv`` in
 :doc:`/automation/extending/reports`, come from the ``canary_addoption`` hook instead.
@@ -56,5 +40,4 @@ Options a plugin adds to an existing command, such as ``canary run --csv`` in
 See also
 --------
 
-* :doc:`/developer/plugins/commands` for the command interface in full.
 * :doc:`/automation/extending/reports` for a command that writes a report file.

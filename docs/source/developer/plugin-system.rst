@@ -55,6 +55,49 @@ in the snapshot: each process finds it from the job's path.  Its hookimpls that 
 ``user_hook_modules()`` in :mod:`_canary.execution.runtest` lists the
 user-supplied modules a run loaded, and what canary logged for the session (``canary log -s SESSION``) lists them.
 
+Plugins in worker processes and batches
+---------------------------------------
+
+Plugins loaded by any source reach every execution context: the parent process, the
+worker processes of ``canary run``, and the batches of ``canary hpc run``.  Canary
+serializes its configuration, including the list of loaded plugins, to a JSON snapshot:
+once per session in the session's ``config.json``, and in memory for each worker.  Jobs
+receive the file's path in ``CANARYCFGFILE``.  A batch (``python3 -m canary_hpc.exec
+BATCH_DIR``) loads the snapshot in its directory, which is a layer over the session's.
+It restores the configuration, including the options of the command that started the
+session, so ``canary.config.getoption`` answers there as it does in the parent, and loads
+every plugin in it.
+
+Relative paths in the snapshot resolve against the workspace anchor, the directory that
+holds ``.canary``, so they mean the same wherever the workspace is mounted.  ``PYTHONPATH``
+is forwarded with relative entries made absolute against the invocation directory, so a
+module importable in the parent is importable in the child.  A plugin that fails to load
+in a child is logged as a warning, and the child continues without it.
+
+.. _plugins-in-batches:
+
+Debugging hooks that do not run in a batch
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If a hook such as ``canary_runtest_finish`` does not seem to run in a batch job:
+
+#. Read the batch log.  Errors loading or calling the plugin are logged at ``ERROR``
+   level in the batch's JSON log, ``canary-events.log``: ``canary log -s SESSION`` prints it
+   for the session the batch launched.
+#. Check that the plugin is importable with the batch's ``PYTHONPATH``:
+   ``PYTHONPATH=src/hooks python -c "import my_plugin"``.
+#. Do not call ``canary.config.pluginmanager.register(...)`` when a module is imported.
+   The child rebuilds the plugin manager from the snapshot, and registrations made
+   before that finishes are discarded.  Register from ``canary_addconfig``
+   instead (:doc:`/developer/plugins/configuration`).
+#. Run with ``-d`` and print the batch's JSON log with ``canary log -s SESSION`` (the session
+   the batch launched);
+   it has debug records such as ``canary_runtest_start: begin``.
+
+``logger.debug`` calls in hooks run in worker processes during ``canary run``.  They go
+to the JSON log, not the terminal, so they do not corrupt the live progress table.
+``canary log -s SESSION`` prints them.
+
 Hook order in a run
 -------------------
 
@@ -153,4 +196,5 @@ See also
 
 * :doc:`/developer/architecture` for where ``plugins`` sits among the layers.
 * :doc:`/developer/resource-pool` and :doc:`/developer/executor`.
-* :doc:`/developer/plugins/index` for the hook reference, and :doc:`/automation/extending/index` for adding hooks to a project.
+* :doc:`/developer/plugins/index` for the hook reference, and
+  :doc:`/automation/extending/plugins` for the ways to load a plugin.

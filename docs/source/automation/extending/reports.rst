@@ -27,20 +27,13 @@ Run the command on existing results, or ask ``canary run`` for the report:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary -p examples/plugins/csv_report.py run --csv examples/canaryconf/study"}]
    :script: [{"args": "cat canary.csv"}, {"args": "canary -p examples/plugins/csv_report.py csv -o report.csv"}, {"args": "cat report.csv"}]
 
-Each job has ``name``, ``status``, ``timekeeper.total()`` (seconds), ``measurements.data``
-(a dict of name to value), and ``spec.artifacts``.
-
-``canary_session_finish`` runs only in the process that started the session, and only for
-a new session that was not interrupted.  If one implementation raises, Canary logs the
-error and the results and exit code do not change, but the implementations after it do
-not run.  Catch and log your own errors, as ``csv_report.py`` does.
-
-For XML and JSON writers, ``canary.xmlsafe`` (``xml_safe``, ``cdata_nodes``,
-``text_node``, ``set_attribute``, ``strip_ansi``) and ``canary.serialize`` are available.
-``canary cdash`` and ``canary gitlab-mr`` are ordinary commands of the first kind.
+``canary_session_finish`` runs only in the process that started the session, and only for a new
+session that was not interrupted.  An error it raises does not change the results or the exit
+code, but the hooks after it do not run, so catch and log your own errors, as ``csv_report.py``
+does.  :doc:`/developer/plugins/reporters` describes the data a job holds and the helpers for
+writing XML and JSON.
 
 See also
 --------
 
 * :doc:`/reports/index` for the report formats Canary writes.
-* :doc:`/developer/plugins/reporters` for writing a reporter in detail.

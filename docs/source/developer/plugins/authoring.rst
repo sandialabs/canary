@@ -10,8 +10,8 @@ Authoring a plugin package
 A Canary plugin that other projects install is a Python package whose ``canary`` entry
 point names a module of hook implementations.  This page covers the package: how it is
 discovered, what it contains, and how it publishes capability and skill data.  The hooks
-themselves are in :doc:`/developer/plugins/hooks`, and the loading rules are in
-:doc:`/developer/plugins/plugins`.
+themselves are in :doc:`/developer/plugins/hooks`, and the other ways to load a plugin are in
+:doc:`/automation/extending/plugins`.
 
 Register the entry point
 ------------------------
@@ -51,6 +51,10 @@ arguments of the hook it implements, by name, and may omit any of them:
    def canary_configure(config: canary.Config) -> None:
        if config.getoption("my_flag"):
            ...
+
+A module supplies one function per hook name.  To register several implementations of one
+hook, register extra plugin objects from ``canary_addconfig``; see
+:ref:`registering-extra-plugin-objects`.
 
 Package layout
 --------------
