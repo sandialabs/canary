@@ -7,45 +7,29 @@
 Test statuses
 =============
 
-Tests can receive one of the following statuses:
+A job's status is the outcome of its last run:
 
 .. hlist::
    :columns: 4
 
-   * :ref:`stat-pending`
-   * :ref:`stat-ready`
-   * :ref:`stat-running`
    * :ref:`stat-success`
    * :ref:`stat-xfail`
    * :ref:`stat-xdiff`
+   * ``pass_with_errors``
    * :ref:`stat-failed`
    * :ref:`stat-diffed`
    * :ref:`stat-timeout`
-   * :ref:`stat-blocked`
-   * :ref:`stat-skipped`
+   * ``error``
+   * ``broken``
+   * ``invalid``
    * :ref:`stat-cancelled`
    * :ref:`stat-interrupted`
+   * :ref:`stat-skipped`
+   * :ref:`stat-blocked`
 
-.. _stat-pending:
-
-pending
--------
-
-The test case is waiting for one or more dependencies.
-
-.. _stat-ready:
-
-ready
------
-
-The test case is ready to run.
-
-.. _stat-running:
-
-running
--------
-
-The test case is currently running.
+The :ref:`table below <stat-categories>` gives each one's meaning and category.  Until a
+job has an outcome, its phase says where it is: ``pending`` (waiting to start, or for its
+dependencies), ``staging``, ``running``, ``finishing``, and ``done``.
 
 .. _stat-cancelled:
 
@@ -130,6 +114,8 @@ blocked
 -------
 
 A test case that was expected to run was not run.  A job is ``blocked`` when a dependency did not meet the condition the job set for it.  By default that condition is that the dependency passed, so a dependency that failed, diffed, timed out, or was skipped blocks its dependents.
+
+.. _stat-categories:
 
 Two-level status model
 ----------------------
