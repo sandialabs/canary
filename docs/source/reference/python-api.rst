@@ -7,7 +7,8 @@
 The ``canary`` module
 =====================
 
-The names ``import canary`` provides.
+The names ``import canary`` provides.  For a module, such as ``canary.app`` or
+``canary.string``, the entry covers the module's name, not the names inside it.
 
 Test scripts
 ------------
