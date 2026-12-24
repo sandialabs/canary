@@ -18,7 +18,7 @@ General configuration settings
 
 The ``no_pager`` key disables paging of console output (``status``, ``info``,
 ``find``, ``log``, and the HPC batch log).  It can also be set with the global
-``-P``/``--no-pager`` command-line flag or the ``CANARY_NO_PAGER`` environment
+``--no-pager`` command-line flag or the ``CANARY_NO_PAGER`` environment
 variable.  Paging is always skipped automatically when standard output is not a
 terminal, so piped and redirected output is never paged.
 
@@ -184,7 +184,7 @@ discovery.  The full resolution order is:
 1. ``CANARY_CACHE_DIR`` environment variable
 2. ``cache:dir`` configuration key
 3. Walk up the directory tree from the workspace for a ``WORKSPACE.TAG`` sentinel, then use
-   ``<dir>/cache``
+   ``<dir>/var/cache``
 4. Fall back to ``.canary/var/cache`` relative to the current directory
 
 This is primarily useful when multiple workspaces or HPC batch jobs share a single cache directory
