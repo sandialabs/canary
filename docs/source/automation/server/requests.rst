@@ -146,9 +146,8 @@ When the server starts it removes finished requests, and ``rejected/`` entries, 
 Who can submit
 --------------
 
-Anyone who can create files in ``inbox/`` (mode ``0775``: the workspace's owner and
-group).  The request runs as the server's user; ``result.json`` records the submitting
-file's owner as ``user``.  Grant or restrict access with the directory's permissions.
+See :ref:`canary_server_security`.  The request runs as the server's user;
+``result.json`` records the submitting file's owner as ``user``.
 
 The HTTP binding (planned)
 --------------------------
