@@ -7,7 +7,12 @@
 Workspaces
 ==========
 
-The Canary workspace is a folder in which all inputs, intermediate files, and outputs are contained.
+A workspace is the ``.canary`` directory where Canary keeps a project's jobs, the directories they
+ran in, and their results.  Commands find it from the current directory or one above it.
+
+:Commands: :ref:`canary init <canary-init>`, :ref:`canary add <canary-add>`, :ref:`canary info <canary-info>`, :ref:`canary rm <canary-rm>`
+:Configuration: :ref:`workspace <config-workspace>`
+:See also: :doc:`/concepts/sessions`, :doc:`/running/selecting`, :doc:`/results/query`
 
 Creating the workspace
 ----------------------

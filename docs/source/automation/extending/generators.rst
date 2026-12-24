@@ -11,6 +11,8 @@ Canary reads no test format itself.  A *generator* recognizes files by name and 
 each into job specs, and ``.pyt`` files, VVTest files, and CTest files each have one.  To
 let Canary run tests defined in your own files, write a generator.
 
+:See also: :doc:`/developer/plugins/generators`, :doc:`/automation/extending/plugins`, :doc:`/concepts/jobs`
+
 This one reads YAML files such as ``test_hello.yaml``:
 
 .. literalinclude:: /examples/plugins/test_hello.yaml
@@ -49,8 +51,3 @@ on ``PYTHONPATH``.  To load a plugin without ``-p``, install it as a package wit
 
 If Canary finds no jobs in your files, check first that the plugin is loaded:
 ``canary_collect_start`` never runs otherwise, and the generator is never registered.
-
-See also
---------
-
-* :doc:`/concepts/jobs` for what a job is.

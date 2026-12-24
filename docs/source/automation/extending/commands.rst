@@ -8,8 +8,11 @@ Adding a command
 ================
 
 A plugin adds a ``canary`` subcommand by subclassing ``canary.CanarySubcommand`` and
-registering an instance from the ``canary_addcommand`` hook.  This command lists the
-slowest jobs of the latest results:
+registering an instance from the ``canary_addcommand`` hook.
+
+:See also: :doc:`/developer/plugins/commands`, :doc:`/automation/extending/plugins`, :doc:`/automation/extending/reports`
+
+This command lists the slowest jobs of the latest results:
 
 .. literalinclude:: /examples/plugins/slowest.py
    :language: python
@@ -36,8 +39,3 @@ is listed under.
 
 Options a plugin adds to an existing command, such as ``canary run --csv`` in
 :doc:`/automation/extending/reports`, come from the ``canary_addoption`` hook instead.
-
-See also
---------
-
-* :doc:`/automation/extending/reports` for a command that writes a report file.

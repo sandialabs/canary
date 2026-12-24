@@ -8,7 +8,12 @@ Running CTest tests
 ===================
 
 Canary runs the tests in a CMake build directory using the instructions CTest
-recorded for them.  Pass the path to the build directory:
+recorded for them.
+
+:Commands: :ref:`canary run <canary-run>`
+:See also: :doc:`/integrations/cmake/ctest-resources`, :doc:`/integrations/cmake/cmake-module`
+
+Pass the path to the build directory:
 
 .. code-block:: console
 
@@ -183,9 +188,3 @@ Limitations
 - A test whose executable CMake could not locate is given the status ``invalid``, with
   the reason "CMake could not find the test's executable".
 - The unsupported properties above are ignored.
-
-See also
---------
-
-:doc:`/integrations/cmake/ctest-resources`, :doc:`/integrations/cmake/cmake-module`,
-:ref:`canary run <canary-run>`

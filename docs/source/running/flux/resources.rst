@@ -8,7 +8,12 @@ Resources under Flux
 ====================
 
 Under ``canary flux run`` the resource pool is built from Flux, not from your
-configuration.  Canary asks the Flux backend for the number of nodes and, for each
+configuration.
+
+:Commands: :ref:`canary flux run <canary-flux-run>`
+:See also: :doc:`/concepts/resources`, :doc:`/running/flux/run`
+
+Canary asks the Flux backend for the number of nodes and, for each
 resource type, the count per node.  The pool has one node per allocated node, each with
 that many ``cpus`` and ``gpus`` (plus any other type the backend reports).  A backend that
 reports no CPUs gives one CPU per node, and one that reports no GPUs gives none.  Jobs may

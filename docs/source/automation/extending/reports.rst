@@ -14,6 +14,8 @@ adds a format the same two ways: a command that reports the latest result of eve
 in the workspace, and a ``canary_session_finish`` hook that reports the jobs of the
 session that just ran, switched on by a ``canary run`` option.
 
+:See also: :doc:`/reports/index`, :doc:`/developer/plugins/reporters`, :doc:`/automation/extending/commands`
+
 This plugin writes a CSV report both ways:
 
 .. literalinclude:: /examples/plugins/csv_report.py
@@ -32,8 +34,3 @@ session that was not interrupted.  An error it raises does not change the result
 code, but the hooks after it do not run, so catch and log your own errors, as ``csv_report.py``
 does.  :doc:`/developer/plugins/reporters` describes the data a job holds and the helpers for
 writing XML and JSON.
-
-See also
---------
-
-* :doc:`/reports/index` for the report formats Canary writes.

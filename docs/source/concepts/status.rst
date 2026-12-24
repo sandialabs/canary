@@ -4,10 +4,16 @@
 
 .. _basics-status:
 
-Test statuses
-=============
+Statuses
+========
 
-A job's status is the outcome of its last run:
+A job's status is the outcome of its last run.
+
+:Commands: :ref:`canary status <canary-status>`
+:Directives: :func:`~canary_pyt.directives.xfail`, :func:`~canary_pyt.directives.xdiff`, :func:`~canary_pyt.directives.skipif`
+:See also: :doc:`/reference/exit-codes`, :doc:`/writing/expected-status`, :doc:`/results/status`
+
+It is one of these:
 
 .. hlist::
    :columns: 4

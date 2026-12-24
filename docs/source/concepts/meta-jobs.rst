@@ -15,7 +15,8 @@ A *meta job* stands for other jobs, its dependencies.  It has an ID, records and
 measurements like any job, but no file, and it never runs: the jobs below it do.  A meta job
 can stand for other meta jobs.
 
-Commands: :ref:`canary meta <canary-meta>`
+:Commands: :ref:`canary meta <canary-meta>`
+:See also: :doc:`/running/selecting`, :doc:`/results/measurements`
 
 .. code-block:: console
 

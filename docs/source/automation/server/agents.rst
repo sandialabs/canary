@@ -5,8 +5,12 @@
 Callers and agents
 ==================
 
-A caller writes a request, waits for its result, and reads it.  The quickest way is the
-workspace's ``carl``, which works like curl:
+A caller writes a request, waits for its result, and reads it.  This page shows how to do so with
+the workspace's ``carl``, or with a few lines of shell.
+
+:See also: :doc:`/automation/server/requests`, :doc:`/automation/server/endpoints`, :doc:`/automation/agents`
+
+``carl`` works like curl:
 
 .. code-block:: sh
 

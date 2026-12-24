@@ -17,6 +17,10 @@ Requests travel as files in the workspace (``.canary/var/server/``).  Each reque
 an HTTP-style route (``/canary/run``, ``/canary/status``, ...) and carries a JSON body,
 so the same routes and documents will serve an HTTP binding later.
 
+:Commands: :ref:`canary server <canary-server>`
+:Configuration: ``server`` (see :doc:`/automation/server/commands`)
+:See also: :doc:`/automation/agents`, :doc:`/concepts/workspaces`, :doc:`/running/hpc/index`
+
 Starting the server and sending a request
 -----------------------------------------
 
@@ -80,9 +84,3 @@ Limitations
   show, in ``requests/<id>/stdout``.
 * In-process Python runs (``_canary.app.run``) and local ``canary`` commands do not go
   through the server; they work on the workspace directly.
-
-See also
---------
-
-* :doc:`/concepts/workspaces` for the workspace layout.
-* :doc:`/running/hpc/index` for the scheduler runs that ``/canary/hpc/run`` drives.

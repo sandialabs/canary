@@ -15,6 +15,10 @@ scheduler:
 
   canary hpc run --backend SCHEDULER [--batch-spec SPEC] [--submit-arg ARGS] [--batch-workers N] [run options] PATHSPEC
 
+:Commands: :ref:`canary hpc run <canary-hpc-run>`
+:Environment: ``CANARY_HPC_BACKEND``
+:See also: :doc:`/running/hpc/batching`, :doc:`/running/hpc/resources`, :doc:`/running/hpc/monitoring`
+
 ``canary hpc run`` takes every :ref:`canary run <canary-run>` option except the
 resource-pool options (see :doc:`/running/hpc/resources`).  ``canary run`` accepts the
 same batching options as ``--hpc-backend``, ``--hpc-batch-spec``, ``--hpc-submit-arg``
