@@ -5,40 +5,64 @@
 Commands and configuration
 ==========================
 
-``canary server`` has two commands, both for the operator.  Callers never run canary:
+``canary server`` has two commands, both for the operator of the server.  Callers never run canary:
 they use the files described in :doc:`/automation/server/requests`.
 
-``canary server start --accept-single-user [-w]``
-   ``--accept-single-user`` acknowledges that the server is a beta capability for
-   single-user use (:doc:`/automation/server/security`); without it the command prints a warning
-   and exits ``1`` before touching the workspace.  Serves the workspace found from the current directory, creating one here if there is
-   none, as ``canary run`` does.  ``-w`` removes the workspace located exactly here and
-   starts with a fresh one (never an enclosing workspace, and never one a live server
-   owns).  Runs in the foreground until stopped, logging one line as each request is
-   queued or starts, and one when it finishes: the status code, route, id, user, state,
-   duration, a work request's exit code and any error -- what the caller gets back.  A
-   work request's output is not shown; it goes to ``requests/<id>/stdout`` and
-   ``stderr`` (``tail -f`` them to watch a run).  Background it with the shell
-   (``canary server start --accept-single-user > server.log 2>&1 &``); to keep it running after the terminal
-   closes, use ``nohup``, ``tmux``, ``screen`` or a batch job.  A second server for the
-   same workspace is refused.  At start it installs ``.canary/share/carl``, the curl-like
-   client callers can run with only ``sh`` (see :doc:`/automation/server/agents`).
+:Commands: :ref:`canary server <canary-server>`
+:Configuration: ``server``
+:See also: :doc:`/automation/server/security`, :doc:`/automation/server/agents`
 
-   To have agents working there find the ``canary-server`` skill, run
-   ``canary install-skills`` in the directory holding ``.canary`` (see
-   :doc:`/automation/agents`).
+Starting a server
+-----------------
 
-``canary server stop``
-   Asks the server to stop, from any machine that sees the workspace, and waits for it.
-   The running work request and any reads in progress end ``failed``; queued work stays
-   queued for the next server.  SIGINT, SIGTERM and SIGHUP stop the server the same way.
+.. code-block:: console
 
-While a server runs -- or any ``canary run``, ``add``, ``tag`` or ``rebaseline`` --
-the workspace is *in use* (a shared ``flock`` on ``.canary/run/in-use``), and ``canary rm``
-and ``canary run -w`` refuse to remove it.  The lock goes away with its holder, however
-it exits, so a crashed server never leaves the workspace locked.  If the workspace
-disappears anyway, the server kills the running request and exits without recreating
-anything.
+   canary server start --accept-single-user
+
+The option acknowledges that the server is a beta capability for one user (see
+:doc:`/automation/server/security`).  Without it, the command prints a warning and exits with 1.
+
+The server serves the workspace found from the current directory, as ``canary run`` does, and
+makes one there if there is none.  A workspace has one server at a time: a second is refused.
+``-w`` first removes the workspace in the current directory, but not one in a directory above it
+or one that has a server.
+
+The command runs in the foreground until it is stopped.  Put it in the background with the shell:
+
+.. code-block:: console
+
+   canary server start --accept-single-user > server.log 2>&1 &
+
+To keep it running after the terminal closes, use ``nohup``, ``tmux``, ``screen`` or a batch job.
+
+It logs a line when a request is queued or starts, and one when it finishes, with the status code,
+route, ID, user, state, duration, exit code and any error.  The output of the work is not in the
+log.  It goes to ``requests/<id>/stdout`` and ``stderr``, which you can follow with ``tail -f``.
+
+At start the server installs ``.canary/share/carl``, a client like curl that needs only ``sh`` (see
+:doc:`/automation/server/agents`).  To have coding agents find the ``canary-server`` skill, run
+``canary install-skills`` in the directory that holds ``.canary`` (see
+:doc:`/automation/agents`).
+
+Stopping a server
+-----------------
+
+.. code-block:: console
+
+   canary server stop
+
+This works from any machine that sees the workspace, and waits for the server to stop.  The work
+that is running and any reads in progress end ``failed``.  Queued work stays queued for the next
+server.  The signals SIGINT, SIGTERM and SIGHUP stop a server the same way.
+
+Removing a workspace in use
+---------------------------
+
+``canary rm`` and ``canary run -w`` refuse to remove a workspace while a server runs in it, or a
+``canary run``, ``add``, ``tag`` or ``rebaseline``.  The lock is released when the process that
+holds it ends, however it ends, so a server that crashes does not leave the workspace locked.
+
+If the workspace is removed some other way, the server kills the running request and exits.
 
 Environment
 -----------
@@ -62,9 +86,11 @@ In any canary configuration file (see :doc:`/concepts/configuration/index`):
      allowed_roots:       # trees outside the workspace requests may name (default: none)
        src: /projects/app/src
 
-The server reads them when it starts.  A request may name filesystem paths (a run's
-``pathspec``, ``/canary/add``'s ``pathspec``, ...) only inside the workspace or under an
-``allowed_roots`` entry, symbolic links resolved; anything else is refused with ``403``.
-Results show a job's absolute paths (``file_root``, ``exec_dir``) relative to the
-workspace, as ``name:relative/path`` under an allowed root, and anywhere else only by their
-last component (``…/suite``), so no server path is published that a caller did not name.
+The server reads them when it starts.
+
+A path in a request, such as those of a ``pathspec``, must be inside the workspace or below one of
+the ``allowed_roots``, after symbolic links are resolved.  Any other is refused with ``403``.
+
+Results do not show a caller the server's own paths.  A path in the workspace is shown relative to
+it, one below an allowed root as ``name:relative/path``, and any other by its last component,
+``…/suite``.

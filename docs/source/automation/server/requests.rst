@@ -5,7 +5,11 @@
 Request protocol
 ================
 
-This page is the specification.  A caller needs only to create, rename and read files.
+This page is the specification of the files that callers and the server exchange.  A caller
+needs only to create, rename and read files.
+
+:See also: :doc:`/automation/server/endpoints`, :doc:`/automation/server/agents`
+
 Everything a caller uses is under the server directory, ``<anchor>/.canary/var/server/``
 (the *anchor* is the directory holding ``.canary``):
 
@@ -17,10 +21,11 @@ Everything a caller uses is under the server directory, ``<anchor>/.canary/var/s
 ============================== ======================================================
 
 Everything else there (``server.lock``, ``queue/``, ``accepting/``) is the server's own.
-No document a caller reads holds the server's pid or host name.  Job records show their
-paths relative to the workspace; fuller documents (a job's ``spec``, ``variables``,
-``env``) may hold the server's absolute paths, which mean nothing to a caller elsewhere.
-Paths a caller sends must be relative, for the same reason.
+
+The server and a caller can be on machines that mount the workspace at different places.  So a
+caller must send relative paths, and job records show paths relative to the workspace.  Fuller
+documents, such as a job's ``spec``, ``variables`` and ``env``, may hold the server's absolute
+paths, which mean nothing elsewhere.
 
 Submitting
 ----------
@@ -45,20 +50,22 @@ files and takes ``inbox/*.json`` oldest first, every fraction of a second.
 ``request``
    The route's body (default ``{}``).  Unknown fields are rejected.
 ``cwd``
-   The working directory, relative to the anchor, without ``..``, inside the anchor once
-   symbolic links are resolved, and existing (default ``"."``).  Paths in the body are
-   relative to it, and must lie inside the workspace or a ``server:allowed_roots`` entry.
+   The working directory, relative to the anchor (default ``"."``).  It must exist, may not have
+   ``..`` in it, and must be inside the anchor after symbolic links are resolved.  Paths in the
+   body are relative to it, and must be inside the workspace or below one of the
+   ``server:allowed_roots``.
 ``env``
    Variables (string to string) set on top of the server's environment for this request.
 
 Any other key is rejected, including ``id``, ``user`` and ``submitted``: the id is the file
 name, the user is the file's owner, and every time is the server's clock.
 
-A file whose name is not ``<id>.json`` with a valid id, or whose id is already taken, is
-moved to ``rejected/<name>``, with the reason in ``rejected/<name>.reason``; it gets no
-``requests/<id>/``.  So is a file the server fails to accept because of an error of its
-own, with a reason starting ``500``.  Every other request ends with exactly one
-``requests/<id>/result.json``.
+Some files never become requests.  A file whose name is not ``<id>.json`` with a valid id, or whose
+id is already taken, is moved to ``rejected/<name>``, with the reason in
+``rejected/<name>.reason``.  So is a file that the server cannot accept because of an error of its
+own, with a reason that starts with ``500``.
+
+Every other request ends with exactly one ``requests/<id>/result.json``.
 
 Following a request
 -------------------
@@ -75,10 +82,11 @@ Following a request
 Cancelling
 ----------
 
-Create ``requests/<id>/cancel``.  A queued request never starts; a running work request is
-interrupted: its processes are sent SIGINT, then SIGTERM, then SIGKILL, 10 s apart, until
-all of them have exited, while the server goes on serving other requests.  A running read
-is stopped.  Either way the result is ``cancelled``.
+Create ``requests/<id>/cancel``.  The result is then ``cancelled``.
+
+A request that is still queued never starts, and a running read is stopped.  The processes of
+running work are sent SIGINT, then SIGTERM, then SIGKILL, 10 s apart, until all have exited.
+The server serves other requests meanwhile.
 
 The result document
 -------------------
@@ -117,12 +125,14 @@ The server
     "beat": 17, "canary_version": "26.11.18", "build": "90996cbc0b5a", "running": 1,
     "queued": 2}
 
-``build`` is a hash of canary's source files: unlike ``canary_version``, which changes
-only with a commit, it changes with any edit, so a caller can tell which code runs.  It is
-rewritten every 2 s.  A caller on another machine judges liveness by ``beat``
-changing between two reads a few seconds apart, never by comparing ``heartbeat`` with its
-own clock.  Requests dropped while no server runs wait in ``inbox/`` and are taken, in
-order, when one starts.
+The server rewrites it every 2 s.  To tell whether the server is alive, read the file twice, a few
+seconds apart, and see whether ``beat`` changed.  Do not compare ``heartbeat`` with your own
+clock, which may differ from the server's.
+
+``build`` is a hash of canary's source files.  It changes with any edit, and ``canary_version`` only
+with a commit, so it tells which code is running.
+
+Requests left in ``inbox/`` while no server runs are taken, in order, when one starts.
 
 Lanes
 -----

@@ -4,55 +4,45 @@
 
 .. _usage-select:
 
-Adding and tagging tests
-========================
+Adding and tagging jobs
+=======================
 
-``canary add`` adds the tests that match its filters to the workspace, and a bare
-``canary run`` runs the workspace's tests that have not passed.  ``canary tag TAG`` names
-a subset of the workspace's tests, and ``canary run TAG`` runs that subset.
+``canary add`` adds jobs to the workspace without running them, and ``canary tag`` gives a name to
+some of them.  ``canary run`` then runs the whole workspace, or a tag, without scanning the test
+files again.
 
-:Commands: :ref:`canary add <canary-add>`, :ref:`canary tag <canary-tag>`,
-   :ref:`canary run <canary-run>`
+:Commands: :ref:`canary add <canary-add>`, :ref:`canary tag <canary-tag>`, :ref:`canary run <canary-run>`
 :See also: :doc:`/running/finding-tests`, :doc:`/concepts/workspaces`
 
 Add, then run
 -------------
-
-Give ``canary add`` the pathspecs and filters ``canary run`` takes.  It finds the
-tests under the paths and stores the ones the filters keep, with the tests they depend
-on, in the workspace.  It creates the workspace in the current directory if there is
-none.  Then run them:
 
 .. code-block:: console
 
    canary add -k fast ./tests
    canary run
 
-The filters are those of :doc:`/running/finding-tests`: ``-k``, ``-p``, ``--owner``,
-``--regex``, and ``-o``.  ``-f FILE`` reads the paths from a testpaths file
-(see :doc:`/running/testpaths`).  A ``file::case`` item adds only that case.
+``canary add`` takes the same paths and filters as ``canary run`` (see
+:doc:`/running/finding-tests`).  It adds the jobs that the filters keep, and the jobs they depend
+on.  If there is no workspace, it makes one in the current directory.
 
-A bare ``canary run`` runs every test in the workspace whose latest result is not a pass,
-so running it again after a fix reruns only what still fails.  ``--only`` chooses a
-different set (:doc:`/running/rerun`).
+``canary run`` without a path runs every job in the workspace whose latest result is not a pass.  Run
+it again after a fix, and only what still fails runs.  ``--only`` chooses a different set (see
+:doc:`/running/rerun`).
 
-Each ``canary add`` adds to the workspace; it does not replace what an earlier one
-added.  ``canary run PATH`` with filters adds the tests it runs in the same way.
-Start over in a new workspace (``canary init -w``, or another directory) for an
-unrelated set.
+Each ``canary add`` adds to what is there, and so does ``canary run PATH``.  For an unrelated set of
+jobs, use another directory, or start over with ``canary init -w``.
 
-A test whose file has been deleted is masked as stale (``stale: a.pyt no longer
-exists``) when an ``add`` scans its directory, or when a ``run`` would run it.  It
-keeps its results and shows in ``canary status``, but never runs; if the file comes
-back, adding it again unmasks it.  A test whose file exists is never stale, though an
-``add`` with other ``-o`` options may not generate it.
+When a test file is deleted
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Tag tests
----------
+A job whose test file is gone stays in the workspace with its results, and ``canary status`` still
+shows it, but it does not run.  Canary notices when ``canary add`` scans the file's directory, or
+when a run would include the job, and says ``stale: a.pyt no longer exists``.  If the file comes
+back, add it again.
 
-``canary tag TAG`` names the workspace's tests in a pathspec, those that match its
-filters, or both.  The pathspec is that of ``canary run``: paths, ``file::case``, ``-f
-FILE``, job IDs, or an expression of tags.
+Tag jobs
+--------
 
 .. code-block:: console
 
@@ -60,19 +50,27 @@ FILE``, job IDs, or an expression of tags.
    canary tag unit ./tests/unit
    canary tag coarse ./tests/mesh.pyt::mesh.h=0.1
    canary tag -k fast fast_unit ./tests/unit
-   canary tag -k fast -k nightly fast_nightly
    canary tag -p 'gpus>0' gpu_tests
-   canary run fast_nightly
+   canary run fast_unit
 
-``canary run TAG`` runs the tagged tests that have not passed, and with
-``--include-downstream`` those that depend on them.
+``canary tag TAG`` tags the jobs you name, those that pass its filters, or both.  Name jobs by path,
+``file::job``, job ID, a testpaths file (``-f``) or other tags.  To tag every job under the current
+directory, use ``canary tag TAG .``.  ``canary run TAG`` runs the jobs of the tag that have not passed.
 
-A tag name has letters, digits, ``_`` and ``.``.  In a pathspec, a tag wins over a file
-or directory of the same name: write ``./name`` for the path.
+Rules for what a tag holds:
 
-A bare ``canary tag`` lists the tags: the number of tests in each, when it was made, and
-the command that made it (or, for a tag made through the API or server, the filters it
-recorded):
+* The jobs must be in the workspace already.  A path with none is an error.
+* A path also brings the jobs that its jobs depend on.  A job ID or a tag does not.
+* A job that a filter leaves out takes with it the jobs that depend on it.
+
+A tag's name has letters, digits, ``_`` and ``.``.  If a file or directory has the same name, the tag
+wins, so write ``./name`` for the path.
+
+See the tags
+~~~~~~~~~~~~
+
+``canary tag`` alone lists the tags, with the number of jobs in each, when it was made, and the command
+that made it:
 
 .. code-block:: console
 
@@ -81,14 +79,7 @@ recorded):
    fast_nightly  12     2026-12-16 16:32  canary tag -k fast -k nightly fast_nightly
    gpu_tests     4      2026-12-16 16:33  canary tag -p 'gpus>0' gpu_tests            All pass on the A100s
 
-``canary info -t TAG`` shows a tag's tests.  ``canary tag`` adds no tests: a path
-names the tests added from it, so ``canary add`` them first.  A path with none is an error,
-as is a match of a glob with none or a ``git@`` path.  As in ``canary run``, a path brings
-the tests that its tests depend on, and a job ID or tag does not.  A filter that leaves out
-one of the tests named leaves out those that depend on it.
-
-``canary tag TAG .`` tags every test under the current directory; a bare ``canary tag TAG``
-is an error.
+``canary info -t TAG`` lists the jobs of a tag.
 
 Say what a tag is for
 ---------------------
@@ -101,23 +92,22 @@ Say what a tag is for
    canary run baseline
    canary tag -m 'Within 2% at every mesh' baseline
 
-A tag has one message: a new one replaces it.  ``canary tag`` shows its first line, and
-``canary info -t TAG`` all of it, with its author and date.
+A tag has one message, and a new one replaces it.  ``canary tag`` shows its first line.
+``canary info -t TAG`` shows all of it, with its author and date.
 
 Combine tags
 ------------
 
-``or``, ``and``, ``not`` and parentheses combine tags, as ``-k`` combines keywords:
-``A or B`` runs the tests tagged ``A`` or ``B``, ``A and B`` those tagged both, and ``A
-and not B`` those tagged ``A`` but not ``B``.  ``not A`` is every test in the workspace
-not tagged ``A``.  The words need no quotes; parentheses do.  Naming two tags without an
-operator is an error.
+Combine tags with ``or``, ``and``, ``not`` and parentheses, as ``-k`` combines keywords:
 
 .. code-block:: console
 
-   canary run nightly or aria               # the nightly tests and the aria tests
-   canary run nightly and not long          # the nightly tests that are not long
+   canary run nightly or aria               # the jobs with either tag
+   canary run nightly and not long          # the nightly jobs that are not long
    canary run '(nightly or aria) and not long'
+
+``not A`` alone is every job in the workspace without the tag ``A``.  Parentheses need quotes, and the
+words do not.  Two tags without an operator between them are an error.
 
 To keep a combination, tag it: ``canary tag nightly_short nightly and not long``.
 
@@ -126,9 +116,9 @@ To keep a combination, tag it: ``canary tag nightly_short nightly and not long``
 Name jobs by result
 -------------------
 
-Each outcome (``FAILED``, ``DIFFED``, ``TIMEOUT``, ``BLOCKED``, ...) is a tag of the jobs whose
-latest result it is.  ``STALE`` is the :ref:`stale <rerun-stale>` jobs.  They combine with
-your tags:
+Canary keeps a tag for each outcome (``FAILED``, ``DIFFED``, ``TIMEOUT``, ``BLOCKED`` and so on), with
+the jobs whose latest result it is.  ``STALE`` holds the :ref:`stale <rerun-stale>` jobs.  They
+combine with your own tags:
 
 .. code-block:: console
 
@@ -136,31 +126,29 @@ your tags:
    canary run FAILED or BLOCKED
    canary run nightly and STALE
 
-They run even jobs that passed.  You cannot give these names to a tag, but ``canary tag
-broken FAILED`` tags the jobs that fail now.
+These run their jobs even if they passed.  You cannot use the names for tags of your own, but you
+can keep the jobs of one: ``canary tag broken FAILED`` tags those that fail now.
 
 Re-tag, rename or delete a tag
 ------------------------------
 
-A tag is a fixed set of tests, as a git tag names a fixed commit: adding again adds
-tests to the workspace, not to its tags.  ``--force`` re-tags: ``canary tag --force -k
-fast fast`` makes ``fast`` the tests with keyword ``fast`` now.
-
-Deleting a tag leaves its tests in the workspace.
+A tag is a fixed set of jobs, as a git tag is a fixed commit.  Jobs you add later are not in it, even
+if they would pass its filters.  Make the tag again with ``--force`` to include them:
 
 .. code-block:: console
 
-   canary tag --move old-tag new-tag
-   canary tag --delete obsolete-tag
+   canary tag --force -k fast fast
+   canary tag --move old_tag new_tag
+   canary tag --delete obsolete_tag
 
-``canary select``
------------------
+Deleting a tag leaves its jobs in the workspace.
 
-``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary add PATH
-...`` then ``canary tag TAG PATH ...``.  It still works, with a warning.
+Deprecated commands
+-------------------
 
-``canary collect``
-------------------
+These still work, with a warning, and will be removed in January 2028.
 
-``canary collect`` is the deprecated name of ``canary add``.  It takes the same arguments
-and still works, with a warning.
+``canary select TAG PATH``
+   Use ``canary add PATH``, then ``canary tag TAG PATH``.
+``canary collect PATH``
+   Use ``canary add PATH``.

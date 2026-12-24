@@ -5,7 +5,7 @@
 Callers and agents
 ==================
 
-A caller drops a request, waits for its result, and reads it.  The quickest way is the
+A caller writes a request, waits for its result, and reads it.  The quickest way is the
 workspace's ``carl``, which works like curl:
 
 .. code-block:: sh
@@ -20,10 +20,18 @@ workspace's ``carl``, which works like curl:
    $CARL POST $WS/requests/nightly-1/cancel
    $CARL POST $WS/canary/run --cwd tests --env OMP_NUM_THREADS=4 -d '{"pathspec": ["."]}'
 
-The route is the URL's path after the workspace; ``-d`` is the body (``@file``, ``@-``);
-``-f`` exits 22 on an error result; ``-m`` stops waiting (exit 28; the request goes on);
-Ctrl-C cancels; no server running is exit 7.  ``carl --help`` lists the rest.  ``PUT`` is
-the same as ``POST``; a ``POST`` to the workspace itself takes a whole envelope.
+The route is the URL's path after the workspace.  ``PUT`` is the same as ``POST``, and a ``POST`` to
+the workspace itself takes a whole envelope.  ``carl --help`` lists every option.  These are the
+common ones:
+
+``-d BODY``
+   The body: JSON, ``@file``, or ``@-`` for standard input.
+``-m SECONDS``
+   Stop waiting after this time and exit with 28.  The request goes on.
+``-f``
+   Exit with 22 if the result is an error.
+
+``carl`` exits with 7 if no server is running.  Ctrl-C cancels the request.
 
 Without ``carl`` it is still only files.  This is all of it, in POSIX shell:
 
@@ -53,11 +61,10 @@ Practical notes:
 
 * Make ids unique: a reused id is rejected (``409``).  A timestamp plus ``$$`` or
   ``uuidgen`` will do.
-* Check the server is alive before relying on it: ``server.json`` exists and its
-  ``beat`` changes within a few seconds.  Requests dropped while no server runs wait in
-  ``inbox/``.
-* Look before you leap: ``/canary/help`` lists every route, what it does and its fields;
-  ``/canary/schema`` has each body's JSON schema.
+* Check that the server is alive before you rely on it: ``server.json`` exists and its ``beat``
+  changes within a few seconds.
+* ``/canary/help`` lists every route, what it does and its fields.  ``/canary/schema`` has each
+  body's JSON schema.
 * The skills say ``canary learn capabilities TOPIC`` and ``canary learn skills SKILL``; without
   canary, ``/canary/learn/capabilities`` and ``/canary/learn/skills`` (``{"topic":
   ...}``) return the same data.  The ``canary-server`` skill maps the other commands to
@@ -66,8 +73,6 @@ Practical notes:
   ``done``.  :ref:`run-exit-codes` lists the codes, and so does ``/canary/help``, as
   ``exit_codes``.  A common one is ``7``, nothing ran: tests that passed do not run again
   without ``only: "all"``.
-* ``cwd`` and paths in the body are relative to the anchor: they mean the same on every
-  machine, wherever each mounts the share.  Never send an absolute path: the server
-  resolves it on its own machine, where the workspace may be mounted elsewhere (a missing
-  one is ``400 ... no such file or directory``).
+* Send relative paths.  They mean the same wherever each machine mounts the workspace.  The server
+  looks for an absolute path on its own machine, where it may not exist.
 * Reads (status, queries) answer while work runs; work requests wait their turn.

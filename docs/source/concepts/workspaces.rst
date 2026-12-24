@@ -117,9 +117,10 @@ Key files and directories:
 
 ``VERSION``
   The layout's version.  From the first release of 2027 on, a newer canary brings the
-  workspace of an earlier 2027 release up to date when it opens it, which no other canary may
-  be using then.  An older canary refuses a workspace of a newer major version.  For a
-  workspace canary refuses, use the canary that made it, or start a new one with
+  workspace of an earlier 2027 release up to date when it opens it.  No other canary may be
+  using the workspace then.  An older canary refuses a workspace of a newer major version.
+
+  If canary refuses a workspace, use the canary that made it, or start a new one with
   ``canary run -w``.  ``canary rm`` removes a workspace of any version.
 
 ``var/lib/journal/``
@@ -128,15 +129,14 @@ Key files and directories:
   from it.
 
 ``var/lib/workspace.sqlite3``
-  The SQLite database, an index of the journal: job specifications (``specs`` view),
-  execution results (the ``results`` view), tags (``tags``, and their members in
-  ``selections``), dependency relationships (``spec_deps`` table), and the fields of each
-  stored spec that are read without loading it, such as its file, directory and options
-  (``specs_meta`` view).  Use ``canary`` commands to query or modify this data — do not
-  edit the file directly.  A newer canary that changes its tables rebuilds it from the
-  journal when it first opens it.  ``canary reindex`` rebuilds the whole database from the
-  journal, even after the file is deleted, and ``canary verify`` checks the journal, the
-  index and each session's seal.
+  The SQLite database, an index of the journal that makes queries fast.  It holds job
+  specifications (the ``specs`` and ``specs_meta`` views), results (``results``), tags (``tags``
+  and ``selections``) and dependencies (``spec_deps``).  Read it with ``canary status`` and
+  ``canary query``.  Do not edit it.
+
+  It can always be made again from the journal.  ``canary reindex`` does so, even after the file
+  is deleted, and a newer canary does it by itself when its tables have changed.  ``canary
+  verify`` checks the journal, the index and each session's seal.
 
 ``var/cache/``
   Per-job timing history files used for adaptive scheduling and runtime estimation
@@ -153,14 +153,13 @@ Key files and directories:
 Giving jobs new IDs
 ~~~~~~~~~~~~~~~~~~~
 
-A job's ID hashes its file's path from an anchor (see :ref:`spec-id-anchor`).  A canary
-before 26.12.20 anchored a file in no checkout at ``/``, so a workspace used from two hosts
-that mount it at different places got two IDs for each file, and a run on the second host
-ran again what the first had run.  ``canary reindex --ids`` gives every job of the
-workspace the ID this canary computes.  Each file's recorded path is placed under the
-workspace as the session that recorded it saw it (its ``root``), so jobs added on both
-hosts become one job: they *merge*, and their runs become that job's runs, with their
-records and annotations.
+You need this for a workspace that a canary before 26.12.20 made, outside a version-control
+checkout, and that is used from hosts that mount it at different places.  Those versions hashed
+the absolute path of such a file into its job's ID (see :ref:`spec-id-anchor`).  Each host then gave
+the job an ID of its own, and ran again what the other had run.
+
+``canary reindex --ids`` gives every job the ID this canary computes.  The jobs that the hosts added
+for one file *merge* into one, which keeps the runs, records and annotations of both.
 
 First look at what it would do:
 
@@ -178,14 +177,13 @@ First look at what it would do:
      latest after: FAILED (session 2026-12-20T06-41-59.394642, was fa23d98)
      to set that run aside first: canary rm -s 2026-12-20T06-41-59.394642
 
-A merged job's latest result is its latest run's, whichever host ran it.  When that run
-should not count (here, a build that ran again by mistake), remove its session first with
-``canary rm -s SESSION`` (see :ref:`session-remove`) and look again.  Then run
-``canary reindex --ids``.  It keeps the old journal beside the new one
-(``var/lib/journal.before-ids-<time>``), rewrites the journal with the new IDs, and
-rebuilds the index, the seals, the lock files, the timing cache and the view.  The old
-IDs stay names of the jobs: ``canary info -j f29c61f`` shows ``build (f6015eb)``.
+A merged job's latest result is that of its latest run, whichever host ran it.  If that run should not
+count, as here, where the build ran again by mistake, remove its session with ``canary rm -s
+SESSION`` (see :ref:`session-remove`) and look again.
 
-It refuses while a canary is running in the workspace, and when two of the jobs it would
-merge both ran in one session.  The ``env.json`` of each run is left as it was: it is the
-environment the job ran in, old ID included.
+Then run ``canary reindex --ids``.  It keeps the old journal, as
+``var/lib/journal.before-ids-<time>``.  The old IDs still name the jobs: ``canary info -j f29c61f``
+shows ``build (f6015eb)``.  The ``env.json`` of each run is not changed, so it has the old ID.
+
+The command refuses if a canary is running in the workspace, or if two of the jobs it would merge
+ran in one session.
