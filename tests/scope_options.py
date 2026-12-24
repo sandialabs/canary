@@ -133,7 +133,7 @@ def test_location_selectors(workspace):
 
 def test_location_selectors_are_exclusive(workspace):
     run = canary(workspace, "location", "-j", "good", "--log", "--input")
-    assert run.returncode == 2 and "not allowed with argument" in run.stderr
+    assert run.returncode == 5 and "not allowed with argument" in run.stderr
 
 
 def test_location_session_prints_its_directory(workspace):
@@ -143,7 +143,7 @@ def test_location_session_prints_its_directory(workspace):
     (item,) = json.loads(canary(workspace, "location", "-s", sessions[0], "--json").stdout)
     assert item["session"] == sessions[0] and item["path"].endswith(sessions[0])
     run = canary(workspace, "location", "-s", "latest", "--log")
-    assert run.returncode == 2 and "not applicable" in run.stderr
+    assert run.returncode == 5 and "not applicable" in run.stderr
 
 
 def test_location_old_dash_s_names_what_to_use_instead(workspace):
@@ -157,13 +157,13 @@ def test_location_old_dash_s_names_what_to_use_instead(workspace):
 )
 def test_location_removed_short_selectors(workspace, flag, replacement):
     run = canary(workspace, "location", flag, "-j", "good")
-    assert run.returncode == 2
+    assert run.returncode == 5
     assert f"{flag} was removed: use canary location -j ID {replacement}" in run.stderr
 
 
 def test_location_needs_a_scope_and_keeps_the_positional(workspace):
     run = canary(workspace, "location")
-    assert run.returncode == 2 and "-j JOB or a session with -s SESSION" in run.stderr
+    assert run.returncode == 5 and "-j JOB or a session with -s SESSION" in run.stderr
     run = canary(workspace, "location", "good")
     assert run.returncode == 0 and "use canary location -j good" in run.stderr
     assert run.stdout == canary(workspace, "location", "-j", "good").stdout
@@ -234,7 +234,7 @@ def test_query_a_session(workspace):
 
 def test_query_needs_a_scope(workspace):
     run = query(workspace)
-    assert run.returncode == 2 and "-j JOB" in run.stderr and "-s SESSION" in run.stderr
+    assert run.returncode == 5 and "-j JOB" in run.stderr and "-s SESSION" in run.stderr
 
 
 @pytest.mark.parametrize(
@@ -248,7 +248,7 @@ def test_query_needs_a_scope(workspace):
 )
 def test_query_misused_options_are_usage_errors(workspace, argv, message):
     run = query(workspace, *argv)
-    assert run.returncode == 2 and message in run.stderr, run.stderr
+    assert run.returncode == 5 and message in run.stderr, run.stderr
 
 
 def test_info_lists_every_run_of_a_job(workspace):
@@ -267,10 +267,10 @@ def test_info_lists_every_run_of_a_job(workspace):
 def test_query_has_no_job_subcommand_any_more(workspace):
     for old in (["job", "good"], ["session", "latest"], ["jobs"], ["failures"], ["db", "schema"]):
         run = query(workspace, *old)
-        assert run.returncode == 2, old
+        assert run.returncode == 5, old
         assert run.stdout == ""
     run = query(workspace, "-c", "overview")
-    assert run.returncode == 2
+    assert run.returncode == 5
 
 
 def test_status_group_json_has_the_failed_job(workspace):
@@ -316,7 +316,7 @@ def test_a_job_that_did_not_run_in_the_session_is_an_error(workspace):
 
 def test_info_with_a_tag_and_a_scope_is_a_usage_error(workspace):
     run = canary(workspace, "info", "-t", "x", "-s", "latest")
-    assert run.returncode == 2 and "-t TAG" in run.stderr
+    assert run.returncode == 5 and "-t TAG" in run.stderr
 
 
 # -j names one job; a pattern names many
@@ -384,7 +384,7 @@ def test_info_lists_the_sessions(workspace):
 
 
 def test_there_is_no_canary_tree(workspace):
-    assert canary(workspace, "tree", ".").returncode == 2
+    assert canary(workspace, "tree", ".").returncode == 5
 
 
 def test_a_name_with_brackets_is_a_name_not_a_pattern(tmp_path):

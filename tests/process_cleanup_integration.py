@@ -118,7 +118,7 @@ def _job_status(root: Path) -> dict:
 
 def test_sigint_reaps_test_processes(tmp_path):
     rc, root = _run_scenario(tmp_path, "SIGINT")
-    assert rc == signal.SIGINT.value
+    assert rc == 128 + signal.SIGINT
     assert _job_status(root)["status"]["category"] == "ABORTED"
 
 

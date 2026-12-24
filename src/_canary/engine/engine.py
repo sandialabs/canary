@@ -472,7 +472,8 @@ class Engine:
                 if j.id in started or (j.workspace.parent or {}).get("job") in started
             ]
             s.jobs = ran
-            s.returncode = compute_returncode(ran) or (1 if s.error else 0)
+            if s.returncode != 1:  # not a crash
+                s.returncode = compute_returncode(ran) or (1 if s.error else 0)
         if s.parent is None:
             try:
                 config.pluginmanager.hook.canary_session_finish(session=s)
@@ -539,6 +540,7 @@ class Engine:
             raise StopExecution("no jobs to run", exit_code=exit_code)
 
         starting_dir = os.getcwd()
+        crashed = False
         try:
             session.started_on = datetime.datetime.now()
             session.save()
@@ -550,11 +552,13 @@ class Engine:
         except Exception as exc:
             logger.exception("session run failed")
             session.error = f"{type(exc).__name__}: {exc}"
+            crashed = not isinstance(exc, TimeoutError)  # the session's timeout
         finally:
             session.finished_on = datetime.datetime.now()
             os.chdir(starting_dir)
-            # A crash leaves its jobs unfinished (their bits say so); it is never a pass.
-            session.returncode = runner.returncode or (1 if session.error else 0)
+            # After a crash the jobs' outcomes are incomplete: leave their bits out.
+            jobs_code = runner.returncode or (1 if session.error else 0)
+            session.returncode = 1 if crashed else jobs_code
             session.save()
 
     def _context(self, view_manager: ViewManager) -> ExecutionContext:

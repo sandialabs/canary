@@ -154,7 +154,7 @@ def test_r_is_a_deprecated_spelling_of_outcome(many, chars, outcomes, names):
 def test_r_works_with_json_and_rejects_unknown_chars(many):
     status = canary(many[0], "status", "-r", "f", "--json")
     assert [job["name"] for job in json.loads(status.stdout)] == ["t.k=1"]
-    assert canary(many[0], "status", "-rz").returncode == 2
+    assert canary(many[0], "status", "-rz").returncode == 5
 
 
 def test_r_is_not_in_the_help(many):

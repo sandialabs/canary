@@ -84,7 +84,7 @@ def test_a_malformed_keyword_expression_is_an_error():
 def test_malformed_filters_are_usage_errors(tmp_path):
     for args in (["-p", "cpus>"], ["-k", "and and"]):
         run = run_canary(tmp_path, "find", *args, ".")
-        assert run.returncode == 2 and "invalid" in run.stderr, run.stderr
+        assert run.returncode == 5 and "invalid" in run.stderr, run.stderr
 
 
 @pytest.mark.parametrize("var", ["CANARY_PLATFORMS", "CANARY_PLATFORM"])
@@ -107,7 +107,7 @@ def test_a_prefix_matches_whole_components():
 
 def test_a_missing_f_file_is_an_error(tmp_path):
     run = run_canary(tmp_path, "-f", "nope.yaml", "config", "show")
-    assert run.returncode == 2 and "nope.yaml does not exist" in run.stderr
+    assert run.returncode == 5 and "nope.yaml does not exist" in run.stderr
 
 
 def test_config_set_global_creates_its_directory(tmp_path):

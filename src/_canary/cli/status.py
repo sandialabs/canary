@@ -19,6 +19,7 @@ from ..util import glyphs
 from ..util import logging
 from ..util.filesystem import other_host
 from ..util.json_helper import finite
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -169,7 +170,7 @@ class Status(CanarySubcommand):
             scope = scope_from_namespace(args, command="status")
         except ValueError as e:
             logger.error(str(e))
-            return 2
+            return USAGE_ERROR
         workspace = Workspace.load()
         db = workspace.db
         if getattr(args, "output_json", False):

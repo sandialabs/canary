@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 logger = logging.get_logger(__name__)
@@ -59,10 +60,10 @@ class Reindex(CanarySubcommand):
 
         if args.dry_run and not args.ids:
             logger.error("canary reindex: --dry-run goes with --ids")
-            return 2
+            return USAGE_ERROR
         if args.ids and args.close:
             logger.error("canary reindex: --ids and --close are separate runs")
-            return 2
+            return USAGE_ERROR
         workspace = Workspace.load()
         if args.ids:
             return migrate_ids(workspace, dry_run=args.dry_run)

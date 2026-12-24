@@ -66,12 +66,12 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
     """Run ``canary_runtest_finish`` on the stored jobs *options* selects.
 
     What the hook changes (its measurements, say) is saved to each job's lock file and
-    journaled.  Returns the number of jobs whose hook raised.
+    journaled.  Returns 1 if the hook raised for any job.
     """
     workspace = workspace or Workspace.load()
     with workspace.operation("runhook") as op:
-        op["returncode"] = failures = _run_finish_hook(workspace, options, op)
-    return failures
+        op["returncode"] = returncode = 1 if _run_finish_hook(workspace, options, op) else 0
+    return returncode
 
 
 def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str, Any]) -> int:

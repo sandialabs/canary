@@ -165,4 +165,4 @@ def test_info_names_the_failures_upstream_that_blocked_a_job(triage):
 @pytest.mark.parametrize("flag", ["--blockers", "--recursive", "--signatures", "--cache"])
 def test_query_has_only_records(triage, flag):
     run = canary(triage.root, "query", "-j", "after_skip", flag, check=False)
-    assert run.returncode == 2 and flag in run.stderr
+    assert run.returncode == 5 and flag in run.stderr

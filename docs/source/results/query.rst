@@ -31,7 +31,7 @@ the job's record: its ``testcase.lock``, with measurements by name and, under ``
 ``--list`` shows which keys exist at ``PATH`` instead of printing it, ``--terse`` prints
 compact single-line JSON, and ``--clean`` strips the ``__type__`` wrappers.  A missing job
 is an error on stderr with exit status 1; running ``canary query`` with neither ``-j`` nor
-``-s`` exits with status 2.
+``-s`` exits with status 5.
 
 ``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line.  With more than
 one job the output is an object keyed by each job as you named it:

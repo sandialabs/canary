@@ -77,7 +77,7 @@ def test_a_run_of_paths_keeps_only_what_it_selects_and_makes_no_tag(suite):
 
 
 def test_run_tag_names_its_replacement(suite):
-    assert "canary tag NAME PATH" in canary_cmd("run", "--tag", "f", "t", returns=2).stderr
+    assert "canary tag NAME PATH" in canary_cmd("run", "--tag", "f", "t", returns=5).stderr
 
 
 def tagged(root, tag):

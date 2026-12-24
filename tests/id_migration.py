@@ -109,7 +109,7 @@ def test_a_dry_run_lists_the_merges_and_changes_nothing(two_mounts):
 
 def test_dry_run_needs_ids(two_mounts):
     run = canary(two_mounts["root"], "reindex", "--dry-run")
-    assert run.returncode == 2 and "--ids" in run.stderr, run.stderr
+    assert run.returncode == 5 and "--ids" in run.stderr, run.stderr
 
 
 def test_a_removed_session_is_shown_and_not_the_latest(two_mounts):
@@ -344,7 +344,7 @@ def test_a_job_may_not_add_a_dependency_record(tmp_path: Path):
 
 def test_ids_and_close_are_separate_runs(two_mounts):
     run = canary(two_mounts["root"], "reindex", "--ids", "--close", two_mounts["session"])
-    assert run.returncode == 2 and "--ids and --close" in run.stderr, run.stderr
+    assert run.returncode == 5 and "--ids and --close" in run.stderr, run.stderr
 
 
 def test_a_meta_job_follows_its_jobs_to_their_new_ids(two_mounts):

@@ -24,6 +24,7 @@ from .stop import StopExecution
 from .util import logging
 from .util.banner import banner
 from .util.collections import contains_any
+from .util.returncode import USAGE_ERROR
 from .util.rich import colorize
 
 if TYPE_CHECKING:
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         command = parser.get_command(args.command)
         if command is None:
             parser.print_help()
-            return -1
+            return USAGE_ERROR
         if args.canary_profile or args.sorted_profile:
             return invoke_profiled_command(command, args)
         return invoke_command(command, args)
@@ -273,14 +274,14 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
         if reraise and config.safe_get("debug"):
             raise
         logger.error(str(e))
-        return 2
+        return USAGE_ERROR
     except TimeoutError as e:
         if reraise:
             raise
         if config.safe_get("debug"):
             print_current_config()
         logger.error(e.args[0])
-        return 4
+        return 9
     except SessionTerminated as e:
         if reraise:
             raise
@@ -291,7 +292,7 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
             raise
         sys.stderr.write("\n")
         logger.error("Keyboard interrupt.")
-        return signal.SIGINT.value
+        return 128 + signal.SIGINT
     except SystemExit as e:
         if e.code in (0, None):
             return 0

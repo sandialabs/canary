@@ -41,7 +41,7 @@ def test_bad_global_config_file_is_reported_cleanly(tmp_path, content, expect):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(content)
     cp = _canary("--version", env={"CANARY_GLOBAL_CONFIG": str(cfg)}, cwd=tmp_path)
-    assert cp.returncode == 2
+    assert cp.returncode == 5
     out = cp.stdout + cp.stderr
     assert expect in out
     assert str(cfg) in out
@@ -60,7 +60,7 @@ def test_empty_config_files_are_accepted(tmp_path, content):
 
 def test_bad_environment_variable_is_reported_cleanly(tmp_path):
     cp = _canary("--version", env={"CANARY_LOG_LEVEL": "verbose"}, cwd=tmp_path)
-    assert cp.returncode == 2
+    assert cp.returncode == 5
     out = cp.stdout + cp.stderr
     assert "CANARY_LOG_LEVEL" in out and "is not a log level" in out
     assert "Traceback" not in out
@@ -70,7 +70,7 @@ def test_bad_dash_f_config_file_is_reported_cleanly(tmp_path):
     cfg = tmp_path / "bad.yaml"
     cfg.write_text("canary:\n  plugins: foo\n")
     cp = _canary("-f", str(cfg), "status", cwd=tmp_path)
-    assert cp.returncode == 2
+    assert cp.returncode == 5
     assert "plugins: 'foo' is not of type 'array'" in cp.stdout + cp.stderr
     assert "Traceback" not in cp.stdout + cp.stderr
 
