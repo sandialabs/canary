@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The command reference lists the options plugins add.**  The `canary run` page left out
+  about 30 of them, among them `--hpc-*`, `--repeat-*`, `--junit` and `--durations`; `config`,
+  `find`, `flux` and `hpc` missed theirs too.
 - **Deprecated commands, options and settings say they go in January 2028.**  The warnings
   said "will be removed in 2027", and `canary status -r` said "after 2027"; they keep
   working through 2027.
