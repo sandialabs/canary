@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The dictionary form of `when` takes the singular names `option`, `platform`,
+  `parameter` and `name`, as the string form does.**  `when={"platform": "linux"}` stopped
+  collection with `TypeError: When.__init__() got an unexpected keyword argument 'platform'`.
 - **The command reference lists the options plugins add.**  The `canary run` page left out
   about 30 of them, among them `--hpc-*`, `--repeat-*`, `--junit` and `--durations`; `config`,
   `find`, `flux` and `hpc` missed theirs too.

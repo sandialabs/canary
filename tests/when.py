@@ -118,6 +118,17 @@ def test_factory_dict_equivalent_to_kwargs():
     assert w.platform_expr is None
 
 
+def test_a_dict_takes_the_singular_names_a_string_does():
+    singular = {"option": "dbg", "parameter": "np>1", "platform": "linux", "name": "foo"}
+    w = When.factory(singular)
+    assert (w.option_expr, w.parameter_expr, w.platform_expr, w.testname_expr) == (
+        "dbg",
+        "np>1",
+        "linux",
+        "foo",
+    )
+
+
 def test_factory_string_uses_cache_identity():
     w1 = When.factory("options=dbg")
     w2 = When.factory("options=dbg")
