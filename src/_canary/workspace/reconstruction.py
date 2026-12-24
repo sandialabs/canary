@@ -159,31 +159,50 @@ class JobReconstructor:
         return only_match(root, specs, lambda spec: spec, f"no matching spec found in {self.root}")
 
     def find_specids(self, ids: list[str]) -> list[str | None]:
-        """Resolve partial IDs or names to full spec IDs.
+        """Resolve names or partial IDs to full spec IDs.
+
+        A name comes first: ``c`` is the job named ``c``, not one whose ID begins with
+        ``c``.  An item that starts with the ID sigil (``/c``) is only an ID prefix.
 
         Args:
             ids: List of strings to resolve.
 
         Returns:
             List of resolved spec IDs, or None if not found.
+
+        Raises:
+            ValueError: If an item names more than one spec, or is an ambiguous ID prefix;
+                the message lists every such item.
         """
         specs = self.db.load_specs()
         found: list[str | None] = []
+        errors: list[str] = []
         for id in ids:
-            if id.startswith(jobspec.select_sygil):
+            candidates: list["JobSpec"] = []
+            id_only = id.startswith(jobspec.select_sygil)
+            if id_only:
                 id = id[1:]
-            for spec in specs:
-                if spec.id.startswith(id):
-                    found.append(spec.id)
-                    break
-                elif id in (spec.name, spec.display_name(), spec.display_name(resolve=True)):
-                    found.append(spec.id)
-                    break
-                elif fnmatch.fnmatch(id, spec.name):
-                    found.append(spec.id)
-                    break
             else:
+                candidates = [s for s in specs if s.fullname == id] or [
+                    s for s in specs if s.name == id
+                ]
+                candidates = [s for s in candidates if not s.mask.is_stale] or candidates
+            if not candidates and id:
+                candidates = [s for s in specs if s.id.startswith(id)]
+                if len(candidates) > 1:
+                    errors.append(f"{id}: ambiguous ID prefix; give more of it")
+                    found.append(None)
+                    continue
+            if not candidates and not id_only:
+                candidates = [s for s in specs if fnmatch.fnmatch(id, s.name)][:1]
+            if len(candidates) > 1:
+                named = sorted(candidates, key=lambda s: (s.fullname, s.id))
+                errors.append(jobspec.ambiguous(id, [(s.id, s.fullname, s.file) for s in named]))
                 found.append(None)
+                continue
+            found.append(candidates[0].id if candidates else None)
+        if errors:
+            raise ValueError("\n".join(errors))
         return found
 
 

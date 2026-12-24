@@ -178,7 +178,10 @@ relative to the workspace, as ``name:path`` under an allowed root, or as ``…/n
    earlier lines were left out), keyed by job as named when more than one is named.
    ``error`` gives the job's stderr (a job that keeps none apart, whose stderr is in its
    output: ``404``).  ``session`` with ``job`` is the output of the job's run in that
-   session.  A job without output yet: ``404``; ``error`` without ``job``: ``400``.
+   session.  A job without output yet: ``404``; ``error`` without ``job``: ``400``.  A
+   meta job has no output: ``{"id", "name", "runs"}`` lists every run of the jobs below it,
+   oldest first (``tail``: only the last runs), as ``canary log -j META --json`` does;
+   ``session`` or ``error`` with a meta job is ``400``.
 
 ``/canary/location``
    As ``canary location``: where the files of ``job`` are, each relative to the workspace

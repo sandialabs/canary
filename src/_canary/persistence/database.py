@@ -600,10 +600,11 @@ class WorkspaceDatabase:
         return None if row is None else row[0]
 
     def spec_id_for_name(self, name: str) -> str | None:
-        """The id of the one job run under the name or full name *name*, if any.
+        """The id of the one job run under the name or full name *name*, or collected
+        without parameters under the name *name*, if any.
 
         Raises:
-            ValueError: If jobs of more than one id ran under *name*.
+            ValueError: If *name* names more than one job.
         """
         self.catch_up()
         rows = self.connection.execute(
@@ -611,12 +612,40 @@ class WorkspaceDatabase:
             "FROM job_results WHERE spec_name = ? OR spec_fullname = ? GROUP BY spec_id",
             (name, name),
         ).fetchall()
+        if "." not in name and "/" not in name:
+            # A job that has not run is looked up by its family, which is its name when it
+            # has no parameters.  Such a name may look like an ID prefix (``c``), so it
+            # must be found here, before the name is tried as one.
+            found = {row[0]: row for row in rows}
+            for id, root, path in self.connection.execute(
+                "SELECT s.spec_id, m.file_root, m.file_path FROM specs s "
+                "JOIN specs_meta m ON m.spec_id = s.spec_id "
+                "WHERE json_extract(s.data, '$.family') = ? "
+                "AND json_extract(s.data, '$.parameters') = '{}'",
+                (name,),
+            ):
+                found.setdefault(id, (id, (Path(path).parent / name).as_posix(), root, path))
+            rows = list(found.values())
         if exact := [row for row in rows if row[1] == name]:
             rows = exact  # a full name is a job's own
+        if len(rows) > 1:
+            # A moved file leaves its old job behind, masked: the name is the live job's.
+            gone = self._stale_ids([row[0] for row in rows])
+            rows = [row for row in rows if row[0] not in gone] or rows
         if len(rows) > 1:
             jobs = [(id, fullname, Path(root) / path) for id, fullname, root, path in rows]
             raise ValueError(jobspec.ambiguous(name, sorted(jobs, key=lambda j: (j[1], j[0]))))
         return rows[0][0] if rows else None
+
+    def _stale_ids(self, ids: list[str]) -> set[str]:
+        """The *ids* whose spec is masked because its file no longer exists."""
+        marks = ",".join("?" * len(ids))
+        rows = self.connection.execute(
+            f"SELECT spec_id FROM specs WHERE spec_id IN ({marks}) "  # nosec B608
+            "AND json_extract(data, '$.mask.reason') LIKE ?",
+            (*ids, f"{jobspec.STALE_REASON}:%"),
+        )
+        return {row[0] for row in rows}
 
     def match_job_ids(self, pattern: str) -> list[str]:
         """The ids of the jobs with a result whose id, name or full name matches the glob

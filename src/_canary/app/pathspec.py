@@ -324,7 +324,11 @@ def _classify_specs(items: list[str], workspace: Workspace | None, builder: Requ
     if not possible_specs:
         return
     builder.require_kind("specids", "specids")
-    found_ids = workspace.find_specids(possible_specs)
+    try:
+        found_ids = workspace.find_specids(possible_specs)
+    except ValueError as e:
+        builder.errors.append(str(e))
+        return
     for item, found in zip(possible_specs, found_ids):
         if found is None:
             builder.errors.append(f"{item}: not a valid test identifier")

@@ -374,6 +374,67 @@ def test_a_name_comes_before_an_id_prefix(tmp_path):
         assert (value["name"] if command == "info" else value) == name
 
 
+def test_a_name_comes_before_an_id_prefix_before_the_job_has_run(tmp_path):
+    """A job that was added but has not run is still found by its name, not by an ID
+    prefix that another job's ID starts with; ``canary run NAME`` likewise."""
+    (tmp_path / "other.pyt").write_text(PASS)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    (other,) = [row["id"] for row in rows]
+    name = other[:2]
+    (tmp_path / f"{name}.pyt").write_text(PASS)
+    assert canary(tmp_path, "add", f"{name}.pyt").returncode == 0
+    run = canary(tmp_path, "info", "-j", name, "--json")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout)["name"] == name
+    for _ in range(2):  # before and after the named job runs
+        run = canary(tmp_path, "run", "--dry-run", name)
+        assert run.returncode == 0, run.stderr
+        assert [line.split()[1] for line in run.stdout.splitlines()] == [name], run.stdout
+        assert canary(tmp_path, "run", name).returncode == 0
+    run = canary(tmp_path, "annotate", "-j", name, "-r", "note", "text=mine")
+    assert run.returncode == 0, run.stderr
+    assert "mine" not in canary(tmp_path, "query", "-j", other, "records").stdout
+    assert "mine" in canary(tmp_path, "query", "-j", name, "records").stdout
+
+
+def test_a_name_of_a_job_that_ran_and_one_that_did_not_names_neither(tmp_path):
+    for d in ("one", "two"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "same.pyt").write_text(PASS)
+    assert canary(tmp_path, "init", ".").returncode == 0
+    assert canary(tmp_path, "add", ".").returncode == 0
+    assert canary(tmp_path, "run", "one/same.pyt").returncode == 0
+    run = canary(tmp_path, "info", "-j", "same")
+    assert run.returncode == 1 and "ambiguous, names 2 jobs" in run.stderr, run.stderr
+
+
+def test_a_name_left_behind_by_a_moved_file_names_the_moved_job(tmp_path):
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "a/foo.pyt").write_text(PASS)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    (tmp_path / "a/foo.pyt").rename(tmp_path / "b/foo.pyt")
+    assert canary(tmp_path, "add", ".").returncode == 0
+    run = canary(tmp_path, "info", "-j", "foo", "--json")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout)["file"].endswith("b/foo.pyt")
+    run = canary(tmp_path, "run", "--dry-run", "foo")
+    assert run.returncode == 0, run.stderr
+
+
+def test_canary_run_refuses_an_ambiguous_id_prefix(tmp_path):
+    (tmp_path / "grid.pyt").write_text(
+        'import canary_pyt\ncanary_pyt.directives.parameterize("x", list(range(40)))\n' + PASS
+    )
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    firsts = [row["id"][0] for row in rows]
+    prefix = next(c for c in firsts if firsts.count(c) > 1)
+    run = canary(tmp_path, "run", "--dry-run", prefix)
+    assert run.returncode != 0 and "ambiguous ID prefix; give more of it" in run.stderr
+
+
 def test_info_lists_the_sessions(workspace):
     first, second = session_names(workspace)
     info = json.loads(canary(workspace, "info", "--json").stdout)

@@ -181,11 +181,16 @@ def test_create_add_and_remove(workspace):
     assert "plug" not in canary_cmd("status").stdout
 
 
-@pytest.mark.parametrize(
-    "args", [["baseline"], ["base.h=1"], ["bed"], ["x", "nope"], ["x", "h=1"], ["a b"]]
-)
+@pytest.mark.parametrize("args", [["baseline"], ["base.h=1"], ["x", "nope"], ["x", "h=1"], ["a b"]])
 def test_create_refuses(workspace, args):
     meta("create", *args, returns=3)
+
+
+def test_a_name_that_starts_an_id_names_the_meta_job(workspace):
+    name = next(spec.id for spec in workspace.db.load_specs() if spec.name == "heat.h=1")[:3]
+    meta("create", name, "heat.h=1")
+    assert info(name)["name"] == name
+    assert edges(name) == {"heat.h=1": ["job=heat.h=1"]}
 
 
 def test_add_refuses(workspace):
