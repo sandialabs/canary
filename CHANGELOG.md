@@ -4,6 +4,8 @@
 
 Breaking changes:
 
+- **`canary_pyt.directives.stages` and `canary.directives.stages` are removed.**  They did
+  nothing: a job file that called either stopped with an error when it was loaded.
 - **The `scratch` configuration section is removed.**  Canary never read it.  A
   configuration file that has one still loads; the section is ignored, as any unknown
   section is.

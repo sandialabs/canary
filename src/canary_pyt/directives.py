@@ -1571,11 +1571,43 @@ def skipif(arg: bool, *, reason: str) -> None:
 
 
 def sources(*args: str, when: WhenType | None = None) -> None:
-    pass
+    """Record that the test uses files from its source directory, without copying or linking
+    them into its execution directory.
 
+    Usage
+    -----
 
-def stages(*args: str) -> None:
-    pass
+    ``.pyt``:
+
+    .. code-block:: python
+
+       import canary_pyt
+       canary_pyt.directives.sources(file1, file2, ..., when=...)
+
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: sources (options=..., platforms=..., parameters=..., testname=...) : file1 file2 ...
+
+    Parameters
+    ----------
+
+    * ``args``: Files the test uses, relative to its source directory.
+    * ``when``: Restrict processing of the directive to this condition
+
+    The test finds the files in ``canary.get_instance().sources["none"]``, a list of
+    ``(src, None)`` pairs.
+
+    Examples
+    --------
+
+    .. code-block:: python
+
+       import canary_pyt
+       canary_pyt.directives.sources("input.csv")
+
+    """
 
 
 def testname(arg: str) -> None:

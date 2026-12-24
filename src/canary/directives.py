@@ -1620,13 +1620,6 @@ def sources(*args: str, when: WhenType | None = None) -> None:
 
 
 @deprecated(
-    "canary.directives.stages is deprecated and will be removed in January 2028; use canary_pyt.directives.stages"
-)
-def stages(*args: str) -> None:
-    pass
-
-
-@deprecated(
     "canary.directives.testname is deprecated and will be removed in January 2028; use canary_pyt.directives.testname"
 )
 def testname(arg: str) -> None:
