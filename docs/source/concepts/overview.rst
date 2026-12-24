@@ -42,7 +42,7 @@ From each test file Canary builds a **job specification**: the job's name, comma
 Job
 ---
 
-A **job** is a specification being run.  Canary runs it in its own directory, enforces its timeout, captures its output, and assigns its :ref:`status <basics-status>`.  See :ref:`basics-job` for the attributes a running job can read.
+A **job** is a specification being run.  Canary runs it in its own directory, enforces its timeout, captures its output, and assigns its :ref:`status <basics-status>`.  See :ref:`basics-job`, and :doc:`/writing/instance` for what a running job can read.
 
 Workspace
 ---------

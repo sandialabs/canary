@@ -80,7 +80,7 @@ run left.  Every job at or below the directory runs:
    canary run TestResults/pass
    cd TestResults/pass/sim && canary run .
 
-To continue from a restart file, tell the job file so with arguments after ``--``:
+To continue from a restart file, tell the test file so with arguments after ``--``:
 
 .. code-block:: console
 

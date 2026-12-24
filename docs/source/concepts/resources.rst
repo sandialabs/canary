@@ -88,8 +88,8 @@ whichever pool was built, the file's, ``-r``'s, or the one discovery made:
 
 .. _test_resource_definition:
 
-Defining resources required by a test case
-------------------------------------------
+Defining the resources a job needs
+----------------------------------
 
 A job's resource needs come from its :ref:`parameters <usage-parameterize>`. A
 parameter named after a resource type in the pool asks for that many instances

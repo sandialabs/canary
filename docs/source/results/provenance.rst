@@ -46,16 +46,16 @@ When the job's file is tracked by git, the job gets a ``file`` record authored b
    }
 
 ``commit``
-   ``HEAD`` of the repository that contains the job file.
+   ``HEAD`` of the repository that contains the test file.
 ``dirty``
-   ``true`` if the job file, staged or not, differs from ``HEAD``.  Changes to other
+   ``true`` if the test file, staged or not, differs from ``HEAD``.  Changes to other
    files in the repository do not count.
 ``root``
    The repository's top-level directory.
 ``path``
-   The job file's path relative to ``root``.
+   The test file's path relative to ``root``.
 ``sha256``
-   The SHA-256 of the job file's content when the job started.
+   The SHA-256 of the test file's content when the job started.
 
 Read it back
 ------------
@@ -76,10 +76,10 @@ To find the jobs a given commit produced, read the records of every job and filt
 Limitations
 -----------
 
-- Canary records nothing when the job file is not tracked, the repository has no
+- Canary records nothing when the test file is not tracked, the repository has no
   commits, ``git`` is not on ``PATH``, or a git command fails or takes longer than 10
   seconds.  A missing record never changes a job's status.
 - Canary checks the file where the job runs.  In scheduler batches, ``git`` and the
   source tree must be available on the compute node.
-- Only the job file is checked.  For CMake jobs the job file is the generated
+- Only the test file is checked.  For CMake jobs the test file is the generated
   ``CTestTestfile.cmake`` in the build tree, which is usually not tracked.

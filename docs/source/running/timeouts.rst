@@ -43,7 +43,7 @@ file, or for one command with ``-c``:
 
 Any keyword can have a timeout; see :ref:`config-timeout`.
 
-The clock starts when the test begins to run.  Copying and linking its files does not count.
+The clock starts when the job's script starts.  Copying and linking its files does not count.
 
 Give every job more time
 ------------------------

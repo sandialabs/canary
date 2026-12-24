@@ -36,14 +36,14 @@ The workspace can be inspected via ``canary info``:
    :before_script: [{"args": "canary init ."}]
    :script: [{"args": "canary info"}]
 
-At this point, the workspace is empty.  ``canary add`` adds tests to the workspace
+At this point, the workspace is empty.  ``canary add`` adds jobs to the workspace
 (and creates the workspace if there is none), and ``canary tag`` names a set of them:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}]
    :script: [{"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic ./basic", "cwd": "examples"}]
 
-Running ``canary info`` now reports the tests and the tag:
+Running ``canary info`` now reports the jobs and the tag:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic ./basic", "cwd": "examples"}]
@@ -52,12 +52,11 @@ Running ``canary info`` now reports the tests and the tag:
 ``canary info -s SESSION`` shows one session and the jobs that ran in it, and
 ``canary info -j JOB`` shows a job and each of its runs (see :doc:`/results/query`).
 
-Running tests
--------------
+Running jobs
+------------
 
-A bare ``canary run`` runs the workspace's tests that have not passed.  The tests of a
-tag are run by ``canary run TAGNAME``.  To run the tests tagged "basic", execute:
-
+A bare ``canary run`` runs the workspace's jobs that have not passed, and ``canary run TAG`` those of a
+tag:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic ./basic", "cwd": "examples"}]
@@ -67,18 +66,17 @@ tag are run by ``canary run TAGNAME``.  To run the tests tagged "basic", execute
 Status
 ------
 
-To get the status of tests in the workspace, type:
+``canary status`` shows each job's ID and name, its status, how long it ran, and why it did not pass:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./basic", "cwd": "examples"}]
    :script: [{"args": "canary status --outcome all", "cwd": "examples"}]
 
-``canary status`` tells you the ID and name of the test, which session that test was run in, exit code, duration, and status.
-
 The workspace view
 ------------------
 
-On completion of ``canary run``, a "view" of the latest test results is created in a folder named ``TestResults``.  The view is a directory structure mirroring the test source tree.  After running the basic tag, the view contains entries for the ``basic/first`` and ``basic/second`` tests:
+As jobs run, Canary keeps a *view* of the latest results in a directory named ``TestResults``, laid out
+like the source tree.  Here it has the jobs of ``basic/first`` and ``basic/second``:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./basic", "cwd": "examples"}]

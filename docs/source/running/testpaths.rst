@@ -7,7 +7,7 @@
 Running a list of paths
 =======================
 
-A testpaths file lists what to run, so that a set of tests chosen by hand, or by another
+A testpaths file lists what to run, so that a set of jobs chosen by hand, or by another
 program, can be run again and kept in version control.
 
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary add <canary-add>`, :ref:`canary find <canary-find>`
@@ -39,7 +39,7 @@ Contents of the file
       - mesh/convert.pyt::convert.n=4
 
 ``root``
-   A directory that holds the tests.  A relative one is relative to the file's own directory.
+   A directory that holds the test files.  A relative one is relative to the file's own directory.
 ``paths``
    Files, directories or glob patterns below ``root``.  A file can have a
    :ref:`selector <run-case-selectors>` for some of its jobs.  Without ``paths``, all of

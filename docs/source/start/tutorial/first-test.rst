@@ -34,8 +34,8 @@ Run it
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary run .", "cwd": "examples/basic/first"}]
 
-``canary run PATH`` scans ``PATH`` for test files, turns each one into one or
-more *job specs*, and runs a *job* for each spec in a new *session*.
+``canary run PATH`` scans ``PATH`` for test files, makes one or more *jobs* from
+each, and runs them in a new *session*.
 
 Where the results go
 --------------------

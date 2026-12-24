@@ -9,7 +9,7 @@ About Canary
 
 Canary finds jobs on the filesystem, runs them in parallel on the resources you have, saves every result, and reports them.  It started as a test runner for scientific applications, inspired by `vvtest <https://github.com/sandialabs/vvtest>`_, and it runs the same way on a laptop, in a CI pipeline, and on a supercomputer.
 
-A job is a script.  A ``.pyt`` file is a Python script that declares how it runs (its parameters, dependencies, timeout, and the CPUs and GPUs it needs) and then does the work.  If the script exits with ``0`` the job passes; any other exit code gives it a non-passing :ref:`status <basics-status>`.  Given a path, ``canary run`` searches it for job files, sets up each job in its own directory, runs the jobs, and prints the results.
+A job is a script.  A ``.pyt`` file is a Python script that declares how it runs (its parameters, dependencies, timeout, and the CPUs and GPUs it needs) and then does the work.  If the script exits with ``0`` the job passes; any other exit code gives it a non-passing :ref:`status <basics-status>`.  Given a path, ``canary run`` searches it for test files, sets up each job in its own directory, runs the jobs, and prints the results.
 
 What Canary does
 ----------------

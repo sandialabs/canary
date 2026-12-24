@@ -65,62 +65,62 @@ The job skipped itself: it raised ``canary.TestSkipped`` or exited with code ``8
 diffed
 ------
 
-A test diffs if it exits with code ``64``.
+The job's output differs from what was expected: it raised ``canary.TestDiffed`` or exited with
+code ``64``.
 
 .. _stat-failed:
 
 failed
 ------
 
-A test fails if it exits with any nonzero code not described here.  Exit code ``65`` is the code ``canary.TestFailed`` uses.
+The job raised ``canary.TestFailed``, or exited with a nonzero code that has no other meaning here.
 
 .. _stat-timeout:
 
 timeout
 -------
 
-The test case exceeded its allowed run time, or exited with code ``68``.
+The job ran past its :doc:`timeout </running/timeouts>`, or exited with code ``68``.
 
 .. _stat-success:
 
 success
 -------
 
-A test is considered successfully passed if it exits with a ``0`` exit code.
+The job exited with code ``0``.
 
 .. _stat-xfail:
 
 xfail
 -----
 
-The test case is marked as :ref:`expected to fail<directive-xfail>`
+The job failed, as its test file :ref:`says it will <directive-xfail>`.
 
 .. _stat-xdiff:
 
 xdiff
 -----
 
-The test case is marked as :ref:`expected to diff<directive-xdiff>`
+The job diffed, as its test file :ref:`says it will <directive-xdiff>`.
 
 .. _stat-blocked:
 
 blocked
 -------
 
-A test case that was expected to run was not run.  A job is ``blocked`` when a dependency did not meet the condition the job set for it.  By default that condition is that the dependency passed, so a dependency that failed, diffed, timed out, or was skipped blocks its dependents.
+A job it depends on did not meet the condition the job set for it, so the job did not run.  By default
+the condition is that the other job passed.  One that failed, diffed, timed out or was skipped then
+blocks the jobs that depend on it.
 
 .. _stat-categories:
 
-Two-level status model
-----------------------
+Categories
+----------
 
-Internally, ``canary`` represents each status using two levels:
+Each outcome belongs to a category: ``PASS``, ``FAIL``, ``ABORTED`` or ``NOTRUN``.  A job with no
+result yet has the category ``NONE``.
 
-- **Category** — high-level result: ``PASS``, ``FAIL``, ``ABORTED``, ``NOTRUN``, or
-  ``NONE`` (no result yet)
-- **Outcome** — specific result that maps to the user-visible status names above
-
-.. list-table:: Category / Outcome mapping
+.. list-table::
    :widths: 20 20 60
    :header-rows: 1
 

@@ -7,10 +7,10 @@
 Finding and filtering jobs
 ==========================
 
-``canary find`` searches paths for job files and prints the jobs it would generate,
+``canary find`` searches paths for test files and prints the jobs it would generate,
 without running anything.  It takes the same pathspecs and filters as ``canary run`` and
 ``canary add``, so it is the quick way to check what a filter selects before you
-use it.  ``canary describe`` prints what one job file contains.
+use it.  ``canary describe`` prints what one test file contains.
 
 :Commands: :ref:`canary find <canary-find>`, :ref:`canary describe <canary-describe>`, :ref:`canary run <canary-run>`, :ref:`canary add <canary-add>`
 :Directives: :ref:`keywords <directive-keywords>`, :ref:`parameterize <directive-parameterize>`, :ref:`enable <directive-enable>`
@@ -48,7 +48,7 @@ Other output modes replace the job listing:
      - Writes a testpaths file (see :doc:`/running/testpaths`) naming each job found, to run with
        ``canary run -f FILE`` (``testpaths.json`` by default)
 
-``--testpaths`` names each job by a ``path::name`` test case selector, so the file runs
+``--testpaths`` names each job by a ``path::name`` :ref:`selector <run-case-selectors>`, so the file runs
 exactly the jobs the filters found, and their dependencies:
 
 .. code-block:: console
@@ -68,12 +68,12 @@ and the keywords in use:
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary find --keywords .", "cwd": "examples"}]
 
-Describing a job file
----------------------
+Describing a test file
+----------------------
 
 .. _usage-describe:
 
-``canary describe`` takes a job file and prints its keywords and the jobs it
+``canary describe`` takes a test file and prints its keywords and the jobs it
 generates:
 
 .. doc-run::
@@ -133,7 +133,7 @@ the expression: ``-p 'runtime<=30'``.
 Platforms and options
 ~~~~~~~~~~~~~~~~~~~~~
 
-There is no command-line platform filter.  A job file restricts itself with the
+There is no command-line platform filter.  A test file restricts itself with the
 :ref:`enable <directive-enable>` directive, for example
 ``canary_pyt.directives.enable(when="platforms='Darwin or Linux'")``, and Canary leaves
 the job out of the selection on other platforms.  ``-o OPTION`` turns on an option that a
@@ -156,7 +156,7 @@ for several owners:
 Filter by file contents
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-``--regex`` selects jobs whose job file, or any file the job lists as a resource,
+``--regex`` selects jobs whose test file, or any file the job lists as a resource,
 contains a match for a Python regular expression:
 
 .. code-block:: console
@@ -181,9 +181,9 @@ prefixes ``canary status`` prints:
 Naming a job by ID means you want it to run, so ``--only`` defaults to ``all`` here (see
 :doc:`/running/rerun`).
 
-Tagging tests
--------------
+Tagging jobs
+------------
 
-``canary add`` adds the tests a filter keeps to the workspace, and ``canary tag``
+``canary add`` adds the jobs a filter keeps to the workspace, and ``canary tag``
 names a subset of them, by path or filter, to run with ``canary run TAG``; see
 :doc:`/running/selecting`.

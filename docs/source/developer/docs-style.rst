@@ -70,6 +70,14 @@ hpc`` or ``.vvt`` support lives in a separate package in the source tree.
 - The developer guide is where package layout, entry points, hookspecs, and the split
   between ``_canary``, ``canary`` and the ``canary_*`` packages are explained.
 
+Words for things
+----------------
+
+- A *test file* defines work, and a *job* is what runs.  Use "job" even when the job is a test:
+  "the jobs that failed", not "the tests that failed".  Don't write "test case", "test instance"
+  or "job file".
+- A *job specification* is a job's stored description.  Users rarely need the word.
+
 Voice
 -----
 

@@ -96,7 +96,7 @@ Scope
 -----
 
 * Every ``canaryconf.py`` from the workspace (the directory holding ``.canary``) down to a
-  job's file applies to that job, outermost first, however the run names the tests:
+  job's file applies to that job, outermost first, however the run names the jobs:
   ``canary run study/baseline`` still applies ``study/canaryconf.py``.  Nothing above the
   workspace is loaded; for tests outside any workspace the search stops at the test root.
   A sibling directory's file never applies.
