@@ -45,7 +45,7 @@ Other output modes replace the job listing:
    * - ``-l``, ``--lock``
      - Writes the jobs to ``testspecs.lock``
    * - ``--testpaths [FILE]``
-     - Writes a testpaths file (see :doc:`/running/run`) naming each job found, to run with
+     - Writes a testpaths file (see :doc:`/running/testpaths`) naming each job found, to run with
        ``canary run -f FILE`` (``testpaths.json`` by default)
 
 ``--testpaths`` names each job by a ``path::name`` test case selector, so the file runs

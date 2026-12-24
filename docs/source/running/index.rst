@@ -14,9 +14,11 @@ These pages cover choosing which jobs to run and running them, first on the mach
 
    /running/finding-tests
    /running/run
+   /running/testpaths
    /running/selecting
    /running/rerun
    /running/timeouts
+   /running/concurrent
    /running/runhook
    /running/gpus
    /running/hpc/index

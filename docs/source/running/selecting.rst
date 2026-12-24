@@ -30,7 +30,7 @@ none.  Then run them:
 
 The filters are those of :doc:`/running/finding-tests`: ``-k``, ``-p``, ``--owner``,
 ``--regex``, and ``-o``.  ``-f FILE`` reads the paths from a testpaths file
-(``canary help --pathfile``).  A ``file::case`` item adds only that case.
+(see :doc:`/running/testpaths`).  A ``file::case`` item adds only that case.
 
 A bare ``canary run`` runs every test in the workspace whose latest result is not a pass,
 so running it again after a fix reruns only what still fails.  ``--only`` chooses a
