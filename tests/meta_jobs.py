@@ -220,6 +220,8 @@ def test_a_job_whose_file_is_gone_does_not_count(workspace, tmp_path):
     ]
     tree = canary_cmd("info", "-j", "ASB").stdout
     assert "heat.h=1" in tree and "(gone: its file no longer exists)" in tree
+    run = canary_cmd("run", "ASB", returns=7)
+    assert "1 job will not run: the test file no longer exists" in run.stderr
 
 
 def test_query_answers_the_record_of_a_meta_job(workspace):

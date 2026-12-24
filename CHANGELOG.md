@@ -15,6 +15,13 @@ Breaking changes:
 
 Other changes:
 
+- **`canary run` says how many of the jobs you named have lost their test file.**  A tag or
+  meta job with only such jobs ended with `no jobs to run` and no reason.
+- **`canary init -h` says that the command creates a workspace.**  It said that it initializes a
+  session.
+- **The manual is reorganized.**  Exit codes, timeouts, testpaths files and concurrent sessions
+  have pages of their own, and `concepts/test-files`, `concepts/runtime-environment` and
+  `developer/plugins/plugins` are gone.
 - **A job that cannot fit in the resource pool says which resource is short.**  It said
   `Cannot accommodate request requiring 1 node(s) from resource pool with 1 node(s)`, which
   reads as if it should fit.  It now says, for example, `a node needs 4 cpus, and the
