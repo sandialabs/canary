@@ -47,11 +47,14 @@ from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
+from ..core.meta_job import META_PATH
+from ..core.meta_job import MetaJob
 from ..core.status import RESULT_TAGS
 from ..core.status import Status
 from ..util import json_helper as json
 from ..util import layout
 from ..util import logging
+from ..util.filesystem import file_lock
 
 if TYPE_CHECKING:
     from ..core.job import Job
@@ -473,11 +476,13 @@ class WorkspaceDatabase:
             with self._temp_ids(ids):
                 sql += " AND spec_id IN (SELECT id FROM _ids)"
                 rows = self.connection.execute(sql).fetchall()
-        return [json.loads(row[-1]) for row in rows]
+        specs = [json.loads(row[-1]) for row in rows]
+        return [spec for spec in specs if not isinstance(spec, MetaJob)]
 
     def count_specs(self) -> int:
         """The number of collected specs."""
-        return self.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
+        n = self.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
+        return n - len(self.meta_ids())
 
     def spec_roots(self) -> list[str]:
         """The distinct generator roots of the collected specs, sorted."""
@@ -497,6 +502,52 @@ class WorkspaceDatabase:
         """``(id, file_root, file_path)`` of every stored spec, without loading them."""
         rows = self.connection.execute("SELECT spec_id, file_root, file_path FROM specs_meta")
         return [(id, Path(root), Path(path)) for id, root, path in rows if root and path]
+
+    def meta_ids(self) -> set[str]:
+        """The IDs of the meta jobs (:class:`~_canary.core.meta_job.MetaJob`)."""
+        path = str(META_PATH)
+        rows = self.connection.execute(
+            "SELECT spec_id FROM specs_meta WHERE file_path = ?", (path,)
+        )
+        return {row[0] for row in rows}
+
+    @contextlib.contextmanager
+    def edit_meta_job(self, id: str) -> Generator[MetaJob, None, None]:
+        """The meta job *id*, stored again when the block ends."""
+        with file_lock(self.root / layout.RUN / id):
+            (job,) = self.load_specs([id])
+            if not isinstance(job, MetaJob):
+                raise ValueError(f"{job.name!r} is not a meta job")
+            yield job
+            self.put_specs([job])
+
+    def _retag(self, tag: str, specs: list[JobSpec], new: str) -> None:
+        """In the meta jobs that depend on *tag*, put *specs*, of the tag *new*, in place of the
+        jobs it brought."""
+        for id in self.meta_ids():
+            with self.edit_meta_job(id) as job:
+                held = job.brought_by(f"tag={tag}")
+                if held and (tag != new or {s.id for s in held} != {s.id for s in specs}):
+                    job.remove(f"tag={tag}", held)
+                    job.add(f"tag={new}", specs)
+                    logger.info(f"[bold]Updated[/] meta job {job.name}")
+
+    def _refuse_meta_name(self, tag: str) -> None:
+        if any(spec.name == tag for spec in self.load_specs(list(self.meta_ids()))):
+            raise ValueError(f"{tag!r} is a meta job: give the tag another name")
+
+    def jobs_below(self, ids: Collection[str]) -> set[str]:
+        """*ids*, each meta job replaced by the jobs below it."""
+        meta = self.meta_ids()
+        found = set(ids)
+        while above := found & meta:
+            found -= above
+            for id in above:
+                rows = self.connection.execute(
+                    "SELECT dep_id FROM spec_deps WHERE spec_id = ?", (id,)
+                )
+                found.update(row[0] for row in rows)
+        return found
 
     def spec_exec_paths(self) -> dict[str, list[tuple[str, Path]]]:
         """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to the ID
@@ -1123,9 +1174,12 @@ class WorkspaceDatabase:
             specs: Specs to include in the selection.
             **meta: How the specs were chosen, returned by :meth:`get_selection_metadata`.
         """
+        self._refuse_meta_name(tag)
+        specs = [spec for spec in specs if not isinstance(spec, MetaJob)]
         members = [spec.id for spec in specs]
         meta = jobjournal.plain(meta)
         self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+        self._retag(tag, specs, tag)
 
     def rename_selection(self, old: str, new: str) -> None:
         """Rename the tag *old* to *new*: delete *old* and give *new* its members and record."""
@@ -1136,6 +1190,7 @@ class WorkspaceDatabase:
             # Journaling a delete and a re-add of one tag would leave the fold to pick
             # between two records that may share a timestamp.
             return
+        self._refuse_meta_name(new)
         members, meta = json.loads(row[0]), json.loads(row[1])
         self._journal(
             lambda op: [
@@ -1143,6 +1198,7 @@ class WorkspaceDatabase:
                 jobrecords.tag_record(op, new, members, meta),
             ]
         )
+        self._retag(old, self.load_specs(members), new)
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
@@ -1233,6 +1289,7 @@ class WorkspaceDatabase:
             Always ``True`` (the deletion is unconditional).
         """
         self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
+        self._retag(tag, [], tag)
         return True
 
     def delete_session(self, session: str) -> int:
@@ -1293,7 +1350,8 @@ class WorkspaceDatabase:
         return set(self.connection.execute(sql))
 
     def get_downstream_ids(self, seeds: Collection[str]) -> set[str]:
-        """Return all transitive dependants of *seeds* (specs that depend on them).
+        """Return all transitive dependants of *seeds* (specs that depend on them), without
+        the meta jobs, which do not run.
 
         Uses a recursive CTE to traverse ``spec_deps`` in the forward direction.
         """
@@ -1314,7 +1372,7 @@ class WorkspaceDatabase:
                 SELECT DISTINCT id FROM downstream
             """
             rows = self.connection.execute(sql).fetchall()
-        return {r[0] for r in rows}
+        return {r[0] for r in rows} - self.meta_ids()
 
     def get_upstream_ids(self, seeds: Collection[str]) -> set[str]:
         """Return all transitive prerequisites of *seeds* (specs they depend on).

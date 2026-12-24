@@ -13,6 +13,8 @@ from typing import Any
 
 from ..core.jobspec import short_id
 from ..workspace.workspace import Workspace
+from .meta import meta_row
+from .meta import status_label
 from .paths import source_remapper
 from .query_helpers import missing_inputs
 from .query_helpers import resolve_job_id
@@ -99,6 +101,8 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     """
     db = workspace.db
     spec_id = resolve_job_id(workspace, job)
+    if session is None and spec_id in db.meta_ids():
+        return meta_info(workspace, spec_id)
     rows = db.get_result_history(spec_id)
     if session is not None:
         name = resolve_session(workspace, session)
@@ -121,6 +125,25 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     info["blocked_by"] = _blocked_by(workspace, spec_id) if _was_blocked(last) else []
     info["missing_inputs"] = missing_inputs(workspace, last) if last else []
     return info
+
+
+def meta_info(workspace: Workspace, spec_id: str) -> dict[str, Any]:
+    """The meta job *spec_id*: its definition, ``status``, ``records`` and
+    ``measurements``."""
+    row = meta_row(workspace, spec_id)
+    return _definition(workspace, spec_id) | {
+        "status": status_label(row),
+        "reason": row["status"].reason,
+        "records": row["records"],
+        "measurements": row["measurements"],
+    }
+
+
+def meta_runs(workspace: Workspace, spec_id: str) -> list[dict[str, Any]]:
+    """Every run of the jobs below the meta job *spec_id*, oldest first."""
+    below = workspace.db.jobs_below([spec_id])
+    runs = [run for id in below for run in job_info(workspace, id)["runs"]]
+    return sorted(runs, key=lambda run: (run["session"], run["name"]))
 
 
 def _was_blocked(row: dict[str, Any] | None) -> bool:
