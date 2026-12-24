@@ -30,8 +30,8 @@ The file is one object keyed by job ID.  Each value is the job's serialized reco
        "status": {"category": "PASS", "outcome": "SUCCESS", "reason": "", "code": 0},
        "state": {"phase": "DONE"},
        "measurements": {"duration": 0.64},
-       "timekeeper": {"_submitted": 0.0, "_staged": 0.0, "_started": 0.0,
-                      "_stopped": 0.0, "_finished": 0.0},
+       "timekeeper": {"submitted": 0.0, "staged": 0.0, "started": 0.0,
+                      "stopped": 0.0, "finished": 0.0},
        "spec": {
          "id": "<job_id>",
          "family": "first",

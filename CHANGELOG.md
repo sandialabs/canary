@@ -4,6 +4,9 @@
 
 Breaking changes:
 
+- **`canary json` writes the timekeeper's times as `submitted`, `staged`, `started`,
+  `stopped` and `finished`.**  It wrote them with a leading underscore (`_submitted`, ...).
+  Read the new names.
 - **`canary --cache-dir` is removed.**  It was accepted and ignored: the job cache stayed in
   `.canary/var/cache`.  Set the cache directory with `-c cache:dir:PATH`, the `cache:dir`
   setting, or `CANARY_CACHE_DIR`.
