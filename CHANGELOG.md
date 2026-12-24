@@ -18,6 +18,8 @@ Breaking changes:
 
 Other changes:
 
+- **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
+  line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or
   meta job with only such jobs ended with `no jobs to run` and no reason.
 - **`canary init -h` says that the command creates a workspace.**  It said that it initializes a

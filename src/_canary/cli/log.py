@@ -48,6 +48,7 @@ class Log(CanarySubcommand):
     description = "Show the operation history, a job's output, or a session's log"
     epilog = """\
 examples:
+
   canary log                       the operation history (--tail N: the last N)
   canary log -j ID                 the job's output (-e: its stderr)
   canary log -j ID --tail 50       the last 50 lines of it

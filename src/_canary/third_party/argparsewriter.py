@@ -9,6 +9,7 @@ import io
 import os
 import re
 import sys
+import textwrap
 
 
 def get_argparse_writer_width() -> int | None:
@@ -219,10 +220,14 @@ _rst_levels = ["=", "-", "~", "^", ":", "`"]
 
 
 def literal_pad_paragraphs(text: str) -> str:
-    """Make the paragraphs the terminal help indents (``[pad]...``) one RST literal block."""
+    """Make the indented paragraphs (``[pad]...`` or two spaces) one RST literal block."""
     paragraphs: list[str] = []
     for paragraph in text.split("\n\n"):
-        if not paragraph.startswith("[pad]"):
+        if paragraph.startswith("[pad]"):
+            literal = paragraph[len("[pad]") :]
+        elif paragraph.startswith("  "):
+            literal = textwrap.dedent(paragraph)
+        else:
             paragraphs.append(paragraph)
             continue
         if not paragraphs or not paragraphs[-1].startswith("   "):
@@ -230,7 +235,7 @@ def literal_pad_paragraphs(text: str) -> str:
                 paragraphs[-1] += ":"
             else:
                 paragraphs.append("::")
-        paragraphs.append("   " + paragraph[len("[pad]") :].replace("\n", "\n   "))
+        paragraphs.append(textwrap.indent(literal, "   "))
     return "\n\n".join(paragraphs)
 
 

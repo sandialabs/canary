@@ -31,6 +31,7 @@ class Add(CanarySubcommand):
     description = "Find tests and add the ones that match to the workspace"
     epilog = """\
 examples:
+
   canary add -k fast tests            add the tests under tests/ with keyword fast
   canary run                          run the workspace's tests that have not passed
   canary tag -k fast fast tests       name them 'fast'

@@ -25,6 +25,7 @@ class Meta(CanarySubcommand):
     description = "Make a meta job, which stands for other jobs (experimental)"
     epilog = """\
 examples:
+
   canary meta create -m 'Reproduce the prior result' baseline mesh_1 mesh_2
   canary meta create -m 'Find what forms the plug' ASB baseline
   canary meta dep add ASB heating

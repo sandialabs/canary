@@ -31,6 +31,7 @@ class Location(CanarySubcommand):
     description = "Print where a job's files are, or a session's directory"
     epilog = """\
 examples:
+
   canary location -j ID             the job's working directory (--workdir, the default)
   canary location -j ID --log       its log file
   canary location -j ID --input     its test file, where it is now

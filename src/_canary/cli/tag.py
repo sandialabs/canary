@@ -32,6 +32,7 @@ class Tag(CanarySubcommand):
     description = "Tag tests in the workspace, or list the tags"
     epilog = """\
 examples:
+
   canary tag                          list the tags and how many tests each has
   canary tag mesh ./mesh              tag the tests in ./mesh 'mesh'
   canary tag mesh mesh.pyt::mesh.h=1  tag the cases of family mesh with h=1
