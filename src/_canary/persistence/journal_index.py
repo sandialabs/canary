@@ -73,6 +73,8 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_records_job ON job_records (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_runs_parent ON job_runs (parent_session, parent_job)",
+    # Names of jobs that have not run, for ``WorkspaceDatabase.spec_id_for_name``.
+    "CREATE INDEX IF NOT EXISTS ix_specs_family ON specs (json_extract(data, '$.family'))",
     # Batches are few: a query of them (``launches = 1``) reads them without a scan of every run.
     "CREATE INDEX IF NOT EXISTS ix_job_runs_launches ON job_runs (spec_id, session, attempt) "
     "WHERE launches = 1",

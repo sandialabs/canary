@@ -16,6 +16,13 @@
 - **A failure's reason is shown as written.**  Square brackets in it were read as markup:
   `[x]` vanished, and one such as `[/scratch/out.exo]` stopped `canary status`, and the
   table at the end of `canary run`, with `MarkupError`.
+- **A job's name comes before an ID prefix, whether or not the job has run.**  A job named
+  `c` that had only been added was taken for a job whose ID starts with `c` by `-j c`
+  (`canary info`, `canary annotate`, ...), and `canary run c` could pick such a job even
+  after `c` had run.  Only names made of `0`-`9` and `a`-`f` were affected.  `canary run`
+  also refuses a name that more than one job has, and an ID prefix that more than one job
+  starts with, listing each job, as `-j` does; it ran the first it found.
+  `canary meta create` now accepts such names.
 
 Exit codes:
 

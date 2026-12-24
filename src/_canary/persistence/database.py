@@ -600,10 +600,11 @@ class WorkspaceDatabase:
         return None if row is None else row[0]
 
     def spec_id_for_name(self, name: str) -> str | None:
-        """The id of the one job run under the name or full name *name*, if any.
+        """The id of the one job run under the name or full name *name*, or collected
+        without parameters under the name *name*, if any.
 
         Raises:
-            ValueError: If jobs of more than one id ran under *name*.
+            ValueError: If *name* names more than one job.
         """
         self.catch_up()
         rows = self.connection.execute(
@@ -611,6 +612,20 @@ class WorkspaceDatabase:
             "FROM job_results WHERE spec_name = ? OR spec_fullname = ? GROUP BY spec_id",
             (name, name),
         ).fetchall()
+        if "." not in name and "/" not in name:
+            # A job that has not run is looked up by its family, which is its name when it
+            # has no parameters.  Such a name may look like an ID prefix (``c``), so it
+            # must be found here, before the name is tried as one.
+            found = {row[0]: row for row in rows}
+            for id, root, path in self.connection.execute(
+                "SELECT s.spec_id, m.file_root, m.file_path FROM specs s "
+                "JOIN specs_meta m ON m.spec_id = s.spec_id "
+                "WHERE json_extract(s.data, '$.family') = ? "
+                "AND json_extract(s.data, '$.parameters') = '{}'",
+                (name,),
+            ):
+                found.setdefault(id, (id, (Path(path).parent / name).as_posix(), root, path))
+            rows = list(found.values())
         if exact := [row for row in rows if row[1] == name]:
             rows = exact  # a full name is a job's own
         if len(rows) > 1:

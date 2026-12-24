@@ -4,7 +4,6 @@
 
 """Meta jobs in a workspace: how they are shown, made and changed."""
 
-import re
 from typing import Any
 
 from ..core.job import JobState
@@ -53,8 +52,6 @@ def status_label(row: dict[str, Any]) -> str:
 
 def create(workspace: Workspace, name: str, message: str | None, deps: list[str]) -> None:
     check_tag_name(name)
-    if re.fullmatch("[0-9a-f]+", name):
-        raise ValueError(f"{name!r} could be the start of a job's ID")
     if workspace.is_tag(name) or any(spec.name == name for spec in workspace.db.load_specs()):
         raise ValueError(f"a tag or job named {name!r} exists")
     job = MetaJob.create(workspace.root.parent, name)
