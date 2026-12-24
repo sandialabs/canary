@@ -366,8 +366,9 @@ def dependency_directory_map(job: "canary.Job") -> dict[str, list[str]]:
     pattern_of: dict[str, str] = {}
     for spec_dep in job.spec.dependencies:
         spec_id = spec_dep.spec["id"] if isinstance(spec_dep.spec, dict) else spec_dep.spec.id
-        if spec_dep.labels and spec_id in directories:
-            pattern_of[directories[spec_id]] = spec_dep.labels[-1]
+        patterns = [label[5:] for label in spec_dep.labels if label.startswith("glob=")]
+        if patterns and spec_id in directories:
+            pattern_of[directories[spec_id]] = patterns[-1]
     depdirmap: dict[str, list[str]] = {}
     for directory, pattern in pattern_of.items():
         depdirmap.setdefault(pattern, []).append(directory)

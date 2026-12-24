@@ -86,7 +86,9 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     runs, oldest first, or with *session* its run there.  A run names the job that launched
     its session as ``launched_by`` (``{"id", "session"}``, or ``None``), says whether its
     session is ``removed`` (``canary rm -s``), and for a launching job has the jobs it ran as
-    ``jobs``.  Each dependency has the ``outcome`` of its latest run.  Of
+    ``jobs``.  Each dependency has the
+    ``labels`` that say what brought it (``glob=PATTERN``, ``job=NAME`` or ``tag=TAG``) and the
+    ``outcome`` of its latest run.  Of
     the last run listed: ``blocked_by``, when it was blocked, the failures upstream (at any
     depth) that kept it from running, and ``missing_inputs`` its staged inputs whose source
     is gone now.
@@ -169,6 +171,7 @@ def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
                 "id": dep.spec.id,
                 "name": dep.spec.display_name(),
                 "when": dep.when,
+                "labels": dep.labels,
                 "outcome": outcome(dep.spec.id),
             }
             for dep in spec.dependencies

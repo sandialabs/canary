@@ -160,8 +160,8 @@ class Mask:
 class SpecDependency:
     spec: "JobSpec"
     when: str = "on_success"
-    # Labels of the DependencySelectors this edge was resolved from (see
-    # DependencySelector.label), in declaration order
+    # What brought this edge, as KIND=VALUE (glob=PATTERN, job=NAME or tag=TAG), in
+    # declaration order
     labels: list[str] = dataclasses.field(default_factory=list)
 
     def __serialize__(self) -> dict[str, Any]:

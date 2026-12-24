@@ -30,6 +30,14 @@ Workspaces:
 - **Text that is not UTF-8 is recorded**, with U+FFFD for what cannot be encoded.  One such
   measurement lost those recorded with it, and `/canary/query` of a job's `env` never answered.
 
+Dependencies:
+
+- **Each dependency says what brought it**: `glob=PATTERN` for a pattern, or `job=NAME`.
+  `canary info -j JOB --json` shows it as `labels`.  A `DependencySelector`'s `label` must be
+  written that way.
+- **`JobSpec.meta` is `JobSpec.launches`**: a hook tells an HPC batch's job by
+  `case.spec.launches`.
+
 Selecting tests:
 
 - **`canary tag TAG` takes the pathspec `canary run` does**: `canary tag mesh ./mesh`,
