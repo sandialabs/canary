@@ -1231,7 +1231,7 @@ def gpus(arg: int, *, when: WhenType | None = None) -> None:
 
 
 def preload(arg: str, *, when: WhenType | None = None, source: bool = False) -> None:
-    """Load shell shell script before test execution
+    """Load a shell script before test execution
 
     Usage
     -----
@@ -1672,13 +1672,13 @@ def testname(arg: str) -> None:
     .. code-block:: python
 
        import canary_pyt
-       canary_pyt.directives.name(arg)
+       canary_pyt.directives.testname(arg)
 
     ``.vvt``:
 
     .. code-block:: python
 
-       testname : arg
+       #VVT: testname : arg
 
     Parameters
     ----------
