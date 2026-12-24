@@ -124,7 +124,11 @@ def artifact(file: str, *, when: WhenType | None = None, save_on: str = "always"
        import canary_pyt
        canary_pyt.directives.artifact(file, *, when=..., save_on=...)
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: artifact (save_on=...) : pattern ...
 
     Parameters
     ----------
@@ -471,7 +475,11 @@ def description(text: str) -> None:
        import canary_pyt
        canary_pyt.directives.description("This is the description")
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: description : text
 
     Parameters
     ----------
@@ -494,7 +502,11 @@ def exclusive(*, when: WhenType | None = None) -> None:
        import canary_pyt
        canary_pyt.directives.exclusive(*, when=...)
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: exclusive
 
     Parameters
     ----------
@@ -923,7 +935,11 @@ def owners(*args: str) -> None:
        import canary_pyt
        canary_pyt.directives.owners("name1", "name2", ...)
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: owners : name ...
 
     Parameters
     ----------
@@ -1094,7 +1110,11 @@ def cpus(arg: int, *, when: WhenType | None = None) -> None:
        canary_pyt.directives.cpus(arg, when=...)
 
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: cpus : N
 
     Parameters
     ----------
@@ -1134,7 +1154,11 @@ def nodes(arg: int, *, when: WhenType | None = None) -> None:
        canary_pyt.directives.nodes(arg, when=...)
 
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: nodes : N
 
     Parameters
     ----------
@@ -1174,7 +1198,11 @@ def gpus(arg: int, *, when: WhenType | None = None) -> None:
        canary_pyt.directives.gpus(arg, when=...)
 
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: gpus : N
 
     Parameters
     ----------
@@ -1241,7 +1269,11 @@ def load_module(name: str, *, use: str | None = None, when: WhenType | None = No
        import canary_pyt
        canary_pyt.directives.load_module(name, when=..., use=...)
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: load_module (use=path) : module
 
     Parameters
     ----------
@@ -1277,7 +1309,11 @@ def source(name: str, *, when: WhenType | None = None) -> None:
        import canary_pyt
        canary_pyt.directives.source(name, when=...)
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: source : file ...
 
     Parameters
     ----------
@@ -1324,7 +1360,11 @@ def set_id(id: str, *, when: WhenType | None = None) -> None:
 
     which generates IDs ``deadbeef1`` and ``deadbeef2``.
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: set_id : template
 
     Parameters
     ----------
@@ -1377,7 +1417,11 @@ def execution_path(path: str, *, when: WhenType | None = None) -> None:
        import canary_pyt
        canary_pyt.directives.execution_path(path, when=...)
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: execution_path : path
 
     Parameters
     ----------
@@ -1421,7 +1465,11 @@ def set_attribute(*, when: WhenType | None = None, **attributes: Any) -> None:
        import canary_pyt
        canary_pyt.directives.set_attribute(*, when=..., **attributes)
 
-    ``.vvt``: ``NA``
+    ``.vvt``:
+
+    .. code-block:: python
+
+       #VVT: set_attribute (key=value, ...)
 
     Parameters
     ----------
