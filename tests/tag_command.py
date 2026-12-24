@@ -216,7 +216,7 @@ def test_select_still_works_with_a_deprecation_warning(suite):
 def test_collect_still_works_with_a_deprecation_warning(suite):
     cp = canary_cmd("collect", "-k", "slow", "t")
     assert (
-        "canary collect is deprecated and will be removed in 2027: use 'canary add'"
+        "canary collect is deprecated and will be removed in January 2028: use 'canary add'"
         in cp.stdout + cp.stderr
     )
     assert operations(suite)[-1] == ("add", ["canary", "collect", "-k", "slow", "t"])

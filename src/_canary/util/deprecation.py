@@ -9,12 +9,11 @@ from . import logging
 
 logger = logging.get_logger(__name__)
 
-#: When the deprecated forms are removed: before canary's interfaces are frozen.
-REMOVED_IN = "2027"
+#: When the deprecated forms are removed: they keep working through 2027.
+REMOVED_IN = "January 2028"
 
 
-def deprecated(old: str, instead: str, *, removed: str = f"in {REMOVED_IN}") -> None:
-    """Warn that *old* is deprecated and when it will be *removed* (by default in
-    :data:`REMOVED_IN`), and say what to do *instead* (``use canary add``, ``it does nothing;
-    remove it``)."""
-    logger.warning(f"{old} is deprecated and will be removed {removed}: {instead}")
+def deprecated(old: str, instead: str) -> None:
+    """Warn that *old* is deprecated and goes in :data:`REMOVED_IN`, and say what to do
+    *instead* (``use canary add``, ``it does nothing; remove it``)."""
+    logger.warning(f"{old} is deprecated and will be removed in {REMOVED_IN}: {instead}")

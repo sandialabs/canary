@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Deprecated commands, options and settings say they go in January 2028.**  The warnings
+  said "will be removed in 2027", and `canary status -r` said "after 2027"; they keep
+  working through 2027.
+
 - **`canary status` lists the jobs that passed too, the first 10 of them.**  Like the table
   `canary run` ends with, it limits the passes to 10; when more passed, a row after them says
   how many are left out and to run `canary status --outcome all` (with `-s SESSION`, if
