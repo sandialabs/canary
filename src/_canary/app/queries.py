@@ -9,7 +9,7 @@ These functions project the workspace's persisted results into the one job recor
 domain objects, or know Canary's internal types; an interface derives its own display
 fields from it (the TUI's :class:`~_canary.tui.views.JobView`).  This keeps the business logic in the application layer and the
 interfaces as thin adapters (see the redesign's interface architecture: CLI,
-TUI, GUI, and REST all sit on the same ``canary.app`` surface).
+TUI, GUI, and REST all sit on the same ``_canary.app`` surface).
 """
 
 from __future__ import annotations

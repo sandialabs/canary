@@ -74,17 +74,6 @@ Working with the workspace
    workspace = canary.Workspace.load()      # the workspace found from the cwd
    jobs = workspace.load_jobs()             # the latest result of each job
 
-For a session as a dictionary, with outcome counts, how it ran, and its jobs, use
-the query layer:
-
-.. code-block:: python
-
-   import canary
-
-   queries = canary.app.queries
-
-   session = queries.session_document("LATEST")
-
 Read configuration with ``canary.config.getoption(name)``, and the resource pool with
 ``canary.config.resource_manager.get_pool()``.
 

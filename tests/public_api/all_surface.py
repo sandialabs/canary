@@ -81,7 +81,6 @@ EXPECTED_PUBLIC_NAMES = frozenset(
         "Runner",
         "Collector",
         # application / embedding API
-        "app",
         "Session",
         "Workspace",
         "NotAWorkspaceError",

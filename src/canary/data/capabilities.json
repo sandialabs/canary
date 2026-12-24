@@ -900,9 +900,9 @@
         "Expecting canary run PATH to rerun jobs that already passed (the default is --only not_pass; use --only all; canary run --dry-run PATH shows what would run)."
       ],
       "python_api": [
-        "After import canary, canary.app.queries (an attribute, not a module to import from) reads the workspace in the current directory and returns plain dicts and lists.",
-        "list_jobs(), session_jobs('LATEST'), job_document(JOBID), job_history(JOBID), session_document('LATEST'), failure_groups(session='LATEST').",
-        "_canary.app.run(_canary.app.RunOptions(pathspec=[PATH])) runs in-process but does not load canaryhooks.py; use the canary run CLI when hooks must fire. A script that calls it needs an if __name__ == '__main__': guard."
+        "canary.Workspace.load().load_jobs() returns the latest result of each job in the workspace around the current directory, as canary.Job objects: job.name, job.status.category.name, job.measurements.data.",
+        "For one session or one job, read the JSON of canary status -s SESSION --json --outcome all, canary info --json and canary query.",
+        "Run jobs with the canary run command: a bare in-process run does not load canaryhooks.py."
       ],
       "server": [
         "A workspace may have a request server (canary server start on the machine that does the work). It is running while .canary/var/server/server.json exists and its beat changes.",
@@ -933,9 +933,9 @@
         "_canary.execution.context.ExecutionContext"
       ],
       "application": [
-        "canary.app.run",
-        "canary.app.select",
-        "canary.app.list_jobs",
+        "_canary.app.run",
+        "_canary.app.select",
+        "_canary.app.list_jobs",
         "_canary.events.get_event_bus"
       ],
       "resources": [
@@ -953,8 +953,8 @@
         "_canary.workspace.session.Session.add_measurement"
       ],
       "python": [
-        "canary.app.queries",
-        "_canary.app.run"
+        "canary.Workspace.load",
+        "canary.Workspace.load_jobs"
       ]
     },
     "limitations": {

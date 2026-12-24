@@ -83,7 +83,6 @@ TestCase = Job
 __all__ = [
     "Generator",
     "Collector",
-    "app",
     "config",
     "status",
     "Status",
@@ -227,7 +226,6 @@ _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "serialize": ("_canary.util.serialize", "serialize"),
     "xmlsafe": ("_canary.util.xmlsafe", None),
     "CanaryCommand": ("_canary.testing", "CanaryCommand"),
-    "app": ("_canary.app", None),
 }
 
 

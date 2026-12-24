@@ -7,13 +7,14 @@
 Runs a tiny suite, then checks that the application query surface
 (:mod:`_canary.app.queries`) and the TUI model/runner
 (:mod:`_canary.tui`) present the persisted results.  The TUI is a read-only
-adapter over ``canary.app``; these tests pin that contract end-to-end.
+adapter over ``_canary.app``; these tests pin that contract end-to-end.
 """
 
 import os
 
 import canary
 from _canary import tui
+from _canary.app import BootstrapOptions
 from _canary.app import queries
 from _canary.events import get_event_bus
 from _canary.testing import CanaryCommand
@@ -123,12 +124,7 @@ def test_tui_launches_from_python_without_the_command_line(tmp_path, monkeypatch
     _make_workspace(tmp_path)
     monkeypatch.chdir(tmp_path.parent)
     with canary.config.override():
-        assert tui.launch(canary.app.BootstrapOptions(cwd=str(tmp_path)), once=True) == 0
-
-
-def test_public_app_exposes_query_surface():
-    for name in ("list_jobs", "job_history", "workspace_summary"):
-        assert hasattr(canary.app, name)
+        assert tui.launch(BootstrapOptions(cwd=str(tmp_path)), once=True) == 0
 
 
 def test_model_marks_dirty_on_bus_event():

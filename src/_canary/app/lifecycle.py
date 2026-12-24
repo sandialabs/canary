@@ -7,7 +7,7 @@
 An interface (the command line, the API server, the TUI, a Python caller) starts
 canary with :func:`bootstrap` and ends it with :func:`shutdown`::
 
-    from canary import app
+    from _canary import app
 
     ctx = app.bootstrap(app.BootstrapOptions(cwd="project", config_mods={"debug": True}))
     try:

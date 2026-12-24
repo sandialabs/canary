@@ -7,7 +7,7 @@
 The ``canary`` module
 =====================
 
-The names ``import canary`` provides.  For a module, such as ``canary.app`` or
+The names ``import canary`` provides.  For a module, such as
 ``canary.string``, the entry covers the module's name, not the names inside it.
 
 Test scripts
@@ -167,8 +167,6 @@ Workspaces and sessions
      - Settings of a workspace's view of its results.
    * - ``canary.ScanPathsRequest``
      - A request to scan paths for test files.
-   * - ``canary.app``
-     - The operations behind canary's commands.
 
 Utilities
 ---------

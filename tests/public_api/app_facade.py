@@ -5,7 +5,7 @@
 """Workspace create/load round trip, and ``_canary.app`` staying off the eager import path.
 
 Interfaces open workspaces with :meth:`Workspace.load`/:meth:`Workspace.create`
-directly; ``canary.app`` must stay off the eager ``import canary`` path so test
+directly; ``_canary.app`` must stay off the eager ``import canary`` path so test
 subprocesses keep paying nothing for it until first use.
 """
 
@@ -43,7 +43,7 @@ def test_open_missing_workspace_raises(tmp_path, monkeypatch):
 
 
 def test_app_is_not_on_the_eager_import_path():
-    """``canary.app`` is lazy: importing it must not be forced by ``import canary``.
+    """``import canary`` must not import ``_canary.app``.
 
     This protects the startup-latency contract that ``canary/__init__.py``
     deliberately maintains for test subprocesses.
@@ -58,10 +58,6 @@ def test_app_is_not_on_the_eager_import_path():
 
         importlib.import_module("canary")
         assert "_canary.app" not in sys.modules
-
-        import canary
-
-        assert canary.app is importlib.import_module("_canary.app")
     finally:
         # Restore the original module objects so later tests that captured
         # ``_canary.app`` at import time keep identity with the live module.  Drop
