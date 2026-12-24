@@ -68,7 +68,11 @@ where ``T`` is a duration in Go's duration format (``40s,``, ``1h20m``, ``2h``, 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run --timeout session=1m ./basic", "returns": 7, "cwd": "examples"}]
+   :script: [{"args": "canary run --timeout session=10m ./basic", "cwd": "examples"}]
+
+A job whose own timeout (times ``timeout:multiplier``) is not shorter than the session's
+is left out of the session, with the reason ``runtime of job exceeds session timeout``.
+The default job timeout is 5 minutes, so with ``--timeout session=1m`` no job runs.
 
 Run specific test files
 -----------------------
