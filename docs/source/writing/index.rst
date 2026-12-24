@@ -10,7 +10,7 @@ Writing tests and jobs
 A Canary job is described by a test file.  ``.pyt`` files, which are Python scripts, are the native format and are covered first.  The remaining pages cover what any job can do: take parameters, depend on other jobs, use input files, and check its results against baselines.  Existing CTest and VVTest suites are covered in :doc:`/integrations/index`.
 
 :Directives: :doc:`/reference/directives/index`
-:See also: :doc:`/start/tutorial/first-test`, :doc:`/concepts/test-files`, :doc:`/running/index`
+:See also: :doc:`/start/tutorial/first-test`, :doc:`/concepts/jobs`, :doc:`/running/index`
 
 The pages are in the order you usually need them.  Start with :doc:`/writing/pyt-file`,
 which covers the layout of a file and the conditions that most directives accept.

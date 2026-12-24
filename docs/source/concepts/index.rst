@@ -13,7 +13,6 @@ These pages explain the ideas the rest of the guide relies on: what a job is, wh
    :maxdepth: 1
 
    /concepts/overview
-   /concepts/test-files
    /concepts/jobs
    /concepts/meta-jobs
    /concepts/sessions

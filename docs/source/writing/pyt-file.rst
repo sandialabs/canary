@@ -4,6 +4,8 @@
 
 .. _canary_pyt:
 
+.. _basics-testfile:
+
 The .pyt file
 =============
 
@@ -13,7 +15,11 @@ file is executed as a job.  Directives come from the ``canary_pyt`` module, and 
 body reads what it needs from the running job through ``canary.get_instance()``.
 
 :Directives: :doc:`/reference/directives/index`
-:See also: :doc:`/concepts/test-files`, :doc:`/start/tutorial/first-test`, :doc:`/writing/instance`
+:See also: :doc:`/start/tutorial/first-test`, :doc:`/writing/instance`
+
+.. _file-directives:
+
+.. _file-body:
 
 Layout of a file
 ----------------

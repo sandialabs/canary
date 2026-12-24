@@ -25,7 +25,7 @@ A ``canary run`` goes through these stages:
 Job files
 ---------
 
-You describe jobs in files, and Canary reads them when it searches a path.  It reads ``.pyt`` files (see :doc:`/concepts/test-files`), ``CTestTestfile.cmake`` files (see :ref:`canary-cmake`), and ``vvtest`` ``.vvt`` files (see :ref:`canary-vvtest`).  A file can define one job or, with parameters, many.
+You describe jobs in files, and Canary reads them when it searches a path.  It reads ``.pyt`` files (see :doc:`/writing/pyt-file`), ``CTestTestfile.cmake`` files (see :ref:`canary-cmake`), and ``vvtest`` ``.vvt`` files (see :ref:`canary-vvtest`).  A file can define one job or, with parameters, many.
 
 .. _basics-jobspecir:
 
