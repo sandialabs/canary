@@ -579,9 +579,6 @@ def make_argument_parser(**kwargs):
         help="Add environment variable %s to the testing environment with value %s. "
         % (colorize("[bold]var[/]"), colorize("[bold]val[/]")),
     )
-    parser.add_argument(
-        "--cache-dir", help="Store job cache info in the given folder [default: .canary_cache/]"
-    )
     return parser
 
 
