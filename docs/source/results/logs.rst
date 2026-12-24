@@ -64,7 +64,7 @@ the ``--tail`` note on stderr.  So ``grep`` searches it:
 
 .. code-block:: console
 
-   $ canary log -j solver.np=4 | grep -n 'MPI_ABORT|Segmentation fault'
+   $ canary log -j solver.np=4 | grep -nE 'MPI_ABORT|Segmentation fault'
    212:Segmentation fault (core dumped)
    $ canary log -j solver.np=4 | grep -C 2 'converged in'
 
