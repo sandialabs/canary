@@ -1,0 +1,52 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+"""Deprecated forms in job files and plugins warn and still work."""
+
+import os
+import subprocess
+import sys
+
+REMOVED = "is deprecated and will be removed in January 2028"
+
+
+def canary(cwd, *args, env=None):
+    return subprocess.run(
+        [sys.executable, "-m", "canary", *args], cwd=cwd, capture_output=True, text=True, env=env
+    )
+
+
+def test_canary_directives_warn_once_per_file(tmp_path):
+    (tmp_path / "a.pyt").write_text(
+        "import canary\n"
+        'canary.directives.keywords("fast")\n'
+        "canary.directives.timeout(10)\n"
+        'if __name__ == "__main__":\n    pass\n'
+    )
+    run = canary(tmp_path, "run", ".")
+    assert run.returncode == 0, run.stderr
+    assert run.stderr.count(f"canary.directives (in {tmp_path / 'a.pyt'}) {REMOVED}") == 1
+
+
+def test_depends_on_result_and_expect_warn(tmp_path):
+    (tmp_path / "a.pyt").write_text('if __name__ == "__main__":\n    pass\n')
+    (tmp_path / "b.pyt").write_text(
+        "import canary_pyt\n"
+        'canary_pyt.directives.depends_on("a", result="success", expect=1)\n'
+        'if __name__ == "__main__":\n    pass\n'
+    )
+    run = canary(tmp_path, "run", ".")
+    assert run.returncode == 0, run.stderr
+    assert f"depends_on('a', result=...) {REMOVED}" in run.stderr
+    assert f"depends_on('a', expect=...) {REMOVED}" in run.stderr
+
+
+def test_a_plugin_with_an_old_hook_warns(tmp_path):
+    (tmp_path / "oldhooks.py").write_text(
+        "import canary\n\n@canary.hookimpl\ndef canary_generator(root, path):\n    return None\n"
+    )
+    (tmp_path / "a.pyt").write_text('if __name__ == "__main__":\n    pass\n')
+    env = {**os.environ, "PYTHONPATH": str(tmp_path)}
+    run = canary(tmp_path, "-p", "oldhooks", "find", ".", env=env)
+    assert run.returncode == 0, run.stderr
+    assert f"the canary_generator hook (in plugin oldhooks) {REMOVED}" in run.stderr

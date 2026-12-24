@@ -83,8 +83,8 @@ Add the class to the collector from ``canary_collect_start``:
 
 ``canary_testcase_generator(root, path)`` is the older route: it returns a generator
 instance, or the class, for a given file, and the first non-``None`` result wins.  It
-suits a file whose name does not identify it.  The generator named ``canary_generator`` is
-deprecated.
+suits a file whose name does not identify it.  The ``canary_generator`` hook is deprecated
+and will be removed in January 2028.
 
 Testing a generator
 -------------------

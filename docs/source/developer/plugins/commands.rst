@@ -99,7 +99,8 @@ Hooks that extend existing commands
 ``canary_addendpoint(registry)``
    Add a route to the request server.
 
-``canary_subcommand`` is the older form of ``canary_addcommand``, kept for compatibility.
+``canary_subcommand`` is the older form of ``canary_addcommand``.  It is deprecated and will be
+removed in January 2028.
 
 See also
 --------

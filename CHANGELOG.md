@@ -13,6 +13,10 @@ Breaking changes:
 
 Other changes:
 
+- **`canary.directives`, `depends_on(result=...)` and `depends_on(expect=...)`, and the
+  `canary_subcommand` and `canary_generator` hooks say they go in January 2028.**  A job file
+  that used `canary.directives` got no warning; it now gets one, naming the file.  A plugin
+  that implements either hook is named in a warning on every command.
 - **The dictionary form of `when` takes the singular names `option`, `platform`,
   `parameter` and `name`, as the string form does.**  `when={"platform": "linux"}` stopped
   collection with `TypeError: When.__init__() got an unexpected keyword argument 'platform'`.
