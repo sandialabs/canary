@@ -39,6 +39,7 @@ from typing import Any
 from typing import Callable
 from typing import Collection
 from typing import Generator
+from typing import Sequence
 
 from ..core import jobjournal
 from ..core import jobrecords
@@ -297,9 +298,7 @@ class WorkspaceDatabase:
         self.catch_up()
         rows: dict[str, tuple[JobSpec, str, str]] = {}
         for spec in specs:
-            blob = json.dumps_min(spec)
-            digest = hashlib.sha256(blob.encode()).hexdigest()[:32]
-            rows[spec.id] = (spec, blob, digest)
+            rows[spec.id] = _stored(spec)
         with self._temp_ids(rows) as conn:
             stored = dict(
                 conn.execute(
@@ -535,6 +534,39 @@ class WorkspaceDatabase:
     def _refuse_meta_name(self, tag: str) -> None:
         if any(spec.name == tag for spec in self.load_specs(list(self.meta_ids()))):
             raise ValueError(f"{tag!r} is a meta job: give the tag another name")
+
+    def dependents(self, id: str) -> set[str]:
+        """The IDs of the specs that depend on *id* itself."""
+        self.catch_up()
+        rows = self.connection.execute("SELECT spec_id FROM spec_deps WHERE dep_id = ?", (id,))
+        return {row[0] for row in rows}
+
+    def drop_meta_job(
+        self, id: str, renamed_to: JobSpec | None = None, changed: Sequence[JobSpec] = ()
+    ) -> None:
+        """Stop storing the meta job *id*, storing *changed* (the meta jobs above it) in the
+        same write.  With *renamed_to*, store it too, and its ID, and every old ID that
+        named it, name *renamed_to* from now on.
+
+        Raises:
+            ValueError: If *id* is not a meta job.
+        """
+        if id not in self.meta_ids():
+            raise ValueError(f"{jobspec.short_id(id)}: not a meta job")
+        stored = [_stored(spec) for spec in (*changed, *([renamed_to] if renamed_to else []))]
+        olds = [id]
+        if renamed_to is not None:
+            rows = self.connection.execute("SELECT old FROM spec_aliases WHERE new = ?", (id,))
+            olds.extend(row[0] for row in rows)
+
+        def records(op: str) -> list[dict[str, Any]]:
+            out = [_spec_record(op, *row) for row in stored]
+            out.append(jobrecords.spec_drop(id, op=op))
+            if renamed_to is not None:
+                out.extend(jobrecords.spec_alias(old, renamed_to.id, op=op) for old in olds)
+            return out
+
+        self._journal(records)
 
     def jobs_below(self, ids: Collection[str]) -> set[str]:
         """*ids*, each meta job replaced by the jobs below it."""
@@ -1564,6 +1596,12 @@ class PartialSpec:
     resources: list[Path] = dataclasses.field(default_factory=list)
 
 
+def _stored(spec: JobSpec) -> tuple[JobSpec, str, str]:
+    """*spec*, its blob and the blob's digest, as :func:`_spec_record` takes them."""
+    blob = json.dumps_min(spec)
+    return spec, blob, hashlib.sha256(blob.encode()).hexdigest()[:32]
+
+
 def _spec_record(op: str, spec: JobSpec, blob: str, digest: str) -> dict[str, Any]:
     """The ``spec`` record of *spec*, whose blob is *blob* and its digest *digest*."""
     return jobrecords.spec_record(
@@ -1623,7 +1661,7 @@ class NotASelection(Exception):
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (

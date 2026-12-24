@@ -108,8 +108,8 @@ def test_a_saved_workspace_opens_and_runs(saved):
 def test_a_database_with_other_tables_is_rebuilt_from_the_journal(saved):
     conn = sqlite3.connect(database_file(saved))
     conn.execute("DROP VIEW results")
-    conn.execute("ALTER TABLE specs RENAME TO old_specs")
-    conn.execute("CREATE VIEW old_view AS SELECT * FROM old_specs")
+    conn.execute("ALTER TABLE tags RENAME TO old_tags")
+    conn.execute("CREATE VIEW old_view AS SELECT * FROM old_tags")
     conn.execute(f"PRAGMA user_version = {database.SCHEMA_VERSION - 1}")
     conn.commit()
     conn.close()
@@ -120,7 +120,7 @@ def test_a_database_with_other_tables_is_rebuilt_from_the_journal(saved):
     assert contents(saved) == EXPECTED
     conn = sqlite3.connect(database_file(saved))
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
-    assert not {"old_specs", "old_view"} & names and {"specs", "results"} <= names
+    assert not {"old_tags", "old_view"} & names and {"specs", "tags", "results"} <= names
     assert conn.execute("PRAGMA user_version").fetchone()[0] == database.SCHEMA_VERSION
     conn.close()
 

@@ -265,3 +265,34 @@ def test_a_note_is_out_of_date_once_a_job_that_has_not_run_is_added(workspace):
     canary_cmd("meta", "dep", "add", "baseline", "heat.h=1")
     (note,) = info("baseline")["records"]
     assert note["out_of_date"] is True
+
+
+def test_rm_removes_a_meta_job_but_not_the_jobs_below(workspace, tmp_path):
+    assert "'baseline' is in 'ASB'" in meta("rm", "baseline", returns=3).stderr
+    assert "is not a meta job" in meta("rm", "base.h=1", returns=3).stderr
+    meta("rm", "ASB")
+    assert "ASB" not in canary_cmd("status").stdout
+    assert canary_cmd("info", "-j", "ASB", returns=1).stderr
+    meta("rm", "baseline")
+    assert info("base.h=1")["name"] == "base.h=1"
+    meta("create", "baseline", "base.h=2")  # the name is free, and the new job starts afresh
+    assert (edges("baseline"), info("baseline")["records"]) == ({"base.h=2": ["job=base.h=2"]}, [])
+    for path in (tmp_path / ".canary/var/lib").glob("workspace.sqlite3*"):
+        path.unlink()  # rebuilt from the journal, the removal holds
+    assert "ASB" not in canary_cmd("status").stdout
+    assert edges("baseline") == {"base.h=2": ["job=base.h=2"]}
+
+
+def test_mv_renames_a_meta_job_where_it_stands(workspace):
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=Converged")
+    old = info("baseline")["id"]
+    meta("mv", "baseline", "mesh")
+    moved = info("mesh")
+    assert [r["record"]["text"] for r in moved["records"]] == ["Converged"]
+    assert edges("mesh") == {"base.h=1": ["job=base"], "base.h=2": ["job=base"]}
+    assert edges("ASB") == {"mesh": ["job=mesh"], "heat.h=1": ["job=heat.h=1"]}
+    assert info(old[:7])["id"] == moved["id"]  # the old ID names it still
+    assert canary_cmd("info", "-j", "baseline", returns=1).stderr
+    meta("mv", "mesh", "grid")
+    assert info(old[:7])["name"] == info(moved["id"][:7])["name"] == "grid"
+    assert "exists" in meta("mv", "grid", "ASB", returns=3).stderr

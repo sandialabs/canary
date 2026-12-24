@@ -23,9 +23,8 @@ def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
     do not count.
 
     ``basis`` is the latest run of each job below it that counts (no ``session`` for a job
-    that has not run).  A record that was stamped
-    with the basis of its time says whether it is ``out_of_date``: whether a job below has
-    run since, or has been added or removed."""
+    that has not run).  A record stamped with the basis of its time says whether it is
+    ``out_of_date``: whether a job below has run since, or has been added or removed."""
     db = workspace.db
     specs = {spec.id: spec for spec in db.load_specs([id], include_upstreams=True)}
     spec = specs[id]
@@ -78,10 +77,15 @@ def status_label(row: dict[str, Any]) -> str:
     return "IN PROGRESS" if row["state"].is_running() else "NOT RUN"
 
 
-def create(workspace: Workspace, name: str, message: str | None, deps: list[str]) -> None:
+def check_name(workspace: Workspace, name: str) -> None:
+    """Raise ``ValueError`` unless *name* can name a new meta job."""
     check_tag_name(name)
     if workspace.is_tag(name) or any(spec.name == name for spec in workspace.db.load_specs()):
         raise ValueError(f"a tag or job named {name!r} exists")
+
+
+def create(workspace: Workspace, name: str, message: str | None, deps: list[str]) -> None:
+    check_name(workspace, name)
     job = MetaJob.create(workspace.root.parent, name)
     for dep in deps:
         job.add(*resolve_dep(workspace, dep))
@@ -108,6 +112,43 @@ def remove(workspace: Workspace, name: str, deps: list[str]) -> None:
             if not {s.id for s in specs} & {s.id for s in job.brought_by(label)}:
                 raise ValueError(f"{dep!r} is not in {name!r}")
             job.remove(label, specs)
+
+
+def delete(workspace: Workspace, name: str) -> None:
+    """Remove the meta job *name*; the jobs below it stay.  Refused while another meta job
+    stands for it."""
+    job_id = meta_id(workspace, name)
+    if above := workspace.db.dependents(job_id):
+        names = ", ".join(sorted(repr(s.name) for s in workspace.db.load_specs(list(above))))
+        raise ValueError(f"{name!r} is in {names}: take it out with canary meta dep rm first")
+    workspace.db.drop_meta_job(job_id)
+
+
+def rename(workspace: Workspace, old: str, new: str) -> None:
+    """Give the meta job *old* the name *new*, with its records, measurements and
+    dependencies.  Its ID comes from its name, so it gets a new one, and its old ID names it
+    still."""
+    job_id = meta_id(workspace, old)
+    check_name(workspace, new)
+    (job,) = workspace.db.load_specs([job_id])
+    moved = MetaJob.create(workspace.root.parent, new)
+    moved.dependencies = job.dependencies
+    moved.attributes = job.attributes
+    parents = workspace.db.load_specs(list(workspace.db.dependents(job_id)))
+    for parent in parents:
+        for dep in parent.dependencies:
+            if dep.spec.id == job_id:
+                dep.spec = moved
+                dep.labels = [f"job={new}" if x == f"job={job.name}" else x for x in dep.labels]
+    workspace.db.drop_meta_job(job_id, renamed_to=moved, changed=parents)
+
+
+def meta_id(workspace: Workspace, name: str) -> str:
+    """The ID of the meta job *name*; ``ValueError`` if *name* names no meta job."""
+    job_id = resolve_job_id(workspace, name)
+    if job_id not in workspace.db.meta_ids():
+        raise ValueError(f"{name!r} is not a meta job")
+    return job_id
 
 
 def resolve_dep(workspace: Workspace, dep: str) -> tuple[str, list[JobSpec]]:
