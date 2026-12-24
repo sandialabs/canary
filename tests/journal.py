@@ -226,6 +226,27 @@ def test_an_index_of_another_projection_version_is_rebuilt(tmp_path):
     assert all_rows(ix) == expected
 
 
+def test_an_index_whose_specs_are_tables_is_rebuilt(tmp_path):
+    """Before spec.drop, specs and specs_meta were tables; now they are views."""
+    with journal.JournalWriter(tmp_path) as writer:
+        write_job(writer, "a")
+    ix = journal_index.JournalIndex(tmp_path / "journal_index.sqlite3", tmp_path)
+    ix.catch_up()
+    expected = all_rows(ix)
+    conn = ix.connect()
+    for name in ("specs", "specs_meta"):
+        conn.execute(f"DROP VIEW {name}")
+        conn.execute(f"CREATE TABLE {name} (spec_id TEXT)")
+    conn.execute("UPDATE journal_meta SET value = '22' WHERE key = 'projection'")
+    conn.close()
+    assert ix.catch_up().rebuilt
+    assert all_rows(ix) == expected
+    conn = ix.connect()
+    kinds = dict(conn.execute("SELECT name, type FROM sqlite_master WHERE name LIKE 'specs%'"))
+    conn.close()
+    assert kinds == {"specs": "view", "specs_meta": "view"}
+
+
 def test_a_shrunk_segment_is_reported_and_repaired_by_reindex(tmp_path):
     writer = journal.JournalWriter(tmp_path)
     write_job(writer, "a")

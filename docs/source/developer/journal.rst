@@ -113,8 +113,9 @@ Specs and tags
 --------------
 
 ``WorkspaceDatabase.put_specs`` journals a ``spec`` record for each spec whose blob's digest
-differs from the stored one, so adding an unchanged suite writes nothing.  A spec is
-never deleted: one whose file is gone is masked, which is a new record.  ``put_selection``,
+differs from the stored one, so adding an unchanged suite writes nothing.  A test's spec is
+never deleted: one whose file is gone is masked, which is a new record.  A meta job, which
+never runs, is deleted by a ``spec.drop`` record (``canary meta rm`` and ``mv``).  ``put_selection``,
 ``rename_selection`` and ``delete_selection`` journal ``tag`` records; a rename is the old
 name deleted and the new one given its members and its ``meta``.  A tag may have no specs;
 ``canary tag`` stores none when nothing matches.  The records go in the file of the current operation, or outside one (the
@@ -329,9 +330,11 @@ defines the kinds and a function that builds each:
        on) and the fields read without the blob (``digest``, ``file_root``,
        ``file_path``, ``exec_dir``, ``options``, ``stdout``, ``assets``, ``source``,
        ``view``).  Filed under the operation that stored it (``op``).
+   * - ``spec.drop``
+     - ``id``: the meta job no longer stored.  Filed under ``op``.
    * - ``spec.alias``
-     - ``old`` and ``new``: an ID a job had before ``canary reindex --ids`` gave it
-       ``new``.  ``-j OLD`` (a prefix too) resolves to ``new`` when no job has an ID
+     - ``old`` and ``new``: an ID a job had before ``canary reindex --ids`` or ``canary
+       meta mv`` gave it ``new``.  ``-j OLD`` (a prefix too) resolves to ``new`` when no job has an ID
        starting with it.  Filed under ``op``.
    * - ``tag``
      - ``tag``, ``members`` (its spec ids, sorted, or ``null`` once deleted) and ``meta``
@@ -367,9 +370,11 @@ key, the table's rule decides which is kept, looking only at the two rows:
    before it.
 ``max`` (``spec_aliases``)
    The latest alias of an old ID (by ``t``, then id) names its new one.
-``max`` (``specs``, ``specs_meta``, ``tags``)
-   The latest record of a spec or a tag (by ``t``, then id) is the one kept.  ``spec_deps``
-   is kept from ``specs_meta.deps`` and ``selections`` from ``tags.members`` by triggers,
+``max`` (``spec_rows``, ``spec_meta_rows``, ``tags``)
+   The latest record of a spec or a tag (by ``t``, then id) is the one kept.  A
+   ``spec.drop`` folds to a row with no data, so that an older ``spec`` record cannot bring
+   the spec back; the ``specs`` and ``specs_meta`` views leave such rows out.  ``spec_deps``
+   is kept from ``spec_meta_rows.deps`` and ``selections`` from ``tags.members`` by triggers,
    so a spec's old edges and a tag's old members leave no rows behind.  Two hosts with
    skewed clocks storing one tag at once could resolve the wrong way; tagging one name from
    two machines at the same moment is not a workflow canary supports.
@@ -435,7 +440,7 @@ in the workspace beside ``results``:
    * - ``session_removals``
      - Whether each session that ``canary rm -s`` touched is removed.
    * - ``spec_aliases``
-     - Each old ID's new one (``canary reindex --ids``).
+     - Each old ID's new one (``canary reindex --ids``, ``canary meta mv``).
    * - ``operations``
      - Each operation's latest record: command, times, return code, error, payload.
    * - ``journal_watermarks``

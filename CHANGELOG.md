@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+Breaking changes:
+
+- **`canary_pyt.directives.stages` and `canary.directives.stages` are removed.**  They did
+  nothing: a job file that called either stopped with an error when it was loaded.
+- **The `scratch` configuration section is removed.**  Canary never read it.  A
+  configuration file that has one still loads; the section is ignored, as any unknown
+  section is.
+- **`canary json` writes the timekeeper's times as `submitted`, `staged`, `started`,
+  `stopped` and `finished`.**  It wrote them with a leading underscore (`_submitted`, ...).
+  Read the new names.
+
+Other changes:
+
+- **A job that cannot fit in the resource pool says which resource is short.**  It said
+  `Cannot accommodate request requiring 1 node(s) from resource pool with 1 node(s)`, which
+  reads as if it should fit.  It now says, for example, `a node needs 4 cpus, and the
+  largest in the resource pool has 2`, or that the job needs more nodes than the pool has.
+- **The command reference shows each command's examples as code.**  The pages for `fetch`,
+  `info`, `install-skills`, `query`, `rm` and `runhook` printed them as `[pad]canary info -s
+  LATEST`.  `canary install-skills -h` printed `[pad]` before two of its targets too.
+- **`canary.directives`, `depends_on(result=...)` and `depends_on(expect=...)`, and the
+  `canary_subcommand` and `canary_generator` hooks say they go in January 2028.**  A job file
+  that used `canary.directives` got no warning; it now gets one, naming the file.  A plugin
+  that implements either hook is named in a warning on every command.
+- **`canary --cache-dir` is deprecated, and says so.**  It was accepted and ignored: the job
+  cache stayed in `.canary/var/cache`.  It now warns, is hidden from help, and goes in
+  January 2028.  Set the cache directory with `-c cache:dir:PATH`, the `cache:dir` setting,
+  or `CANARY_CACHE_DIR`.
+- **The dictionary form of `when` takes the singular names `option`, `platform`,
+  `parameter` and `name`, as the string form does.**  `when={"platform": "linux"}` stopped
+  collection with `TypeError: When.__init__() got an unexpected keyword argument 'platform'`.
+- **The command reference lists the options plugins add.**  The `canary run` page left out
+  about 30 of them, among them `--hpc-*`, `--repeat-*`, `--junit` and `--durations`; `config`,
+  `find`, `flux` and `hpc` missed theirs too.
+- **Deprecated commands, options and settings say they go in January 2028.**  The warnings
+  said "will be removed in 2027", and `canary status -r` said "after 2027"; they keep
+  working through 2027.
 - **`canary status` lists the jobs that passed too, the first 10 of them.**  Like the table
   `canary run` ends with, it limits the passes to 10; when more passed, a row after them says
   how many are left out and to run `canary status --outcome all` (with `-s SESSION`, if
@@ -24,6 +61,12 @@
   starts with, listing each job, as `-j` does; it ran the first it found.  A name shared
   with a job whose file is gone (moved, say) names the job that is not.
   `canary meta create` now accepts such names.
+- **`canary meta rm META` removes a meta job, and `canary meta mv META NEW` renames one.**
+  The jobs below it stay.  `rm` refuses while another meta job stands for it.  A renamed
+  meta job keeps its records, measurements, dependencies and its place in the meta jobs
+  above it; its ID comes from its name, so it gets a new one, and `-j OLD_ID` still names
+  it.  A workspace is rebuilt from its journal the first time this canary opens it; an
+  older canary then refuses it.
 - **A meta job leaves out the jobs below it whose file is gone.**  A job whose file was
   removed or moved kept counting, with its last result, in the meta job's status.
   `canary info -j META` now marks it `(gone: its file no longer exists)`, the status's

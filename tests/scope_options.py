@@ -65,7 +65,7 @@ def test_positional_job_is_dash_j_with_one_warning(caplog):
     assert scope("a", "b", "-j", "c") == JobScope(("c", "a", "b"))
     (warning,) = [r for r in caplog.records if "deprecated" in r.getMessage()]
     assert (
-        "canary demo JOB is deprecated and will be removed in 2027: use canary demo -j a -j b"
+        "canary demo JOB is deprecated and will be removed in January 2028: use canary demo -j a -j b"
         in warning.getMessage()
     )
 

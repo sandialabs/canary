@@ -54,3 +54,8 @@ def test_writer_keys_jobs_by_id(workspace, tmp_path):
     output = tmp_path / "nested" / "canary.json"
     JsonReporter().write(JsonReportRequest(jobs=jobs, output=output))
     assert sorted(json.loads(output.read_text())) == sorted(job.id for job in jobs)
+
+
+def test_the_timekeeper_has_public_names(workspace):
+    (record,) = json.loads((workspace / "canary.json").read_text()).values()
+    assert set(record["timekeeper"]) == {"submitted", "staged", "started", "stopped", "finished"}

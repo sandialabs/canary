@@ -18,7 +18,7 @@ General configuration settings
 
 The ``no_pager`` key disables paging of console output (``status``, ``info``,
 ``find``, ``log``, and the HPC batch log).  It can also be set with the global
-``-P``/``--no-pager`` command-line flag or the ``CANARY_NO_PAGER`` environment
+``--no-pager`` command-line flag or the ``CANARY_NO_PAGER`` environment
 variable.  Paging is always skipped automatically when standard output is not a
 terminal, so piped and redirected output is never paged.
 
@@ -184,7 +184,7 @@ discovery.  The full resolution order is:
 1. ``CANARY_CACHE_DIR`` environment variable
 2. ``cache:dir`` configuration key
 3. Walk up the directory tree from the workspace for a ``WORKSPACE.TAG`` sentinel, then use
-   ``<dir>/cache``
+   ``<dir>/var/cache``
 4. Fall back to ``.canary/var/cache`` relative to the current directory
 
 This is primarily useful when multiple workspaces or HPC batch jobs share a single cache directory
@@ -195,7 +195,7 @@ access.
 
    The ``run`` section.  ``run:timeout`` and ``run:cache`` are read as ``timeout`` and
    ``cache``, with a warning; ``run:default_tag`` is ignored, and a run that names no
-   tests runs every test.  The section will be removed in a later release.
+   tests runs every test.  The section will be removed in January 2028.
 
 .. _config-exec-prefix:
 
@@ -256,3 +256,31 @@ are not settings: they request the pool of one invocation, in place of the confi
 one, and ``--oversubscribe TYPE=N`` multiplies the slots of whichever pool is built.  An
 HPC backend defines the pool itself, so ``canary hpc run`` refuses a configured pool and
 an ``-r`` pool.
+
+.. _config-aliases:
+
+aliases
+-------
+
+Names for command lines.  When the first word after the global options is an alias, canary
+replaces it, and the words after it, with the alias's expansion.  In the expansion, ``$@``
+(or ``${args}``) is the words after the alias, quoted for the shell, and ``${canary}`` is
+the prefix canary is installed in:
+
+.. code-block:: yaml
+
+   aliases:
+     failed: "status --outcome FAIL $@"
+     quick: "run -k fast $@"
+
+With these, ``canary quick tests`` runs ``canary run -k fast tests``.
+
+Define aliases in a configuration file: the workspace's, ``~/.config/canary.yaml``, or the
+site file.  ``-c`` and ``-f`` take effect after canary reads the command line, so they
+cannot define one.
+
+Other sections
+--------------
+
+``paths:remap`` maps the paths of a moved workspace; see :ref:`moving-a-workspace`.
+``server`` configures the request server; see :ref:`canary_server_security`.

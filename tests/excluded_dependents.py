@@ -30,5 +30,5 @@ def test_dependents_of_an_excluded_job_are_listed_with_its_reason(tmp_path: Path
     assert "Excluded 3 test jobs" in run.stderr, run.stderr
     # figures is excluded for big, the job its exclusion began from, not for story
     row = next(line for line in run.stderr.splitlines() if "dependency big excluded" in line)
-    assert "Cannot accommodate request requiring 2" in row and row.rstrip().endswith("2"), row
+    assert "Cannot accommodate request: it needs 2" in row and row.rstrip().endswith("2"), row
     assert "dependency story" not in run.stderr

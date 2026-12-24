@@ -23,6 +23,7 @@ from ..cli.argparsing import Parser
 from ..generation.generator import AbstractTestGenerator
 from ..third_party.monkeypatch import monkeypatch
 from ..util import logging
+from ..util.deprecation import deprecated
 from ..util.query_data import load_query_data
 from ..util.string import pluralize
 from ..util.term import terminal_size
@@ -40,10 +41,15 @@ logger = logging.get_logger(__name__)
 @hookimpl(wrapper=True)
 def canary_addcommand(parser: "Parser") -> Generator[None, None, None]:
     yield
-    if commands := config.pluginmanager.hook.canary_subcommand():
-        # Backward compatible: prefer canary_addcommand
-        for command in commands:
-            parser.add_command(command)
+    hook = config.pluginmanager.hook
+    for old, new in (
+        ("canary_subcommand", "canary_addcommand"),
+        ("canary_generator", "canary_collect_start"),
+    ):
+        for impl in getattr(hook, old).get_hookimpls():
+            deprecated(f"the {old} hook (in plugin {impl.plugin_name})", f"implement {new}")
+    for command in hook.canary_subcommand():
+        parser.add_command(command)
 
 
 @hookimpl(wrapper=True, specname="canary_addoption")

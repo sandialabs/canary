@@ -31,6 +31,8 @@ examples:
   canary run ASB
   canary annotate -j ASB -r note text='Softening is enough'
   canary info -j ASB
+  canary meta mv ASB plug
+  canary meta rm plug
 
 A DEP is a job, meta or not (its name or ID), or a tag, which the meta job follows.
 """
@@ -41,6 +43,11 @@ A DEP is a job, meta or not (its name or ID), or a tag, which the meta job follo
         p.add_argument("-m", "--message", help="Say what it is for, in a description record")
         p.add_argument("name", metavar="META")
         p.add_argument("deps", nargs="*", metavar="DEP")
+        p = sub.add_parser("rm", help="Remove a meta job (not the jobs below it)")
+        p.add_argument("name", metavar="META")
+        p = sub.add_parser("mv", help="Rename a meta job")
+        p.add_argument("name", metavar="META")
+        p.add_argument("new", metavar="NEW")
         dep = sub.add_parser("dep", help="Change the jobs a meta job stands for")
         dep_sub = dep.add_subparsers(dest="action", metavar="ACTION", required=True)
         for action, help in (("add", "Add dependencies"), ("rm", "Remove dependencies")):
@@ -56,6 +63,10 @@ A DEP is a job, meta or not (its name or ID), or a tag, which the meta job follo
         with workspace.operation("meta"):
             if args.subcommand == "create":
                 meta.create(workspace, args.name, args.message, args.deps)
+            elif args.subcommand == "rm":
+                meta.delete(workspace, args.name)
+            elif args.subcommand == "mv":
+                meta.rename(workspace, args.name, args.new)
             elif args.action == "add":
                 meta.add(workspace, args.name, args.deps)
             else:

@@ -34,6 +34,7 @@ from _canary.generation.generator import real_root
 from _canary.third_party.monkeypatch import monkeypatch
 from _canary.util import logging
 from _canary.util import reducer
+from _canary.util.deprecation import deprecated
 from _canary.util.field import Field
 from _canary.util.reducer import Reducer
 from _canary.util.reducer import unique
@@ -1114,7 +1115,7 @@ class PYTLoader:
             canary_pyt.set_file_scanning(True)
             with monkeypatch.context() as mp:
                 mp.setattr(canary_pyt, "directives", recorder)
-                mp.setattr(canary, "directives", recorder)  # backward compatible
+                mp.setattr(canary, "directives", _LegacyDirectives(recorder, self.file))
                 exec(code, {"__name__": "__load__", "__file__": self.file.as_posix()})  # nosec
         except BaseException as e:
             raise ParseError(f"Failed to parse {self.file}") from e
@@ -1128,6 +1129,23 @@ class PYTLoader:
                 f"{self.file}: scanned in {elapsed:.1f}s {how}".rstrip()
                 + "; imports at the top of the file run when it is collected"
             )
+
+
+class _LegacyDirectives:
+    """``canary.directives`` while a file is scanned: the recorder, with one warning."""
+
+    def __init__(self, recorder: DirectiveRecorder, file: Path) -> None:
+        self._recorder = recorder
+        self._file = file
+        self._warned = False
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        if not self._warned:
+            self._warned = True
+            deprecated(f"canary.directives (in {self._file})", "use canary_pyt.directives")
+        return getattr(self._recorder, name)
 
 
 def parse_dependencies(
@@ -1196,13 +1214,17 @@ def _coerce_legacy_dependency_string(
 ) -> dict[str, str | int]:
     when: str = legacy_result or "on_success"
     if legacy_result is not None:
-        s = "DEPRECATED: depends_on(%r, result=%r, ...); use depends_on({'job': %r, when=%r, ...})"
-        logger.warning(s, arg, legacy_result, arg, legacy_result)
+        deprecated(
+            f"depends_on({arg!r}, result=...)",
+            f"use depends_on({{'job': {arg!r}, 'when': {legacy_result!r}}})",
+        )
 
     expects: str | int = legacy_expect or "+"
     if legacy_expect is not None:
-        s = "DEPRECATED: depends_on(%r, expect=%r, ...); use depends_on({'job': %r, expects=%r, ...})"
-        logger.warning(s, arg, legacy_expect, arg, legacy_expect)
+        deprecated(
+            f"depends_on({arg!r}, expect=...)",
+            f"use depends_on({{'job': {arg!r}, 'expects': {legacy_expect!r}}})",
+        )
 
     return {"job": arg, "when": when, "expects": expects}
 

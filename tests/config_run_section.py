@@ -70,8 +70,8 @@ def test_old_paths_set_and_read_the_new_ones(warnings):
     assert config.get("cache:dir") == "/tmp/c"
     assert config.pop("run:cache:dir") == "/tmp/c"
     assert warnings == [
-        "run:timeout is deprecated and will be removed in 2027: use timeout",
-        "run:cache is deprecated and will be removed in 2027: use cache",
+        "run:timeout is deprecated and will be removed in January 2028: use timeout",
+        "run:cache is deprecated and will be removed in January 2028: use cache",
     ]
 
 

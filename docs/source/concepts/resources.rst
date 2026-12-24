@@ -204,10 +204,9 @@ never fit in the pool, and prints the reason:
 
 .. code-block:: console
 
-   Cannot accommodate request requiring 1 node(s) from resource pool with 1 node(s)
+   Cannot accommodate request: a node needs 4 cpus, and the largest in the resource pool has 2
 
-The job asks for more of some resource than any node has; the jobs that
-depend on it are left out too, as ``dependency NAME excluded: REASON``. Lower its
+The jobs that depend on it are left out too, as ``dependency NAME excluded: REASON``. Lower its
 parameters, or enlarge the pool with ``-r`` (for example ``canary -r cpus=32
 run .``).
 

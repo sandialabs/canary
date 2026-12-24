@@ -206,3 +206,13 @@ def test_checkin_rejects_malformed_resource_entries_without_mutation() -> None:
         with pytest.raises((ValueError, KeyError, TypeError)):
             pool.checkin(allocation)
         assert pool.getstate() == before
+
+
+def test_a_request_that_cannot_fit_names_the_resource_that_is_short() -> None:
+    pool = make_single_node_pool(cpus=2)
+    outcome = pool.accommodates(counted_node_request(cpus=4))
+    assert not outcome
+    assert outcome.reason == (
+        "Cannot accommodate request: a node needs 4 cpus, "
+        "and the largest in the resource pool has 2"
+    )

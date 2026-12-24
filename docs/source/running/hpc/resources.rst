@@ -44,8 +44,7 @@ Jobs that do not fit
 
 A job that needs more nodes, CPUs, or GPUs than the pool holds is excluded before any
 batch is formed.  The run reports the reason and the number of jobs excluded, for
-example ``Cannot accommodate request requiring 2 node(s) from resource pool with 1
-node(s)``.  The jobs that depend on it, at any depth, are excluded with it, for
+example ``Cannot accommodate request: it needs 2 nodes, and the resource pool has 1``.  The jobs that depend on it, at any depth, are excluded with it, for
 ``dependency NAME excluded: REASON``, NAME being the job that did not fit.
 
 Resources inside a batch

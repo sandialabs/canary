@@ -7,62 +7,56 @@
 Test statuses
 =============
 
-Tests can receive one of the following statuses:
+A job's status is the outcome of its last run:
 
 .. hlist::
    :columns: 4
 
-   * :ref:`stat-pending`
-   * :ref:`stat-ready`
-   * :ref:`stat-running`
    * :ref:`stat-success`
    * :ref:`stat-xfail`
    * :ref:`stat-xdiff`
+   * ``pass_with_errors``
    * :ref:`stat-failed`
    * :ref:`stat-diffed`
    * :ref:`stat-timeout`
-   * :ref:`stat-blocked`
-   * :ref:`stat-skipped`
+   * ``error``
+   * ``broken``
+   * ``invalid``
    * :ref:`stat-cancelled`
+   * :ref:`stat-interrupted`
+   * :ref:`stat-skipped`
+   * :ref:`stat-blocked`
 
-.. _stat-pending:
-
-pending
--------
-
-The test case is waiting for one or more dependencies.
-
-.. _stat-ready:
-
-ready
------
-
-The test case is ready to run.
-
-.. _stat-running:
-
-running
--------
-
-The test case is currently running.
+The :ref:`table below <stat-categories>` gives each one's meaning and category.  Until a
+job has an outcome, its phase says where it is: ``pending`` (waiting to start, or for its
+dependencies), ``staging``, ``running``, ``finishing``, and ``done``.
 
 .. _stat-cancelled:
 
 cancelled
 ---------
 
-The test case was cancelled while running (usually by a keyboard interrupt).
+The job had not started when the session timed out (``--timeout session=T``).  The jobs
+running at that moment end ``timeout``.
+
+.. _stat-interrupted:
+
+interrupted
+-----------
+
+The job was running, or waiting to run, when the session was stopped by Ctrl-C or by
+``--fail-fast``.
 
 .. _stat-skipped:
 
 skipped
 -------
 
-The test case did not run because the test skipped itself (for example with ``canary_pyt.directives.skipif``) or exited with code ``80``.
+The job skipped itself: it raised ``canary.TestSkipped`` or exited with code ``80``.  A job that ``canary_pyt.directives.skipif`` excludes is left out when jobs are generated, and has no status.
 
 .. admonition:: Tip
 
-   Don't write the code ``80`` yourself.  Exit with ``canary.skip_exit_status`` or raise ``canary.TestSkipped``.
+   In Python, raise ``canary.TestSkipped`` rather than exiting with ``80`` yourself.
 
 .. _stat-diffed:
 
@@ -73,18 +67,18 @@ A test diffs if it exits with code ``64``.
 
 .. admonition:: Tip
 
-   Don't write the code ``64`` yourself.  Instead, exit with ``canary.diff_exit_status`` or raise a ``canary.TestDiffed`` exception.
+   In Python, raise ``canary.TestDiffed`` rather than exiting with ``64`` yourself.
 
 .. _stat-failed:
 
 failed
 ------
 
-A test fails if it exits with any nonzero code not described here.  Exit code ``65`` is the code ``canary.fail_exit_status`` and ``canary.TestFailed`` use.
+A test fails if it exits with any nonzero code not described here.  Exit code ``65`` is the code ``canary.TestFailed`` uses.
 
 .. admonition:: Tip
 
-   To explicitly mark a test as failed, exit with ``canary.fail_exit_status`` or raise a ``canary.TestFailed`` exception.
+   To mark a test as failed explicitly, raise ``canary.TestFailed``.
 
 .. _stat-timeout:
 
@@ -119,7 +113,9 @@ The test case is marked as :ref:`expected to diff<directive-xdiff>`
 blocked
 -------
 
-A test case that was expected to run was not run.  A job is ``blocked`` when a dependency did not meet the condition the job set for it.  By default that condition is that the dependency passed, so a dependency that failed, diffed, timed out, or was skipped blocks its dependents.  A session stopped early also leaves jobs ``blocked``.
+A test case that was expected to run was not run.  A job is ``blocked`` when a dependency did not meet the condition the job set for it.  By default that condition is that the dependency passed, so a dependency that failed, diffed, timed out, or was skipped blocks its dependents.
+
+.. _stat-categories:
 
 Two-level status model
 ----------------------
@@ -194,13 +190,13 @@ A job's exit code sets its status.  Canary's own codes are the integer values of
    * - ``0``
      - ``success``
    * - ``64``
-     - ``diffed``; use ``canary.diff_exit_status`` or raise ``canary.TestDiffed``
+     - ``diffed``; raise ``canary.TestDiffed``
    * - ``65``
-     - ``failed``; use ``canary.fail_exit_status`` or raise ``canary.TestFailed``
+     - ``failed``; raise ``canary.TestFailed``
    * - ``68``
      - ``timeout``
    * - ``80``
-     - ``skipped``; use ``canary.skip_exit_status`` or raise ``canary.TestSkipped``
+     - ``skipped``; raise ``canary.TestSkipped``
    * - other non-zero
      - ``failed``
 

@@ -48,7 +48,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 22
+PROJECTION_VERSION = 23
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -74,14 +74,14 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_runs_parent ON job_runs (parent_session, parent_job)",
     # Names of jobs that have not run, for ``WorkspaceDatabase.spec_id_for_name``.
-    "CREATE INDEX IF NOT EXISTS ix_specs_family ON specs (json_extract(data, '$.family'))",
+    "CREATE INDEX IF NOT EXISTS ix_specs_family ON spec_rows (json_extract(data, '$.family'))",
     # Batches are few: a query of them (``launches = 1``) reads them without a scan of every run.
     "CREATE INDEX IF NOT EXISTS ix_job_runs_launches ON job_runs (spec_id, session, attempt) "
     "WHERE launches = 1",
 )
 
 #: Tables kept from fold tables by triggers rather than folded: a spec's dependency edges
-#: from ``specs_meta.deps`` and a tag's members from ``tags.members``.  A tag replaced or
+#: from ``spec_meta_rows.deps`` and a tag's members from ``tags.members``.  A tag replaced or
 #: deleted leaves no rows of its old members behind.
 _DERIVED_DDL = (
     """CREATE TABLE IF NOT EXISTS spec_deps (
@@ -89,10 +89,10 @@ _DERIVED_DDL = (
     "CREATE INDEX IF NOT EXISTS ix_spec_deps_dep_id ON spec_deps (dep_id)",
     """CREATE TABLE IF NOT EXISTS selections (
   tag TEXT NOT NULL, spec_id TEXT NOT NULL, PRIMARY KEY (tag, spec_id)) WITHOUT ROWID""",
-    "CREATE INDEX IF NOT EXISTS ix_specs_meta_source ON specs_meta (source)",
-    "CREATE INDEX IF NOT EXISTS ix_specs_meta_view ON specs_meta (view)",
+    "CREATE INDEX IF NOT EXISTS ix_specs_meta_source ON spec_meta_rows (source)",
+    "CREATE INDEX IF NOT EXISTS ix_specs_meta_view ON spec_meta_rows (view)",
     *(
-        f"CREATE TRIGGER IF NOT EXISTS trg_spec_deps_{event} AFTER {event} ON specs_meta BEGIN "
+        f"CREATE TRIGGER IF NOT EXISTS trg_spec_deps_{event} AFTER {event} ON spec_meta_rows BEGIN "
         "DELETE FROM spec_deps WHERE spec_id = NEW.spec_id; "  # nosec B608
         "INSERT OR IGNORE INTO spec_deps (spec_id, dep_id) "
         "SELECT NEW.spec_id, value FROM json_each(NEW.deps); END"
@@ -107,6 +107,12 @@ _DERIVED_DDL = (
     ),
 )
 _DERIVED_TABLES = ("spec_deps", "selections")
+
+#: The specs stored: the folded rows less those of dropped specs.
+_SPEC_VIEWS_DDL = (
+    "CREATE VIEW IF NOT EXISTS specs AS SELECT * FROM spec_rows WHERE data IS NOT NULL",
+    "CREATE VIEW IF NOT EXISTS specs_meta AS SELECT * FROM spec_meta_rows WHERE deps IS NOT NULL",
+)
 
 
 def in_removed_session(alias: str) -> str:
@@ -286,6 +292,10 @@ def _create_schema(conn: sqlite3.Connection, *, drop: bool) -> None:
     if drop:
         conn.execute("DROP VIEW IF EXISTS job_latest_results")
         conn.execute("DROP VIEW IF EXISTS job_results")
+        for name in ("specs", "specs_meta"):  # tables before spec.drop, views since
+            row = conn.execute("SELECT type FROM sqlite_master WHERE name = ?", (name,))
+            if (found := row.fetchone()) is not None:
+                conn.execute(f'DROP {found[0]} "{name}"')
         for name in (*(table.name for table in jobrecords.TABLES), *_DERIVED_TABLES):
             conn.execute(f"DROP TABLE IF EXISTS {name}")
         conn.execute("DROP TABLE IF EXISTS journal_watermarks")
@@ -294,7 +304,7 @@ def _create_schema(conn: sqlite3.Connection, *, drop: bool) -> None:
         conn.execute("DELETE FROM journal_meta WHERE key = ?", (_MONTHS,))
     for table in jobrecords.TABLES:
         conn.execute(table_ddl(table))
-    for ddl in (*_SECONDARY_INDEXES, *_DERIVED_DDL):
+    for ddl in (*_SECONDARY_INDEXES, *_DERIVED_DDL, *_SPEC_VIEWS_DDL):
         conn.execute(ddl)
     conn.execute(_WATERMARKS_DDL)
     conn.execute(_RESULTS_VIEW_DDL)

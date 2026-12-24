@@ -204,7 +204,7 @@ def canary_cmdline_modifyargs(parser: "Parser", args: "argparse.Namespace") -> N
 
 @hookspec
 def canary_subcommand() -> "CanarySubcommand":
-    """DEPRECATED: use canary_addcommand"""
+    """Deprecated: implement canary_addcommand."""
     raise NotImplementedError
 
 
@@ -493,7 +493,7 @@ def canary_testcase_generator(
 
 @hookspec(firstresult=True)
 def canary_generator(root: str, path: str | None) -> "AbstractTestGenerator":
-    """DEPRECATED: Use canary_testcase_generator"""
+    """Deprecated: implement canary_collect_start."""
     raise NotImplementedError
 
 
