@@ -219,7 +219,7 @@ def baseline(
     .. code-block:: console
 
        $ canary run [options]
-       $ cd $(canary -C TestResults location /TESTID)
+       $ cd "$(canary location -j ID)"
        $ canary rebaseline .
 
 
