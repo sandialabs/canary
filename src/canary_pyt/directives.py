@@ -1534,14 +1534,16 @@ def skipif(arg: bool, *, reason: str) -> None:
        import sys
        import canary_pyt
        canary_pyt.directives.skipif(
-           sys.platform == "Darwin", reason="Test does not run on Apple"
+           sys.platform == "darwin", reason="Test does not run on macOS"
        )
+
+    will skip the test on macOS.
 
     .. code:: python
 
-       #VVT: skipif (reason=Test does not run on Apple) : sys.platform == "Darwin"
+       #VVT: skipif (reason=Test needs numpy) : not importable("numpy")
 
-    will skip the test if run on Apple hardware.
+    will skip the test if ``numpy`` cannot be imported.
 
     If ``reason`` is not defined, ``canary`` reports the reason as
     ``"python_expression evaluated to True"``.
