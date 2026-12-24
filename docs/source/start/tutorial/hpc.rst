@@ -21,7 +21,7 @@ batches:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary hpc run --backend shell --batch-spec count:2 ./parameterize", "cwd": "examples"}]
+   :script: [{"args": "canary hpc run --backend shell --batch-spec count=2 ./parameterize", "cwd": "examples"}]
 
 ``canary hpc run`` takes all of ``canary run``'s options as well. ``canary
 status``, ``canary log`` and reruns work as in :doc:`/start/tutorial/results`.
@@ -31,16 +31,16 @@ On a real scheduler
 
 .. code-block:: console
 
-   canary hpc run --backend slurm --submit-arg=--account=ABC123 --batch-spec duration:30m PATH
+   canary hpc run --backend slurm --submit-arg=--account=ABC123 --batch-spec duration=30m PATH
 
 ``--backend``
   The scheduler: ``slurm``, ``flux``, ``pbs`` or ``shell``. It defaults to
   ``$CANARY_HPC_BACKEND``.
 
 ``--batch-spec``
-  How to group jobs. ``count:N`` makes ``N`` batches, ``count:max`` one batch
-  per job, and ``duration:T`` (the default, ``30m``) batches of about ``T``
-  each. ``layout:atomic`` keeps dependent jobs in the same batch.
+  How to group jobs. ``count=N`` makes ``N`` batches, ``count=max`` one batch
+  per job, and ``duration=T`` (the default, ``30m``) batches of about ``T``
+  each. ``atomic`` keeps dependent jobs in the same batch.
   ``canary batch help --spec`` explains every key.
 
 ``--submit-arg``

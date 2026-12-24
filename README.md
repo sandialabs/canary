@@ -54,7 +54,7 @@ $ canary query -j quadrature.n=10 measurements.error
 0.008248407907974542
 ```
 
-On a cluster, the same file runs in batches with `canary run -b scheduler=slurm quadrature.pyt`.
+On a cluster, the same file runs in batches with `canary hpc run --backend slurm quadrature.pyt`.
 
 ## What people use it for
 
@@ -117,7 +117,7 @@ canary run ./tests                 # discover and run everything under ./tests
 canary run -k fast ./tests         # only tests tagged "fast"
 canary status                      # summarize the most recent run
 canary log -j <job-id>             # show a job's output
-canary run -b scheduler=slurm ./tests   # submit as Slurm batches
+canary hpc run --backend slurm ./tests   # submit as Slurm batches
 canary fetch examples && canary run ./examples   # grab the bundled examples
 ```
 
