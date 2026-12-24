@@ -24,6 +24,7 @@ Tests can receive one of the following statuses:
    * :ref:`stat-blocked`
    * :ref:`stat-skipped`
    * :ref:`stat-cancelled`
+   * :ref:`stat-interrupted`
 
 .. _stat-pending:
 
@@ -51,7 +52,16 @@ The test case is currently running.
 cancelled
 ---------
 
-The test case was cancelled while running (usually by a keyboard interrupt).
+The job had not started when the session timed out (``--timeout session=T``).  The jobs
+running at that moment end ``timeout``.
+
+.. _stat-interrupted:
+
+interrupted
+-----------
+
+The job was running, or waiting to run, when the session was stopped by Ctrl-C or by
+``--fail-fast``.
 
 .. _stat-skipped:
 
@@ -119,7 +129,7 @@ The test case is marked as :ref:`expected to diff<directive-xdiff>`
 blocked
 -------
 
-A test case that was expected to run was not run.  A job is ``blocked`` when a dependency did not meet the condition the job set for it.  By default that condition is that the dependency passed, so a dependency that failed, diffed, timed out, or was skipped blocks its dependents.  A session stopped early also leaves jobs ``blocked``.
+A test case that was expected to run was not run.  A job is ``blocked`` when a dependency did not meet the condition the job set for it.  By default that condition is that the dependency passed, so a dependency that failed, diffed, timed out, or was skipped blocks its dependents.
 
 Two-level status model
 ----------------------
