@@ -254,6 +254,19 @@ def test_a_note_says_which_runs_it_judged(workspace):
     )
 
 
+def test_notes_on_the_same_results_share_one_stored_basis(workspace):
+    canary_cmd("run", "baseline")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=one", "-m", "a=1", "-m", "b=2")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=two")
+    canary_cmd("run", "--only", "all", "base.h=1")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=three")
+    (spec,) = [s for s in workspace.db.load_specs() if s.name == "baseline"]
+    assert len(spec.attributes["bases"]) == 2
+    assert {r["basis"] for r in spec.attributes["records"]} == set(spec.attributes["bases"])
+    stale = [r["out_of_date"] for r in info("baseline")["records"] if "basis" in r]
+    assert stale == [True] * 4 + [False]
+
+
 def test_a_note_is_out_of_date_once_a_job_that_has_not_run_is_added(workspace):
     canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=Not run yet")
     (note,) = info("baseline")["records"]
@@ -296,3 +309,7 @@ def test_mv_renames_a_meta_job_where_it_stands(workspace):
     meta("mv", "mesh", "grid")
     assert info(old[:7])["name"] == info(moved["id"][:7])["name"] == "grid"
     assert "exists" in meta("mv", "grid", "ASB", returns=3).stderr
+    meta("mv", "grid", "baseline")  # back to its first name: no alias from its ID to itself
+    assert info("baseline")["id"] == old
+    rows = workspace.db.connection.execute("SELECT 1 FROM spec_aliases WHERE old = new")
+    assert rows.fetchall() == []
