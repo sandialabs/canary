@@ -31,9 +31,8 @@ Open the explorer over the current workspace:
 
    canary tui
 
-Discover and run tests on launch, then explore them (the positional paths are
-classified exactly as :ref:`canary run<canary-run>` classifies them -- a
-directory, a test file, a :ref:`tag <usage-select>`, or a spec ``ID``):
+Run jobs on launch, then explore them.  The arguments are those of :ref:`canary
+run<canary-run>`: a directory, a test file, a :ref:`tag <usage-select>`, or a job ID.
 
 .. code-block:: console
 
@@ -57,9 +56,8 @@ The explorer is organized top to bottom:
 * an optional **run prompt** (while you are typing a run to start);
 * an optional **live-run panel** (while a run is in flight) with a progress bar,
   running/pending counts, per-status tallies, and elapsed time;
-* the **job table** -- one scrollable row per job showing name, ``ID``, status,
-  phase, and duration; the cursor row is highlighted and marked rows show a
-  dot.  A glyph before the name shows the status: ``✓`` pass, ``✗`` fail, ``⏱``
+* the **job table**, one row per job with its name, ID, status, phase, and duration.
+  The cursor row is highlighted and marked rows show a dot.  A glyph before the name shows the status: ``✓`` pass, ``✗`` fail, ``⏱``
   timeout, ``⚠`` error or pass with errors, ``⊘`` blocked, skipped or stopped, ``▶``
   running, ``○`` not run, ``↻`` :ref:`stale <rerun-stale>`;
 * an optional **detail pane** for the selected job;
@@ -72,7 +70,8 @@ running job reports progress, so a live run animates in place.
 Key bindings
 ------------
 
-**Navigation**
+Navigation
+~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -95,9 +94,10 @@ Key bindings
    * - ``a``
      - Clear the status filter (show all)
    * - ``q`` / ``Esc``
-     - Quit (or cancel a run in flight -- see below)
+     - Quit, or :ref:`cancel a run in flight <tui-cancel>`
 
-**Logs**
+Logs
+~~~~
 
 Press ``Enter`` or ``Space`` on a job to open its captured output.
 
@@ -125,7 +125,8 @@ in **follow** mode: it re-reads the job's output as it grows and stays pinned to
 the bottom (shown by a ``● live`` marker).  Scrolling up freezes the view so you
 can read back; press ``G`` (or ``f``) to resume following.
 
-**Running tests**
+Running jobs
+~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -170,6 +171,8 @@ anything you could pass to ``canary run`` works here.  If the input cannot be
 classified (for example a path that does not exist), the reason is shown briefly
 in the footer and no run is started.  Press ``Esc`` to cancel the prompt.
 
+.. _tui-cancel:
+
 Cancelling a run
 ----------------
 
@@ -178,10 +181,3 @@ While a run is in flight, ``q`` / ``Esc`` **cancels the run** instead of quittin
 run's process; jobs that already finished keep their results, and the explorer
 settles from the database so you stay where you were.  Press ``q`` / ``Esc``
 again once the run has settled to quit.
-
-Relationship to the command line
---------------------------------
-
-The explorer reads results the way :ref:`canary status<basics-status>` and
-:ref:`canary log<canary-log>` do, and starts runs the way :ref:`canary run<canary-run>`
-does.  What you do in it shows up in the ordinary commands, and the reverse.
