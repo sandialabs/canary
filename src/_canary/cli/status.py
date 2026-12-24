@@ -94,7 +94,7 @@ class Status(CanarySubcommand):
             f"{MAX_PASSED} jobs that passed and every one that did not; with -j, the jobs named; with --json, the jobs that "
             "did not pass]",
         )
-        # Kept, undocumented, for backward compatibility through 2027: spells --outcome.
+        # Kept, undocumented, through 2027: spells --outcome.
         parser.add_argument(
             "-r",
             dest="outcomes",
@@ -586,9 +586,7 @@ class ReportCharAction(argparse.Action):
         # A lists every job, and a every one that did not pass, whatever else is given.
         chars = next((c for c in "Aa" if c in chars), chars)
         outcomes = list(dict.fromkeys(name for char in chars for name in self.names[char]))
-        deprecated(
-            f"canary status -r{values}", f"use --outcome {','.join(outcomes)}", removed="after 2027"
-        )
+        deprecated(f"canary status -r{values}", f"use --outcome {','.join(outcomes)}")
         setattr(namespace, self.dest, outcomes)
 
 
