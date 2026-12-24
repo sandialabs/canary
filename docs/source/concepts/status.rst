@@ -68,7 +68,7 @@ The job was running, or waiting to run, when the session was stopped by Ctrl-C o
 skipped
 -------
 
-The test case did not run because the test skipped itself (for example with ``canary_pyt.directives.skipif``) or exited with code ``80``.
+The job skipped itself: it raised ``canary.TestSkipped`` or exited with code ``80``.  A job that ``canary_pyt.directives.skipif`` excludes is left out when jobs are generated, and has no status.
 
 .. admonition:: Tip
 
