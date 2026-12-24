@@ -37,7 +37,9 @@ Commands: :ref:`canary meta <canary-meta>`
        heated.h=1 (eaf093f)  FAILED
 
 A dependency is a job, a tag or another meta job.  A meta job follows its tags: when ``canary
-tag`` replaces, renames or deletes one, the jobs it brought change with it.
+tag`` replaces, renames or deletes one, the jobs it brought change with it.  A job whose file
+was removed or moved stays below the meta job, shown as gone, but no longer counts in its
+status; ``canary meta dep rm`` and ``dep add`` swap it for the job that replaced it.
 
 Give its name or ID to these commands with ``-j``, or to ``canary run``:
 
@@ -51,5 +53,11 @@ Give its name or ID to these commands with ``-j``, or to ``canary run``:
    The jobs below it, as a tree, those of a tag under it.
 ``canary log``
    The runs of the jobs below it.
+``canary query``
+   Its record: ``status``, ``records``, ``measurements`` and ``dependencies``, so
+   ``canary query -j META records`` reads its notes as it does a job's.
 ``canary annotate``
-   Adds records and measurements to it.  They stay when the jobs run again.
+   Adds records and measurements to it.  They stay when the jobs run again.  Each record
+   it adds (a measurement adds one too) is stamped with its ``basis``, the latest run of
+   each job below it (ID, name, session and outcome), and ``canary info`` marks the record
+   out of date once those jobs have changed: one ran again, or one was added or removed.

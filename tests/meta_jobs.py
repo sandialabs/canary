@@ -206,3 +206,75 @@ def test_a_job_is_not_mistaken_for_another_of_its_name(workspace, tmp_path):
     meta("create", "plug", "base/base.h=1")
     out = meta("dep", "rm", "plug", "other/base.h=1", returns=3)
     assert "'other/base.h=1' is not in 'plug'" in out.stderr
+
+
+def test_a_job_whose_file_is_gone_does_not_count(workspace, tmp_path):
+    canary_cmd("run", "ASB", returns=8)
+    (tmp_path / "heat/heat.pyt").unlink()
+    canary_cmd("add", ".")
+    asb = info("ASB")
+    assert (asb["status"], asb["reason"]) == ("PASS (SUCCESS)", "2 of 2 jobs have run, 1 gone")
+    assert [(d["name"], d["gone"]) for d in asb["dependencies"]] == [
+        ("baseline", False),
+        ("heat.h=1", True),
+    ]
+    tree = canary_cmd("info", "-j", "ASB").stdout
+    assert "heat.h=1" in tree and "(gone: its file no longer exists)" in tree
+
+
+def test_query_answers_the_record_of_a_meta_job(workspace):
+    canary_cmd("annotate", "-j", "ASB", "-r", "note", "text=Softening is enough")
+    canary_cmd("run", "base")
+    record = json.loads(canary_cmd("query", "-j", "ASB").stdout)
+    assert (record["name"], record["status"]["outcome"]) == ("ASB", "NONE")
+    assert record["status"]["reason"] == "2 of 3 jobs have run"
+    notes = json.loads(canary_cmd("query", "-j", "ASB", "records").stdout)
+    assert [r["record"]["text"] for r in notes] == ["Softening is enough"]
+    both = json.loads(canary_cmd("query", "-j", "ASB", "-j", "base.h=1", "status.category").stdout)
+    assert both == {"ASB": "NONE", "base.h=1": "PASS"}
+    run = canary_cmd("query", "-j", "ASB", "-s", "latest", returns=1)
+    assert "a meta job does not run in a session" in run.stderr
+
+
+def test_a_note_says_which_runs_it_judged(workspace):
+    canary_cmd("run", "baseline")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=Converged")
+    (note,) = info("baseline")["records"]
+    assert [(b["name"], b["outcome"]) for b in note["basis"]] == [
+        ("base.h=1", "SUCCESS"),
+        ("base.h=2", "SUCCESS"),
+    ]
+    assert note["out_of_date"] is False
+    canary_cmd("run", "--only", "all", "base.h=1")
+    (note,) = info("baseline")["records"]
+    assert note["out_of_date"] is True
+    assert (
+        "(out of date: the jobs below have changed since)"
+        in canary_cmd("info", "-j", "baseline").stdout
+    )
+
+
+def test_notes_on_the_same_results_share_one_stored_basis(workspace):
+    canary_cmd("run", "baseline")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=one", "-m", "a=1", "-m", "b=2")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=two")
+    canary_cmd("run", "--only", "all", "base.h=1")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=three")
+    (spec,) = [s for s in workspace.db.load_specs() if s.name == "baseline"]
+    assert len(spec.attributes["bases"]) == 2
+    assert {r["basis"] for r in spec.attributes["records"]} == set(spec.attributes["bases"])
+    stale = [r["out_of_date"] for r in info("baseline")["records"] if "basis" in r]
+    assert stale == [True] * 4 + [False]
+
+
+def test_a_note_is_out_of_date_once_a_job_that_has_not_run_is_added(workspace):
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=Not run yet")
+    (note,) = info("baseline")["records"]
+    assert [(b["name"], b["session"]) for b in note["basis"]] == [
+        ("base.h=1", None),
+        ("base.h=2", None),
+    ]
+    assert note["out_of_date"] is False
+    canary_cmd("meta", "dep", "add", "baseline", "heat.h=1")
+    (note,) = info("baseline")["records"]
+    assert note["out_of_date"] is True

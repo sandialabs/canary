@@ -174,7 +174,12 @@ def job_value(
     of its run in that session.  With *warn*, a note on stderr says when the job ran in more
     than one session."""
     from ..app import query_helpers as qh
+    from ..app.info import meta_record
 
+    if (job_id := qh.resolve_job_id(workspace, job)) in workspace.db.meta_ids():
+        if session is not None:
+            raise ValueError(f"{job}: a meta job does not run in a session")
+        return select(meta_record(workspace, job_id), args)
     lockfile = qh.job_lockfile(workspace, job, session=session)
     if warn:
         warn_if_superseded(workspace, job)

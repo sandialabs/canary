@@ -207,7 +207,9 @@ relative to the workspace, as ``name:path`` under an allowed root, or as ``…/n
    The paths a record holds under ``file_root``, ``source``, ``root_at_creation`` and
    similar keys are shown relative to the workspace; other values (``variables``, a
    command line) are as recorded.  A missing key (the error lists the keys there), job
-   or session: ``404``.
+   or session: ``404``.  A meta job's record is ``id``, ``name``, ``meta``, ``state``,
+   ``status`` (from the jobs below it), ``records``, ``measurements`` and
+   ``dependencies``; ``session`` with a meta job is ``400``.
 
 ``/canary/learn/capabilities``, ``/canary/learn/skills``
    The installed capability and skill data, as ``canary learn capabilities TOPIC`` and

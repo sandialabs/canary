@@ -394,32 +394,51 @@ def test_a_tail_of_a_large_log_uses_little_memory(tmp_path):
     assert peak < 8 * 1024 * 1024, peak
 
 
-def test_log_of_a_meta_job_lists_the_runs_below_it(tmp_path):
+def _canary(cwd, *args):
+    return subprocess.run(
+        [sys.executable, "-m", "canary", *args], cwd=cwd, capture_output=True, text=True
+    )
+
+
+@pytest.fixture(scope="module")
+def meta_get(tmp_path_factory):
+    """``get`` on a workspace whose meta job ``study`` stands for ok (passed) and failing."""
+    anchor = tmp_path_factory.mktemp("meta")
     for name, body in (("ok", PASSING), ("failing", FAILING)):
-        (tmp_path / name).mkdir()
-        (tmp_path / name / f"{name}.pyt").write_text(body)
-
-    def canary(*args):
-        return subprocess.run(
-            [sys.executable, "-m", "canary", *args], cwd=tmp_path, capture_output=True, text=True
-        )
-
-    canary("run", "ok", "failing")
-    create = canary("meta", "create", "-m", "Does failing fail?", "study", "ok", "failing")
+        (anchor / name).mkdir()
+        (anchor / name / f"{name}.pyt").write_text(body)
+    _canary(anchor, "run", "ok", "failing")
+    create = _canary(anchor, "meta", "create", "-m", "Does failing fail?", "study", "ok", "failing")
     assert create.returncode == 0, create.stderr
 
-    def get(**body):
+    def get(route, /, **body):
         return accept(
             f"q{uuid.uuid4().hex}",
-            {"path": "/canary/log", "request": body},
+            {"path": route, "request": body},
             principal=Principal("u", ALL_SCOPES),
-            workspace_root=tmp_path / ".canary",
+            workspace_root=anchor / ".canary",
         )
 
-    log = _done(get(job=["study"]))
+    get.anchor = anchor
+    return get
+
+
+def test_log_of_a_meta_job_lists_the_runs_below_it(meta_get):
+    log = _done(meta_get("/canary/log", job=["study"]))
     assert log["name"] == "study" and len(log["id"]) == 64
-    cli = json.loads(canary("log", "-j", "study", "--json").stdout)
+    cli = json.loads(_canary(meta_get.anchor, "log", "-j", "study", "--json").stdout)
     assert [r["name"] for r in log["runs"]] == [r["name"] for r in cli] == ["failing", "ok"]
-    assert [r["name"] for r in _done(get(job=["study"], tail=1))["runs"]] == ["ok"]
-    assert get(job=["study"], session="latest").status_code == 400
-    assert get(job=["study"], error=True).status_code == 400
+    tail = _done(meta_get("/canary/log", job=["study"], tail=1))
+    assert [r["name"] for r in tail["runs"]] == ["ok"]
+    assert meta_get("/canary/log", job=["study"], session="latest").status_code == 400
+    assert meta_get("/canary/log", job=["study"], error=True).status_code == 400
+
+
+def test_query_of_a_meta_job_is_its_record(meta_get):
+    record = _done(meta_get("/canary/query", job=["study"]))
+    assert (record["name"], record["meta"]) == ("study", True)
+    assert record["status"]["outcome"] == "FAILED"
+    assert [r["record"]["text"] for r in record["records"]] == ["Does failing fail?"]
+    assert sorted(d["name"] for d in record["dependencies"]) == ["failing", "ok"]
+    assert _done(meta_get("/canary/query", job=["study"], path="status.outcome")) == "FAILED"
+    assert meta_get("/canary/query", job=["study"], session="latest").status_code == 400
