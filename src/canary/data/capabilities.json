@@ -718,6 +718,14 @@
           "canary tag -k EXPRESSION TAG"
         ]
       },
+      "meta": {
+        "purpose": "Make a meta job: one that stands for other jobs, meta or not. It has an ID, records and measurements but never runs. canary run NAME runs the jobs below it that have not passed; status -j shows NOT RUN, IN PROGRESS or the status of the worst; info -j the tree; log -j the runs; annotate -j adds findings, which stay when the jobs run again. A DEP is a job's name or ID, or a tag, which it follows when canary tag replaces, renames or deletes it. Experimental.",
+        "typical": [
+          "canary meta create -m MESSAGE META DEP ...",
+          "canary meta dep add META DEP ...",
+          "canary meta dep rm META DEP ..."
+        ]
+      },
       "find": {
         "purpose": "Discover and display generated specs without necessarily storing/running them.",
         "typical": [

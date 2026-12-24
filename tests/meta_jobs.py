@@ -159,3 +159,49 @@ def test_a_meta_job_follows_its_tags(workspace):
     assert edges("ASB")["base.h=1"] == ["tag=hot"]
     canary_cmd("tag", "-d", "hot")
     assert edges("ASB") == {"baseline": ["job=baseline"], "heat.h=1": ["job=heat.h=1"]}
+
+
+def meta(*args, returns=0):
+    return canary_cmd("meta", *args, returns=returns)
+
+
+def test_create_add_and_remove(workspace):
+    canary_cmd("tag", "-m", "Heat the band", "heat", "heat")
+    meta("create", "-m", "Why a plug?", "plug", "heat", "ASB")
+    meta("dep", "add", "plug", "heat.h=1")
+    out = canary_cmd("info", "-j", "plug").stdout.splitlines()
+    assert [line.split(" (")[0] for line in out[:3]] == [
+        "plug",
+        "  - description: text=Why a plug?",
+        "  heat",
+    ]
+    assert out[2] == "  heat (tag)  Heat the band"
+    assert any(line.startswith("  heat.h=1") for line in out)
+    meta("dep", "rm", "plug", "heat")
+    assert edges("plug") == {"heat.h=1": ["job=heat.h=1"], "ASB": ["job=ASB"]}
+    assert info("plug")["records"]
+    assert "is not in 'plug'" in meta("dep", "rm", "plug", "heat", returns=3).stderr
+    meta("dep", "rm", "plug", "heat.h=1", "ASB")
+    assert "plug" not in canary_cmd("status").stdout
+
+
+@pytest.mark.parametrize(
+    "args", [["baseline"], ["base.h=1"], ["bed"], ["x", "nope"], ["x", "h=1"], ["a b"]]
+)
+def test_create_refuses(workspace, args):
+    meta("create", *args, returns=3)
+
+
+def test_add_refuses(workspace):
+    assert "cannot stand for itself" in meta("dep", "add", "baseline", "ASB", returns=3).stderr
+    assert "cannot stand for itself" in meta("dep", "add", "ASB", "ASB", returns=3).stderr
+    assert "is not a meta job" in meta("dep", "add", "base.h=1", "ASB", returns=3).stderr
+
+
+def test_a_job_is_not_mistaken_for_another_of_its_name(workspace, tmp_path):
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other/base.pyt").write_text(PYT.format(rc=0))
+    canary_cmd("add", ".")
+    meta("create", "plug", "base/base.h=1")
+    out = meta("dep", "rm", "plug", "other/base.h=1", returns=3)
+    assert "'other/base.h=1' is not in 'plug'" in out.stderr

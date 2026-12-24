@@ -40,6 +40,9 @@ Dependencies:
 
 Selecting tests:
 
+- **Meta jobs** (experimental) stand for other jobs.  One has an ID, records and
+  measurements, and the status of the jobs below it, which `canary run` runs.  `canary
+  meta` makes them.
 - **`canary tag TAG` takes the pathspec `canary run` does**: `canary tag mesh ./mesh`,
   `canary tag coarse mesh.pyt::mesh.h=0.1`, `canary tag smoke -f paths.json`, job IDs, or
   tags (`canary tag all nightly or aria`, `canary tag broken FAILED`).  It names tests
