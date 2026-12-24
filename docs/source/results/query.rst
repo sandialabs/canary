@@ -131,7 +131,7 @@ Moving a workspace
 
 You can move or copy a workspace to another host.  Its lock files name sessions and jobs
 by relative path, so execution directories, logs, and ``canary location`` resolve in the
-new place.  Source paths (the job files and the inputs staged from them) are outside the
+new place.  Source paths (the test files and the inputs staged from them) are outside the
 workspace.  When the workspace was inside the source tree and the tree moved with it,
 Canary finds them.  Otherwise, say where they went in the workspace's
 ``.canary/etc/config.json``:

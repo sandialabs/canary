@@ -11,6 +11,10 @@ The request server is a beta capability, meant for one user: you start it, and
 you are the only one who sends it requests.  ``canary server start`` refuses to run until
 you say so with ``--accept-single-user``.
 
+:Commands: :ref:`canary server <canary-server>`
+:Configuration: ``server:principals``, ``server:allowed_roots``, ``server:env_allow``, ``server:env_deny``
+:See also: :doc:`/automation/server/commands`, :doc:`/automation/server/requests`
+
 Work is code execution
 ----------------------
 

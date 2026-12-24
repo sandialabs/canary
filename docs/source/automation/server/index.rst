@@ -8,15 +8,18 @@ Request server
 ==============
 
 ``canary server`` runs a request server for a workspace.  It is a beta capability for
-single-user use (see :doc:`/automation/server/security`).  You start it
-once, on the machine that should do the work.  Callers -- another terminal, another
-machine on the same shared filesystem, a CI job or an agent -- then hand it typed
-requests and read the results.  Callers need nothing installed: no canary, no Python.
-A POSIX shell is enough.
+single-user use (see :doc:`/automation/server/security`).  You start it once, on the machine
+that should do the work.  Callers then send it requests and read the results.  A caller can be
+another terminal, another machine on the same shared filesystem, a CI job or an agent.  It needs
+neither Canary nor Python, only a POSIX shell.
 
 Requests travel as files in the workspace (``.canary/var/server/``).  Each request names
 an HTTP-style route (``/canary/run``, ``/canary/status``, ...) and carries a JSON body,
 so the same routes and documents will serve an HTTP binding later.
+
+:Commands: :ref:`canary server <canary-server>`
+:Configuration: ``server`` (see :doc:`/automation/server/commands`)
+:See also: :doc:`/automation/agents`, :doc:`/concepts/workspaces`, :doc:`/running/hpc/index`
 
 Starting the server and sending a request
 -----------------------------------------
@@ -81,9 +84,3 @@ Limitations
   show, in ``requests/<id>/stdout``.
 * In-process Python runs (``_canary.app.run``) and local ``canary`` commands do not go
   through the server; they work on the workspace directly.
-
-See also
---------
-
-* :doc:`/concepts/workspaces` for the workspace layout.
-* :doc:`/running/hpc/index` for the scheduler runs that ``/canary/hpc/run`` drives.

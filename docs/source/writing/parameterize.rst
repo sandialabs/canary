@@ -78,6 +78,9 @@ directory:
    :before_script: [{"args": "cp -R $examples ."}]
    :script: [{"args": "canary describe parameterize/parameterize1.pyt", "cwd": "examples"}]
 
+.. image:: /dot/Simple.png
+    :align: center
+
 Several names can be given at once:
 
 .. literalinclude:: /examples/parameterize/parameterize2.pyt
@@ -138,6 +141,9 @@ Combining multiple parameter sets
 
 When a file calls ``parameterize`` more than once, the jobs are the cartesian product
 of the parameter sets:
+
+.. image:: /dot/General.png
+    :align: center
 
 .. literalinclude:: /examples/parameterize/parameterize3.pyt
     :language: python

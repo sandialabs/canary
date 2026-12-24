@@ -1249,7 +1249,7 @@ def gpus(arg: int, *, when: WhenType | None = None) -> None:
     "canary.directives.preload is deprecated and will be removed in January 2028; use canary_pyt.directives.preload"
 )
 def preload(arg: str, *, when: WhenType | None = None, source: bool = False) -> None:
-    """Load shell shell script before test execution
+    """Load a shell script before test execution
 
     Usage
     -----
@@ -1717,13 +1717,13 @@ def testname(arg: str) -> None:
     .. code-block:: python
 
        import canary_pyt
-       canary_pyt.directives.name(arg)
+       canary_pyt.directives.testname(arg)
 
     ``.vvt``:
 
     .. code-block:: python
 
-       testname : arg
+       #VVT: testname : arg
 
     Parameters
     ----------
@@ -1753,6 +1753,7 @@ def testname(arg: str) -> None:
 
     .. code:: python
 
+       import canary
        import canary_pyt
        canary_pyt.directives.testname("foo")
        canary_pyt.directives.testname("bar")

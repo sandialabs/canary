@@ -28,10 +28,10 @@ belongs in each.  Alongside them:
    One page per release.
 
 ``example-workflows/``
-   Longer worked examples.
+   The page that lists the packaged examples.
 
 ``static/``
-   Files that pages include verbatim, such as the YAML generator in the tutorial.
+   The logo.
 
 ``lib/python/``
    Build helpers: the ``doc-run`` extension (``sphinxext/docrun.py``), the API

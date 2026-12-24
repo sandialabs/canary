@@ -9,6 +9,9 @@ Limitations
 
 A scheduler run is not a drop-in replacement for a local run.
 
+:Commands: :ref:`canary hpc run <canary-hpc-run>`
+:See also: :doc:`/running/hpc/run`, :doc:`/running/hpc/batching`
+
 * The backend defines the resource pool.  ``canary hpc run`` refuses ``-r``,
   ``--resource-pool``, ``--resource-pool-file``, and a configured ``resource_pool``
   (:doc:`/running/hpc/resources`).

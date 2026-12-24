@@ -314,7 +314,9 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     else:
         raise ValueError(f"Unknown run request kind: {kind!r}")
 
-    mask_missing(workspace.db, specs)
+    newly_masked = mask_missing(workspace.db, specs)
+    if not newly_masked and (n := sum(spec.mask.is_stale for spec in specs)):
+        logger.info(f"{n} {pluralize('job', n)} will not run: the test file no longer exists")
     Engine(workspace).apply_selection_rules(specs, **filters)
     logger.trace(f"{kind} request resolved to {len(specs)} spec(s)")
     return specs

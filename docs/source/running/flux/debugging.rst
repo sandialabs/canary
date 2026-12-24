@@ -10,6 +10,9 @@ Debugging a Flux run
 The results of a Flux run are read the usual way: :doc:`/results/status`, :doc:`/results/logs`
 and :doc:`/results/debugging`.  This page covers what is specific to Flux.
 
+:Commands: :ref:`canary flux run <canary-flux-run>`, :ref:`canary query <canary-query>`, :ref:`canary log <canary-log>`
+:See also: :doc:`/results/debugging`
+
 Rerunning one job by hand
 -------------------------
 

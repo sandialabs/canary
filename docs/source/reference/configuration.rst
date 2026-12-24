@@ -109,24 +109,46 @@ The view controls how ``TestResults/`` is populated after each run:
        name: TestResults    # Directory name for the results view
        mode: symlink        # How result files are placed: symlink, hardlink, or copy
        when: auto           # When to update the view: auto, live, never, on_success, or on_failure
-       only: all            # Which results to include: all, failed, or passed
+       only: all            # Which results to include: all, failed, not_pass, or passed
 
-- ``name`` — the directory name for the results view (default: ``TestResults``)
-- ``mode`` — ``symlink`` (default, fastest), ``hardlink`` (avoids broken links on
-  delete), or ``copy`` (full copy, safe for archiving)
-- ``when`` — when the view is updated:
+.. list-table::
+   :header-rows: 1
+   :widths: 12 30 14 44
 
-  - ``auto`` (default): during the run, applying the updates of up to 5 seconds at a
-    time, so a job appears within a few seconds of starting and its result within a few
-    seconds of finishing.  The view of a long simulation is as current as with ``live``,
-    and a run of many short jobs takes one view lock per batch instead of a few per job.
-  - ``live``: at every change of a job.  ``always`` is ``live``.
-  - ``never``: no view.
-  - ``on_success`` / ``on_failure``: once the session ends, if all of its jobs passed or
-    if one failed.
-- ``only`` — ``all`` (default), ``failed`` (write only failed job results), or
-  ``passed`` (write only passing job results)
+   * - Option
+     - Values
+     - Default
+     - Meaning
+   * - ``name``
+     - a directory name
+     - ``TestResults``
+     - Where the view is
+   * - ``mode``
+     - ``symlink``, ``hardlink``, ``copy``
+     - ``symlink``
+     - How files are placed.  ``symlink`` is the fastest, ``hardlink`` keeps files when
+       their session is deleted, and ``copy`` is safe to archive
+   * - ``when``
+     - ``auto``, ``live``, ``never``, ``on_success``, ``on_failure``
+     - ``auto``
+     - When the view is updated (below)
+   * - ``only``
+     - ``all``, ``failed``, ``not_pass``, ``passed``
+     - ``all``
+     - Which jobs' results it holds
 
+``when`` takes:
+
+``auto``
+   During the run, applying the updates of up to 5 seconds at a time.  A job appears a few
+   seconds after it starts, and its result a few seconds after it ends.  A run of many short
+   jobs takes the view's lock once per batch instead of a few times per job.
+``live``
+   At every change of a job.  ``always`` is another name for it.
+``never``
+   No view.
+``on_success``, ``on_failure``
+   When the session ends, if all of its jobs passed, or if one failed.
 
 .. _config-console-style:
 
@@ -187,9 +209,13 @@ discovery.  The full resolution order is:
    ``<dir>/var/cache``
 4. Fall back to ``.canary/var/cache`` relative to the current directory
 
-This is primarily useful when multiple workspaces or HPC batch jobs share a single cache directory
-on a network filesystem.  See :ref:`basics-runtimes` for details on cache locking and concurrent
-access.
+Set it to share one cache between workspaces, or between the batches of a scheduler run, on a
+network filesystem.  Each job's file is locked while it is written, and replaced whole, so
+several runs can use the cache at once.
+
+The cache holds the run times of earlier runs, which Canary uses to plan the next.  It can be
+left out of version control and deleted: Canary then plans with the jobs' timeouts until
+it has new run times.
 
 .. deprecated:: 26.12.8
 

@@ -16,7 +16,7 @@ unchanged and gets Canary's selection, resource scheduling, result database, and
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary rebaseline <canary-rebaseline>`
 :Directives: :doc:`/integrations/vvtest/vvtest-directives`
 :Environment: ``VVTEST_CONFIGDIR``
-:See also: :doc:`/writing/pyt-file`, :doc:`/concepts/test-files`
+:See also: :doc:`/writing/pyt-file`
 
 The chapter has three pages.  :doc:`/integrations/vvtest/guide-vvtest` shows how to run a
 suite and what a ``.vvt`` job sees at run time.

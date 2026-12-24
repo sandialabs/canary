@@ -4,10 +4,16 @@
 
 .. _basics-status:
 
-Test statuses
-=============
+Statuses
+========
 
-A job's status is the outcome of its last run:
+A job's status is the outcome of its last run.
+
+:Commands: :ref:`canary status <canary-status>`
+:Directives: :func:`~canary_pyt.directives.xfail`, :func:`~canary_pyt.directives.xdiff`, :func:`~canary_pyt.directives.skipif`
+:See also: :doc:`/reference/exit-codes`, :doc:`/writing/expected-status`, :doc:`/results/status`
+
+It is one of these:
 
 .. hlist::
    :columns: 4
@@ -54,79 +60,67 @@ skipped
 
 The job skipped itself: it raised ``canary.TestSkipped`` or exited with code ``80``.  A job that ``canary_pyt.directives.skipif`` excludes is left out when jobs are generated, and has no status.
 
-.. admonition:: Tip
-
-   In Python, raise ``canary.TestSkipped`` rather than exiting with ``80`` yourself.
-
 .. _stat-diffed:
 
 diffed
 ------
 
-A test diffs if it exits with code ``64``.
-
-.. admonition:: Tip
-
-   In Python, raise ``canary.TestDiffed`` rather than exiting with ``64`` yourself.
+The job's output differs from what was expected: it raised ``canary.TestDiffed`` or exited with
+code ``64``.
 
 .. _stat-failed:
 
 failed
 ------
 
-A test fails if it exits with any nonzero code not described here.  Exit code ``65`` is the code ``canary.TestFailed`` uses.
-
-.. admonition:: Tip
-
-   To mark a test as failed explicitly, raise ``canary.TestFailed``.
+The job raised ``canary.TestFailed``, or exited with a nonzero code that has no other meaning here.
 
 .. _stat-timeout:
 
 timeout
 -------
 
-The test case exceeded its allowed run time, or exited with code ``68``.
+The job ran past its :doc:`timeout </running/timeouts>`, or exited with code ``68``.
 
 .. _stat-success:
 
 success
 -------
 
-A test is considered successfully passed if it exits with a ``0`` exit code.
+The job exited with code ``0``.
 
 .. _stat-xfail:
 
 xfail
 -----
 
-The test case is marked as :ref:`expected to fail<directive-xfail>`
+The job failed, as its test file :ref:`says it will <directive-xfail>`.
 
 .. _stat-xdiff:
 
 xdiff
 -----
 
-The test case is marked as :ref:`expected to diff<directive-xdiff>`
+The job diffed, as its test file :ref:`says it will <directive-xdiff>`.
 
 .. _stat-blocked:
 
 blocked
 -------
 
-A test case that was expected to run was not run.  A job is ``blocked`` when a dependency did not meet the condition the job set for it.  By default that condition is that the dependency passed, so a dependency that failed, diffed, timed out, or was skipped blocks its dependents.
+A job it depends on did not meet the condition the job set for it, so the job did not run.  By default
+the condition is that the other job passed.  One that failed, diffed, timed out or was skipped then
+blocks the jobs that depend on it.
 
 .. _stat-categories:
 
-Two-level status model
-----------------------
+Categories
+----------
 
-Internally, ``canary`` represents each status using two levels:
+Each outcome belongs to a category: ``PASS``, ``FAIL``, ``ABORTED`` or ``NOTRUN``.  A job with no
+result yet has the category ``NONE``.
 
-- **Category** — high-level result: ``PASS``, ``FAIL``, ``ABORTED``, ``NOTRUN``, or
-  ``NONE`` (no result yet)
-- **Outcome** — specific result that maps to the user-visible status names above
-
-.. list-table:: Category / Outcome mapping
+.. list-table::
    :widths: 20 20 60
    :header-rows: 1
 
@@ -176,28 +170,4 @@ Internally, ``canary`` represents each status using two levels:
 
 The category is what summaries and reports group by.
 
-Exit codes
-----------
-
-A job's exit code sets its status.  Canary's own codes are the integer values of the outcomes:
-
-.. list-table::
-   :widths: 15 85
-   :header-rows: 1
-
-   * - Exit code
-     - Status
-   * - ``0``
-     - ``success``
-   * - ``64``
-     - ``diffed``; raise ``canary.TestDiffed``
-   * - ``65``
-     - ``failed``; raise ``canary.TestFailed``
-   * - ``68``
-     - ``timeout``
-   * - ``80``
-     - ``skipped``; raise ``canary.TestSkipped``
-   * - other non-zero
-     - ``failed``
-
-``.vvt`` files read the same codes from ``vvtest_util.skip_exit_status`` and ``vvtest_util.diff_exit_status``.  vvtest's own skip code, ``63``, is a failure in Canary.
+A job's exit code sets its status; :ref:`job-exit-codes` lists the codes.

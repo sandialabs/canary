@@ -7,8 +7,8 @@
 Python style guide
 ==================
 
-Run ``canary pre-commit`` before every commit, and add ``-e`` to also check the
-examples. It formats and lints the code with ``ruff``, scans it with ``bandit``,
+Run ``canary pre-commit`` before every commit, and then ``canary pre-commit -e``, which
+checks only the examples. The first formats and lints the code with ``ruff``, scans it with ``bandit``,
 type-checks it, and runs the test suites. Their settings are in
 ``pyproject.toml``.
 

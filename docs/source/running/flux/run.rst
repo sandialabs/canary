@@ -7,6 +7,11 @@
 Running with canary flux run
 ============================
 
+``canary flux run`` runs jobs inside one Flux allocation, each as a Flux job of its own.
+
+:Commands: :ref:`canary flux run <canary-flux-run>`
+:See also: :doc:`/running/flux/resources`, :doc:`/running/flux/timeouts`, :doc:`/running/run`
+
 Run it from a Flux environment (a login node with Flux available, or inside an existing
 Flux instance) with the paths you would give ``canary run``:
 

@@ -25,7 +25,7 @@ built.
    The ideas a user needs to hold in their head: jobs, sessions, workspaces, statuses,
    resources, configuration.  Explain; don't list every option.
 ``writing/``
-   Writing test and job files: ``.pyt`` files, parameters, dependencies, baselines.
+   Writing test files: ``.pyt`` files, parameters, dependencies, baselines.
 ``running/``
    Finding, selecting, and running jobs, locally or through a scheduler.
 ``results/``
@@ -69,6 +69,14 @@ hpc`` or ``.vvt`` support lives in a separate package in the source tree.
   ``canary.directives``, which is kept only for backward compatibility.
 - The developer guide is where package layout, entry points, hookspecs, and the split
   between ``_canary``, ``canary`` and the ``canary_*`` packages are explained.
+
+Words for things
+----------------
+
+- A *test file* defines work, and a *job* is what runs.  Use "job" even when the job is a test:
+  "the jobs that failed", not "the tests that failed".  Don't write "test case", "test instance"
+  or "job file".
+- A *job specification* is a job's stored description.  Users rarely need the word.
 
 Voice
 -----

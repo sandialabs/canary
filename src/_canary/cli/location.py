@@ -33,8 +33,8 @@ class Location(CanarySubcommand):
 examples:
   canary location -j ID             the job's working directory (--workdir, the default)
   canary location -j ID --log       its log file
-  canary location -j ID --input     its job file, where it is now
-  canary location -j ID --source    the directory holding its job file
+  canary location -j ID --input     its test file, where it is now
+  canary location -j ID --source    the directory holding its test file
   canary location -j ID -s S        its working directory in session S's run
   canary location -s LATEST         the latest session's directory
 """

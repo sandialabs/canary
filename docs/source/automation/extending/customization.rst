@@ -9,9 +9,8 @@ Hooks for a project
 
 A hook is a function Canary calls at a fixed point in a run.  You write one by
 decorating a function with ``@canary.hookimpl`` and giving it the name of the hook.
-This page covers the three hooks most projects need, to record measurements from a
-job's output files and to summarize a session, and the three places you can put them.
-It also covers the hook that sets scheduler options for each batch of an HPC run.
+This page covers the hooks most projects need: two that run around each job, two that
+run around the session, and one that sets scheduler options for each batch of an HPC run.
 
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary runhook <canary-runhook>`, :ref:`canary hpc run <canary-hpc-run>`
 :See also: :doc:`/writing/canaryconf`, :doc:`/results/measurements`, :doc:`/developer/plugins/hooks`

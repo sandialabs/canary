@@ -19,10 +19,9 @@ you are told.
 How a job reports a result
 --------------------------
 
-A job's exit code sets its status.  ``0`` is a pass, ``64`` is a diff, and any other
-non-zero code is a failure.  Instead of choosing the code yourself, raise one of the
-exceptions in the ``canary`` module, which the job's exit turns into the right code
-and uses as the status reason:
+A job's exit code sets its status (see :ref:`job-exit-codes`).  Instead of choosing the
+code yourself, raise one of the exceptions in the ``canary`` module, which the job's exit
+turns into the right code and uses as the status reason:
 
 * ``canary.TestDiffed``, for output that differs from what was expected
 * ``canary.TestFailed``, for an explicit failure

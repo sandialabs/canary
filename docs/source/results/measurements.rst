@@ -46,7 +46,7 @@ Record from a hook
 
 Most of what a study records does not need the job's code at all: what the job is for,
 the software it ran, the numbers read from its output files.  Record those from hooks
-in a ``canaryconf.py`` beside the jobs, so the job file stays thin and every job in
+in a ``canaryconf.py`` beside the jobs, so the test file stays thin and every job in
 the study is described and measured the same way.  Hooks receive the
 :class:`canary.Job` and call its ``add_record`` and ``add_measurement`` directly:
 

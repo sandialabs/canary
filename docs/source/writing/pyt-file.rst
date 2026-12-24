@@ -4,6 +4,8 @@
 
 .. _canary_pyt:
 
+.. _basics-testfile:
+
 The .pyt file
 =============
 
@@ -13,7 +15,11 @@ file is executed as a job.  Directives come from the ``canary_pyt`` module, and 
 body reads what it needs from the running job through ``canary.get_instance()``.
 
 :Directives: :doc:`/reference/directives/index`
-:See also: :doc:`/concepts/test-files`, :doc:`/start/tutorial/first-test`, :doc:`/writing/instance`
+:See also: :doc:`/start/tutorial/first-test`, :doc:`/writing/instance`
+
+.. _file-directives:
+
+.. _file-body:
 
 Layout of a file
 ----------------
@@ -27,7 +33,7 @@ only under ``if __name__ == "__main__"``:
 
 The file passes when it exits with code ``0``.  Canary defines other exit codes for
 a diff, a skip, and a timeout; see :doc:`/writing/expected-status` and
-:doc:`/concepts/status`.
+:ref:`job-exit-codes`.
 
 Canary imports the file to read its directives, and it does this while generating
 jobs, before anything runs.  During that import ``__name__`` is ``"__load__"``, each
@@ -244,7 +250,7 @@ other job.
 
 :func:`~canary_pyt.directives.timeout` takes seconds or a string such as ``"20m"``,
 ``"1h 20m"``, or ``"2:30:00"``.  Without it, the timeout comes from the job's
-``fast`` or ``long`` keyword or from the default; see :doc:`/concepts/runtime-environment`.
+``fast`` or ``long`` keyword or from the default; see :doc:`/running/timeouts`.
 
 Setup and teardown functions
 ----------------------------

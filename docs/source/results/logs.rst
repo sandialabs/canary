@@ -98,7 +98,7 @@ JSON, each with its sessions and theirs as ``children``.
 
    $ canary log
    STARTED              DURATION  OPERATION         STATE     RC  USER  SESSION                     JOBS  OUTCOMES              COMMAND
-   2026-12-12 09:14:02  0:00:41   run               finished  1   ann   2026-12-12T09-14-02.118204  12    1 FAILED, 11 SUCCESS  canary run tests
+   2026-12-12 09:14:02  0:00:41   run               finished  8   ann   2026-12-12T09-14-02.118204  12    1 FAILED, 11 SUCCESS  canary run tests
    2026-12-12 09:20:37  0:00:05   run               finished  0   ann   2026-12-12T09-20-37.904511  1     1 SUCCESS             canary run --only failed tests
    2026-12-12 09:22:10  0:00:00   annotate          finished  0   ann   -                           -     -                     canary annotate -j solver -m verdict=ok
    2026-12-12 09:30:00  0:03:12   run               finished  0   ann   2026-12-12T09-30-00.250193  8     8 SUCCESS             canary hpc run --backend slurm tests

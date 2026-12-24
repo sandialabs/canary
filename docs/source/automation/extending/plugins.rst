@@ -13,7 +13,7 @@ jobs.  This page lists the ways to name one and when to use each.
 
 :Environment: ``CANARY_PLUGINS``
 :Configuration: ``plugins`` in :doc:`/reference/configuration`
-:See also: :doc:`/automation/extending/customization`, :doc:`/developer/plugins/plugins`
+:See also: :doc:`/automation/extending/customization`, :doc:`/developer/plugin-system`
 
 Ways to load a plugin
 ---------------------
@@ -25,7 +25,8 @@ Ways to load a plugin
 
 ``-p NAME``
    ``canary -p NAME run .`` loads ``NAME`` for one command.  ``NAME`` is an importable
-   module, a ``.py`` file, or a package directory.  ``-p`` is global, so it comes
+   module, a ``.py`` file, or a package directory.  It is taken as a path if it ends in
+   ``.py`` or has a path separator in it.  ``-p`` is global, so it comes
    before the subcommand; ``canary run -p`` is the parameter filter.  Repeat it to load
    several plugins.
 
@@ -82,11 +83,10 @@ Plugins in worker processes
 
 Canary saves the configuration, including the list of loaded plugins, with each
 session, and every worker process and scheduler batch restores it and loads the same
-plugins.  A plugin loaded from a file must be found the same way there: relative paths
-resolve against the directory you ran from, and a module must be importable, so keep its
-directory on ``PYTHONPATH``.  If a plugin fails to load in a batch, Canary logs a warning
-and runs the batch without it; look in the batch log (``canary log -j BATCH_ID``) if a
-hook seems not to run under a scheduler.
+plugins.  A plugin loaded as a module must be importable there too, so keep its directory on
+``PYTHONPATH``.  If a plugin fails to load in a batch, Canary logs a warning and runs the
+batch without it.  :ref:`plugins-in-batches` says how to find out why a hook does not run
+under a scheduler.
 
 Examples
 --------
@@ -125,9 +125,3 @@ Add an option to ``canary run`` that sets an environment variable for every job:
        for spec in selector.specs:
            if not spec.mask:
                spec.environment["LLVM_PROFILE_FILE"] = f"{spec.name}.profraw"
-
-See also
---------
-
-* :doc:`/developer/plugins/plugins` for how plugins are discovered and registered.
-* :doc:`/developer/plugins/hooks` for the hook reference.

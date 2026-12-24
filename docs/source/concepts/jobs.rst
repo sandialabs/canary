@@ -4,92 +4,100 @@
 
 .. _basics-job:
 
-The Job object
-==============
+Jobs
+====
 
-Canary represents a job in three forms as it moves from a file to a run:
+A job is one command that Canary runs in a directory of its own.  A
+:ref:`test file <basics-testfile>` defines one job, or several when it has
+:doc:`parameters </writing/parameterize>`.
 
-* The **intermediate specification** comes from reading the job file.  It is temporary, may still contain unresolved dependencies, and is discarded once they are resolved.
-* The **job specification** is the resolved, immutable description of the job.  It has a deterministic, SHA256-based ID and is stored in the workspace database (``.canary/var/lib/workspace.sqlite3``), where later sessions reuse it.
-* The **job** is the specification being run in a session.  It manages the command's execution, its resources, and its results.
+:Commands: :ref:`canary find <canary-find>`, :ref:`canary info <canary-info>`
+:Directives: :func:`~canary_pyt.directives.parameterize`, :func:`~canary_pyt.directives.testname`, :func:`~canary_pyt.directives.set_id`
+:See also: :doc:`/writing/instance`, :doc:`/writing/copy-and-link`, :doc:`/concepts/status`
 
-A job is a concrete instantiation of a :ref:`test file <basics-testfile>` with a unique set of parameters.  In the simplest case, a test file defines a single job whose name is the basename of the test file.  In more complex cases, a test file defines :ref:`parameters<usage-parameterize>` that expand to define multiple jobs whose names are a combination of the test name (default: ``basename testfile``) and parameter ``name=value`` pairs.  For example, the test file ``parameterize1.pyt``:
+From file to job
+----------------
+
+Canary reads a test file and makes a *job specification* for each job in it: the command,
+parameters, resources, dependencies, timeout and environment.  Specifications are kept in the
+workspace, so a later run uses them without reading the file again unless you name it.
+Running a specification in a session makes a *job*, which has a directory, resources, and a
+result.
+
+The script learns which job it is from ``canary.get_instance()``.  :doc:`/writing/instance`
+lists what it returns.
+
+Names
+-----
+
+A job's name is its *family*, the test file's name without its suffix, followed by each parameter
+in alphabetical order.  This file
 
 .. literalinclude:: /examples/parameterize/parameterize1.pyt
     :language: python
     :start-at: import canary
     :end-at: parameterize("a", (1, 4))
 
-would expand into two test instances with names
+makes the jobs ``parameterize1.a=1`` and ``parameterize1.a=4``.  Commands that take a job take
+its name or its ID.  When two files in different directories make jobs of the same name, use the
+ID, or the full name, which starts with the file's directory.
 
-* ``parameterize1.a=1``
-* ``parameterize1.a=4``
+.. _basics-spec-id-stability:
 
-Job execution
--------------
+IDs
+---
 
-During a test session, ``canary`` creates a :ref:`unique test execution directory <test-exec-dir>` for each job and executes the script with the current python interpreter in its own subprocess.  The script reads its parameters and other job data from the instance ``canary.get_instance()`` returns:
+A job's ID is a hash of its family, its parameters, its file's path, and any ``-o`` options that
+changed how it was made.  Commands print its first 7 characters and accept any unique prefix.
 
-.. literalinclude:: /examples/parameterize/parameterize1.pyt
-    :language: python
-    :pyobject: test
+The file's contents are not part of the ID.  You can edit a test and its earlier results and run
+times still belong to it.  Renaming or moving the file, or changing a parameter's value, makes
+a different job.
 
-:ref:`writing-instance` lists what the instance holds.
+.. _spec-id-anchor:
 
-Job identity
-------------
+What the path is relative to
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Each job has multiple identifiers that serve different purposes:
+The path in the ID is relative to an *anchor*, so that a checkout gives the same IDs on every
+machine.  Canary uses the first of these that it finds:
 
-- **ID** — unique SHA256-based identifier (e.g., ``"a1b2c3..."``).  Used for database
-  storage, result tracking, and stable cross-machine references.
-- **Name** — parameterized job name (e.g., ``"test_case.a=1.b=2"``).
-  Human-readable identifier with parameters.
-- **Fullname** — path-based name including the relative path from workspace root
-  (e.g., ``"path/to/test_case.a=1.b=2"``).  Used for display and reporting.
-- **Family** — base job name without parameters (e.g., ``"test_case"``).  Shared
-  by all parameterized variants of the same job definition.
+1. The root of the version-control checkout that holds the file.  If checkouts are nested, it
+   is the outermost one, so that files at the same path in two of the inner checkouts get
+   different IDs.
+2. The directory that holds the ``.canary`` workspace around the file.
+3. The filesystem root, ``/``.  The ID then depends on the absolute path, and moving the files
+   changes it.
 
-Assets and artifacts
---------------------
+A checkout's root is a directory with ``.git`` (Git), ``.hg`` (Mercurial), ``.jj`` (Jujutsu),
+``.sl`` (Sapling), ``.bzr`` (Bazaar or Breezy), ``_darcs`` (Darcs), ``.pijul`` (Pijul),
+``.fslckout`` or ``_FOSSIL_`` (Fossil), or ``.repo`` (Android's ``repo``).
 
-Jobs manage file resources through two categories:
+The search for a checkout stops below ``$HOME`` and at mount points, so a checkout of your home
+directory, for dotfiles, does not anchor the checkouts inside it.  If there is none below
+those stops, Canary uses the nearest one above, even if it is ``$HOME``.
 
-**Assets** are input files required before execution begins:
-
-- Copied or linked from source locations into the job's execution directory
-- Specified via the ``canary_pyt.directives.copy`` or ``canary_pyt.directives.link``
-  directives, or the ``baseline`` attribute
-- Availability is checked before the job starts
-
-**Artifacts** are output files produced by execution and collected afterwards:
-
-- Collected based on glob patterns defined by the job
-- Collection can be conditional: ``always``, ``never``, ``on_failure``,
-  ``on_success``
-- Preserved in the job's execution directory for result analysis and reporting
+A canary before 26.12.20 used ``/`` for every file outside a checkout.
+``canary reindex --ids`` gives the jobs of such a workspace the IDs this canary computes; see
+:ref:`canary-reindex-ids`.
 
 .. _test-exec-dir:
 
-Test execution directory
-------------------------
+Where a job runs
+----------------
 
-.. note::
-
-    The test execution directory is an implementation detail and could change.  Do not rely on it for dependent tests.  Instead, read the ``working_directory`` of each of ``canary.get_instance().dependencies``.
-
-A job runs in ``<session>/<path>/<name>``, where ``path`` is the test file's path
-*relative* to the search root.  If ``/the/search/root`` is passed to ``canary run`` and
-the test file is ``some/sub_directory/file.pyt`` below it, the job runs in
-``<session>/some/sub_directory/<name>``, and its results view entry is
+A job runs in ``<session>/<path>/<name>``, where ``path`` is the test file's directory relative
+to the directory you gave ``canary run``.  With ``canary run /the/search/root``, a job of
+``/the/search/root/some/sub_directory/file.pyt`` runs in
+``<session>/some/sub_directory/<name>``.  The ``TestResults`` view shows it at
 ``TestResults/some/sub_directory/<name>``.
 
-A job whose generation used ``-o`` options (an ``options=`` condition in its file held,
-or one of its upstreams used them) runs under a directory named for those options,
-``+`` before each, sorted: ``canary run -o spam -o baz`` puts such a job in
-``<session>/+baz+spam/some/sub_directory/<name>`` and ``TestResults/+baz+spam/...``.  A
-test added with and without options is then two jobs that can be run together,
-even in one session, without sharing a directory.  The job's name, the path that
-reports and names use, and its dependencies do not change, and a job that ignores
-``-o`` stays where it was.  An option may not contain
-``/`` or ``+``.
+If ``-o`` options changed how the job was made, its directory is below one named for the
+options, each with a ``+`` before it, in alphabetical order.  After ``canary run -o spam -o baz``,
+such a job is in ``<session>/+baz+spam/some/sub_directory/<name>``.  This applies when an
+``options=`` condition in its file held, or when a job it depends on used the options.  The
+job made with the options and the one made without them can then run in the same
+session.  The job's name does not change.  An option may not contain ``/`` or ``+``.
+
+To use the output of a job yours depends on, do not build its path.  Read the
+``working_directory`` of each of ``canary.get_instance().dependencies``.

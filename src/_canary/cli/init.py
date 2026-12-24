@@ -25,15 +25,15 @@ def canary_addcommand(parser: "Parser") -> None:
 class Init(CanarySubcommand):
     name = "init"
     group = "workspace"
-    description = "Initialize a Canary session"
+    description = "Create a Canary workspace"
 
     def setup_parser(self, parser: "Parser"):
-        parser.add_argument("-w", action="store_true", help="Wipe any existing session first")
+        parser.add_argument("-w", action="store_true", help="Remove any existing workspace first")
         parser.add_argument(
             "path",
             default=os.getcwd(),
             nargs="?",
-            help="Initialize session in this directory [default: .]",
+            help="Create the workspace in this directory [default: .]",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:

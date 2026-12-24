@@ -7,7 +7,7 @@
 Writing Canary tests from CMake
 ===============================
 
-``Canary.cmake`` is a CMake module whose functions write Canary job files (``.pyt``)
+``Canary.cmake`` is a CMake module whose functions write Canary test files (``.pyt``)
 into your build directory.  Use it when you want a project's tests to be Canary jobs
 with keywords, dependencies, and parameters, rather than plain CTest tests.
 

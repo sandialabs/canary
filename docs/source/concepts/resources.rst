@@ -19,6 +19,11 @@ Among the jobs that fit, Canary starts the largest first, by CPU count and
 expected runtime. Smaller jobs fill the resources that are left. See
 :doc:`/developer/resource-pool` for the details.
 
+:Commands: :ref:`canary run <canary-run>`, :ref:`canary config show <canary-config>`
+:Directives: :func:`~canary_pyt.directives.cpus`, :func:`~canary_pyt.directives.gpus`, :func:`~canary_pyt.directives.nodes`, :func:`~canary_pyt.directives.exclusive`
+:Configuration: :ref:`resource_pool <config-resource-pool>`
+:See also: :doc:`/running/gpus`, :doc:`/running/hpc/resources`, :doc:`/writing/parameterize`
+
 When Canary submits jobs through a scheduler, each batch gets a pool built from
 the scheduler's allocation instead of the local machine.  See
 :doc:`/running/hpc/index`.
@@ -83,8 +88,8 @@ whichever pool was built, the file's, ``-r``'s, or the one discovery made:
 
 .. _test_resource_definition:
 
-Defining resources required by a test case
-------------------------------------------
+Defining the resources a job needs
+----------------------------------
 
 A job's resource needs come from its :ref:`parameters <usage-parameterize>`. A
 parameter named after a resource type in the pool asks for that many instances

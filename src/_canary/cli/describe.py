@@ -30,7 +30,7 @@ class Describe(CanarySubcommand):
 
     name = "describe"
     group = "discovery"
-    description = "Print what a job file will make"
+    description = "Print what a test file will make"
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register the ``file`` positional and ``-o`` option-enable flag."""
@@ -42,7 +42,7 @@ class Describe(CanarySubcommand):
             action="append",
             help="Turn option(s) on, such as '-o dbg' or '-o intel'",
         )
-        parser.add_argument("file", help="The job file (a job: canary info -j JOB)")
+        parser.add_argument("file", help="The test file (a job: canary info -j JOB)")
 
     def execute(self, args: argparse.Namespace) -> int:
         """Describe the job file ``args.file`` and return 0, or 1 if no generator reads it."""

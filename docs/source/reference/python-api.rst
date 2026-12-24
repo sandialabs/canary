@@ -89,7 +89,7 @@ Generators and specs
    * - ``canary.AbstractSpecGenerator``
      - Another name for ``AbstractTestGenerator``.
    * - ``canary.Collector``
-     - Finds job files and the generators for them.
+     - Finds test files and the generators for them.
    * - ``canary.Generator``
      - Turns collected generators into resolved specs.
    * - ``canary.JobSpecIR``
@@ -166,7 +166,7 @@ Workspaces and sessions
    * - ``canary.ViewSettings``
      - Settings of a workspace's view of its results.
    * - ``canary.ScanPathsRequest``
-     - A request to scan paths for job files.
+     - A request to scan paths for test files.
    * - ``canary.app``
      - The operations behind canary's commands.
 

@@ -10,7 +10,7 @@ CMake and CTest
 
 Canary works with CMake projects in two ways.  It runs the tests CTest knows about
 directly from a CMake build directory, with no change to the project.  And it
-provides a CMake module, ``Canary.cmake``, whose functions write Canary job files
+provides a CMake module, ``Canary.cmake``, whose functions write Canary test files
 from your ``CMakeLists.txt``.  Results from either can be reported to
 :doc:`CDash </integrations/cdash/index>`.
 

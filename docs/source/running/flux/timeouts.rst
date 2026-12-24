@@ -7,6 +7,12 @@
 Timeouts and timing
 ===================
 
+A Flux run can run out of time while it waits for the allocation, and while it runs in it.
+
+:Commands: :ref:`canary flux run <canary-flux-run>`
+:Configuration: :ref:`timeout <config-timeout>`
+:See also: :doc:`/running/timeouts`
+
 Timeouts
 --------
 

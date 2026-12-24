@@ -129,6 +129,6 @@ If a hook's measurement is missing
 See also
 --------
 
-- :doc:`/developer/plugins/plugins`
+- :doc:`/automation/extending/plugins`
 - :doc:`/developer/plugins/hooks`
 - :doc:`/reference/commands/query`
