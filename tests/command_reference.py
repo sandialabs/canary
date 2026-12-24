@@ -21,3 +21,5 @@ def test_examples_are_a_literal_block_without_the_pad_marker(tmp_path):
         assert "[pad]" not in page.read_text(), page.name
     info = (tmp_path / "commands" / "info.rst").read_text()
     assert "Examples::\n\n   canary info\n\n   canary info -s LATEST" in info
+    add = (tmp_path / "commands" / "add.rst").read_text()
+    assert "examples::\n\n   canary add -k fast tests   " in add

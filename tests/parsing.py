@@ -192,6 +192,11 @@ def test_helpformatter_split_lines_pad_and_wrapping(monkeypatch: pytest.MonkeyPa
     assert any("wrap" in l for l in lines)
 
 
+def test_helpformatter_fill_text_keeps_the_lines_of_an_indented_paragraph():
+    text = "examples:\n\n  canary add tests    add them\n  canary run          run them"
+    assert HelpFormatter(prog="x")._fill_text(text, 80, "") == text
+
+
 def test_helpformatter_fill_text_preserves_pad_paragraphs(monkeypatch: pytest.MonkeyPatch):
     from _canary.cli import argparsing as ap
 

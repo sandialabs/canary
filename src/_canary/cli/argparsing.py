@@ -72,6 +72,9 @@ class HelpFormatter(argparse.RawTextHelpFormatter):
         width = int(2.0 * cols / 3.0)
         blocks = []
         for line in text.split("\n\n"):
+            if line.startswith("  "):  # an indented block, such as examples: keep its lines
+                blocks.append(textwrap.indent(line, indent))
+                continue
             wrapped = self._wrap_paragraph(line, width)
             blocks.append("\n".join(f"{indent}{part}" if part else indent for part in wrapped))
         return "\n\n".join(blocks)
@@ -370,11 +373,9 @@ class Parser(argparse.ArgumentParser):
         epilog = """\
 more help:
 
-[pad]canary help --all        list all commands and options
-
-[pad]canary help --pathspec   help on the path specification syntax
-
-[pad]canary docs              open https://canary-wm.readthedocs.io/en/production in a browser
+  canary help --all        list all commands and options
+  canary help --pathspec   help on the path specification syntax
+  canary docs              open https://canary-wm.readthedocs.io/en/production in a browser
 """
         parser.epilog = epilog
 
