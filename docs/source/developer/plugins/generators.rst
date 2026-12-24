@@ -19,6 +19,10 @@ A generator subclasses ``canary.AbstractTestGenerator``:
 
 .. code-block:: python
 
+   from pathlib import Path
+
+   import canary
+
    class MyGenerator(canary.AbstractTestGenerator):
        file_patterns = ("*.myformat",)
 

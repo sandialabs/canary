@@ -380,6 +380,7 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
     .. code-block:: python
 
        # spam.pyt
+       import canary
        import canary_pyt
        canary_pyt.directives.depends_on("baz")
 
@@ -409,6 +410,7 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
     .. code-block:: python
 
        # spam.pyt
+       import canary
        import canary_pyt
        canary_pyt.directives.depends_on({"job": "baz", "when": "always"})
 
@@ -438,6 +440,7 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
     .. code-block:: python
 
        # spam.pyt
+       import canary
        import canary_pyt
        canary_pyt.directives.depends_on("baz.cpus=1")
 
@@ -1705,6 +1708,7 @@ def testname(arg: str) -> None:
 
     .. code:: python
 
+       import canary
        import canary_pyt
        canary_pyt.directives.testname("foo")
        canary_pyt.directives.testname("bar")

@@ -248,6 +248,10 @@ Initialization
 
    .. code-block:: python
 
+      import os
+
+      import canary
+
       @canary.hookimpl
       def canary_resolve_pathspec(item, workspace):
           if not item.endswith(".cases"):
@@ -371,6 +375,8 @@ Implementations run in reverse registration order unless you say otherwise.  Pas
 of the others:
 
 .. code-block:: python
+
+   import canary
 
    @canary.hookimpl(tryfirst=True)
    def canary_session_start(session): ...

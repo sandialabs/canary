@@ -1753,6 +1753,7 @@ def testname(arg: str) -> None:
 
     .. code:: python
 
+       import canary
        import canary_pyt
        canary_pyt.directives.testname("foo")
        canary_pyt.directives.testname("bar")
