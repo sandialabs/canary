@@ -4,6 +4,9 @@
 
 Breaking changes:
 
+- **The `scratch` configuration section is removed.**  Canary never read it.  A
+  configuration file that has one still loads; the section is ignored, as any unknown
+  section is.
 - **`canary json` writes the timekeeper's times as `submitted`, `staged`, `started`,
   `stopped` and `finished`.**  It wrote them with a leading underscore (`_submitted`, ...).
   Read the new names.

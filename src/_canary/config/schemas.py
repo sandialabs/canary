@@ -120,7 +120,6 @@ sections: dict[str, Section] = {
     "workspace": Section(WORKSPACE, _workspace),
     "plugins": Section(PLUGINS),
     "environment": Section(ENVIRONMENT),
-    "scratch": Section(ANY_MAPPING),
     "timeout": Section(
         {"type": "object", "additionalProperties": DURATION},
         lambda value: {key: duration(t) for key, t in value.items()},

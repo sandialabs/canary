@@ -256,3 +256,31 @@ are not settings: they request the pool of one invocation, in place of the confi
 one, and ``--oversubscribe TYPE=N`` multiplies the slots of whichever pool is built.  An
 HPC backend defines the pool itself, so ``canary hpc run`` refuses a configured pool and
 an ``-r`` pool.
+
+.. _config-aliases:
+
+aliases
+-------
+
+Names for command lines.  When the first word after the global options is an alias, canary
+replaces it, and the words after it, with the alias's expansion.  In the expansion, ``$@``
+(or ``${args}``) is the words after the alias, quoted for the shell, and ``${canary}`` is
+the prefix canary is installed in:
+
+.. code-block:: yaml
+
+   aliases:
+     failed: "status --outcome FAIL $@"
+     quick: "run -k fast $@"
+
+With these, ``canary quick tests`` runs ``canary run -k fast tests``.
+
+Define aliases in a configuration file: the workspace's, ``~/.config/canary.yaml``, or the
+site file.  ``-c`` and ``-f`` take effect after canary reads the command line, so they
+cannot define one.
+
+Other sections
+--------------
+
+``paths:remap`` maps the paths of a moved workspace; see :ref:`moving-a-workspace`.
+``server`` configures the request server; see :ref:`canary_server_security`.
