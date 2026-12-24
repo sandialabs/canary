@@ -4,8 +4,8 @@
 
 .. _basics-workspace:
 
-Canary basics: the Canary workspace
-===================================
+Workspaces
+==========
 
 The Canary workspace is a folder in which all inputs, intermediate files, and outputs are contained.
 
@@ -144,26 +144,9 @@ Key files and directories:
 
 ``etc/config.json``
   Workspace-specific configuration that overrides global settings, in JSON.  Safe to
-  edit (or set values with ``canary config set --local``) and commit to version control.
+  edit (or set values with ``canary config set --local``).  Commit it to version control to
+  share the settings with your team.
   See :ref:`configuration-file`.
-
-What not to edit manually
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The following should only be modified through ``canary`` commands:
-
-- ``WORKSPACE.TAG``, ``VERSION`` — workspace metadata
-- ``var/lib/`` — use ``canary status``, ``canary query``, etc.
-- ``session.lock``, ``canary-events.log``, ``testcase.lock`` — written by the execution engine
-- ``var/cache/`` — managed automatically for scheduling purposes
-- ``tmp/`` — transient files, cleaned automatically
-
-Workspace best practices
-~~~~~~~~~~~~~~~~~~~~~~~~
-
-1. Create one workspace per project root
-2. Commit ``.canary/etc/config.json`` to version control for team-wide settings
-3. Back up ``.canary/var/lib/`` if historical result data is important
 
 .. _canary-reindex-ids:
 
