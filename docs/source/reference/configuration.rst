@@ -195,7 +195,7 @@ access.
 
    The ``run`` section.  ``run:timeout`` and ``run:cache`` are read as ``timeout`` and
    ``cache``, with a warning; ``run:default_tag`` is ignored, and a run that names no
-   tests runs every test.  The section will be removed in a later release.
+   tests runs every test.  The section will be removed in January 2028.
 
 .. _config-exec-prefix:
 

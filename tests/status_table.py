@@ -146,7 +146,7 @@ def test_r_is_a_deprecated_spelling_of_outcome(many, chars, outcomes, names):
     status = canary(many[0], "status", f"-r{chars}")
     assert sorted(row[1] for row in rows(status.stdout)) == sorted(names)
     assert f"use --outcome {outcomes}" in " ".join(status.stderr.split())
-    assert "will be removed after 2027" in status.stderr
+    assert "will be removed in January 2028" in status.stderr
     again = canary(many[0], "status", "--outcome", outcomes)
     assert again.stdout == status.stdout
 

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **`canary --cache-dir` is deprecated, and says so.**  It was accepted and ignored: the job
+  cache stayed in `.canary/var/cache`.  It now warns, is hidden from help, and goes in
+  January 2028.  Set the cache directory with `-c cache:dir:PATH`, the `cache:dir` setting,
+  or `CANARY_CACHE_DIR`.
+- **The dictionary form of `when` takes the singular names `option`, `platform`,
+  `parameter` and `name`, as the string form does.**  `when={"platform": "linux"}` stopped
+  collection with `TypeError: When.__init__() got an unexpected keyword argument 'platform'`.
+- **The command reference lists the options plugins add.**  The `canary run` page left out
+  about 30 of them, among them `--hpc-*`, `--repeat-*`, `--junit` and `--durations`; `config`,
+  `find`, `flux` and `hpc` missed theirs too.
+- **Deprecated commands, options and settings say they go in January 2028.**  The warnings
+  said "will be removed in 2027", and `canary status -r` said "after 2027"; they keep
+  working through 2027.
 - **`canary status` lists the jobs that passed too, the first 10 of them.**  Like the table
   `canary run` ends with, it limits the passes to 10; when more passed, a row after them says
   how many are left out and to run `canary status --outcome all` (with `-s SESSION`, if

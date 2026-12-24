@@ -480,3 +480,17 @@ def test_verbosity_flags_set_console_level(argv, level):
         assert logging.get_level_name(logging.get_level()) == level
     finally:
         logging.set_level(held, only="stream")
+
+
+def test_cache_dir_is_accepted_with_a_warning(tmp_path):
+    import subprocess
+    import sys
+
+    cp = subprocess.run(
+        [sys.executable, "-m", "canary", "--cache-dir", "x", "find", "."],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert "--cache-dir is deprecated and will be removed in January 2028" in cp.stderr
+    assert "invalid choice" not in cp.stderr
