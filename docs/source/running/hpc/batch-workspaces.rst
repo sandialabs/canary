@@ -67,7 +67,7 @@ waits, runs, and after it finishes.  This example is abbreviated:
        "outcomes": {"FAILED": 1, "SUCCESS": 1},
        "not_passed": [
          {"id": "87d46b...", "name": "bad", "outcome": "FAILED",
-          "reason": "Test exited with exit code = 1", "dir": ".../bad"}
+          "reason": "Test exited with exit code = 1", "exec_path": "bad"}
        ]
      },
      "estimated_runtime": 225.0,

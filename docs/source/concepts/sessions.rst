@@ -7,47 +7,33 @@
 Sessions
 ========
 
-A **session** represents a single execution run of ``canary`` jobs.  It coordinates
-job execution, manages runtime state, and tracks results within a
-:ref:`workspace <basics-workspace>`.
+A session is one ``canary run``: the jobs it ran, the configuration they ran with, and their
+results.  Each run makes a new one in the :ref:`workspace <basics-workspace>`, and sessions
+running at the same time do not affect each other's files.
 
-What a session is
+:Commands: :ref:`canary run <canary-run>`, :ref:`canary info <canary-info>`, :ref:`canary query <canary-query>`, :ref:`canary rm <canary-rm>`
+:See also: :doc:`/concepts/workspaces`, :doc:`/running/rerun`, :doc:`/running/concurrent`
+
+``canary info`` lists the sessions, ``canary info -s SESSION`` shows one with its jobs, and
+``canary query -s SESSION`` reads its record.  ``canary status`` shows each job's latest result,
+whichever session it is from; ``canary status -s SESSION`` shows the results of one session.
+
+Session directory
 -----------------
 
-A ``canary`` session is:
-
-- A coordinated execution of one or more jobs
-- A runtime context with shared configuration and resources
-- A container for job results and measurements
-- An atomic unit of work for reporting and analysis
-
-Sessions are created within workspaces and manage the complete execution lifecycle
-from job dispatch through result persistence.  Each ``canary run`` invocation creates
-a new session.
-
-Session directory layout
-------------------------
-
-Sessions are stored in the workspace ``sessions/`` directory:
+A session's files are in ``.canary/sessions/``, in a directory named for the time it was made:
 
 .. code-block:: text
 
-   .canary/
-   └── sessions/
-       └── {session_name}/
-           ├── session.lock        # Session manifest
-           ├── config.json         # The configuration the session runs with
-           ├── job1_dir/           # Job execution directories
-           │   ├── testcase.lock   # Job state
-           │   ├── canary-out.txt  # stdout
-           │   └── artifacts/      # Output files
-           ├── job2_dir/
-           │   └── ...
-           └── ...
-
-Session names are ISO-format timestamps by default
-(e.g., ``2024-01-15T12-34-56.789012``), ensuring uniqueness and providing a
-human-readable creation time.
+   .canary/sessions/
+   └── 2026-12-01T07-51-55.087502/
+       ├── session.lock        # The session's record
+       ├── config.json         # The configuration the session runs with
+       ├── job1/               # One directory for each job
+       │   ├── testcase.lock   # The job's record
+       │   ├── canary-out.txt  # Its output
+       │   └── ...             # The files it used and wrote
+       └── ...
 
 session.lock
 ------------
@@ -87,28 +73,31 @@ session starts and ends.  Like ``testcase.lock`` for a job, it can be read on it
    }
 
 - ``state`` is ``running`` until the session ends, then ``finished``, or ``crashed`` if
-  canary itself raised or was killed (``error`` says what).  A session whose canary was
-  killed is marked so by the next ``canary run`` or ``canary reindex`` on its host, or by
-  ``canary reindex --close SESSION`` on another, which marks its unfinished jobs
-  ``INTERRUPTED`` and sets ``finished_on``; its ``returncode``
-  and ``summary`` stay ``null``.  ``returncode``, ``finished_on``,
-  ``duration`` and ``summary`` are ``null`` while it runs.
+  canary itself raised or was killed (``error`` says what).
+- ``returncode``, ``finished_on``, ``duration`` and ``summary`` are ``null`` while the session
+  runs.  :ref:`run-exit-codes` explains the code.
 - ``summary.not_passed`` lists every job that did not pass, skipped ones included, with
-  its outcome, reason and ``exec_path``, its directory relative to the session's.  ``excluded`` counts the selected jobs that were not run, by reason.
+  its outcome, its reason, and its directory relative to the session's (``exec_path``).
+- ``excluded`` counts the selected jobs that were not run, by reason.
 - ``request`` holds the options the command ran with (unset ones omitted);
   ``environment`` says who ran the session, where, and with which canary.
 - ``argv`` is the command that started the session, as it would be typed: ``canary ...``,
   or for a batch's session ``python3 -m canary_hpc.exec DIR``.  ``canary log`` shows it.
 - ``config`` names the session's configuration file, beside it.
 
-This file is written by ``canary`` and should not be edited manually.
+Canary writes this file; do not edit it.
+
+If canary is killed, nothing is left to write the end of the session.  The next ``canary run``
+or ``canary reindex`` on the same host marks it ``crashed``, sets ``finished_on``, and marks
+its unfinished jobs ``INTERRUPTED``.  From another host, use ``canary reindex --close SESSION``.
+The jobs that had finished keep their results, and ``canary run`` runs the others again.
 
 config.json
 -----------
 
-The configuration the session runs with, written once, when the session is prepared:
-every scope, ``-f``, ``-c`` and the options merged, with the resource pool canary built
-as its ``resource_pool``.
+The configuration the session runs with, written once, when the session is prepared.  It
+merges every configuration file, ``-f``, ``-c`` and the options, and holds the resource pool
+canary built as its ``resource_pool``.
 Each job's environment names it in ``CANARYCFGFILE``, so a ``canary`` run inside a job
 loads it.  An HPC batch writes its own ``config.json``, a layer over the session's that
 sets only the batch's pool (see :ref:`the HPC execution model <hpc-config-layer>`).
@@ -116,12 +105,8 @@ sets only the batch's pool (see :ref:`the HPC execution model <hpc-config-layer>
 The latest session
 ------------------
 
-``LATEST`` (as in ``canary query -s LATEST``) names the session that finished
-most recently, read from the ``finished_on`` time in each ``session.lock``.  Nothing
-else is stored.  Sessions still running, and removed ones, are skipped, so runs started from several
-terminals at once each leave their finished results reachable as ``LATEST`` in turn.
-Commands such as ``canary status`` and ``canary log`` use it when no session is
-requested.
+``LATEST``, as in ``canary query -s LATEST``, names the session that finished most recently.
+Sessions still running are skipped, and so are removed ones.
 
 .. _session-remove:
 
@@ -151,120 +136,3 @@ upstream's latest run was in the session): the refusal lists those runs, and ``-
 deletes the session anyway.
 Either way the sessions the session's batches launched go with it, and a running session
 is refused.  ``canary rm PATH`` removes the whole workspace at ``PATH``.
-
-Session lifecycle
------------------
-
-A session goes through these steps:
-
-1. Canary resolves the selected jobs into a dependency graph and writes ``session.lock`` and ``config.json``.
-2. Jobs run as their dependencies finish and the resources they need are free.
-3. Each job's status and measurements are journaled as the job runs, and indexed in the workspace database.
-4. The ``TestResults`` view is refreshed.
-5. ``session.lock`` is rewritten with the final state, return code, and summary.
-
-Session return codes
---------------------
-
-``canary run`` exits with the session's return code, which ``session.lock`` also records.  It is ``0`` when every job passed or was skipped.  Otherwise it is the sum of one bit for each kind of job that did not pass:
-
-======  ====================================
-Bit     Jobs
-======  ====================================
-``2``   ``diffed``
-``4``   ``timeout``
-``8``   ``failed``
-``16``  ``cancelled``
-``32``  did not finish
-``64``  any other status
-======  ====================================
-
-A session with one failed job returns ``8``; with a failed job and a timed-out job, ``12``.
-
-An odd return code is about Canary, not the jobs: it is a single value, not a sum of bits.
-
-==============  ====================================================================
-Code            Meaning
-==============  ====================================================================
-``1``, ``3``    Canary failed, or the session crashed; read stderr
-``5``           a usage or configuration error
-``7``           no job was selected, for example when you rerun jobs that all passed
-``9``           an operation of Canary's own timed out
-==============  ====================================================================
-
-Codes from ``128`` up are ``128`` plus the number of the signal that stopped Canary: ``130`` for Ctrl-C.  So test for a kind of job only when the code is even and below ``128``.
-A session that reaches its timeout returns its jobs' bits.
-
-Rerun strategies
-----------------
-
-``canary run --only STRATEGY`` chooses which jobs among those selected run again:
-
-.. list-table::
-   :widths: 25 75
-   :header-rows: 1
-
-   * - Strategy
-     - Jobs that run
-   * - ``not_pass`` *(default)*
-     - Jobs whose latest result did not pass, and jobs that never ran
-   * - ``all``
-     - All selected jobs, even if they passed
-   * - ``failed``
-     - Jobs whose latest result failed
-   * - ``not_run``
-     - Jobs that have never run
-   * - ``changed``
-     - Jobs whose source file or copied or linked files changed since their last run
-   * - ``stale``
-     - Jobs that depend on a job that ran again after them
-
-The default is ``all`` when you name jobs by ID or run from a view.  See :doc:`/running/rerun` for examples.
-
-Commands that work on sessions
-------------------------------
-
-.. list-table::
-   :widths: 25 75
-   :header-rows: 1
-
-   * - Command
-     - Purpose
-   * - ``canary run``
-     - Run jobs in a new session
-   * - ``canary status``
-     - Show each job's latest result, from whichever session; ``-s LATEST`` shows the
-       latest session's
-   * - ``canary info``, ``canary info -s``, ``canary query -s``
-     - List the sessions; show one, with its jobs; read one session's record
-   * - ``canary junit``, ``canary json``, ``canary html``, ``canary markdown``
-     - Write a report of the latest result of every job
-
-Session isolation
------------------
-
-Each session has its own directory under ``.canary/sessions/``, so concurrent or
-successive sessions do not interfere with one another.  The resource pool and
-database transactions keep them apart at run time and in storage.
-
-Session troubleshooting
------------------------
-
-.. list-table::
-   :widths: 35 65
-   :header-rows: 1
-
-   * - Issue
-     - Resolution
-   * - Session fails to start
-     - Check workspace configuration and job validity
-   * - Jobs stuck in ``pending``
-     - Verify resource availability and check for unresolved dependencies
-   * - Database locked errors
-     - Ensure no other ``canary`` process is accessing the workspace
-   * - ``TestResults/`` view not updated
-     - Check that the session completed normally; run ``canary view refresh``
-   * - Unexpected high return code
-     - An even code below 128 is a sum of bits (see above); inspect ``session.lock`` and individual job logs with ``canary log``
-   * - Missing results after crash
-     - Jobs with written ``testcase.lock`` files were recorded; rerun with ``--only not_run``

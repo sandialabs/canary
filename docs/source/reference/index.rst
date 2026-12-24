@@ -16,6 +16,7 @@ Complete reference for Canary's commands, ``.pyt`` directives, configuration, an
    /reference/directives/index
    /reference/configuration
    /reference/environment-variables
+   /reference/exit-codes
    /reference/python-api
    /reference/util/index
    /api-docs/index

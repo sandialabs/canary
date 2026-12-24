@@ -33,7 +33,7 @@ only under ``if __name__ == "__main__"``:
 
 The file passes when it exits with code ``0``.  Canary defines other exit codes for
 a diff, a skip, and a timeout; see :doc:`/writing/expected-status` and
-:doc:`/concepts/status`.
+:ref:`job-exit-codes`.
 
 Canary imports the file to read its directives, and it does this while generating
 jobs, before anything runs.  During that import ``__name__`` is ``"__load__"``, each

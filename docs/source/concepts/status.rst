@@ -164,36 +164,4 @@ Internally, ``canary`` represents each status using two levels:
 
 The category is what summaries and reports group by.
 
-Exit codes
-----------
-
-A job's exit code sets its status.  In Python, raise the exception in the table rather than
-exiting with the code:
-
-.. list-table::
-   :widths: 20 30 50
-   :header-rows: 1
-
-   * - Exit code
-     - Status
-     - Exception
-   * - ``0``
-     - ``success``
-     -
-   * - ``64``
-     - ``diffed``
-     - ``canary.TestDiffed``
-   * - ``65``
-     - ``failed``
-     - ``canary.TestFailed``
-   * - ``68``
-     - ``timeout``
-     - ``canary.TestTimedOut``
-   * - ``80``
-     - ``skipped``
-     - ``canary.TestSkipped``
-   * - other nonzero
-     - ``failed``
-     -
-
-``.vvt`` files read the same codes from ``vvtest_util.skip_exit_status`` and ``vvtest_util.diff_exit_status``.  vvtest's own skip code, ``63``, is a failure in Canary.
+A job's exit code sets its status; :ref:`job-exit-codes` lists the codes.
