@@ -196,6 +196,7 @@ def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
                 "when": dep.when,
                 "labels": dep.labels,
                 "outcome": outcome(dep.spec.id),
+                "gone": dep.spec.mask.is_stale,
             }
             for dep in spec.dependencies
         ],

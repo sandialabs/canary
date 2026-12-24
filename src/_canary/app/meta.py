@@ -19,14 +19,16 @@ from .query_helpers import resolve_job_id
 
 
 def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
-    """The meta job *id* as a result row (``get_results``)."""
+    """The meta job *id* as a result row (``get_results``).  Jobs below it whose file is gone
+    do not count."""
     db = workspace.db
     specs = {spec.id: spec for spec in db.load_specs([id], include_upstreams=True)}
     spec = specs[id]
     below = db.jobs_below([id])
-    results = db.get_results(list(below), summary=True)
-    can_run = [job for job in below if job in results or not specs[job].mask]
-    phase, status = meta_status(len(can_run), results.values())
+    gone = {job for job in below if specs[job].mask.is_stale}
+    results = db.get_results(list(below - gone), summary=True)
+    can_run = [job for job in below - gone if job in results or not specs[job].mask]
+    phase, status = meta_status(len(can_run), results.values(), gone=len(gone))
     return {
         "id": id,
         "spec_name": spec.name,

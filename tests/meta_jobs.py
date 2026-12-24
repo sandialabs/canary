@@ -206,3 +206,17 @@ def test_a_job_is_not_mistaken_for_another_of_its_name(workspace, tmp_path):
     meta("create", "plug", "base/base.h=1")
     out = meta("dep", "rm", "plug", "other/base.h=1", returns=3)
     assert "'other/base.h=1' is not in 'plug'" in out.stderr
+
+
+def test_a_job_whose_file_is_gone_does_not_count(workspace, tmp_path):
+    canary_cmd("run", "ASB", returns=8)
+    (tmp_path / "heat/heat.pyt").unlink()
+    canary_cmd("add", ".")
+    asb = info("ASB")
+    assert (asb["status"], asb["reason"]) == ("PASS (SUCCESS)", "2 of 2 jobs have run, 1 gone")
+    assert [(d["name"], d["gone"]) for d in asb["dependencies"]] == [
+        ("baseline", False),
+        ("heat.h=1", True),
+    ]
+    tree = canary_cmd("info", "-j", "ASB").stdout
+    assert "heat.h=1" in tree and "(gone: its file no longer exists)" in tree

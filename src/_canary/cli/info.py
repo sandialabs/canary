@@ -357,7 +357,8 @@ def print_meta(workspace: "Workspace", info: dict[str, Any], indent: str = "") -
                 print_meta(workspace, job_info(workspace, dep["id"]), below)
             else:
                 outcome = dep["outcome"] or "NOT RUN"
-                print(f"{below}{dep['name']} ({short_id(dep['id'])})  {outcome}")
+                gone = "  (gone: its file no longer exists)" if dep["gone"] else ""
+                print(f"{below}{dep['name']} ({short_id(dep['id'])})  {outcome}{gone}")
 
 
 def blocked_line(job: dict[str, Any]) -> str:

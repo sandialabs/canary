@@ -37,7 +37,9 @@ Commands: :ref:`canary meta <canary-meta>`
        heated.h=1 (eaf093f)  FAILED
 
 A dependency is a job, a tag or another meta job.  A meta job follows its tags: when ``canary
-tag`` replaces, renames or deletes one, the jobs it brought change with it.
+tag`` replaces, renames or deletes one, the jobs it brought change with it.  A job whose file
+was removed or moved stays below the meta job, shown as gone, but no longer counts in its
+status; ``canary meta dep rm`` and ``dep add`` swap it for the job that replaced it.
 
 Give its name or ID to these commands with ``-j``, or to ``canary run``:
 

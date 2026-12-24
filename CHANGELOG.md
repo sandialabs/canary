@@ -24,6 +24,11 @@
   starts with, listing each job, as `-j` does; it ran the first it found.  A name shared
   with a job whose file is gone (moved, say) names the job that is not.
   `canary meta create` now accepts such names.
+- **A meta job leaves out the jobs below it whose file is gone.**  A job whose file was
+  removed or moved kept counting, with its last result, in the meta job's status.
+  `canary info -j META` now marks it `(gone: its file no longer exists)`, the status's
+  reason counts it (`2 of 2 jobs have run, 1 gone`), and each dependency in
+  `canary info --json` and `/canary/info` says whether it is `gone`.
 - **`/canary/log` takes a meta job**, as `canary log -j META` does: it answers the runs of
   the jobs below it, `{"id", "name", "runs"}`.  It answered `404`.
 
