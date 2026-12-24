@@ -42,7 +42,7 @@ so that they can add subcommands (``config.get_bootstrap_plugin_specs``):
 
 Plugins listed under ``plugins`` in persisted configuration are loaded when
 that configuration loads (``Config._load_plugins_from_data``). Such
-configuration includes the workspace ``config.yaml`` and the configuration
+configuration includes the workspace ``config.json`` and the configuration
 snapshot a child process receives. Workers, HPC batches and server workers
 therefore run with the same plugins as the process that started them.
 

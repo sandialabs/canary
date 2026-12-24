@@ -83,7 +83,7 @@ Interfaces and the app layer
 
 The CLI, TUI and API are siblings. Each one calls ``_canary.app`` and never
 duplicates what ``app`` does. An interface imports another only to start it: the CLI's
-``canary tui``, ``canary server`` and ``canary agent`` commands, and the file server,
+``canary tui``, ``canary server`` and ``canary install-skills`` commands, and the file server,
 which is a transport for the API. Below the interfaces no module imports ``argparse``
 or ``_canary.cli``, except ``plugins`` and the hook modules (``history.hooks``,
 ``resource_pool.hooks``), whose ``canary_addoption`` takes the parser.
@@ -221,7 +221,7 @@ specs are in :mod:`_canary.plugins.hookspec`.
    * - API endpoints
      - ``canary_addendpoint``
    * - Test-file formats
-     - ``canary_generator`` (``canary_pyt``, ``canary_vvtest``)
+     - ``canary_collect_start`` (``canary_pyt``, ``canary_vvtest``)
    * - Collection and selection
      - ``canary_collect_modifyitems``, ``canary_select_modifyitems``,
        ``canary_rtselect_modifyitems``
