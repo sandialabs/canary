@@ -666,14 +666,29 @@ class ResourcePool:
                 False,
                 reason="Multi-node allocation requested but this resource pool does not allow it",
             )
-        placements = self._place_node_requests(request)
-        if placements is None:
-            return Outcome(
-                False,
-                reason=f"Cannot accommodate request requiring {len(request)} node(s) "
-                f"from resource pool with {len(self.nodes)} node(s)",
-            )
+        if self._place_node_requests(request) is None:
+            return Outcome(False, reason=self._shortfall(request))
         return Outcome(True)
+
+    def _shortfall(self, request: list[NodeRequest]) -> str:
+        """Why no placement of *request* exists: a type a node lacks, or too few nodes."""
+        for node_request in request:
+            for rtype, slots in node_request.totals().items():
+                largest = max((node.slots_capacity(rtype) for node in self.nodes), default=0)
+                if slots > largest:
+                    return (
+                        f"Cannot accommodate request: a node needs {slots} {rtype}, "
+                        f"and the largest in the resource pool has {largest}"
+                    )
+        if len(request) > len(self.nodes):
+            return (
+                f"Cannot accommodate request: it needs {len(request)} nodes, "
+                f"and the resource pool has {len(self.nodes)}"
+            )
+        return (
+            f"Cannot accommodate request requiring {len(request)} node(s) "
+            f"from resource pool with {len(self.nodes)} node(s)"
+        )
 
     def checkout(self, request: list[NodeRequest], **kwds: Any) -> ResourceAllocation:
         """Returns resources available to the test.

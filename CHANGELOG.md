@@ -18,6 +18,10 @@ Breaking changes:
 
 Other changes:
 
+- **A job that cannot fit in the resource pool says which resource is short.**  It said
+  `Cannot accommodate request requiring 1 node(s) from resource pool with 1 node(s)`, which
+  reads as if it should fit.  It now says, for example, `a node needs 4 cpus, and the
+  largest in the resource pool has 2`, or that the job needs more nodes than the pool has.
 - **The command reference shows each command's examples as code.**  The pages for `fetch`,
   `info`, `install-skills`, `query`, `rm` and `runhook` printed them as `[pad]canary info -s
   LATEST`.  `canary install-skills -h` printed `[pad]` before two of its targets too.
