@@ -14,6 +14,9 @@ failure here that was not intended means an accidental exposure or regression --
 fix the implementation, not the test.
 """
 
+import re
+from pathlib import Path
+
 import canary
 
 # The authoritative set of names ``import canary`` is contracted to expose.
@@ -144,3 +147,9 @@ def test_graph_is_not_public():
 def test_print_spec_graph_is_public_and_callable():
     assert "print_spec_graph" in canary.__all__
     assert callable(canary.print_spec_graph)
+
+
+def test_every_public_name_is_in_the_python_api_reference():
+    page = Path(__file__).parents[2] / "docs/source/reference/python-api.rst"
+    listed = set(re.findall(r"``canary\.(\w+)``", page.read_text()))
+    assert listed == set(canary.__all__)
