@@ -900,10 +900,9 @@
         "Expecting canary run PATH to rerun jobs that already passed (the default is --only not_pass; use --only all; canary run --dry-run PATH shows what would run)."
       ],
       "python_api": [
-        "from _canary.api import query, status reads the workspace in the current directory and returns plain dicts and lists.",
-        "status.ok(), status.summary(), status.failed() for outcomes.",
-        "query.measurement_table(key=NAME) (latest session; session=None for the latest run of each job), query.measurement(JOBID, NAME), query.raw_session_value('LATEST', 'measurements.NAME'), query.job_history(JOBID).",
-        "_canary.api.run.run(PATH) runs in-process but does not load canaryhooks.py; use the canary run CLI when hooks must fire. A script that calls it needs an if __name__ == '__main__': guard."
+        "canary.app.queries reads the workspace in the current directory and returns plain dicts and lists.",
+        "list_jobs(), session_jobs('LATEST'), job_document(JOBID), job_history(JOBID), session_document('LATEST'), failure_groups(session='LATEST').",
+        "_canary.app.run(...) runs in-process but does not load canaryhooks.py; use the canary run CLI when hooks must fire. A script that calls it needs an if __name__ == '__main__': guard."
       ],
       "server": [
         "A workspace may have a request server (canary server start on the machine that does the work). It is running while .canary/var/server/server.json exists and its beat changes.",
@@ -954,10 +953,8 @@
         "_canary.workspace.session.Session.add_measurement"
       ],
       "python": [
-        "_canary.api.run.run",
-        "_canary.api.status",
-        "_canary.api.query",
-        "_canary.api.failures.failures"
+        "canary.app.queries",
+        "_canary.app.run"
       ]
     },
     "limitations": {
