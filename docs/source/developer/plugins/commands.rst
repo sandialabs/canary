@@ -79,7 +79,9 @@ the query layer:
 
 .. code-block:: python
 
-   from _canary.app import queries
+   import canary
+
+   queries = canary.app.queries
 
    session = queries.session_document("LATEST")
 

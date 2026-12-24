@@ -90,13 +90,11 @@ through ``canary learn`` (see
 
    @canary.hookimpl
    def canary_capabilities() -> dict[str, Any] | None:
-       from _canary.util.query_data import load_query_data
-       return load_query_data("my_plugin.data", "capabilities.json")
+       return canary.load_query_data("my_plugin.data", "capabilities.json")
 
    @canary.hookimpl
    def canary_skills() -> dict[str, Any] | None:
-       from _canary.util.query_data import load_query_data
-       return load_query_data("my_plugin.data", "skills.json")
+       return canary.load_query_data("my_plugin.data", "skills.json")
 
 Both files carry ``"schema_version": "2.0.0"`` and a ``"namespace"`` that becomes the
 first component of the keys.  ``src/canary_pyt/data/capabilities.json`` and

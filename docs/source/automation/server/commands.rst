@@ -40,24 +40,6 @@ it exits, so a crashed server never leaves the workspace locked.  If the workspa
 disappears anyway, the server kills the running request and exits without recreating
 anything.
 
-From Python
------------
-
-:func:`_canary.service.fs.server.serve` runs the server without the command line.  It sets
-canary up as :class:`~_canary.app.lifecycle.BootstrapOptions` say (the directory, plugins
-and settings that ``canary -C DIR -p NAME -c ...`` would give), serves the workspace found
-from that directory as ``canary server start`` does, and returns when the server stops:
-
-.. code-block:: python
-
-   from _canary.app.lifecycle import BootstrapOptions
-   from _canary.service.fs.server import serve
-
-   serve(BootstrapOptions(cwd="project", plugins=["myplugin"]), accept_single_user=True)
-
-``accept_single_user=True`` is the ``--accept-single-user`` acknowledgement; without it
-:func:`~_canary.service.fs.server.serve` raises ``ValueError``.  ``wipe=True`` is ``-w``.
-
 Environment
 -----------
 
