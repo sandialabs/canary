@@ -270,6 +270,20 @@ def _history_row(
     )
 
 
+def print_runs(runs: list[dict[str, Any]], args: argparse.Namespace) -> None:
+    """``canary log -j`` of a meta job: a row for each run of the jobs below it."""
+    from .info import run_cells
+
+    if args.tail is not None:
+        runs = runs[-args.tail :] if args.tail > 0 else []
+    if args.json:
+        print(json.dumps(finite(runs), indent=2))
+        return
+    header = ("SESSION", "JOB", "OUTCOME", "DURATION", "RC", "REASON")
+    rows = [header, *(run_cells(run, run["session"], run["name"]) for run in runs)]
+    print(format_table(rows, width=terminal_width(), cut=(5,)))
+
+
 def print_job_output(
     workspace: "Workspace",
     names: list[str],
@@ -285,13 +299,20 @@ def print_job_output(
     job is named, as grep does for several files.  A job that cannot be shown is an error
     on stderr and makes the exit code 1, after the others are shown.
     """
+    from ..app.info import meta_runs
     from ..app.query_helpers import job_row
+    from ..app.query_helpers import resolve_job_id
     from ..app.query_helpers import row_exec_dir
 
     files: list[tuple[str, Any, Path]] = []
     failed = False
     for name in names:
         try:
+            if (job_id := resolve_job_id(workspace, name)) in workspace.db.meta_ids():
+                if session is not None:
+                    raise ValueError(f"{name}: a meta job does not run in a session")
+                print_runs(meta_runs(workspace, job_id), args)
+                continue
             job = workspace.find(job=name)
             # its message names the job: "ID: no matching test job ..."
             run_dir = (

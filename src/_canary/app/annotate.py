@@ -129,6 +129,8 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
     """
     assert options.job is not None
     job_id = resolve_job_id(workspace, options.job)
+    if options.session is None and job_id in workspace.db.meta_ids():
+        return annotate_meta(workspace, job_id, options)
     if options.session is None:
         row = workspace.db.get_results([job_id]).get(job_id)
     else:
@@ -154,6 +156,17 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
     if attempt is None:
         raise LookupError(f"job {short_id(job_id)} has no run in session {row['session']}")
     journal_annotations(workspace, job_id, row["session"], attempt, options, added)
+    return added
+
+
+def annotate_meta(
+    workspace: Workspace, job_id: str, options: AnnotateOptions
+) -> list[dict[str, Any]]:
+    """Annotate a meta job, which has no run: its spec keeps the annotations."""
+    with workspace.db.edit_meta_job(job_id) as spec:
+        measurements = as_measurements(spec.attributes["measurements"])
+        added = add_annotations(spec.attributes["records"], measurements, options)
+        spec.attributes["measurements"] = measurements.data
     return added
 
 

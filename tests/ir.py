@@ -339,3 +339,24 @@ def test_a_glob_selects_what_it_matches_one_by_one(tmpdir, pattern):
         }
     expected = sorted(u.id for u in upstreams if selector.matches(u))
     assert sorted(_dep_ids(resolved["down{}"])) == expected
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        (None, ["glob=fam*", "glob=*.a=1"]),
+        ("glob=x y", ["glob=x", "glob=y"]),
+        ("job=up", ["job=up"]),
+    ],
+)
+def test_a_label_says_what_brought_the_dependency(label, expected):
+    up = ir.JobSpecIR(
+        file_root=Path("."), file_path=Path("fam.pyt"), family="fam", parameters={"a": 1}
+    )
+    selector = ir.DependencySelector(pattern="fam* *.a=1", label=label)
+    assert selector.labels_for(up) == expected
+
+
+def test_a_label_names_its_kind():
+    with pytest.raises(ValueError, match="must be KIND=VALUE"):
+        ir.DependencySelector(pattern="fam", label="fam")

@@ -345,3 +345,10 @@ def test_a_job_may_not_add_a_dependency_record(tmp_path: Path):
 def test_ids_and_close_are_separate_runs(two_mounts):
     run = canary(two_mounts["root"], "reindex", "--ids", "--close", two_mounts["session"])
     assert run.returncode == 5 and "--ids and --close" in run.stderr, run.stderr
+
+
+def test_a_meta_job_follows_its_jobs_to_their_new_ids(two_mounts):
+    root, smoke = two_mounts["root"], two_mounts["smoke"]
+    assert canary(root, "meta", "create", "plug", smoke).returncode == 0
+    assert canary(root, "reindex", "--ids").returncode == 0
+    assert "smoke (" in canary(root, "info", "-j", "plug").stdout.splitlines()[1]

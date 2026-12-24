@@ -168,7 +168,7 @@ relative, so adding jobs never reorders the ones already there.
 Batches
 ~~~~~~~
 
-A batch is a meta job in the core queue, costed like any job.  An HPC batch
+A batch is a launching job in the core queue, costed like any job.  An HPC batch
 takes one CPU of the session's pool; a distributed batch checks out of the pool
 server (``canary_dist.adapter``, passed to ``default_runtests`` as the pool) one
 host with the batch's width in CPUs and as many of each other resource as its

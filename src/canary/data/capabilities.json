@@ -143,7 +143,7 @@
         ".canary/var/lib/journal": "The append-only journal the index is folded from.",
         ".canary/sessions/<session>/session.lock": "Session manifest and session-level state, rendered from the index.",
         ".canary/sessions/<session>/<job-path>/testcase.lock": "The job and its run, written when it is set up and when it ends; a view of the journal, which canary does not read to learn state.",
-        ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock": "An HPC or dist batch's job (a meta job: never reported, its jobs are); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
+        ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock": "An HPC or dist batch's job (a launching job: never reported, its jobs are); the batch's jobs run in the session it launched, whose session.lock names it as parent.",
         ".canary/var/log": "JSON log files.",
         ".canary/var/cache": "Caches that may be deleted: the job timing history.",
         ".canary/etc/config.json": "Workspace configuration.",
@@ -716,6 +716,14 @@
           "canary tag TAG PATH",
           "canary tag TAG FILE::NAME.P1=V1",
           "canary tag -k EXPRESSION TAG"
+        ]
+      },
+      "meta": {
+        "purpose": "Make a meta job: one that stands for other jobs, meta or not. It has an ID, records and measurements but never runs. canary run NAME runs the jobs below it that have not passed; status -j shows NOT RUN, IN PROGRESS or the status of the worst; info -j the tree; log -j the runs; annotate -j adds findings, which stay when the jobs run again. A DEP is a job's name or ID, or a tag, which it follows when canary tag replaces, renames or deletes it. Experimental.",
+        "typical": [
+          "canary meta create -m MESSAGE META DEP ...",
+          "canary meta dep add META DEP ...",
+          "canary meta dep rm META DEP ..."
         ]
       },
       "find": {

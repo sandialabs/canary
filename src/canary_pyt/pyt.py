@@ -981,7 +981,10 @@ class PYTLockEmitter:
         parent_explicit_id = model.get_parent_id(family=family, psets=psets, on_options=on_options)
         modules = model.get_modules(family, parameters=None, on_options=on_options)
         deps = [
-            DependencySelector(pattern=d.id, expects=1, when=aggregate.requires) for d in my_irs
+            DependencySelector(
+                pattern=d.id, expects=1, when=aggregate.requires, label=f"job={d.name}"
+            )
+            for d in my_irs
         ]
         pset_meta = [{"keys": ps.keys, "values": ps.values} for ps in psets]
         kw = model._sub_kwds(family, None)

@@ -98,12 +98,6 @@ def test_a_dry_run_needs_a_workspace(tmp_path: Path):
     assert not (tmp_path / ".canary").exists()
 
 
-def test_a_dry_run_saves_no_tag(workspace):
-    run = canary(workspace, "run", "--dry-run", "--tag", "nightly", ".")
-    assert run.returncode == 0 and "Created selection" not in run.stderr, run.stderr
-    assert "nightly" not in canary(workspace, "tag").stdout
-
-
 def test_a_dry_run_in_a_view_lists_the_jobs_there(workspace):
     run = canary(workspace, "run", "--dry-run", "TestResults/plain")
     assert run.returncode == 0 and "plain" in run.stdout, run.stderr

@@ -15,6 +15,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
+from typing import Collection
 from typing import cast
 
 from .. import config
@@ -30,7 +31,6 @@ from ..engine.engine import RunRequest
 from ..engine.rerun import StrategyType
 from ..util import json_helper as json
 from ..util import logging
-from ..util.deprecation import deprecated
 from ..util.misc import paused_gc
 from ..util.rich import bold
 from ..util.string import pluralize
@@ -42,6 +42,7 @@ from .add import open_workspace
 from .options import field
 from .options import request_record
 from .pathspec import RequestNode
+from .pathspec import SpecIdsRequest
 from .pathspec import TagRequest
 from .pathspec import resolve_pathspec
 
@@ -64,10 +65,6 @@ class RunOptions(AddOptions):
     results view (the workspace's tests if empty).
     """
 
-    tag: str | None = field(
-        default=None,
-        description="Deprecated: also save the tests a pathspec of paths selects as this tag",
-    )
     only: StrategyType | None = field(
         default=None,
         description=rerun.only_help()
@@ -156,10 +153,9 @@ def preview(options: RunOptions) -> Preview:
         raise ValueError(
             "--dry-run: no workspace here; `canary find PATH` lists the jobs under PATH"
         ) from None
-    only = resolve_only(options.only, request)
+    only = resolve_only(options.only, request, workspace.db.meta_ids())
     with workspace.db.dry_run(), paused_gc():
-        # --tag would save a selection, and say so; a dry run saves nothing.
-        specs = _resolve_specs(workspace, request, dataclasses.replace(options, tag=None))
+        specs = _resolve_specs(workspace, request, options)
         jobs = Engine(workspace).preview(specs, only=only)
     latest = workspace.db.get_results([job.id for job in jobs])
     chosen = [
@@ -232,12 +228,16 @@ def _as_last_run(workspace: Workspace, spec: JobSpec, row: dict[str, Any]) -> Jo
     return dataclasses.replace(ran.spec, dependencies=spec.dependencies, mask=spec.mask)
 
 
-def resolve_only(requested: str | None, request: RequestNode | None) -> str:
+def resolve_only(
+    requested: str | None, request: RequestNode | None, meta_ids: Collection[str] = ()
+) -> str:
     """The ``--only`` strategy: *requested*, else ``all`` if *request* names jobs by ID, view
-    path or result, else ``not_pass``."""
+    path or result, else ``not_pass``, as for a job of *meta_ids*."""
     if requested is not None:
         return requested
     kind = None if request is None else request.kind
+    if isinstance(request, SpecIdsRequest) and any(id in meta_ids for id in request.value):
+        return "not_pass"
     if kind in ("specids", "viewpaths") or (
         isinstance(request, TagRequest)
         and RESULT_TAGS.intersection(re.split(r"[\s()]+", request.value))
@@ -280,8 +280,6 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
 
     No request means every test in the workspace.
     """
-    if options.tag is not None:
-        deprecated("canary run --tag", "tag the tests with 'canary tag NAME PATH ...'")
     filters = options.engine_filters()
     kind = None if request is None else request.kind
     if options.include_downstream and kind not in ("specids", "viewpaths", "tag"):
@@ -297,7 +295,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     if kind == "scanpaths":
         logger.trace(f"scanning {len(value)} root(s) for a new selection")
         return Engine(workspace).create_selection(
-            options.tag, value, options.on_options, options.parsing_policy, **filters
+            None, value, options.on_options, options.parsing_policy, **filters
         )
     elif kind == "specids":
         workspace.db.resolve_spec_ids(value)
@@ -305,7 +303,8 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
         if len(sids) > 3:
             sids = [*sids[:2], "…", sids[-1]]
         logger.info(f"[bold]Running[/] {pluralize('spec', len(sids))} {', '.join(sids)}")
-        specs = _named_specs(workspace, value, options.include_downstream)
+        ids = list(workspace.db.jobs_below(value))
+        specs = _named_specs(workspace, ids, options.include_downstream)
     elif kind == "viewpaths":
         specs = _resolve_in_place(workspace, value, options.include_downstream)
     elif kind == "tag":
@@ -345,7 +344,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         workspace = open_workspace(work_tree)
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
-    only = resolve_only(options.only, request)
+    only = resolve_only(options.only, request, workspace.db.meta_ids())
     inplace = kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     run_request = RunRequest(

@@ -123,7 +123,7 @@ def test_log_job_ids_from_stdin(logs):
 def test_log_a_missing_job_is_an_error_after_the_others(logs):
     run = canary(logs, "log", "-j", "nowhere", "-j", "quiet")
     assert run.returncode == 1
-    assert "nowhere: no matching test job" in run.stderr
+    assert "nowhere: no matching spec" in run.stderr
     assert "quiet:all fine" in run.stdout.splitlines()
 
 

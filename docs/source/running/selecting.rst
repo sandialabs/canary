@@ -157,8 +157,7 @@ Deleting a tag leaves its tests in the workspace.
 -----------------
 
 ``canary select`` is deprecated.  ``canary select TAG PATH ...`` is ``canary add PATH
-...`` then ``canary tag TAG PATH ...``.  It still works, with a warning.  So does ``canary
-run --tag TAG PATH``.
+...`` then ``canary tag TAG PATH ...``.  It still works, with a warning.
 
 ``canary collect``
 ------------------

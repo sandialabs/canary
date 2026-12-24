@@ -146,7 +146,9 @@ class CTestTestGenerator(AbstractTestGenerator):
             # tests; give that edge the fixture's semantics rather than adding a second one.
             edge = next((d for d in spec.dependencies if d.spec == upstream), None)
             if edge is None:
-                spec.dependencies.append(SpecDependency(spec=upstream, when=when))
+                spec.dependencies.append(
+                    SpecDependency(spec=upstream, when=when, labels=[f"job={upstream.name}"])
+                )
             else:
                 edge.when = when
 

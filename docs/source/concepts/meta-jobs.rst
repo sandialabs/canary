@@ -1,0 +1,55 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+.. _meta-jobs:
+
+Meta jobs
+=========
+
+.. note::
+
+   Meta jobs are experimental and may change.
+
+A *meta job* stands for other jobs, its dependencies.  It has an ID, records and
+measurements like any job, but no file, and it never runs: the jobs below it do.  A meta job
+can stand for other meta jobs.
+
+Commands: :ref:`canary meta <canary-meta>`
+
+.. code-block:: console
+
+   $ canary meta create -m 'Reproduce the prior result' baseline plate.h=1 plate.h=2
+   $ canary meta create -m 'What makes the plug form?' ASB baseline
+   $ canary tag -m 'Heat only the band' heating ./heating
+   $ canary meta dep add ASB heating
+   $ canary run ASB
+   $ canary annotate -j ASB -r note text='Softening is enough'
+   $ canary info -j ASB
+   ASB (3cd20a1)  FAIL (FAILED): 3 of 3 jobs have run, 1 did not pass
+     - description: text=What makes the plug form?
+     - note: text=Softening is enough
+     baseline (9f1b6e0)  PASS (SUCCESS): 2 of 2 jobs have run
+       - description: text=Reproduce the prior result
+       plate.h=1 (2afa175)  SUCCESS
+       plate.h=2 (a35c0ec)  SUCCESS
+     heating (tag)  Heat only the band
+       heated.h=1 (eaf093f)  FAILED
+
+A dependency is a job, a tag or another meta job.  A meta job follows its tags: when ``canary
+tag`` replaces, renames or deletes one, the jobs it brought change with it.
+
+Give its name or ID to these commands with ``-j``, or to ``canary run``:
+
+``canary run``
+   Runs the jobs below it that have not passed.
+``canary status``
+   ``NOT RUN``, then ``IN PROGRESS`` until all the jobs below it have run, then the status of
+   the worst.  A meta job with dependencies has a row of its own but is not counted; ``--json`` shows only one
+   named with ``-j``.
+``canary info``
+   The jobs below it, as a tree, those of a tag under it.
+``canary log``
+   The runs of the jobs below it.
+``canary annotate``
+   Adds records and measurements to it.  They stay when the jobs run again.

@@ -27,7 +27,7 @@
         "count=max": "Create the maximum number of batches allowed by the selected layout."
       },
       "workspace_layout": {
-        "batch_job": ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock  -- the batch's job (a meta job); its batch measurement is the batch record",
+        "batch_job": ".canary/sessions/<session>/<backend>-<id prefix>/testcase.lock  -- the batch's job (a launching job); its batch measurement is the batch record",
         "batch_script": ".canary/sessions/<session>/<backend>-<id prefix>/submit.sh",
         "batch_stdout": ".canary/sessions/<session>/<backend>-<id prefix>/canary-out.txt",
         "note": "Batch directories are session-scoped artifacts under .canary/sessions/, not under .canary/var/cache/."
@@ -74,6 +74,6 @@
         "Stale cache cap firings: which jobs had their cached mean clamped to declared timeout"
       ]
     },
-    "batch_ids": "A batch is a meta job whose id is the backend's name and the sha256 of its jobs' sorted ids (slurm-3f2a91c...): the same jobs batched again give the same id.  Its directory is its short id."
+    "batch_ids": "A batch is a launching job whose id is the backend's name and the sha256 of its jobs' sorted ids (slurm-3f2a91c...): the same jobs batched again give the same id.  Its directory is its short id."
   }
 }
