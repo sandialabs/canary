@@ -20,7 +20,12 @@ from .query_helpers import resolve_job_id
 
 def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
     """The meta job *id* as a result row (``get_results``).  Jobs below it whose file is gone
-    do not count."""
+    do not count.
+
+    ``basis`` is the latest run of each job below it that counts (no ``session`` for a job
+    that has not run).  A record that was stamped
+    with the basis of its time says whether it is ``out_of_date``: whether a job below has
+    run since, or has been added or removed."""
     db = workspace.db
     specs = {spec.id: spec for spec in db.load_specs([id], include_upstreams=True)}
     spec = specs[id]
@@ -29,6 +34,25 @@ def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
     results = db.get_results(list(below - gone), summary=True)
     can_run = [job for job in below - gone if job in results or not specs[job].mask]
     phase, status = meta_status(len(can_run), results.values(), gone=len(gone))
+    basis = sorted(
+        (
+            {
+                "id": job,
+                "name": specs[job].name,
+                "session": results[job]["session"] if job in results else None,
+                "outcome": results[job]["status"].outcome.name if job in results else None,
+            }
+            for job in can_run
+        ),
+        key=lambda run: (run["name"], run["id"]),
+    )
+    runs = {(run["id"], run["session"]) for run in basis}
+    records = [
+        record | {"out_of_date": {(b["id"], b["session"]) for b in record["basis"]} != runs}
+        if "basis" in record
+        else record
+        for record in spec.attributes["records"]
+    ]
     return {
         "id": id,
         "spec_name": spec.name,
@@ -42,6 +66,8 @@ def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
         "timekeeper": Timekeeper(),
         "meta": True,
         **spec.attributes,
+        "records": records,
+        "basis": basis,
     }
 
 

@@ -29,6 +29,11 @@
   `canary info -j META` now marks it `(gone: its file no longer exists)`, the status's
   reason counts it (`2 of 2 jobs have run, 1 gone`), and each dependency in
   `canary info --json` and `/canary/info` says whether it is `gone`.
+- **A note on a meta job says which results it judged.**  `canary annotate -j META` stamps
+  each record with its `basis`, the latest run of each job below the meta job (ID, name,
+  session, outcome).  Once one of those jobs runs again, or is added or removed, the
+  record is `out_of_date` in `canary info --json` and `canary query`, and `canary info -j
+  META` marks it.  Records made before this have no basis and are not marked.
 - **`canary query -j META` and `/canary/query` answer a meta job's record**: its `status`
   (from the jobs below it), `records`, `measurements` and `dependencies`, so
   `canary query -j META records` reads its notes.  They answered `no matching test job

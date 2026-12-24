@@ -337,7 +337,12 @@ def print_meta(workspace: "Workspace", info: dict[str, Any], indent: str = "") -
     for record in info["records"]:
         if record["kind"] != "measurement":
             fields = "  ".join(f"{key}={value}" for key, value in record["record"].items())
-            print(f"{indent}- {record['kind']}: {fields}")
+            stale = (
+                "  (out of date: the jobs below have changed since)"
+                if record.get("out_of_date")
+                else ""
+            )
+            print(f"{indent}- {record['kind']}: {fields}{stale}")
     for key, value in info["measurements"].items():
         print(f"{indent}- {key} = {json.dumps(finite(value))}")
     meta = workspace.db.meta_ids()

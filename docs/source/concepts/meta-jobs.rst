@@ -57,4 +57,7 @@ Give its name or ID to these commands with ``-j``, or to ``canary run``:
    Its record: ``status``, ``records``, ``measurements`` and ``dependencies``, so
    ``canary query -j META records`` reads its notes as it does a job's.
 ``canary annotate``
-   Adds records and measurements to it.  They stay when the jobs run again.
+   Adds records and measurements to it.  They stay when the jobs run again.  Each record
+   it adds (a measurement adds one too) is stamped with its ``basis``, the latest run of
+   each job below it (ID, name, session and outcome), and ``canary info`` marks the record
+   out of date once those jobs have changed: one ran again, or one was added or removed.

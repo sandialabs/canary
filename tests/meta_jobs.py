@@ -234,3 +234,34 @@ def test_query_answers_the_record_of_a_meta_job(workspace):
     assert both == {"ASB": "NONE", "base.h=1": "PASS"}
     run = canary_cmd("query", "-j", "ASB", "-s", "latest", returns=1)
     assert "a meta job does not run in a session" in run.stderr
+
+
+def test_a_note_says_which_runs_it_judged(workspace):
+    canary_cmd("run", "baseline")
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=Converged")
+    (note,) = info("baseline")["records"]
+    assert [(b["name"], b["outcome"]) for b in note["basis"]] == [
+        ("base.h=1", "SUCCESS"),
+        ("base.h=2", "SUCCESS"),
+    ]
+    assert note["out_of_date"] is False
+    canary_cmd("run", "--only", "all", "base.h=1")
+    (note,) = info("baseline")["records"]
+    assert note["out_of_date"] is True
+    assert (
+        "(out of date: the jobs below have changed since)"
+        in canary_cmd("info", "-j", "baseline").stdout
+    )
+
+
+def test_a_note_is_out_of_date_once_a_job_that_has_not_run_is_added(workspace):
+    canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=Not run yet")
+    (note,) = info("baseline")["records"]
+    assert [(b["name"], b["session"]) for b in note["basis"]] == [
+        ("base.h=1", None),
+        ("base.h=2", None),
+    ]
+    assert note["out_of_date"] is False
+    canary_cmd("meta", "dep", "add", "baseline", "heat.h=1")
+    (note,) = info("baseline")["records"]
+    assert note["out_of_date"] is True
