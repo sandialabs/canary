@@ -12,9 +12,6 @@ Breaking changes:
 - **`canary json` writes the timekeeper's times as `submitted`, `staged`, `started`,
   `stopped` and `finished`.**  It wrote them with a leading underscore (`_submitted`, ...).
   Read the new names.
-- **`canary --cache-dir` is removed.**  It was accepted and ignored: the job cache stayed in
-  `.canary/var/cache`.  Set the cache directory with `-c cache:dir:PATH`, the `cache:dir`
-  setting, or `CANARY_CACHE_DIR`.
 
 Other changes:
 
@@ -29,6 +26,10 @@ Other changes:
   `canary_subcommand` and `canary_generator` hooks say they go in January 2028.**  A job file
   that used `canary.directives` got no warning; it now gets one, naming the file.  A plugin
   that implements either hook is named in a warning on every command.
+- **`canary --cache-dir` is deprecated, and says so.**  It was accepted and ignored: the job
+  cache stayed in `.canary/var/cache`.  It now warns, is hidden from help, and goes in
+  January 2028.  Set the cache directory with `-c cache:dir:PATH`, the `cache:dir` setting,
+  or `CANARY_CACHE_DIR`.
 - **The dictionary form of `when` takes the singular names `option`, `platform`,
   `parameter` and `name`, as the string form does.**  `when={"platform": "linux"}` stopped
   collection with `TypeError: When.__init__() got an unexpected keyword argument 'platform'`.

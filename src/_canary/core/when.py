@@ -96,7 +96,13 @@ class When:
     @staticmethod
     def factory(input: str | dict[str, str] | None) -> "When":
         if isinstance(input, dict):
-            return When(**{_SINGULAR.get(key, key): value for key, value in input.items()})
+            kwargs: dict[str, str] = {}
+            for key, value in input.items():
+                name = _SINGULAR.get(key, key)
+                if name in kwargs:
+                    raise TypeError(f"keyword argument repeated: {name}")
+                kwargs[name] = value
+            return When(**kwargs)
         elif input is None:
             return When()
         else:

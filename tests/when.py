@@ -118,6 +118,11 @@ def test_factory_dict_equivalent_to_kwargs():
     assert w.platform_expr is None
 
 
+def test_a_dict_refuses_both_spellings_of_a_name():
+    with pytest.raises(TypeError, match="keyword argument repeated: platforms"):
+        When.factory({"platform": "linux", "platforms": "darwin"})
+
+
 def test_a_dict_takes_the_singular_names_a_string_does():
     singular = {"option": "dbg", "parameter": "np>1", "platform": "linux", "name": "foo"}
     w = When.factory(singular)

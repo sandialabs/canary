@@ -178,7 +178,7 @@ def baseline(
     .. code-block:: python
 
        import canary_pyt
-       canary_pyt.directives.baseline(src, dst, when=...)
+       canary_pyt.directives.baseline(src=..., dst=..., when=...)
        canary_pyt.directives.baseline(flag=..., when=...)
 
     ``.vvt``:
@@ -212,19 +212,21 @@ def baseline(
     .. code-block:: python
 
        import canary_pyt
-       canary_pyt.directives.baseline("file.exo", "file.base_exo", when="platforms='not darwin'")
+       canary_pyt.directives.baseline(
+           src="file.exo", dst="file.base_exo", when="platforms='not darwin'"
+       )
 
     .. code-block:: python
 
        # VVT: baseline (platforms="not darwin") : file.exo,file.base_exo
 
-    will replace ``file.base_exo`` with ``file.exo`` when the baseline stage is ran in its results directory:
+    will replace ``file.base_exo`` with ``file.exo`` when ``canary rebaseline`` is run on the
+    job's results:
 
     .. code-block:: console
 
        $ canary run [options]
-       $ cd $(canary -C TestResults location /TESTID)
-       $ canary rebaseline .
+       $ canary rebaseline JOB
 
 
     """
@@ -1578,14 +1580,16 @@ def skipif(arg: bool, *, reason: str) -> None:
        import sys
        import canary_pyt
        canary_pyt.directives.skipif(
-           sys.platform == "Darwin", reason="Test does not run on Apple"
+           sys.platform == "darwin", reason="Test does not run on macOS"
        )
+
+    will skip the test on macOS.
 
     .. code:: python
 
-       #VVT: skipif (reason=Test does not run on Apple) : sys.platform == "Darwin"
+       #VVT: skipif (reason=Test needs numpy) : not importable("numpy")
 
-    will skip the test if run on Apple hardware.
+    will skip the test if ``numpy`` cannot be imported.
 
     If ``reason`` is not defined, ``canary`` reports the reason as
     ``"python_expression evaluated to True"``.
@@ -1606,8 +1610,8 @@ def skipif(arg: bool, *, reason: str) -> None:
     Evaluation namespace
     --------------------
 
-    ``python_expression`` is evaluated in a minimal namespace consisting of the
-    ``os`` module, ``sys`` module, and ``importable`` function.
+    In a ``.vvt`` file, ``python_expression`` is evaluated with no builtins and only the
+    ``importable`` function in scope.
 
     """
 
