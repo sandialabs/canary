@@ -524,9 +524,9 @@ def test_status_has_no_all_or_failed_option(pass_and_fail):
     with working_dir(pass_and_fail):
         for old in (["--all"], ["-a"], ["--failed"]):
             cp = CanaryCommand("status")(*old, capture_output=True, text=True)
-            assert cp.returncode == 2, old
+            assert cp.returncode == 5, old
         cp = CanaryCommand("status")("--outcome", "nope", capture_output=True, text=True)
-        assert cp.returncode == 2 and "unknown outcome 'nope'" in cp.stderr
+        assert cp.returncode == 5 and "unknown outcome 'nope'" in cp.stderr
 
 
 def test_describe(capsys):
@@ -875,7 +875,7 @@ def test_info_job_lists_its_runs(setup):
 def test_query_has_no_history():
     """A job's runs are canary info -j: canary query prints a record."""
     cp = canary_cli("query", "-j", "x", "--history", cwd=".")
-    assert cp.returncode == 2
+    assert cp.returncode == 5
     assert "--history" in cp.stderr
 
 

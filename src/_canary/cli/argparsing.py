@@ -13,11 +13,13 @@ import urllib
 import urllib.parse
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import NoReturn
 from typing import Sequence
 
 from .. import version
 from ..util import logging
 from ..util.collections import merge
+from ..util.returncode import USAGE_ERROR
 from ..util.rich import colorize
 from ..util.term import terminal_size
 
@@ -108,6 +110,11 @@ class Parser(argparse.ArgumentParser):
         self.argv: Sequence[str] = sys.argv[1:]
         if positionals_title:
             self._positionals.title = positionals_title
+
+    def error(self, message: str) -> NoReturn:
+        """As argparse's, but exit ``USAGE_ERROR``: 2 means a job diffed."""
+        self.print_usage(sys.stderr)
+        self.exit(USAGE_ERROR, f"{self.prog}: error: {message}\n")
 
     def convert_arg_line_to_args(self, arg_line: str) -> list[str]:
         return shlex.split(arg_line.split("#", 1)[0].strip())

@@ -24,6 +24,7 @@ from ..util import logging
 from ..util.filesystem import other_host
 from ..util.filesystem import tail_start
 from ..util.json_helper import finite
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -124,7 +125,7 @@ REMOVED_OPTIONS: list[tuple[tuple[str, ...], str, int]] = [
 def usage_error(message: str) -> int:
     """Report *message*, a misuse of the options, and return the usage exit code."""
     logger.error(message)
-    return 2
+    return USAGE_ERROR
 
 
 def is_terminal() -> bool:

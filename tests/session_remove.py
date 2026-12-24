@@ -148,14 +148,14 @@ def test_hard_deletes_the_session_from_the_journal_and_the_disk(broken):
 def test_rm_misuse_is_a_usage_error(broken, args, message):
     root, _ = broken
     run = canary(root, "rm", *args)
-    assert run.returncode == 2 and message in run.stderr, run.stderr
+    assert run.returncode == 5 and message in run.stderr, run.stderr
     assert (root / ".canary").is_dir()
 
 
 def test_hard_and_undo_exclude_each_other(broken):
     root, second = broken
     run = canary(root, "rm", "-s", second, "--hard", "--undo")
-    assert run.returncode == 2 and "not allowed with" in run.stderr, run.stderr
+    assert run.returncode == 5 and "not allowed with" in run.stderr, run.stderr
 
 
 def test_an_unknown_session_is_an_error(broken):
@@ -201,7 +201,7 @@ def test_hard_deletes_a_session_whose_jobs_later_ran_again(tmp_path):
 def test_force_goes_with_hard(broken):
     root, second = broken
     run = canary(root, "rm", "-s", second, "--force")
-    assert run.returncode == 2 and "-f/--force goes with --hard" in run.stderr, run.stderr
+    assert run.returncode == 5 and "-f/--force goes with --hard" in run.stderr, run.stderr
 
 
 def test_query_counts_no_removed_run_as_the_latest(broken):

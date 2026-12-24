@@ -17,7 +17,6 @@ The jobs run in a new session whose parent is the batch: the one the batch was g
 it was set up, or one named afresh when that session exists (the batch is run again).
 """
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -27,7 +26,9 @@ ENVIRONMENT_FILE = "environment.json"
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    from _canary.cli.argparsing import Parser
+
+    parser = Parser(
         prog="python3 -m canary_hpc.exec",
         description="Run the HPC batch in BATCH_DIR (internal: submit.sh runs it)",
     )

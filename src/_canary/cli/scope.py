@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..util import logging
 from ..util.deprecation import deprecated
+from ..util.returncode import USAGE_ERROR
 
 if TYPE_CHECKING:
     from ..app.scope import Scope
@@ -56,7 +57,7 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
     jobs is the session of their runs.
 
     Raises:
-        StopExecution: ``-j -`` with nothing on stdin (exit code 2), or a pattern that
+        StopExecution: ``-j -`` with nothing on stdin (exit code 5), or a pattern that
             matches no job (exit code 1).
     """
     from ..app.scope import GLOB_CHARS
@@ -79,7 +80,7 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
         try:
             jobs = expand_stdin(jobs, command)
         except ValueError as e:
-            raise StopExecution(str(e), 2) from None
+            raise StopExecution(str(e), USAGE_ERROR) from None
     if any(GLOB_CHARS.intersection(job) for job in jobs):
         from ..workspace.workspace import Workspace
 

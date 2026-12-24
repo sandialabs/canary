@@ -243,7 +243,7 @@ def test_query_args_parse_a_scope_and_a_path():
 def test_query_has_no_subcommands_or_capability_options(old, capsys):
     with pytest.raises(SystemExit) as exc:
         make_cli_parser().parse_args(old)
-    assert exc.value.code == 2
+    assert exc.value.code == 5
 
 
 def test_install_skills_args_parse():

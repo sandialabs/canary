@@ -89,7 +89,7 @@ def exit_code(session: Callable[[], int]) -> int:
         return exc.exit_code
     except TimeoutError as exc:
         logger.error(exc.args[0] if exc.args else "timed out")
-        return 4
+        return 9
     except SessionTerminated as exc:
         logger.error(f"Terminated by {exc.signame}.")
         return 128 + exc.signum

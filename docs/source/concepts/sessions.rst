@@ -179,7 +179,21 @@ Bit     Jobs
 ``64``  any other status
 ======  ====================================
 
-A session with one failed job returns ``8``; with a failed job and a timed-out job, ``12``.  A return code of ``7`` means no job was selected, for example when you rerun jobs that all passed.  ``1`` and ``3`` mean Canary itself failed; read stderr.
+A session with one failed job returns ``8``; with a failed job and a timed-out job, ``12``.
+
+An odd return code is about Canary, not the jobs: it is a single value, not a sum of bits.
+
+==============  ====================================================================
+Code            Meaning
+==============  ====================================================================
+``1``, ``3``    Canary failed, or the session crashed; read stderr
+``5``           a usage or configuration error
+``7``           no job was selected, for example when you rerun jobs that all passed
+``9``           an operation of Canary's own timed out
+==============  ====================================================================
+
+Codes from ``128`` up are ``128`` plus the number of the signal that stopped Canary: ``130`` for Ctrl-C.  So test for a kind of job only when the code is even and below ``128``.
+A session that reaches its timeout returns its jobs' bits.
 
 Rerun strategies
 ----------------
@@ -250,6 +264,6 @@ Session troubleshooting
    * - ``TestResults/`` view not updated
      - Check that the session completed normally; run ``canary view refresh``
    * - Unexpected high return code
-     - The code is a sum of bits (see above); inspect ``session.lock`` and individual job logs with ``canary log``
+     - An even code below 128 is a sum of bits (see above); inspect ``session.lock`` and individual job logs with ``canary log``
    * - Missing results after crash
      - Jobs with written ``testcase.lock`` files were recorded; rerun with ``--only not_run``

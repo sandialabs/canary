@@ -32,6 +32,7 @@ from ..plugins.hookspec import hookimpl
 from ..util import logging
 from ..util import yaml_helper as yaml
 from ..util.json_helper import finite
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -92,10 +93,10 @@ class Info(CanarySubcommand):
             scope = scope_from_namespace(args, command="info")
         except ValueError as e:
             logger.error(str(e))
-            return 2
+            return USAGE_ERROR
         if scope is not None and args.tag:
             logger.error("canary info: -t TAG cannot be combined with -j or -s")
-            return 2
+            return USAGE_ERROR
         if scope is None:
             if args.tag:
                 if args.output_json:

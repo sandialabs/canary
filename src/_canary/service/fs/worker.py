@@ -20,8 +20,10 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from _canary.util.returncode import USAGE_ERROR
+
 #: Exit codes of a worker whose handler raised.
-REJECTED, FAILED = 2, 1
+REJECTED, FAILED = USAGE_ERROR, 1
 
 
 def main(argv: list[str] | None = None) -> int:

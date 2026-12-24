@@ -159,6 +159,22 @@ def test_replaying_the_finish_hook_keeps_the_runs_records(tmp_path):
     assert [r["kind"] for r in lock["records"]] == ["description", "note", "note"]
 
 
+def test_runhook_returns_1_however_many_jobs_the_hook_failed_for(tmp_path):
+    write(tmp_path / "a.pyt", JOB)
+    write(tmp_path / "b.pyt", JOB)
+    write(
+        tmp_path / "canaryconf.py",
+        "import canary\n\n@canary.hookimpl\ndef canary_runtest_finish(case):\n    1 / 0\n",
+    )
+    with working_dir(tmp_path):
+        with canary.config.override():
+            workspace = Workspace.create(tmp_path)
+            specs = Engine(workspace).collect({str(tmp_path): []})
+            Engine(workspace).run(specs, only="all")
+        with canary.config.override():
+            assert run_finish_hook(RunHookOptions(only="all")) == 1
+
+
 def test_replaying_repairs_a_lock_that_lost_the_runs_records(tmp_path):
     """A lock an earlier canary runhook saved with only its own records gets the run's back
     from the journal on the next replay."""

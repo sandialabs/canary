@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 logger = logging.get_logger(__name__)
@@ -80,21 +81,21 @@ class RemoveWorkspace(CanarySubcommand):
         if args.rm_session is not None:
             if args.rm_path is not None:
                 logger.error("canary rm: -s acts on the workspace here; give PATH or -s, not both")
-                return 2
+                return USAGE_ERROR
             if args.force and not args.hard:
                 logger.error("canary rm: -f/--force goes with --hard")
-                return 2
+                return USAGE_ERROR
             return rm_session(args.rm_session, hard=args.hard, undo=args.undo, force=args.force)
         if args.hard or args.undo or args.force:
             flag = "--hard" if args.hard else "--undo" if args.undo else "-f/--force"
             logger.error(f"canary rm: {flag} needs -s SESSION")
-            return 2
+            return USAGE_ERROR
         if args.rm_path is None:
             logger.error(
                 "canary rm: name the workspace to remove (canary rm PATH, e.g. canary rm .), "
                 "or a session with -s SESSION"
             )
-            return 2
+            return USAGE_ERROR
         path = Path(args.rm_path)
         if not path.exists():
             logger.error(f"{path}: no such file or directory")
@@ -117,7 +118,7 @@ def rm_session(session: str, *, hard: bool, undo: bool, force: bool = False) -> 
         logger.error(
             "canary rm --undo: name the session to restore; canary info lists the removed ones"
         )
-        return 2
+        return USAGE_ERROR
     workspace = Workspace.load()
     try:
         name = resolve_session(workspace, session)

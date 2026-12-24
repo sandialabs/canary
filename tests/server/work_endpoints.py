@@ -54,7 +54,7 @@ def test_the_removed_routes_are_unknown(root, serving):
 def test_add_of_a_missing_path_is_rejected_by_the_worker(root, serving):
     result = _do(root, "c", "/canary/add", pathspec=["nowhere"])
     assert (result["state"], result["status_code"]) == ("rejected", 400)
-    assert "nowhere" in result["error"] and result["data"] == {"exit_code": 2}
+    assert "nowhere" in result["error"] and result["data"] == {"exit_code": 5}
 
 
 def test_tag_creates_lists_moves_and_deletes_a_tag(root, serving):
@@ -243,7 +243,7 @@ def test_a_session_canary_crashed_in_says_why(root, tmp_path_factory, monkeypatc
         srv.wait(30)
     assert result["state"] == "done", result
     assert result["data"]["session_error"] == "RuntimeError: injected crash"
-    assert result["data"]["exit_code"] not in (0, 7)
+    assert result["data"]["exit_code"] == 1
     assert session["data"]["error"] == "RuntimeError: injected crash"
     stderr = (root / "var" / "server" / "requests" / "r" / "stderr").read_text()
 

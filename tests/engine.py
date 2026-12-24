@@ -309,6 +309,24 @@ def test_a_session_names_the_operation_that_prepared_it_which_outlives_it(tmp_pa
     assert run["op"] in [name.split("~")[0] for name in files]
 
 
+@pytest.mark.parametrize("error,code", [(RuntimeError, 1), (TimeoutError, 8)])
+def test_a_crash_replaces_the_bits_of_the_jobs(tmp_path, monkeypatch, error, code):
+    """A session timeout keeps them."""
+
+    def runtests(runner):
+        for job in runner.jobs:
+            job.set_status(outcome="FAILED")
+            job.state.phase = JobPhase.DONE
+        raise error("boom")
+
+    monkeypatch.setattr("_canary.engine.engine.canary_runtests", runtests)
+    workspace, specs = make_workspace(tmp_path, "a")
+    with working_dir(tmp_path), canary.config.override():
+        engine = Engine(workspace)
+        session = engine.execute(engine.prepare(list(specs.values()), only="all"))
+    assert session.returncode == code
+
+
 def test_an_operation_ends_with_how_its_block_exited(tmp_path):
     from _canary.app.queries import operation_history
 

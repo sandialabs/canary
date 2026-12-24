@@ -164,7 +164,7 @@ def test_log_job_and_session_is_the_jobs_output_from_that_run(logs):
 )
 def test_log_removed_options_name_their_replacement(logs, removed, replacement):
     run = canary(logs, "log", *removed, "-j", "loud")
-    assert run.returncode == 2
+    assert run.returncode == 5
     assert f"{removed[0]} was removed: use" in run.stderr and replacement in run.stderr
 
 
@@ -370,7 +370,7 @@ def test_log_session_tail(sessions):
 
 def test_log_session_stderr_is_not_applicable(sessions):
     run = canary(sessions, "log", "-s", "latest", "-e")
-    assert run.returncode == 2 and "not applicable" in run.stderr
+    assert run.returncode == 5 and "not applicable" in run.stderr
     run = canary(sessions, "log", "-s", "nosuch")
     assert run.returncode != 0 and "no matching session" in run.stderr
 
@@ -393,12 +393,12 @@ def test_info_job_lists_every_run(sessions):
 def test_log_has_no_history(sessions):
     """A job's runs are canary info -j JOB."""
     run = canary(sessions, "log", "-j", "fail", "--history")
-    assert run.returncode == 2 and "--history" in run.stderr
+    assert run.returncode == 5 and "--history" in run.stderr
 
 
 def test_log_stderr_needs_a_job(sessions):
     run = canary(sessions, "log", "-e")
-    assert run.returncode == 2 and "needs -j JOB" in run.stderr
+    assert run.returncode == 5 and "needs -j JOB" in run.stderr
 
 
 def test_log_without_sessions(tmp_path):

@@ -17,6 +17,18 @@
   `[x]` vanished, and one such as `[/scratch/out.exo]` stopped `canary status`, and the
   table at the end of `canary run`, with `MarkupError`.
 
+Exit codes:
+
+- **An odd exit code below 128 is about canary, an even one about the jobs.**  Changed:
+
+  - a usage or configuration error: 5 (was 2, a diffed job).  `canary` with no command too (was 255)
+  - Ctrl-C: 130 (was 2)
+  - an operation of canary's own that timed out: 9 (was 4, a job that timed out)
+  - a session canary crashed in: always 1 (was the bits of its jobs, if any did not pass)
+  - `canary runhook canary_runtest_finish`: 1 if the hook failed (was the number of jobs it failed for)
+
+  The codes for jobs, for nothing to run (7), and for a session that times out are the same.
+
 Workspaces:
 
 - **A newer canary brings an older workspace up to date** when it opens it, for workspaces
@@ -49,7 +61,7 @@ Selecting tests:
   `(n=1)` matched nothing, as in `when="parameters=..."`: the name after a `(` was taken for
   a string.
 - **`n=*` matches a parameter whatever its value**, 0 and the empty string included.
-- **A malformed `-k` or `-p` is a usage error** (exit 2) that says what is wrong.  It matched
+- **A malformed `-k` or `-p` is a usage error** (exit 5) that says what is wrong.  It matched
   nothing, and the run exited 7.  In a file's `when=` it is still false.
 - **`CANARY_PLATFORMS` adds platform names, as documented**; only `CANARY_PLATFORM` did.
 
@@ -101,7 +113,7 @@ Running jobs:
 Command line and output:
 
 - **`LATEST` names the latest session**: `canary status -s LATEST`.
-- **`canary -f FILE` with no such file is an error** (exit 2).  It ran with the defaults.
+- **`canary -f FILE` with no such file is an error** (exit 5).  It ran with the defaults.
 - **`canary config set --global` creates `~/.config`** if need be.
 - **`canary tui` shows each job's status, and whether it is stale, before its name.**  A dot
   marks the rows selected.  Passes in the HTML report have a check.

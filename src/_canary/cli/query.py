@@ -27,6 +27,7 @@ from typing import Any
 from ..core.job import unnest_measurements
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -128,7 +129,7 @@ class Query(CanarySubcommand):
 def usage_error(text: str) -> int:
     """Report *text*, a misuse of the options, and return the usage exit code."""
     logger.error(text)
-    return 2
+    return USAGE_ERROR
 
 
 def message(e: Exception) -> str:

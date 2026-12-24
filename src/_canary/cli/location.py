@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -82,14 +83,14 @@ examples:
         selector = getattr(args, "selector", None)
         if scope is None:
             logger.error("canary location: name a job with -j JOB or a session with -s SESSION")
-            return 2
+            return USAGE_ERROR
         if isinstance(scope, SessionScope):
             if selector is not None:
                 logger.error(
                     f"canary location -s SESSION --{selector}: not applicable; "
                     f"--{selector} locates a job's file (canary location -j JOB --{selector})"
                 )
-                return 2
+                return USAGE_ERROR
             try:
                 items = [locate_session(scope.session)]
             except ValueError as exc:

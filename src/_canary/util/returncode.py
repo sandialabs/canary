@@ -20,16 +20,22 @@ if TYPE_CHECKING:
 logger = logging.get_logger(__name__)
 
 
-#: What canary's exit codes mean (``canary run`` and the work a server runs).
+#: A misuse of the command line, or a bad configuration.
+USAGE_ERROR = 5
+
+#: What canary's exit codes mean (``canary run`` and the work a server runs).  Below 128, an
+#: even code is about the jobs (a sum of bits) and an odd one about canary (a single value).
 EXIT_CODES: dict[str, str] = {
     "0": "every job passed (or was skipped)",
-    "7": "nothing ran: no job was selected (e.g. rerunning jobs that passed)",
     "2|4|8|16|32|64": (
         "a sum of bits, one per kind of job that did not pass: 2 diffed, 4 timed out, "
         "8 failed, 16 cancelled (e.g. never started), 32 did not finish, 64 another status"
     ),
     "1, 3": "canary itself failed before or while running jobs: read stderr",
-    "2 or 130": "also a usage error or an interrupt (Ctrl-C): read stderr",
+    "5": "a usage or configuration error: read stderr",
+    "7": "nothing ran: no job was selected (e.g. rerunning jobs that passed)",
+    "9": "an operation of canary's own timed out: read stderr",
+    "128+N": "stopped by signal N (130: Ctrl-C)",
 }
 
 
