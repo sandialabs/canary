@@ -11,6 +11,7 @@ from typing import Callable
 from typing import Literal
 
 from .. import config
+from ..core.jobspec import STALE_REASON
 from ..core.jobspec import Mask
 from ..core.jobspec import build_spec_id
 from ..core.jobspec import short_id
@@ -164,10 +165,6 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-#: The start of a stale spec's mask reason.
-STALE_REASON = "stale"
-
-
 def mask_stale_specs(
     db: "WorkspaceDatabase", scanpaths: dict[str, list[str]], found: set[Path] | None = None
 ) -> list[str]:
@@ -209,8 +206,8 @@ def mask_missing(db: "WorkspaceDatabase", specs: list["JobSpec"]) -> list[str]:
     file comes back, collecting it stores the same ID unmasked.  Returns the IDs masked.
     """
     specs = [spec for spec in specs if not isinstance(spec, MetaJob)]
-    gone = missing_files({Path(spec.file) for spec in specs if not _is_stale(spec)})
-    stale = [spec for spec in specs if Path(spec.file) in gone and not _is_stale(spec)]
+    gone = missing_files({Path(spec.file) for spec in specs if not spec.mask.is_stale})
+    stale = [spec for spec in specs if Path(spec.file) in gone and not spec.mask.is_stale]
     for spec in stale:
         spec.mask = Mask.masked(f"{STALE_REASON}: {spec.file_path} no longer exists")
     if stale:
@@ -228,7 +225,3 @@ def missing_files(files: set[Path]) -> set[Path]:
     with ThreadPoolExecutor(max_workers=8) as executor:
         exists = list(executor.map(os.path.exists, ordered, chunksize=256))
     return {f for f, e in zip(ordered, exists) if not e}
-
-
-def _is_stale(spec: "JobSpec") -> bool:
-    return bool(spec.mask and (spec.mask.reason or "").startswith(STALE_REASON + ":"))

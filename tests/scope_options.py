@@ -409,6 +409,20 @@ def test_a_name_of_a_job_that_ran_and_one_that_did_not_names_neither(tmp_path):
     assert run.returncode == 1 and "ambiguous, names 2 jobs" in run.stderr, run.stderr
 
 
+def test_a_name_left_behind_by_a_moved_file_names_the_moved_job(tmp_path):
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "a/foo.pyt").write_text(PASS)
+    assert canary(tmp_path, "run", "-w", ".").returncode == 0
+    (tmp_path / "a/foo.pyt").rename(tmp_path / "b/foo.pyt")
+    assert canary(tmp_path, "add", ".").returncode == 0
+    run = canary(tmp_path, "info", "-j", "foo", "--json")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout)["file"].endswith("b/foo.pyt")
+    run = canary(tmp_path, "run", "--dry-run", "foo")
+    assert run.returncode == 0, run.stderr
+
+
 def test_canary_run_refuses_an_ambiguous_id_prefix(tmp_path):
     (tmp_path / "grid.pyt").write_text(
         'import canary_pyt\ncanary_pyt.directives.parameterize("x", list(range(40)))\n' + PASS

@@ -115,6 +115,8 @@ class Artifact:
 
 
 UPSTREAM_REASON = "Skip upstream specs"
+#: The start of the mask reason of a job whose file no longer exists.
+STALE_REASON = "stale"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -154,6 +156,11 @@ class Mask:
     @property
     def is_upstream(self) -> bool:
         return self.value and self.reason == UPSTREAM_REASON
+
+    @property
+    def is_stale(self) -> bool:
+        """Masked because the job's file no longer exists."""
+        return self.value and (self.reason or "").startswith(STALE_REASON + ":")
 
 
 @dataclasses.dataclass(slots=True)

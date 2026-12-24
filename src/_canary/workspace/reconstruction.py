@@ -186,6 +186,7 @@ class JobReconstructor:
                 candidates = [s for s in specs if s.fullname == id] or [
                     s for s in specs if s.name == id
                 ]
+                candidates = [s for s in candidates if not s.mask.is_stale] or candidates
             if not candidates and id:
                 candidates = [s for s in specs if s.id.startswith(id)]
                 if len(candidates) > 1:

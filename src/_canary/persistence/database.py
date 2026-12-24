@@ -629,9 +629,23 @@ class WorkspaceDatabase:
         if exact := [row for row in rows if row[1] == name]:
             rows = exact  # a full name is a job's own
         if len(rows) > 1:
+            # A moved file leaves its old job behind, masked: the name is the live job's.
+            gone = self._stale_ids([row[0] for row in rows])
+            rows = [row for row in rows if row[0] not in gone] or rows
+        if len(rows) > 1:
             jobs = [(id, fullname, Path(root) / path) for id, fullname, root, path in rows]
             raise ValueError(jobspec.ambiguous(name, sorted(jobs, key=lambda j: (j[1], j[0]))))
         return rows[0][0] if rows else None
+
+    def _stale_ids(self, ids: list[str]) -> set[str]:
+        """The *ids* whose spec is masked because its file no longer exists."""
+        marks = ",".join("?" * len(ids))
+        rows = self.connection.execute(
+            f"SELECT spec_id FROM specs WHERE spec_id IN ({marks}) "  # nosec B608
+            "AND json_extract(data, '$.mask.reason') LIKE ?",
+            (*ids, f"{jobspec.STALE_REASON}:%"),
+        )
+        return {row[0] for row in rows}
 
     def match_job_ids(self, pattern: str) -> list[str]:
         """The ids of the jobs with a result whose id, name or full name matches the glob
