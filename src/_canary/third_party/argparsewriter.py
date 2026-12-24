@@ -218,6 +218,22 @@ class ArgparseWriter(argparse.HelpFormatter):
 _rst_levels = ["=", "-", "~", "^", ":", "`"]
 
 
+def literal_pad_paragraphs(text: str) -> str:
+    """Make the paragraphs the terminal help indents (``[pad]...``) one RST literal block."""
+    paragraphs: list[str] = []
+    for paragraph in text.split("\n\n"):
+        if not paragraph.startswith("[pad]"):
+            paragraphs.append(paragraph)
+            continue
+        if not paragraphs or not paragraphs[-1].startswith("   "):
+            if paragraphs and paragraphs[-1].endswith(":"):
+                paragraphs[-1] += ":"
+            else:
+                paragraphs.append("::")
+        paragraphs.append("   " + paragraph[len("[pad]") :].replace("\n", "\n   "))
+    return "\n\n".join(paragraphs)
+
+
 class ArgparseRstWriter(ArgparseWriter):
     """Write argparse output as rst sections."""
 
@@ -325,7 +341,7 @@ class ArgparseRstWriter(ArgparseWriter):
 
 {0}
 
-""".format(text)
+""".format(literal_pad_paragraphs(text))
 
     def begin_subcommands(self, subcommands):
         string = """

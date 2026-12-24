@@ -18,6 +18,9 @@ Breaking changes:
 
 Other changes:
 
+- **The command reference shows each command's examples as code.**  The pages for `fetch`,
+  `info`, `install-skills`, `query`, `rm` and `runhook` printed them as `[pad]canary info -s
+  LATEST`.  `canary install-skills -h` printed `[pad]` before two of its targets too.
 - **`canary.directives`, `depends_on(result=...)` and `depends_on(expect=...)`, and the
   `canary_subcommand` and `canary_generator` hooks say they go in January 2028.**  A job file
   that used `canary.directives` got no warning; it now gets one, naming the file.  A plugin
