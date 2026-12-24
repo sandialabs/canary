@@ -128,11 +128,11 @@ Key files and directories:
   from it.
 
 ``var/lib/workspace.sqlite3``
-  The SQLite database, an index of the journal: job specifications (``specs`` table),
+  The SQLite database, an index of the journal: job specifications (``specs`` view),
   execution results (the ``results`` view), tags (``tags``, and their members in
   ``selections``), dependency relationships (``spec_deps`` table), and the fields of each
   stored spec that are read without loading it, such as its file, directory and options
-  (``specs_meta`` table).  Use ``canary`` commands to query or modify this data — do not
+  (``specs_meta`` view).  Use ``canary`` commands to query or modify this data — do not
   edit the file directly.  A newer canary that changes its tables rebuilds it from the
   journal when it first opens it.  ``canary reindex`` rebuilds the whole database from the
   journal, even after the file is deleted, and ``canary verify`` checks the journal, the

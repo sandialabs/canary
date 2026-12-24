@@ -24,6 +24,12 @@
   starts with, listing each job, as `-j` does; it ran the first it found.  A name shared
   with a job whose file is gone (moved, say) names the job that is not.
   `canary meta create` now accepts such names.
+- **`canary meta rm META` removes a meta job, and `canary meta mv META NEW` renames one.**
+  The jobs below it stay.  `rm` refuses while another meta job stands for it.  A renamed
+  meta job keeps its records, measurements, dependencies and its place in the meta jobs
+  above it; its ID comes from its name, so it gets a new one, and `-j OLD_ID` still names
+  it.  A workspace is rebuilt from its journal the first time this canary opens it; an
+  older canary then refuses it.
 - **A meta job leaves out the jobs below it whose file is gone.**  A job whose file was
   removed or moved kept counting, with its last result, in the meta job's status.
   `canary info -j META` now marks it `(gone: its file no longer exists)`, the status's

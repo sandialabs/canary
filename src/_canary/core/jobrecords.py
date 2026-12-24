@@ -64,11 +64,13 @@ OP_BEGIN = "op.begin"
 OP_END = "op.end"
 SPEC = "spec"
 SPEC_ALIAS = "spec.alias"
+SPEC_DROP = "spec.drop"
 TAG = "tag"
 KINDS = frozenset(
     (
         SPEC,
         SPEC_ALIAS,
+        SPEC_DROP,
         TAG,
         DEFINITION,
         JOB_CREATED,
@@ -265,9 +267,11 @@ SPEC_FIELDS = (
     "source",
     "view",
 )
-# The blob is the last column: ``WorkspaceDatabase`` reads it as a row's last field.
+# A dropped spec folds to a row with no ``data`` (and no ``deps``), so that a ``spec`` record
+# older than the drop cannot bring it back; the ``specs`` and ``specs_meta`` views leave such
+# rows out.  The blob is the last column: ``WorkspaceDatabase`` reads it as a row's last field.
 SPECS = Table(
-    "specs",
+    "spec_rows",
     ("spec_id", "t", "rid", "data"),
     key=("spec_id",),
     rule="max",
@@ -275,7 +279,7 @@ SPECS = Table(
     rowid=True,
 )
 SPECS_META = Table(
-    "specs_meta",
+    "spec_meta_rows",
     ("spec_id", "t", "rid", *SPEC_FIELDS, "deps"),
     key=("spec_id",),
     rule="max",
@@ -449,6 +453,11 @@ def session_remove(session: str, *, removed: bool = True, op: str | None = None)
     return make_record(SESSION_REMOVE, {"removed": removed, "op": op}, session=session)
 
 
+def spec_drop(spec_id: str, *, op: str) -> dict[str, Any]:
+    """The spec *spec_id* is no longer stored (``canary meta rm``)."""
+    return make_record(SPEC_DROP, {"id": spec_id}, op=op)
+
+
 def spec_alias(old: str, new: str, *, op: str) -> dict[str, Any]:
     """The job once *old* is *new* now (``canary reindex --ids``)."""
     return make_record(SPEC_ALIAS, {"old": old, "new": new}, op=op)
@@ -609,6 +618,14 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         return [(OPERATIONS, _op_row(record, rid, t, payload))]
     if kind == SPEC:
         return _spec_rows(record, rid, t, payload)
+    if kind == SPEC_DROP:
+        spec_id = payload.get("id")
+        if not (isinstance(spec_id, str) and spec_id):
+            raise _invalid(record, "a drop needs a spec id")
+        return [
+            (SPECS, (spec_id, t, rid, None)),
+            (SPECS_META, (spec_id, t, rid, *(None for _ in SPEC_FIELDS), None)),
+        ]
     if kind == SPEC_ALIAS:
         old, new = payload.get("old"), payload.get("new")
         if not (isinstance(old, str) and old and isinstance(new, str) and new):

@@ -56,6 +56,11 @@ Give its name or ID to these commands with ``-j``, or to ``canary run``:
 ``canary query``
    Its record: ``status``, ``records``, ``measurements`` and ``dependencies``, so
    ``canary query -j META records`` reads its notes as it does a job's.
+``canary meta rm`` and ``canary meta mv``
+   Remove it, or rename it.  The jobs below it stay.  A meta job that another stands for is
+   not removed: take it out with ``canary meta dep rm`` first.  Renamed, it keeps its
+   records, measurements, dependencies and its place in the meta jobs above it; its ID
+   comes from its name, so it gets a new one, and the old one still names it.
 ``canary annotate``
    Adds records and measurements to it.  They stay when the jobs run again.  Each record
    it adds (a measurement adds one too) is stamped with its ``basis``, the latest run of

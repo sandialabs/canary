@@ -79,9 +79,9 @@ def test_transaction_rolls_back_on_error(tmp_path: Path):
     try:
         with pytest.raises(sqlite3.IntegrityError):
             with db.transaction():
-                db.connection.execute("INSERT INTO specs VALUES ('a', 0, 'r', '{}')")
-                db.connection.execute("INSERT INTO specs VALUES ('a', 0, 'r', '{}')")
-        assert db.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0] == 0
+                db.connection.execute("INSERT INTO spec_rows VALUES ('a', 0, 'r', '{}')")
+                db.connection.execute("INSERT INTO spec_rows VALUES ('a', 0, 'r', '{}')")
+        assert db.connection.execute("SELECT COUNT(*) FROM spec_rows").fetchone()[0] == 0
         assert not db.connection.in_transaction
     finally:
         db.close()
@@ -92,9 +92,9 @@ def test_transaction_rolls_back_on_keyboard_interrupt(tmp_path: Path):
     try:
         with pytest.raises(KeyboardInterrupt):
             with db.transaction():
-                db.connection.execute("INSERT INTO specs VALUES ('a', 0, 'r', '{}')")
+                db.connection.execute("INSERT INTO spec_rows VALUES ('a', 0, 'r', '{}')")
                 raise KeyboardInterrupt
-        assert db.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0] == 0
+        assert db.connection.execute("SELECT COUNT(*) FROM spec_rows").fetchone()[0] == 0
     finally:
         db.close()
 
@@ -104,11 +104,11 @@ def test_nested_transactions_join_outer(tmp_path: Path):
     try:
         with pytest.raises(RuntimeError):
             with db.transaction():
-                db.connection.execute("INSERT INTO specs VALUES ('a', 0, 'r', '{}')")
+                db.connection.execute("INSERT INTO spec_rows VALUES ('a', 0, 'r', '{}')")
                 with db.transaction():
-                    db.connection.execute("INSERT INTO specs VALUES ('b', 0, 'r', '{}')")
+                    db.connection.execute("INSERT INTO spec_rows VALUES ('b', 0, 'r', '{}')")
                 raise RuntimeError
-        assert db.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0] == 0
+        assert db.connection.execute("SELECT COUNT(*) FROM spec_rows").fetchone()[0] == 0
     finally:
         db.close()
 
