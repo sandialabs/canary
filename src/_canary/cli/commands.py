@@ -99,5 +99,6 @@ def make_commands_docs(prefix: str) -> None:
     dest = os.path.join(prefix, "commands")
     parser = make_argument_parser()
     config.pluginmanager.hook.canary_addcommand(parser=parser)
+    config.pluginmanager.hook.canary_addoption(parser=parser)
     writer = aw.ArgparseMultiRstWriter(parser.prog, dest)
     writer.write(parser)
