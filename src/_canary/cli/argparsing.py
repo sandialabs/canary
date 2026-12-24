@@ -579,7 +579,15 @@ def make_argument_parser(**kwargs):
         help="Add environment variable %s to the testing environment with value %s. "
         % (colorize("[bold]var[/]"), colorize("[bold]val[/]")),
     )
+    parser.add_argument("--cache-dir", type=_deprecated_cache_dir, help=argparse.SUPPRESS)
     return parser
+
+
+def _deprecated_cache_dir(arg: str) -> str:
+    from ..util.deprecation import deprecated
+
+    deprecated("--cache-dir", "it does nothing; use -c cache:dir:PATH")
+    return arg
 
 
 def add_parser_help(p: argparse.ArgumentParser) -> None:
