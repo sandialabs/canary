@@ -386,7 +386,7 @@ class ArgparseMultiRstWriter(ArgparseRstWriter):
             string.write(self.end_optionals())
 
         if cmd.epilog:
-            epilog = cmd.epilog.replace("Note: ", ".. note::\n   ")
+            epilog = cmd.epilog.replace("[pad]", "  ").replace("Note: ", ".. note::\n   ")
             string.write(self.epilog(epilog))
 
         if not index and cmd.subcommands:
