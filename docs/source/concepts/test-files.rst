@@ -54,7 +54,7 @@ Because ``.pyt`` test files are imported during the discovery process, the test 
 .. code-block:: python
 
     if __name__ == "__main__":
-        # run the test
+        test()
 
 Parameter expansion
 -------------------

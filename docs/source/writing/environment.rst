@@ -26,10 +26,10 @@ Through the :func:`~canary_pyt.directives.load_module` directive:
 .. code-block:: python
 
    import canary_pyt
-   canary_pyt.directives.load_module("modulename", use=..., when=...)
+   canary_pyt.directives.load_module("modulename", use="/path/to/modulefiles")
 
    def test():
-       # do work
+       ...  # do work
 
 or, for part of a test, through the ``canary.module.loaded`` context manager:
 
@@ -39,7 +39,7 @@ or, for part of a test, through the ``canary.module.loaded`` context manager:
 
    def test():
        with canary.module.loaded("modulename"):
-           # do work
+           ...  # do work
 
 ``use`` is a directory to prepend to ``MODULEPATH`` before the module is loaded.  The
 context manager takes the same argument, and more module names:
@@ -48,7 +48,7 @@ context manager takes the same argument, and more module names:
 
    def test():
        with canary.module.loaded("modulename", use="/path/to/modulefiles"):
-           # do work
+           ...  # do work
 
 A ``module`` command that takes longer than ``CANARY_MODULE_TIMEOUT`` seconds
 (default ``300``) fails the job.
@@ -61,10 +61,10 @@ Through the :func:`~canary_pyt.directives.source` directive:
 .. code-block:: python
 
    import canary_pyt
-   canary_pyt.directives.source("setup-env.sh", when=...)
+   canary_pyt.directives.source("setup-env.sh", when="platforms=linux")
 
    def test():
-       # do work
+       ...  # do work
 
 or through the ``canary.shell.source`` context manager:
 
@@ -74,7 +74,7 @@ or through the ``canary.shell.source`` context manager:
 
    def test():
        with canary.shell.source("/path/to/setup-env.sh"):
-           # do work
+           ...  # do work
 
 Canary sources the file in a shell, and the variables it defines or changes become the
 job's environment.  Only ``sh``-compatible files are supported.  The directive reads a
