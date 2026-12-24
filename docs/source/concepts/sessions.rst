@@ -73,7 +73,7 @@ session starts and ends.  Like ``testcase.lock`` for a job, it can be read on it
        "not_passed": [
          {"id": "787224...", "name": "bad", "outcome": "FAILED",
           "reason": "Test exited with exit code = 1",
-          "dir": ".canary/sessions/2026-12-01T07-51-55.087502/bad"}
+          "exec_path": "bad"}
        ]
      },
      "excluded": {"previous result = SUCCESS": 1},
@@ -93,8 +93,8 @@ session starts and ends.  Like ``testcase.lock`` for a job, it can be read on it
   ``INTERRUPTED`` and sets ``finished_on``; its ``returncode``
   and ``summary`` stay ``null``.  ``returncode``, ``finished_on``,
   ``duration`` and ``summary`` are ``null`` while it runs.
-- ``summary.not_passed`` lists every job that did not pass, with its outcome, reason and
-  directory.  ``excluded`` counts the selected jobs that were not run, by reason.
+- ``summary.not_passed`` lists every job that did not pass, skipped ones included, with
+  its outcome, reason and ``exec_path``, its directory relative to the session's.  ``excluded`` counts the selected jobs that were not run, by reason.
 - ``request`` holds the options the command ran with (unset ones omitted);
   ``environment`` says who ran the session, where, and with which canary.
 - ``argv`` is the command that started the session, as it would be typed: ``canary ...``,
@@ -233,7 +233,8 @@ Commands that work on sessions
    * - ``canary run``
      - Run jobs in a new session
    * - ``canary status``
-     - Show the status of the jobs in the latest session
+     - Show each job's latest result, from whichever session; ``-s LATEST`` shows the
+       latest session's
    * - ``canary info``, ``canary info -s``, ``canary query -s``
      - List the sessions; show one, with its jobs; read one session's record
    * - ``canary junit``, ``canary json``, ``canary html``, ``canary markdown``
