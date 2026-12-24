@@ -80,31 +80,3 @@ Saving values with ``canary config set``
    canary config set --local timeout:default:10m
 
 The path and value may also be given as two arguments, ``timeout:default 10m``.
-
-.. _spec-id-anchor:
-
-Spec ID anchoring
------------------
-
-``canary`` generates a stable, content-independent ID for each job based on its family name,
-the test file's path relative to an *anchor* directory, and parameters.  The anchor is the
-outermost directory, from the test file upward, that is the root of a version-control checkout:
-one holding ``.git`` (Git), ``.hg`` (Mercurial), ``.jj`` (Jujutsu), ``.sl`` (Sapling),
-``.bzr`` (Bazaar/Breezy), ``_darcs`` (Darcs), ``.pijul`` (Pijul), ``.fslckout`` or ``_FOSSIL_``
-(Fossil), or ``.repo`` (the Android ``repo`` tool).  Anchoring at the outermost checkout keeps
-nested checkouts apart: a ``repo`` workspace whose project ``goodyear`` holds
-``eagle/x.test`` gets a different ID for it than for the workspace's own ``eagle/x.test``.
-
-The upward search for an enclosing checkout stops below ``$HOME`` and at mount points, so a
-checkout of the home directory itself (for dotfiles) does not anchor the checkouts inside it.
-If no checkout is found below those stops, the nearest one is used, even if it is ``$HOME``.
-
-The anchor depends only on where the file is, not on how a command names it, so the same checkout
-gives the same IDs on every machine.  A file in no checkout is anchored at the workspace around
-it, the nearest directory holding a ``.canary`` workspace, so a workspace mounted at
-``/rnfs01/.../ASB`` on one host and at ``/projects`` on another gives its jobs the same IDs on
-both.  If neither is found the filesystem root ``/`` is used, which makes IDs depend on the
-file's absolute path: moving the tree changes them.
-
-A canary before 26.12.20 anchored a file in no checkout at ``/``.  ``canary reindex --ids``
-gives a workspace's jobs the IDs this canary computes (see :ref:`canary-reindex-ids`).

@@ -250,7 +250,7 @@ other job.
 
 :func:`~canary_pyt.directives.timeout` takes seconds or a string such as ``"20m"``,
 ``"1h 20m"``, or ``"2:30:00"``.  Without it, the timeout comes from the job's
-``fast`` or ``long`` keyword or from the default; see :doc:`/concepts/runtime-environment`.
+``fast`` or ``long`` keyword or from the default; see :doc:`/running/timeouts`.
 
 Setup and teardown functions
 ----------------------------

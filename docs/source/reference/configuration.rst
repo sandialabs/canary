@@ -209,9 +209,13 @@ discovery.  The full resolution order is:
    ``<dir>/var/cache``
 4. Fall back to ``.canary/var/cache`` relative to the current directory
 
-This is primarily useful when multiple workspaces or HPC batch jobs share a single cache directory
-on a network filesystem.  See :ref:`basics-runtimes` for details on cache locking and concurrent
-access.
+Set it to share one cache between workspaces, or between the batches of a scheduler run, on a
+network filesystem.  Each job's file is locked while it is written, and replaced whole, so
+several runs can use the cache at once.
+
+The cache holds the run times of earlier runs, which Canary uses to plan the next.  It can be
+left out of version control and deleted: Canary then plans with the jobs' timeouts until
+it has new run times.
 
 .. deprecated:: 26.12.8
 

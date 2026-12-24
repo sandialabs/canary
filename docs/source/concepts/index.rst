@@ -19,5 +19,4 @@ These pages explain the ideas the rest of the guide relies on: what a job is, wh
    /concepts/workspaces
    /concepts/status
    /concepts/resources
-   /concepts/runtime-environment
    /concepts/configuration/index

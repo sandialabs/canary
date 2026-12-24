@@ -16,6 +16,7 @@ These pages cover choosing which jobs to run and running them, first on the mach
    /running/run
    /running/selecting
    /running/rerun
+   /running/timeouts
    /running/runhook
    /running/gpus
    /running/hpc/index
