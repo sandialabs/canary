@@ -31,7 +31,6 @@ from ..engine.engine import RunRequest
 from ..engine.rerun import StrategyType
 from ..util import json_helper as json
 from ..util import logging
-from ..util.deprecation import deprecated
 from ..util.misc import paused_gc
 from ..util.rich import bold
 from ..util.string import pluralize
@@ -66,10 +65,6 @@ class RunOptions(AddOptions):
     results view (the workspace's tests if empty).
     """
 
-    tag: str | None = field(
-        default=None,
-        description="Deprecated: also save the tests a pathspec of paths selects as this tag",
-    )
     only: StrategyType | None = field(
         default=None,
         description=rerun.only_help()
@@ -160,8 +155,7 @@ def preview(options: RunOptions) -> Preview:
         ) from None
     only = resolve_only(options.only, request, workspace.db.meta_ids())
     with workspace.db.dry_run(), paused_gc():
-        # --tag would save a selection, and say so; a dry run saves nothing.
-        specs = _resolve_specs(workspace, request, dataclasses.replace(options, tag=None))
+        specs = _resolve_specs(workspace, request, options)
         jobs = Engine(workspace).preview(specs, only=only)
     latest = workspace.db.get_results([job.id for job in jobs])
     chosen = [
@@ -286,8 +280,6 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
 
     No request means every test in the workspace.
     """
-    if options.tag is not None:
-        deprecated("canary run --tag", "tag the tests with 'canary tag NAME PATH ...'")
     filters = options.engine_filters()
     kind = None if request is None else request.kind
     if options.include_downstream and kind not in ("specids", "viewpaths", "tag"):
@@ -303,7 +295,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     if kind == "scanpaths":
         logger.trace(f"scanning {len(value)} root(s) for a new selection")
         return Engine(workspace).create_selection(
-            options.tag, value, options.on_options, options.parsing_policy, **filters
+            None, value, options.on_options, options.parsing_policy, **filters
         )
     elif kind == "specids":
         workspace.db.resolve_spec_ids(value)

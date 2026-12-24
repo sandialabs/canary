@@ -54,8 +54,8 @@ Selecting tests:
 - **`canary tag -m MESSAGE TAG` gives a tag a message**, when it is made or later.
   `canary tag` lists it.  `-m` no longer renames: use `--move`.
 - **`canary tag --force` has no short form**: `-f` names a file of paths, as elsewhere.
-- **`canary add --tag` is removed and `canary run --tag` is deprecated**: use `canary tag`.
-  They replaced a tag of the same name without asking.
+- **`canary add --tag` and `canary run --tag` are removed**: use `canary tag`.  They
+  replaced a tag of the same name without asking.
 - **Parentheses group in a parameter expression.**  `-p '(n=1 or n=2)'` ran only `n=2`, and
   `(n=1)` matched nothing, as in `when="parameters=..."`: the name after a `(` was taken for
   a string.

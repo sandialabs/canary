@@ -132,11 +132,7 @@ def test_a_job_that_cannot_run_is_not_waited_for(workspace, tmp_path):
 
 def test_a_tag_cannot_take_the_name_of_a_meta_job(workspace):
     canary_cmd("tag", "b", "base")
-    for args in (
-        ["tag", "ASB", "base"],
-        ["tag", "--move", "b", "ASB"],
-        ["run", "--tag=ASB", "base"],
-    ):
+    for args in (["tag", "ASB", "base"], ["tag", "--move", "b", "ASB"]):
         assert "'ASB' is a meta job" in canary_cmd(*args, returns=3).stderr
 
 

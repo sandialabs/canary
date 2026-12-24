@@ -36,7 +36,6 @@ RUN = [
             "only": "failed",
             "on_options": ["dbg", "opt"],
             "parsing_policy": "permissive",
-            "tag": "mine",
             "workers": 2,
             "timeout": {"session": 600, "fast": 2},
             "fail_fast": True,
@@ -47,7 +46,7 @@ RUN = [
         [
             "-k", "fast", "-k", "not slow", "--owner", "alice", "-p", "cpus<8",
             "--regex", "foo", "--only", "failed", "-o", "dbg", "-o", "opt",
-            "-P", "permissive", "--tag", "mine", "--workers", "2",
+            "-P", "permissive", "--workers", "2",
             "--timeout", "session=10m", "--timeout", "fast=2", "--fail-fast",
             "--empty-ok", "--copy-all-resources", "--view", "mode=copy,when=never", "tests",
         ],
