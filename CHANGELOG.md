@@ -29,6 +29,10 @@
   `canary info -j META` now marks it `(gone: its file no longer exists)`, the status's
   reason counts it (`2 of 2 jobs have run, 1 gone`), and each dependency in
   `canary info --json` and `/canary/info` says whether it is `gone`.
+- **`canary query -j META` and `/canary/query` answer a meta job's record**: its `status`
+  (from the jobs below it), `records`, `measurements` and `dependencies`, so
+  `canary query -j META records` reads its notes.  They answered `no matching test job
+  found`.  With `-s SESSION` a meta job is refused, as it does not run in a session.
 - **`/canary/log` takes a meta job**, as `canary log -j META` does: it answers the runs of
   the jobs below it, `{"id", "name", "runs"}`.  It answered `404`.
 

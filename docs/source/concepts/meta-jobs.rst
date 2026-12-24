@@ -53,5 +53,8 @@ Give its name or ID to these commands with ``-j``, or to ``canary run``:
    The jobs below it, as a tree, those of a tag under it.
 ``canary log``
    The runs of the jobs below it.
+``canary query``
+   Its record: ``status``, ``records``, ``measurements`` and ``dependencies``, so
+   ``canary query -j META records`` reads its notes as it does a job's.
 ``canary annotate``
    Adds records and measurements to it.  They stay when the jobs run again.

@@ -220,3 +220,17 @@ def test_a_job_whose_file_is_gone_does_not_count(workspace, tmp_path):
     ]
     tree = canary_cmd("info", "-j", "ASB").stdout
     assert "heat.h=1" in tree and "(gone: its file no longer exists)" in tree
+
+
+def test_query_answers_the_record_of_a_meta_job(workspace):
+    canary_cmd("annotate", "-j", "ASB", "-r", "note", "text=Softening is enough")
+    canary_cmd("run", "base")
+    record = json.loads(canary_cmd("query", "-j", "ASB").stdout)
+    assert (record["name"], record["status"]["outcome"]) == ("ASB", "NONE")
+    assert record["status"]["reason"] == "2 of 3 jobs have run"
+    notes = json.loads(canary_cmd("query", "-j", "ASB", "records").stdout)
+    assert [r["record"]["text"] for r in notes] == ["Softening is enough"]
+    both = json.loads(canary_cmd("query", "-j", "ASB", "-j", "base.h=1", "status.category").stdout)
+    assert both == {"ASB": "NONE", "base.h=1": "PASS"}
+    run = canary_cmd("query", "-j", "ASB", "-s", "latest", returns=1)
+    assert "a meta job does not run in a session" in run.stderr

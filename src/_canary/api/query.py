@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from _canary.app import query_helpers as qh
+from _canary.app.info import meta_record
 from _canary.app.query_helpers import clean
 from _canary.core.job import unnest_measurements
 from _canary.util.query_data import list_json_object_paths
@@ -57,6 +58,10 @@ def select(data: Any, request: QueryRequest, ctx: Context) -> Any:
 def job_value(job: str, request: QueryRequest, ctx: Context) -> Any:
     """What ``canary query -j JOB`` prints for *job*."""
     try:
+        if (job_id := qh.resolve_job_id(ctx.workspace, job)) in ctx.workspace.db.meta_ids():
+            if request.session is not None:
+                raise RequestError(400, f"{job}: a meta job does not run in a session")
+            return select(meta_record(ctx.workspace, job_id), request, ctx)
         lockfile = qh.job_lockfile(ctx.workspace, job, session=request.session)
     except (LookupError, ValueError, FileNotFoundError) as exc:
         raise refusal(exc) from None

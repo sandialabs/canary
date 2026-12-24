@@ -139,6 +139,29 @@ def meta_info(workspace: Workspace, spec_id: str) -> dict[str, Any]:
     }
 
 
+def meta_record(workspace: Workspace, spec_id: str) -> dict[str, Any]:
+    """The meta job *spec_id* as ``canary query -j`` prints a job's record: ``id``,
+    ``name``, ``state``, ``status`` (from the jobs below it), ``records``,
+    ``measurements`` and ``dependencies``."""
+    row = meta_row(workspace, spec_id)
+    status = row["status"]
+    return {
+        "id": spec_id,
+        "name": row["spec_name"],
+        "meta": True,
+        "state": {"phase": row["state"].phase.name},
+        "status": {
+            "category": status.category.name,
+            "outcome": status.outcome.name,
+            "reason": status.reason,
+            "code": status.code,
+        },
+        "records": row["records"],
+        "measurements": row["measurements"],
+        "dependencies": _definition(workspace, spec_id)["dependencies"],
+    }
+
+
 def meta_runs(workspace: Workspace, spec_id: str) -> list[dict[str, Any]]:
     """Every run of the jobs below the meta job *spec_id*, oldest first."""
     below = workspace.db.jobs_below([spec_id])
