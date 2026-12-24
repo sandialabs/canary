@@ -21,9 +21,9 @@ Declaring a baseline
 --------------------
 
 ``baseline`` says how to update a baseline file in the source tree from the output of
-a job.  The comparison itself is up to the test: it typically copies the baseline into
-its directory with ``copy``, as the example below does, and raises ``canary.TestDiffed``
-when its output differs.  The directive has two forms.
+a job.  The comparison itself is up to the test: the example below copies the baseline
+into its directory with ``copy``, writes its output, and raises ``canary.TestDiffed``
+when the two differ.  The directive has two forms.
 
 ``src`` and ``dst`` name two files.  Rebaselining replaces the source-tree file
 ``dst``, named relative to the test file's directory, with the file ``src`` that the
@@ -33,13 +33,38 @@ job wrote, named relative to the job's directory:
     :language: python
     :lines: 5-
 
+When the output changes, the job diffs; ``canary rebaseline`` copies its ``test.out``
+over ``test.base.out`` in the source tree, and the next run passes:
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples .", "cwd": "."}, {"args": "echo 'Old output' > rebaseline/test.base.out", "cwd": "examples"}]
+   :script: [{"args": "canary run ./rebaseline", "returns": 2, "cwd": "examples"}, {"args": "canary rebaseline rebaseline", "cwd": "examples"}, {"args": "canary run ./rebaseline", "cwd": "examples"}]
+
 ``flag`` names an option that starts with a hyphen.  Rebaselining runs the test script
 in the job's directory with that option, and the script does its own update.  Use it
 when updating takes more than copying a file, such as several outputs or a conversion:
 
 .. code-block:: python
 
+   import os
+   import shutil
+   import sys
+
+   import canary
+   import canary_pyt
+
    canary_pyt.directives.baseline(flag="--rebaseline")
+
+
+   def test() -> int:
+       ...  # write test.out and compare it with test.base.out
+
+
+   def update_baselines() -> int:
+       source_dir = os.path.dirname(canary.get_instance().file)
+       shutil.copy("test.out", os.path.join(source_dir, "test.base.out"))
+       return 0
+
 
    if __name__ == "__main__":
        if "--rebaseline" in sys.argv:
