@@ -15,6 +15,10 @@ docs_source_dir = os.path.dirname(__file__)
 
 os.environ["CANARY_MAKE_DOCS"] = "1"
 
+# The doc-run cache only spares local rebuilds; published docs show the current code's output.
+if os.environ.get("READTHEDOCS"):
+    os.environ["DOCRUN_REFRESH_CACHE"] = "1"
+
 sys.path.insert(0, str(Path(__file__).parent / "lib/python"))
 
 project = "canary"
