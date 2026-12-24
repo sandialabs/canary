@@ -77,23 +77,14 @@ Point `canary` at a directory and it will:
 3. **Resolve** dependencies into an execution graph and match each job against
    the resources it asks for (CPUs, GPUs, nodes).
 4. **Schedule and run** the graph with hierarchical parallelism, so independent
-   work runs concurrently and dependent work waits only for what it needs.
-5. **Record** everything to a queryable results database and render reports.
+   work runs concurrently and dependent work waits only for what it needs. Jobs run
+   on the machine you are on, in batches through Slurm, Flux or PBS, or across a pool
+   of machines.
+5. **Record** everything to a results database that outlives the run, and write JUnit,
+   JSON, HTML and Markdown reports.
 
-## Why people use it
-
-**It understands HPC.** `canary` models CPUs, GPUs, and nodes as real resources
-and packs work onto them accordingly. It can run directly, or submit and manage
-batches through Slurm, Flux, and PBS, or fan work out across a distributed pool
-of machines.
-
-**Jobs are just Python.** A `.pyt` file is a Python script with a few directives.
-You have the entire Python ecosystem for setup, checking, and analysis, and there is
-no bespoke DSL to learn.
-
-**Results stick around and answer questions.** Every run is written to a
-persistent workspace and database. You can ask things like "what failed in the
-last session," "which jobs ran longer than a minute," or pipe the JSON to your own tools:
+The database answers questions after the run, such as why jobs failed and which ran
+longer than a minute:
 
 ```console
 canary status --group
@@ -101,14 +92,8 @@ canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .
 canary query -j JOB status
 ```
 
-**It fits your toolchain.** Built-in integrations cover CMake/CTest, CDash, and
-GitLab CI, so `canary` slots into existing build and continuous-integration
-setups instead of replacing them.
-
-**It is extensible.** `canary` is built on [pluggy](https://pluggy.readthedocs.io).
-Discovery, generation, scheduling, execution, reporting, and even the
-job-definition format are all plugin points. The bundled schedulers and
-integrations are themselves plugins and double as worked examples.
+`canary` is built on [pluggy](https://pluggy.readthedocs.io), and a plugin can add
+commands, reports, schedulers and test-file formats. The bundled ones are plugins too.
 
 ## A quick tour
 
