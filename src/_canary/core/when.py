@@ -40,6 +40,14 @@ class WhenResult:
         self.reason = reason
 
 
+_SINGULAR = {
+    "option": "options",
+    "parameter": "parameters",
+    "platform": "platforms",
+    "name": "testname",
+}
+
+
 class When:
     """Implements the ``when=`` logic that controls the conditions under which a directive is run
 
@@ -88,7 +96,7 @@ class When:
     @staticmethod
     def factory(input: str | dict[str, str] | None) -> "When":
         if isinstance(input, dict):
-            return When(**input)
+            return When(**{_SINGULAR.get(key, key): value for key, value in input.items()})
         elif input is None:
             return When()
         else:
@@ -104,12 +112,6 @@ class When:
 
         """
         attrs = ("options", "keywords", "parameters", "testname", "platforms")
-        name_map = {
-            "option": "options",
-            "parameter": "parameters",
-            "platform": "platforms",
-            "name": "testname",
-        }
         if input in _when_cache:
             return _when_cache[input]
         elif input is None:
@@ -136,7 +138,7 @@ class When:
             if token.type != tokenize.NAME:
                 raise InvalidSyntax(token)
 
-            name = name_map.get(token.string, token.string)
+            name = _SINGULAR.get(token.string, token.string)
             if name not in attrs:
                 raise TypeError(f"when: got an unexpected keyword argument {name!r}")
             if name in expressions:
