@@ -34,7 +34,7 @@ describes the packages named here.
      |                                   (--only), session timeout
      |     _retarget                     move unmasked jobs into the new session directory
      |     canary_session_jobs           a root session: a backend may return jobs that run
-     |                                   these (canary_hpc, canary_dist: a meta job per batch)
+     |                                   these (canary_hpc, canary_dist: a launching job per batch)
      |     canary_session_start          (a root session: one no batch launched)
      |
      '-- execute(session)
@@ -49,7 +49,7 @@ describes the packages named here.
                    JobExecutor per job:  canary_runtest_start -> canary_runtest -> canary_runtest_finish
                    job events            -> ExecutionContext.record -> journal, live view
                canary_runtests_finish    (canary_hpc: journal the jobs a batch never started)
-           end of session                expand_meta: a meta job becomes the jobs it launched;
+           end of session                expand_launching: a launching job becomes the jobs it launched;
                                          journal final jobs, reconcile_running_jobs,
                                          pack the sessions they ran in
            canary_session_finish

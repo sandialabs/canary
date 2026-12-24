@@ -5,7 +5,7 @@
 """What ``canary info -s`` and ``canary info -j`` show: a session with the tree of its jobs,
 and a job with its definition and its runs.
 
-A job that ran other jobs in sessions of its own (a meta job: an HPC batch) is listed with
+A job that ran other jobs in sessions of its own (a launching job: an HPC batch) is listed with
 those jobs under it, as ``jobs``.  Each job and run is a :func:`run_entry`.
 """
 
@@ -37,10 +37,10 @@ def run_entry(workspace: Workspace, row: dict[str, Any], cache: dict) -> dict[st
 
 
 def _with_launched(
-    workspace: Workspace, row: dict[str, Any], meta: bool, cache: dict
+    workspace: Workspace, row: dict[str, Any], launches: bool, cache: dict
 ) -> dict[str, Any]:
     entry = run_entry(workspace, row, cache)
-    if meta:
+    if launches:
         launched = workspace.db.get_launched_results(row["session"], row["id"])
         entry["jobs"] = [
             run_entry(workspace, r, cache) for r in sorted(launched, key=lambda r: r["spec_name"])
@@ -53,7 +53,7 @@ def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
     ``finished_on``, ``state``, ``returncode``, ``error``, ``argv``, ``environment``),
     whether it is ``removed`` (``canary rm -s``), the job
     that launched it (``parent``), its ``outcomes``, as ``jobs`` the jobs that ran in it,
-    each meta job with the jobs it ran under it, and as ``missing_inputs`` the staged inputs
+    each launching job with the jobs it ran under it, and as ``missing_inputs`` the staged inputs
     of its jobs whose source is gone now (:func:`.query_helpers.missing_inputs`).
 
     Raises:
@@ -68,7 +68,7 @@ def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
     info["removed"] = name in workspace.db.removed_sessions()
     cache: dict = {}
     info["jobs"] = [
-        _with_launched(workspace, job, job.pop("meta"), cache)
+        _with_launched(workspace, job, job.pop("launches"), cache)
         for job in workspace.db.get_session_jobs(name)
     ]
     remap = source_remapper(workspace)
@@ -85,7 +85,7 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     ``keywords``, ``parameters``, ``timeout``, ``dependencies``) and, as ``runs``, each of its
     runs, oldest first, or with *session* its run there.  A run names the job that launched
     its session as ``launched_by`` (``{"id", "session"}``, or ``None``), says whether its
-    session is ``removed`` (``canary rm -s``), and for a meta job has the jobs it ran as
+    session is ``removed`` (``canary rm -s``), and for a launching job has the jobs it ran as
     ``jobs``.  Each dependency has the ``outcome`` of its latest run.  Of
     the last run listed: ``blocked_by``, when it was blocked, the failures upstream (at any
     depth) that kept it from running, and ``missing_inputs`` its staged inputs whose source
@@ -108,7 +108,7 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     runs = []
     for row in rows:
         launcher = db.session_parent(row["session"])
-        entry = _with_launched(workspace, row, row.pop("meta"), cache)
+        entry = _with_launched(workspace, row, row.pop("launches"), cache)
         entry["launched_by"] = (
             {"id": launcher["job"], "session": launcher["session"]} if launcher else None
         )
@@ -148,7 +148,7 @@ def _blocked_by(workspace: Workspace, spec_id: str) -> list[dict[str, Any]]:
 
 
 def _definition(workspace: Workspace, spec_id: str) -> dict[str, Any]:
-    # A meta job's spec is not among the specs canary found: it is in its run's lock.
+    # A launching job's spec is not among the specs canary found: it is in its run's lock.
     specs = workspace.db.load_specs([spec_id])
     spec = specs[0] if specs else workspace.find(job=spec_id).spec
     dep_ids = [dep.spec.id for dep in spec.dependencies]

@@ -60,7 +60,7 @@ _INTEGER = frozenset(
         "exit_code",
         "replace",
         "offset",
-        "meta",
+        "launches",
         "returncode",
         "annotation",
         "removed",
@@ -73,9 +73,9 @@ _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_records_job ON job_records (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_runs_parent ON job_runs (parent_session, parent_job)",
-    # Batches are few: a query of them (``meta = 1``) reads them without a scan of every run.
-    "CREATE INDEX IF NOT EXISTS ix_job_runs_meta ON job_runs (spec_id, session, attempt) "
-    "WHERE meta = 1",
+    # Batches are few: a query of them (``launches = 1``) reads them without a scan of every run.
+    "CREATE INDEX IF NOT EXISTS ix_job_runs_launches ON job_runs (spec_id, session, attempt) "
+    "WHERE launches = 1",
 )
 
 #: Tables kept from fold tables by triggers rather than folded: a spec's dependency edges
@@ -155,7 +155,7 @@ RESULTS_SELECT = """SELECT
      WHERE spec_id = l.spec_id AND session = l.session AND attempt = l.attempt
      ORDER BY t, rid) AS x) AS records,
   l.attempt AS attempt,
-  r.meta AS meta,
+  r.launches AS launches,
   r.parent_session AS parent_session,
   r.parent_job AS parent_job
 FROM job_latest AS l
@@ -165,7 +165,7 @@ LEFT JOIN job_runs AS r
 _RESULTS_VIEW_DDL = "CREATE VIEW IF NOT EXISTS job_results AS\n" + RESULTS_SELECT  # nosec B608
 #: Each job's latest run over every session: its highest attempt, then its latest state.  A
 #: correlated test on the key rather than a window, so a filter on ``spec_id`` uses the index.
-#: A meta job (a batch) is not listed: the jobs it ran are.
+#: A launching job (a batch) is not listed: the jobs it ran are.
 #: Whether a row of :data:`RESULTS_SELECT` is its job's latest run.  A run in a removed
 #: session is none, and a later one does not hide an earlier: the job falls back to its
 #: latest run elsewhere, or to none.
@@ -177,7 +177,7 @@ LATEST_RUN = (
 )
 _LATEST_RESULTS_VIEW_DDL = (
     "CREATE VIEW IF NOT EXISTS job_latest_results AS\n"  # nosec B608
-    f"{RESULTS_SELECT}\nWHERE meta IS NOT 1 AND {LATEST_RUN}"
+    f"{RESULTS_SELECT}\nWHERE launches IS NOT 1 AND {LATEST_RUN}"
 )
 _META_DDL = "CREATE TABLE IF NOT EXISTS journal_meta (key TEXT PRIMARY KEY, value TEXT)"
 #: The ``journal_meta`` key of the months of ``completed/`` read in full: a JSON object of

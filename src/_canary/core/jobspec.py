@@ -284,7 +284,7 @@ class JobSpec:
     options: list[str] | None = None
     #: A job canary makes to run others (a backend's batch), in sessions whose ``parent`` it
     #: is: it runs like any job, but is reported as the jobs of those sessions.
-    meta: bool = False
+    launches: bool = False
 
     exec_path: Path = dataclasses.field(default=NULL_PATH)
     view_path: Path = dataclasses.field(default=NULL_PATH)
@@ -386,7 +386,7 @@ class JobSpec:
             "mask": self.mask,
             "options": self.options,
             # Only where set, so that other specs serialize, and hash, as before.
-            **({"meta": True} if self.meta else {}),
+            **({"launches": True} if self.launches else {}),
             "exec_path": self.exec_path,
             "view_path": self.view_path,
         }

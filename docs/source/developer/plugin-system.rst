@@ -120,7 +120,7 @@ Replacing the backend
 ---------------------
 
 The HPC plugin implements ``canary_session_jobs``. It groups the jobs of a root
-session into batches and returns a meta job for each (``JobSpec.meta``), whose id is the
+session into batches and returns a launching job for each (``JobSpec.launches``), whose id is the
 backend's name and the sha256 of its jobs' sorted ids (``slurm-3f2a91c…``), which keeps
 its jobs in its ``hpc`` attributes and waits after the batches it depends on. Core runs those jobs
 with its own executor, and the plugin's ``canary_runtest_launcher`` gives each a
@@ -128,10 +128,10 @@ launcher that writes the batch's directory, submits it and waits for the
 scheduler. Each batch runs ``python3 -m canary_hpc.exec``, which runs
 ``app.run_batch`` in a new session whose parent is the batch's job. That session
 runs the same per-job hooks with its own executor and a batch-local resource pool.
-Per-job hooks run for the batch's job too; a hook can tell it by ``spec.meta``.
+Per-job hooks run for the batch's job too; a hook can tell it by ``spec.launches``.
 
-Core knows nothing of batches: a meta job runs like any job but is reported as the latest
-runs of the jobs of the sessions it launched (``engine.jobs.expand_meta``) in the summary,
+Core knows nothing of batches: a launching job runs like any job but is reported as the latest
+runs of the jobs of the sessions it launched (``engine.jobs.expand_launching``) in the summary,
 reporters and the view, and the index's ``job_latest_results`` and ``results`` leave it
 out.  ``canary status -j <id>``, ``canary log -j <id>`` and ``canary query -j <id>`` find it like
 any job; ``canary status -j 'slurm-*'`` lists every Slurm batch, and ``canary info -s
