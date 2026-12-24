@@ -47,11 +47,14 @@ from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
+from ..core.meta_job import META_PATH
+from ..core.meta_job import MetaJob
 from ..core.status import RESULT_TAGS
 from ..core.status import Status
 from ..util import json_helper as json
 from ..util import layout
 from ..util import logging
+from ..util.filesystem import file_lock
 
 if TYPE_CHECKING:
     from ..core.job import Job
@@ -473,11 +476,13 @@ class WorkspaceDatabase:
             with self._temp_ids(ids):
                 sql += " AND spec_id IN (SELECT id FROM _ids)"
                 rows = self.connection.execute(sql).fetchall()
-        return [json.loads(row[-1]) for row in rows]
+        specs = [json.loads(row[-1]) for row in rows]
+        return [spec for spec in specs if not isinstance(spec, MetaJob)]
 
     def count_specs(self) -> int:
         """The number of collected specs."""
-        return self.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
+        n = self.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
+        return n - len(self.meta_ids())
 
     def spec_roots(self) -> list[str]:
         """The distinct generator roots of the collected specs, sorted."""
@@ -497,6 +502,52 @@ class WorkspaceDatabase:
         """``(id, file_root, file_path)`` of every stored spec, without loading them."""
         rows = self.connection.execute("SELECT spec_id, file_root, file_path FROM specs_meta")
         return [(id, Path(root), Path(path)) for id, root, path in rows if root and path]
+
+    def meta_ids(self) -> set[str]:
+        """The IDs of the meta jobs (:class:`~_canary.core.meta_job.MetaJob`)."""
+        path = str(META_PATH)
+        rows = self.connection.execute(
+            "SELECT spec_id FROM specs_meta WHERE file_path = ?", (path,)
+        )
+        return {row[0] for row in rows}
+
+    @contextlib.contextmanager
+    def edit_meta_job(self, id: str) -> Generator[MetaJob, None, None]:
+        """The meta job *id*, stored again when the block ends."""
+        with file_lock(self.root / layout.RUN / id):
+            (job,) = self.load_specs([id])
+            if not isinstance(job, MetaJob):
+                raise ValueError(f"{job.name!r} is not a meta job")
+            yield job
+            self.put_specs([job])
+
+    def _retag(self, tag: str, specs: list[JobSpec], new: str) -> None:
+        """In the meta jobs that depend on *tag*, put *specs*, of the tag *new*, in place of the
+        jobs it brought."""
+        for id in self.meta_ids():
+            with self.edit_meta_job(id) as job:
+                held = job.brought_by(f"tag={tag}")
+                if held and (tag != new or {s.id for s in held} != {s.id for s in specs}):
+                    job.remove(f"tag={tag}", held)
+                    job.add(f"tag={new}", specs)
+                    logger.info(f"[bold]Updated[/] meta job {job.name}")
+
+    def _refuse_meta_name(self, tag: str) -> None:
+        if any(spec.name == tag for spec in self.load_specs(list(self.meta_ids()))):
+            raise ValueError(f"{tag!r} is a meta job: give the tag another name")
+
+    def jobs_below(self, ids: Collection[str]) -> set[str]:
+        """*ids*, each meta job replaced by the jobs below it."""
+        meta = self.meta_ids()
+        found = set(ids)
+        while above := found & meta:
+            found -= above
+            for id in above:
+                rows = self.connection.execute(
+                    "SELECT dep_id FROM spec_deps WHERE spec_id = ?", (id,)
+                )
+                found.update(row[0] for row in rows)
+        return found
 
     def spec_exec_paths(self) -> dict[str, list[tuple[str, Path]]]:
         """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to the ID
@@ -682,7 +733,7 @@ class WorkspaceDatabase:
     ) -> dict[str, dict[str, Any]]:
         """Return the latest result record for each spec as a plain dict.
 
-        Without *ids*, a meta job (a batch) is not listed: the jobs it ran are.  A job
+        Without *ids*, a launching job (a batch) is not listed: the jobs it ran are.  A job
         *ids* names is listed whatever it is.
 
         Args:
@@ -750,37 +801,37 @@ class WorkspaceDatabase:
     def get_result_history(self, id: str) -> list:
         """Return every run of each job whose id starts with *id*, in ascending session order.
 
-        Each is a result dict (see :meth:`_reconstruct_results`) with ``meta``: whether the
-        job is a meta job (:attr:`JobSpec.meta`).
+        Each is a result dict (see :meth:`_reconstruct_results`) with ``launches``: whether the
+        job is a launching job (:attr:`JobSpec.launches`).
         """
         if not id:
             return []
         self.catch_up()
         rows = self.connection.execute(
-            f"SELECT {', '.join(RESULTS_COLUMNS)}, meta FROM job_results "  # nosec B608
+            f"SELECT {', '.join(RESULTS_COLUMNS)}, launches FROM job_results "  # nosec B608
             "WHERE spec_id >= ? AND spec_id < ? ORDER BY session ASC",
             (id, prefix_upper_bound(id)),
         ).fetchall()
-        return [self._reconstruct_results(row[:-1]) | {"meta": row[-1] == 1} for row in rows]
+        return [self._reconstruct_results(row[:-1]) | {"launches": row[-1] == 1} for row in rows]
 
     def get_session_jobs(self, session: str) -> list[dict[str, Any]]:
         """The jobs that ran in *session* itself, ordered by spec name, each a result dict
-        (see :meth:`_reconstruct_results`) with ``meta``: whether it is a meta job (a batch)
+        (see :meth:`_reconstruct_results`) with ``launches``: whether it is a launching job (a batch)
         that ran others in sessions of its own (:meth:`get_launched_results`)."""
         self.catch_up()
         rows = self.connection.execute(
-            f"SELECT {', '.join(RESULTS_COLUMNS)}, meta FROM job_results "  # nosec B608
+            f"SELECT {', '.join(RESULTS_COLUMNS)}, launches FROM job_results "  # nosec B608
             "WHERE session = ? AND parent_session IS NOT ?",
             (session, session),
         ).fetchall()
-        results = [self._reconstruct_results(row[:-1]) | {"meta": row[-1] == 1} for row in rows]
+        results = [self._reconstruct_results(row[:-1]) | {"launches": row[-1] == 1} for row in rows]
         return sorted(results, key=lambda r: (r["spec_name"], r["id"]))
 
     def get_results_for_session(self, session: str) -> list[dict[str, Any]]:
         """Return all result records for *session*, ordered by spec name.
 
-        A meta job (a batch) is listed as the jobs of the sessions it launched, or as itself
-        if those hold none (as ``engine.jobs.expand_meta`` reports it).
+        A launching job (a batch) is listed as the jobs of the sessions it launched, or as itself
+        if those hold none (as ``engine.jobs.expand_launching`` reports it).
 
         Args:
             session: The session identifier.
@@ -793,7 +844,7 @@ class WorkspaceDatabase:
         parents = {result["parent"]["job"] for result in launched}
         results = []
         for result in self.get_session_jobs(session):
-            if not result.pop("meta") or result["id"] not in parents:
+            if not result.pop("launches") or result["id"] not in parents:
                 results.append(result)
         return sorted(results + launched, key=lambda r: r["spec_name"])
 
@@ -805,7 +856,7 @@ class WorkspaceDatabase:
         self.catch_up()
         sql = (
             f"SELECT {', '.join(RESULTS_COLUMNS)}, parent_job FROM job_results "  # nosec B608
-            "WHERE parent_session = ? AND meta IS NOT 1"
+            "WHERE parent_session = ? AND launches IS NOT 1"
         )
         args: tuple[str, ...] = (session,)
         if job is not None:
@@ -992,12 +1043,12 @@ class WorkspaceDatabase:
                  SELECT l.spec_id, l.session, l.attempt, l.status, r.parent_job
                  FROM job_runs AS r JOIN job_latest AS l
                    ON l.spec_id = r.spec_id AND l.session = r.session AND l.attempt = r.attempt
-                 WHERE r.parent_session = ? AND r.meta IS NOT 1)
+                 WHERE r.parent_session = ? AND r.launches IS NOT 1)
                SELECT status, COUNT(*) FROM (
                  SELECT l.status FROM job_latest AS l LEFT JOIN job_runs AS r
                    ON r.spec_id = l.spec_id AND r.session = l.session AND r.attempt = l.attempt
                  WHERE l.session = ? AND r.parent_session IS NOT l.session
-                   AND (r.meta IS NOT 1 OR l.spec_id NOT IN (SELECT parent_job FROM launched))
+                   AND (r.launches IS NOT 1 OR l.spec_id NOT IN (SELECT parent_job FROM launched))
                  UNION ALL
                  SELECT status FROM launched AS a WHERE NOT EXISTS (
                    SELECT 1 FROM launched AS b WHERE b.spec_id = a.spec_id
@@ -1123,9 +1174,12 @@ class WorkspaceDatabase:
             specs: Specs to include in the selection.
             **meta: How the specs were chosen, returned by :meth:`get_selection_metadata`.
         """
+        self._refuse_meta_name(tag)
+        specs = [spec for spec in specs if not isinstance(spec, MetaJob)]
         members = [spec.id for spec in specs]
         meta = jobjournal.plain(meta)
         self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+        self._retag(tag, specs, tag)
 
     def rename_selection(self, old: str, new: str) -> None:
         """Rename the tag *old* to *new*: delete *old* and give *new* its members and record."""
@@ -1136,6 +1190,7 @@ class WorkspaceDatabase:
             # Journaling a delete and a re-add of one tag would leave the fold to pick
             # between two records that may share a timestamp.
             return
+        self._refuse_meta_name(new)
         members, meta = json.loads(row[0]), json.loads(row[1])
         self._journal(
             lambda op: [
@@ -1143,6 +1198,7 @@ class WorkspaceDatabase:
                 jobrecords.tag_record(op, new, members, meta),
             ]
         )
+        self._retag(old, self.load_specs(members), new)
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
@@ -1233,6 +1289,7 @@ class WorkspaceDatabase:
             Always ``True`` (the deletion is unconditional).
         """
         self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
+        self._retag(tag, [], tag)
         return True
 
     def delete_session(self, session: str) -> int:
@@ -1293,7 +1350,8 @@ class WorkspaceDatabase:
         return set(self.connection.execute(sql))
 
     def get_downstream_ids(self, seeds: Collection[str]) -> set[str]:
-        """Return all transitive dependants of *seeds* (specs that depend on them).
+        """Return all transitive dependants of *seeds* (specs that depend on them), without
+        the meta jobs, which do not run.
 
         Uses a recursive CTE to traverse ``spec_deps`` in the forward direction.
         """
@@ -1314,7 +1372,7 @@ class WorkspaceDatabase:
                 SELECT DISTINCT id FROM downstream
             """
             rows = self.connection.execute(sql).fetchall()
-        return {r[0] for r in rows}
+        return {r[0] for r in rows} - self.meta_ids()
 
     def get_upstream_ids(self, seeds: Collection[str]) -> set[str]:
         """Return all transitive prerequisites of *seeds* (specs they depend on).
@@ -1536,7 +1594,7 @@ class NotASelection(Exception):
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (
@@ -1560,7 +1618,7 @@ RESULTS_COLUMNS = (
 #: ``results``, for SQL across jobs and sessions: one row per run in each session.
 RESULTS_VIEW_DDL = (
     f"CREATE VIEW IF NOT EXISTS results AS SELECT {', '.join(RESULTS_COLUMNS)} "  # nosec B608
-    "FROM job_results WHERE meta IS NOT 1"
+    "FROM job_results WHERE launches IS NOT 1"
 )
 
 #: The leading ``results`` columns that ``get_results(summary=True)`` reads.

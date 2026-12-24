@@ -989,9 +989,9 @@ class Job(BaseJob):
             file.write(f"[{prefix}] Linking and copying working files...\n")
             # The test file is always copied, so the job keeps the version it ran.  Its
             # directory goes on PYTHONPATH (get_environ_from_spec) so a test can still import
-            # modules beside it, as it could through a link.  A meta job's file is one its
+            # modules beside it, as it could through a link.  A launching job's file is one its
             # backend writes into the job's directory.
-            if not self.spec.meta and not present(self.spec.file.name):
+            if not self.spec.launches and not present(self.spec.file.name):
                 file.write(f"[{prefix}] Copying {self.spec.file} to {self.workspace}\n")
                 self.workspace.copy(self.spec.file)
                 input_inventory.append(_input_record(self.spec.file, self.spec.file.name, "copy"))

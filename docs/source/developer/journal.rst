@@ -227,13 +227,13 @@ wrote to.  Every session does this, a launched one too.
 A batch runs its jobs in a session of its own, which it launches: its ``session.lock``
 names its ``parent``, the session and id of the batch, and so does each job of that session
 (``ExecutionSpace.parent``), whose ``job.created`` record carries it.  An HPC batch is a job
-of the session that submitted it, a meta job (``JobSpec.meta``) whose ``hpc`` attributes
-name its jobs; its ``job.created`` record carries ``meta``.  ``job_runs`` keeps both as
-columns (``meta``, ``parent_session``, ``parent_job``), so the jobs a batch launched are
+of the session that submitted it, a launching job (``JobSpec.launches``) whose ``hpc`` attributes
+name its jobs; its ``job.created`` record carries ``launches``.  ``job_runs`` keeps both as
+columns (``launches``, ``parent_session``, ``parent_job``), so the jobs a batch launched are
 found by its id, not by time or session
 name: a scheduler that requeues a batch starts a second session, and a job's later run there
-wins.  ``job_latest_results`` and ``results`` leave a meta job (``JobSpec.meta``, journaled
-in ``job.created`` and kept as the ``meta`` column of ``job_runs``) out.
+wins.  ``job_latest_results`` and ``results`` leave a launching job (``JobSpec.launches``, journaled
+in ``job.created`` and kept as the ``launches`` column of ``job_runs``) out.
 
 The batch's job, in the worker that waits on the scheduler, loads the batch's jobs from the
 workspace into the launched session and, when the batch ends, refreshes them and gives the
@@ -245,14 +245,14 @@ at setup or lost with the node, may not.  It journals them in that session, writ
 scheduler has reported the batch's job ended, closes its file of the session and packs it:
 a batch interrupted while its allocation runs leaves the files of the compute node's writers
 where they are.  The session that submitted the batch reads the jobs the batch launched from
-the index (``engine.jobs.expand_meta``, by the ``parent`` link) and closes any still
+the index (``engine.jobs.expand_launching``, by the ``parent`` link) and closes any still
 running.  The jobs a batch never launched (``--fail-fast`` stopped it first) are journaled
 by the HPC plugin in ``canary_runtests_finish``, in the submitting session, launched by the
 batch, with its outcome (``canary_hpc.batchspec.record_unstarted``); core keeps no list of a
 batch's jobs.  So a session's listing and counts (``get_results_for_session``, ``get_outcome_counts_for_session``)
 are the same rule in SQL as in memory.
 
-A distributed batch (``canary_dist``) is the same meta job, run on the host its job checks
+A distributed batch (``canary_dist``) is the same launching job, run on the host its job checks
 out of the pool server: the job's ``job.allocation`` record names the host and the
 server's transaction.  A session with no parent is a root: only a root runs
 ``canary_session_jobs``, ``canary_session_start`` and ``canary_session_finish``.
@@ -412,7 +412,7 @@ in the workspace beside ``results``:
    * - ``job_latest``
      - The state of each job in each session.
    * - ``job_runs``
-     - The definition and execution path of each attempt, whether it is a meta job, and the
+     - The definition and execution path of each attempt, whether it is a launching job, and the
        job that launched its session.
    * - ``job_measurements``
      - Each measurement of each attempt.

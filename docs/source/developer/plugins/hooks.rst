@@ -304,9 +304,9 @@ Running jobs
 
 ``canary_session_jobs(jobs, session_dir)``
    Return the jobs a root session runs in place of *jobs*, or ``None``.  Each job returned
-   is a meta job (``spec.meta``) that runs them in a session it launches, whose ``parent``
+   is a launching job (``spec.launches``) that runs them in a session it launches, whose ``parent``
    is that job; ``canary_hpc`` returns one per batch.  Status, the summary and reporters
-   show a meta job as the jobs of the sessions it launched; the plugin journals any it never
+   show a launching job as the jobs of the sessions it launched; the plugin journals any it never
    started.
 
 ``canary_runtests_start(runner)``

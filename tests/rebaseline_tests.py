@@ -168,7 +168,7 @@ class _DBSpec:
         self.file_root = Path(".")
         self.file_path = Path(f"{spec_id}.pyt")
         self.dependencies = []
-        self.meta = False
+        self.launches = False
 
     @property
     def file(self):

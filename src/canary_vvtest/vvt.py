@@ -119,7 +119,9 @@ class VVTestAdapter:
                 if dep is None:
                     continue
                 if isinstance(dep, str):
-                    d = DependencySelector(pattern=dep, when="on_success", expects="+", label=dep)
+                    d = DependencySelector(
+                        pattern=dep, when="on_success", expects="+", label=f"glob={dep}"
+                    )
                     self.m.add_dependency(d, when=arg.when)
                 else:
                     assert isinstance(dep, dict)
@@ -127,7 +129,7 @@ class VVTestAdapter:
                         p = ".".join(f"{k}={dep_params[k]}" for k in sorted(dep_params))
                         pattern = f"{dep_name}.{p}"
                         d = DependencySelector(
-                            pattern=pattern, when="on_success", expects="+", label=pattern
+                            pattern=pattern, when="on_success", expects="+", label=f"glob={pattern}"
                         )
                         self.m.add_dependency(d, when=arg.when)
 
@@ -206,7 +208,7 @@ class VVTestAdapter:
         # (vvtest counts each pattern's).  Labeled with the patterns as written, each edge
         # records the one (or ones) that matched it, the DEPDIRMAP keys.
         d = DependencySelector(
-            pattern=arg.argument, expects=expects, when=when.lower(), label=arg.argument
+            pattern=arg.argument, expects=expects, when=when.lower(), label=f"glob={arg.argument}"
         )
         self.m.add_dependency(d, when=arg.when)
 

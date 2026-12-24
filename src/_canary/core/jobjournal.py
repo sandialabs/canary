@@ -264,7 +264,7 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         "rparameters": plain(job.rparameters),
         "mask": plain(job._mask),
         "script_args": plain(job.script_args),
-        **({"meta": True} if job.spec.meta else {}),
+        **({"launches": True} if job.spec.launches else {}),
         **({"parent": dict(job.workspace.parent)} if job.workspace.parent else {}),
     }
     if (digest := _digest(created)) != sent["run"]:

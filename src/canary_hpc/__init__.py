@@ -390,7 +390,7 @@ def canary_runtests_finish(runner: "canary.Runner") -> None:
     batches = [
         job
         for job in runner.jobs
-        if job.spec.meta and "hpc" in job.spec.attributes and job.state.is_done()
+        if job.spec.launches and "hpc" in job.spec.attributes and job.state.is_done()
     ]
     if batches:
         from .batchspec import record_unstarted
@@ -401,7 +401,7 @@ def canary_runtests_finish(runner: "canary.Runner") -> None:
 @canary.hookimpl(specname="canary_runtest_launcher")
 def batch_launcher(case: "canary.Job") -> "Launcher | None":
     """The launcher of a batch's job: it submits the batch and waits for it."""
-    if not case.spec.meta or "hpc" not in case.spec.attributes:
+    if not case.spec.launches or "hpc" not in case.spec.attributes:
         return None
     from .batchspec import BatchLauncher
 

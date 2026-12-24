@@ -137,7 +137,7 @@ def batch_job(
         file_path=path / batch.script,
         id=batch.id,
         family="batch",
-        meta=True,
+        launches=True,
         exec_path=path,
         view_path=path,
         stdout=batch.stdout,
@@ -267,7 +267,7 @@ def read_batch(batch_dir: Path) -> dict[str, Any] | None:
         data = rawjson.loads((batch_dir / "testcase.lock").read_text())
         spec = data["spec"]
         attrs = spec.get("attributes", {}).get("hpc", {})
-        if not (spec.get("meta") and "jobs" in attrs):
+        if not (spec.get("launches") and "jobs" in attrs):
             return None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None

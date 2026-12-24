@@ -18,8 +18,6 @@ from ..workspace.view import ViewOnly
 from ..workspace.view import ViewWhen
 from .add import add_generation_arguments
 from .base import CanarySubcommand
-from .options import tag_name
-from .select import GROUP as SELECTION
 from .select import add_selection_arguments
 
 if TYPE_CHECKING:
@@ -75,13 +73,12 @@ def add_run_arguments(parser: "Parser") -> None:
     from ..app.run import StrategyType
     from ..workspace.view import ViewSettings
     from .options import Merge
+    from .options import add_removed_option
     from .options import argument_type
 
     add_generation_arguments(parser)
     add_selection_arguments(parser)
-    parser.get_group(SELECTION).add_argument(
-        "--tag", dest="tag", type=tag_name, help=argparse.SUPPRESS
-    )
+    add_removed_option(parser, "--tag", replacement="canary tag NAME PATH", nargs=1)
     parser.add_argument(
         "--only",
         dest="only",

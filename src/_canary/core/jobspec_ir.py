@@ -60,6 +60,10 @@ def match_keys(spec: Any) -> set[str]:
     }
 
 
+#: What brought a dependency: a pattern, a job named itself, or a tag.
+LABEL_KINDS = ("glob", "job", "tag")
+
+
 @dataclass
 class DependencySelector:
     """String representation of test dependencies
@@ -71,13 +75,10 @@ class DependencySelector:
       value: The dependency name or glob pattern.
       expect: For glob patterns, how many dependencies are expected to be found
       result: The job will run if the dependency exits with this status.  Usually ``success``
-      label: The name the dependency was declared under, before any substitution.  Each
-        resolved edge records the labels of the selectors that produced it
-        (:attr:`~_canary.core.jobspec.SpecDependency.labels`), so a generator can tell a job
-        which of its declarations each dependency satisfies.  A pattern of several
-        whitespace-separated patterns may have a label of as many words, one for each: an
-        edge is then labeled with the words whose patterns matched it.  ``None`` records
-        nothing.
+      label: What each edge this selector produces is labeled with
+        (:attr:`~_canary.core.jobspec.SpecDependency.labels`): ``KIND=VALUE``, by default
+        ``glob=PATTERN``.  Where the pattern is several whitespace-separated patterns and the
+        value as many words, an edge gets the words whose patterns matched it.
 
     """
 
@@ -99,6 +100,9 @@ class DependencySelector:
                 raise TypeError(msg)
         elif expects <= 0:
             raise ValueError(f"DependencySelector.expect: invalid value: {expects!r} (must be > 0)")
+        if self.label is not None and self.label.partition("=")[0] not in LABEL_KINDS:
+            choices = ", ".join(LABEL_KINDS)
+            raise ValueError(f"label {self.label!r} must be KIND=VALUE, KIND one of {choices}")
 
     def matches(self, spec: Any) -> bool:
         """Return ``True`` if *spec* matches this selector's pattern.
@@ -123,22 +127,22 @@ class DependencySelector:
         A label of one word per pattern gives the words whose patterns match *spec*; any
         other label (or a match by a means no single pattern explains) is given whole.
         """
-        if self.label is None:
-            return []
-        words = self.label.split()
+        label = self.label or f"glob={self.pattern}"
+        kind, _, value = label.partition("=")
+        words = value.split()
         try:
             patterns = shlex.split(self.pattern)
         except ValueError:
-            return [self.label]
+            return [label]
         if len(words) > 1 and len(words) == len(patterns):
             matched = [
-                word
+                f"{kind}={word}"
                 for word, pattern in zip(words, patterns)
                 if DependencySelector(pattern=pattern).matches(spec)
             ]
             if matched:
                 return matched
-        return [self.label]
+        return [label]
 
     def verify(self, n: int) -> list[str]:
         """Return a list of error strings if the match count *n* violates ``expects``.

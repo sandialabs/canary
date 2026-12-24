@@ -76,10 +76,8 @@ def test_a_run_of_paths_keeps_only_what_it_selects_and_makes_no_tag(suite):
     assert tag_counts(suite) == {}
 
 
-def test_run_tag_still_works_with_a_deprecation_warning(suite):
-    cp = canary_cmd("run", "--tag", "f", "-k", "fast", "-p", "n=2", "t")
-    assert "canary run --tag is deprecated" in cp.stdout + cp.stderr
-    assert tag_counts(suite) == {"f": 1}
+def test_run_tag_names_its_replacement(suite):
+    assert "canary tag NAME PATH" in canary_cmd("run", "--tag", "f", "t", returns=2).stderr
 
 
 def tagged(root, tag):

@@ -1,0 +1,203 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+import json
+
+import pytest
+
+import canary
+from _canary.core.meta_job import MetaJob
+from _canary.testing import CanaryCommand
+from _canary.workspace.workspace import Workspace
+
+PYT = """\
+import canary
+canary.directives.parameterize('h', [1, 2])
+if __name__ == '__main__':
+    raise SystemExit({rc})
+"""
+
+
+def canary_cmd(*args, returns=0):
+    cp = CanaryCommand(args[0])(*args[1:], check=False, capture_output=True, text=True)
+    assert cp.returncode == returns, cp.stdout + cp.stderr
+    return cp
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    """ASB stands for the meta job baseline (base.h=1, base.h=2) and for heat.h=1."""
+    for name, rc in (("base", 0), ("heat", 1)):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"{name}.pyt").write_text(PYT.format(rc=rc))
+    monkeypatch.chdir(tmp_path)
+    canary_cmd("add", ".")
+    with canary.config.override():
+        workspace = Workspace.load(tmp_path)
+        jobs = {spec.name: spec for spec in workspace.db.load_specs()}
+        baseline = MetaJob.create(tmp_path, "baseline")
+        baseline.add("job=base", [jobs["base.h=1"], jobs["base.h=2"]])
+        asb = MetaJob.create(tmp_path, "ASB")
+        asb.add("job=baseline", [baseline])
+        asb.add("job=heat.h=1", [jobs["heat.h=1"]])
+        workspace.db.put_specs([baseline])
+        workspace.db.put_specs([asb])
+        yield workspace
+
+
+def info(job):
+    return json.loads(canary_cmd("info", "-j", job, "--json").stdout)
+
+
+def test_status_comes_from_the_jobs_below(workspace):
+    assert info("ASB")["status"] == "NOT RUN"
+    canary_cmd("run", "base")
+    assert (info("ASB")["status"], info("ASB")["reason"]) == ("IN PROGRESS", "2 of 3 jobs have run")
+    assert info("baseline")["status"] == "PASS (SUCCESS)"
+    canary_cmd("run", "ASB", returns=8)
+    assert info("ASB")["status"] == "FAIL (FAILED)"
+    assert info("ASB")["reason"] == "3 of 3 jobs have run, 1 did not pass"
+
+
+def test_status_lists_meta_jobs_without_counting_them(workspace):
+    canary_cmd("run", "base")
+    out = canary_cmd("status").stdout
+    assert "IN PROGRESS" in out and "2 jobs: 2 passed" in out
+    assert "IN PROGRESS" in canary_cmd("status", "-j", "ASB").stdout
+
+
+def test_run_runs_the_jobs_below_that_have_not_passed(workspace):
+    ran = canary_cmd("run", "--dry-run", "ASB").stdout
+    assert [ran.count(n) for n in ("base.h=1", "base.h=2", "heat.h=1", "heat.h=2")] == [1, 1, 1, 0]
+    canary_cmd("run", "baseline")
+    assert canary_cmd("run", "--dry-run", "ASB").stdout.count("h=") == 1
+
+
+def test_a_meta_job_does_not_run(workspace):
+    ran = canary_cmd("run", "--dry-run")
+    assert ran.stdout.count("h=") == 4
+    assert "ASB" not in ran.stdout and "baseline" not in ran.stdout
+    assert "downstream" not in canary_cmd("run", "--dry-run", "base.h=1").stderr
+
+
+def test_a_dependency_pattern_does_not_match_a_meta_job(workspace, tmp_path):
+    (tmp_path / "post.pyt").write_text("import canary\ncanary.directives.depends_on('base*')\n")
+    canary_cmd("run", "post.pyt")
+    assert info("baseline")["status"] == "PASS (SUCCESS)"
+
+
+def test_annotations_are_kept_in_the_journal(workspace):
+    canary_cmd("annotate", "-j", "ASB", "-r", "note", "text=Softening", "-m", "velocity=355")
+    canary_cmd("reindex")
+    found = info("ASB")
+    assert found["measurements"] == {"velocity": 355}
+    assert found["records"][0]["record"] == {"text": "Softening"}
+
+
+def test_info_prints_a_tree(workspace):
+    canary_cmd("run", "base")
+    canary_cmd("annotate", "-j", "ASB", "-r", "note", "text=Softening")
+    out = canary_cmd("info", "-j", "ASB").stdout.splitlines()
+    assert [line.split(" (")[0] for line in out] == [
+        "ASB",
+        "  - note: text=Softening",
+        "  baseline",
+        "    base.h=1",
+        "    base.h=2",
+        "  heat.h=1",
+    ]
+
+
+def test_log_lists_the_runs_of_the_jobs_below(workspace):
+    canary_cmd("run", "base")
+    canary_cmd("run", "--only", "all", "base")
+    assert canary_cmd("log", "-j", "ASB").stdout.count("SUCCESS") == 4
+
+
+def test_tag_takes_the_jobs_below(workspace):
+    canary_cmd("tag", "snapshot", "ASB")
+    assert workspace.db.tag_counts() == {"snapshot": 3}
+
+
+def test_a_job_that_cannot_run_is_not_waited_for(workspace, tmp_path):
+    skip = "import canary\ncanary.directives.skipif(True, reason='no')\n"
+    (tmp_path / "skip.pyt").write_text(skip)
+    canary_cmd("add", "skip.pyt")
+    with workspace.db.edit_meta_job(info("baseline")["id"]) as job:
+        job.add("job=skip", [spec for spec in workspace.db.load_specs() if spec.name == "skip"])
+    canary_cmd("run", "base")
+    assert info("baseline")["status"] == "PASS (SUCCESS)"
+
+
+def test_a_tag_cannot_take_the_name_of_a_meta_job(workspace):
+    canary_cmd("tag", "b", "base")
+    for args in (["tag", "ASB", "base"], ["tag", "--move", "b", "ASB"]):
+        assert "'ASB' is a meta job" in canary_cmd(*args, returns=3).stderr
+
+
+def edges(job):
+    return {dep["name"]: dep["labels"] for dep in info(job)["dependencies"]}
+
+
+def test_a_meta_job_follows_its_tags(workspace):
+    canary_cmd("tag", "heat", "heat")
+    asb = next(spec.id for spec in workspace.db.load_specs() if spec.name == "ASB")
+    with workspace.db.edit_meta_job(asb) as job:
+        job.add("tag=heat", workspace.db.load_specs_by_tagname("heat"))
+    both = {"heat.h=1": ["job=heat.h=1", "tag=heat"], "heat.h=2": ["tag=heat"]}
+    assert edges("ASB") == {"baseline": ["job=baseline"], **both}
+    replaced = canary_cmd("tag", "--force", "heat", "base")
+    assert "Updated meta job ASB" in replaced.stderr
+    assert edges("ASB")["base.h=1"] == ["tag=heat"]
+    assert edges("ASB")["heat.h=1"] == ["job=heat.h=1"]
+    canary_cmd("tag", "--move", "heat", "hot")
+    assert edges("ASB")["base.h=1"] == ["tag=hot"]
+    canary_cmd("tag", "-d", "hot")
+    assert edges("ASB") == {"baseline": ["job=baseline"], "heat.h=1": ["job=heat.h=1"]}
+
+
+def meta(*args, returns=0):
+    return canary_cmd("meta", *args, returns=returns)
+
+
+def test_create_add_and_remove(workspace):
+    canary_cmd("tag", "-m", "Heat the band", "heat", "heat")
+    meta("create", "-m", "Why a plug?", "plug", "heat", "ASB")
+    meta("dep", "add", "plug", "heat.h=1")
+    out = canary_cmd("info", "-j", "plug").stdout.splitlines()
+    assert [line.split(" (")[0] for line in out[:3]] == [
+        "plug",
+        "  - description: text=Why a plug?",
+        "  heat",
+    ]
+    assert out[2] == "  heat (tag)  Heat the band"
+    assert any(line.startswith("  heat.h=1") for line in out)
+    meta("dep", "rm", "plug", "heat")
+    assert edges("plug") == {"heat.h=1": ["job=heat.h=1"], "ASB": ["job=ASB"]}
+    assert info("plug")["records"]
+    assert "is not in 'plug'" in meta("dep", "rm", "plug", "heat", returns=3).stderr
+    meta("dep", "rm", "plug", "heat.h=1", "ASB")
+    assert "plug" not in canary_cmd("status").stdout
+
+
+@pytest.mark.parametrize(
+    "args", [["baseline"], ["base.h=1"], ["bed"], ["x", "nope"], ["x", "h=1"], ["a b"]]
+)
+def test_create_refuses(workspace, args):
+    meta("create", *args, returns=3)
+
+
+def test_add_refuses(workspace):
+    assert "cannot stand for itself" in meta("dep", "add", "baseline", "ASB", returns=3).stderr
+    assert "cannot stand for itself" in meta("dep", "add", "ASB", "ASB", returns=3).stderr
+    assert "is not a meta job" in meta("dep", "add", "base.h=1", "ASB", returns=3).stderr
+
+
+def test_a_job_is_not_mistaken_for_another_of_its_name(workspace, tmp_path):
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other/base.pyt").write_text(PYT.format(rc=0))
+    canary_cmd("add", ".")
+    meta("create", "plug", "base/base.h=1")
+    out = meta("dep", "rm", "plug", "other/base.h=1", returns=3)
+    assert "'other/base.h=1' is not in 'plug'" in out.stderr

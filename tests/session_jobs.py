@@ -41,7 +41,7 @@ def canary_session_jobs(jobs, session_dir):
         file_path=path / "run",
         id="all",
         family="all",
-        meta=True,
+        launches=True,
         attributes={"all": [job.id for job in jobs]},
         exec_path=path,
         view_path=path,
@@ -52,7 +52,7 @@ def canary_session_jobs(jobs, session_dir):
 
 @canary.hookimpl
 def canary_runtest_launcher(case):
-    if case.spec.meta:
+    if case.spec.launches:
         return RunsThem()
 """
 

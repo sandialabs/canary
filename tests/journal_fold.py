@@ -88,7 +88,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
         elif kind == J.JOB_CREATED:
             payload = {"def": rng.choice(["d1", "d2"]), "exec_path": f"{job}/{attempt}"}
             if rng.random() < 0.3:
-                payload["meta"] = True
+                payload["launches"] = True
             if rng.random() < 0.3:
                 payload["parent"] = {"session": rng.choice(["s0", "s1"]), "job": "b"}
         else:

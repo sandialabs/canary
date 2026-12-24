@@ -282,6 +282,7 @@ def get_specs(db: WorkspaceDatabase, *, strategy: StrategyType = "all") -> list[
     """
     rerun_strategy = get_strategy(strategy)
     roots = {pspec.id for pspec in db.get_partial_specs() if rerun_strategy.selects_root(pspec)}
+    roots -= db.meta_ids()
     if not roots:
         return []
     return compute_rerun_closure(db, roots=roots)

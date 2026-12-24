@@ -50,25 +50,25 @@ def construct_jobs(workspace: "Workspace", specs: list["JobSpec"], session: Path
     return jobs
 
 
-def expand_meta(workspace: "Workspace", jobs: list[Job]) -> list[Job]:
-    """*jobs* with each meta job (:attr:`JobSpec.meta`) given as the latest runs of the jobs
+def expand_launching(workspace: "Workspace", jobs: list[Job]) -> list[Job]:
+    """*jobs* with each launching job (:attr:`JobSpec.launches`) given as the latest runs of the jobs
     of the sessions it launched, or as itself if those hold none: its failure then still
     shows.  The runs are rebuilt from the index without their dependencies: enough to report
     them, not to run them."""
-    metas = [job for job in jobs if job.spec.meta]
-    if not metas:
+    launching = [job for job in jobs if job.spec.launches]
+    if not launching:
         return jobs
-    # One meta job's runs, or all the runs its session launched.
-    only = metas[0].id if len(metas) == 1 else None
+    # One launching job's runs, or all the runs its session launched.
+    only = launching[0].id if len(launching) == 1 else None
     launched: dict[str, list[dict]] = {}
-    for session in {cast(str, job.workspace.session) for job in metas}:
+    for session in {cast(str, job.workspace.session) for job in launching}:
         for result in workspace.db.get_launched_results(session, only):
             launched.setdefault(result["parent"]["job"], []).append(result)
     ids = [result["id"] for results in launched.values() for result in results]
     specs = {spec.id: spec for spec in workspace.db.load_specs(ids=ids)} if ids else {}
     expanded: list[Job] = []
     for job in jobs:
-        if not job.spec.meta:
+        if not job.spec.launches:
             expanded.append(job)
             continue
         ran = [

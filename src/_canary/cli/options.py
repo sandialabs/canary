@@ -70,16 +70,6 @@ class Merge(argparse.Action):
         setattr(namespace, self.dest, merged)
 
 
-def tag_name(text: str) -> str:
-    """*text* as a new tag's name, for an ``argparse`` ``type``."""
-    from ..util.string import check_tag_name
-
-    try:
-        return check_tag_name(text)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(str(e)) from None
-
-
 def add_removed_option(
     parser: argparse.ArgumentParser, *flags: str, replacement: str, nargs: int = 0
 ) -> None:

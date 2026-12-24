@@ -52,7 +52,7 @@ from . import rerun
 from . import selector as select
 from .collection import collect_specs
 from .jobs import construct_jobs
-from .jobs import expand_meta
+from .jobs import expand_launching
 from .jobs import refresh_masked_jobs
 from .selection import SpecSelector
 
@@ -440,11 +440,11 @@ class Engine:
     def _reconcile(self, s: Session) -> tuple[list[Job], list[Job]]:
         """Journal the final in-memory state of every job of *s*, then a failure for each run
         left unfinished (the run was killed, a job never reported), so none is shown running
-        for ever.  Return the jobs it ran, a meta job as the runs it launched (read from the
+        for ever.  Return the jobs it ran, a launching job as the runs it launched (read from the
         index, of which only those left unfinished are written), and the jobs written."""
         ws = self.workspace
         try:
-            ran = expand_meta(ws, s.jobs)
+            ran = expand_launching(ws, s.jobs)
         except Exception:
             logger.exception("Failed to load the jobs session %s ran", s.name)
             ran = s.jobs
@@ -462,7 +462,7 @@ class Engine:
         return ran, written
 
     def _finish(self, s: Session, ran: list[Job]) -> None:
-        """Show *s* as the jobs it ran (*ran*: a meta job as the jobs it launched), fire
+        """Show *s* as the jobs it ran (*ran*: a launching job as the jobs it launched), fire
         ``canary_session_finish`` for a root session, and save it."""
         if ran is not s.jobs:
             started = {job.id for job in s.ran}
@@ -564,10 +564,10 @@ class Engine:
         def record(job: Job) -> None:
             jobjournal.record_job(job)
             try:
-                if not job.spec.meta:
+                if not job.spec.launches:
                     view_manager.sync(job)
                 elif job.state.is_done():
-                    for ran in expand_meta(ws, [job]):
+                    for ran in expand_launching(ws, [job]):
                         view_manager.sync(ran)
             except Exception:
                 logger.exception(f"Failed to update live view for job {job.id}")

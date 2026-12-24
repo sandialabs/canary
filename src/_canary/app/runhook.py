@@ -201,7 +201,7 @@ def _result_rows_for_request(
         result_map = workspace.db.get_results(ids)
         return [result_map[spec_id] for spec_id in ids if spec_id in result_map]
     if request.kind == "specids":
-        result_map = workspace.db.get_results(list(request.value))
+        result_map = workspace.db.get_results(list(workspace.db.jobs_below(request.value)))
         return list(result_map.values())
     if request.kind == "viewpaths":
         ids = [id for id, _ in request.value]
