@@ -1829,10 +1829,7 @@ def setup(func: Callable[..., Any]) -> Callable[..., Any]:
     It receives the running :class:`canary.Job` as its sole argument.  If setup
     raises, the job is marked broken and its body does not run.
 
-    During scanning the decorator records the function's name onto the job spec
-    (``attributes["__setup_fn__"]``); at run time it is an identity decorator so
-    the function remains defined for dispatch.  Only one ``setup`` function may
-    be defined per file.
+    Only one ``setup`` function may be defined per file.
     """
     return func
 
@@ -1862,9 +1859,6 @@ def teardown(func: Callable[..., Any]) -> Callable[..., Any]:
     ``canary_runtest_finish`` hook).  It receives the running
     :class:`canary.Job` as its sole argument.
 
-    During scanning the decorator records the function's name onto the job spec
-    (``attributes["__teardown_fn__"]``); at run time it is an identity decorator
-    so the function remains defined for dispatch.  Only one ``teardown``
-    function may be defined per file.
+    Only one ``teardown`` function may be defined per file.
     """
     return func
