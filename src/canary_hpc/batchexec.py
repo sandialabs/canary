@@ -176,14 +176,6 @@ class HPCConnectRunner:
             for signum, handler in current.items():
                 signal.signal(signum, handler)
 
-    def _cancel_future(self, future: Cancellable, why: str) -> None:
-        try:
-            ok = future.cancel()
-        except Exception as e:
-            logger.debug("Future cancel failed (%s): %s", why, e)
-        else:
-            logger.warning("Cancelled future (%s). cancel() returned %s", why, ok)
-
     def generate_resource_pool(self, batch: "BatchJob") -> None:
         """Write the batch's pool: the first nodes of the session's pool, as many as it needs.
 

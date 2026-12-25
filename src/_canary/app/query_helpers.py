@@ -680,17 +680,6 @@ def log_warning_signature(workspace: Workspace, row: dict[str, Any]) -> str | No
     return None
 
 
-def compare_digest(compare_row: dict[str, Any]) -> str:
-    base = compare_row.get("base") or "MISSING"
-    new = compare_row.get("new") or "MISSING"
-    suffix = ""
-    if compare_row.get("signature_changed"):
-        suffix = " [sig changed]"
-    elif compare_row["kind"] == "warnings_changed":
-        suffix = " [warning changed]"
-    return f"{compare_row['name']} {base}->{new}{suffix}"
-
-
 def apply_with_fields(
     workspace: Workspace, row: dict[str, Any], entry: dict[str, Any], with_fields: list[str] | None
 ) -> None:
