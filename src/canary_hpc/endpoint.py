@@ -25,7 +25,7 @@ def hpc_run(request: app.HPCRunOptions, ctx: Context) -> dict[str, Any]:
     ``session_error`` is there too if canary crashed in the session (see ``run_result``).
     """
     start_run()
-    check_run_paths(request.pathspec, ctx)
+    check_run_paths(request.pathspec, ctx, paths_first=request.wipe)
     if request.dry_run:
         return preview_result(request, app.preview)
     return run_result(ctx, lambda: app.run(request))

@@ -667,7 +667,7 @@ class WorkspaceDatabase:
             "FROM job_results WHERE spec_name = ? OR spec_fullname = ? GROUP BY spec_id",
             (name, name),
         ).fetchall()
-        if "." not in name and "/" not in name:
+        if "/" not in name:
             # A job that has not run is looked up by its family, which is its name when it
             # has no parameters.  Such a name may look like an ID prefix (``c``), so it
             # must be found here, before the name is tried as one.

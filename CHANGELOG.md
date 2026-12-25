@@ -4,6 +4,11 @@
 
 Breaking changes:
 
+- **A job or meta job wins over a file or directory of the same name in a pathspec**, as a tag
+  does: once `base` is a job, `canary run base` runs the job, and `canary run ./base` scans the
+  directory.  Canary says so when a name hides a path.  `canary add`, `canary find` and `canary
+  run -w` take only paths, so there the path wins, over a tag too.  In `TestResults`, `canary run
+  ./base` runs the job in place, and `canary run base` in a new session.
 - **`canary.app` is removed.**  It was the layer behind canary's own commands.  Read results
   with `canary.Workspace.load().load_jobs()`, or the JSON of `canary status`, `canary info` and
   `canary query`.  To run jobs from a script, call `canary run`.

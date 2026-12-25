@@ -82,6 +82,9 @@ run left.  Every job at or below the directory runs:
    canary run TestResults/pass
    cd TestResults/pass/sim && canary run .
 
+In ``TestResults/pass``, write ``./sim``: ``sim`` alone is the job's name, and runs it in a new
+directory.
+
 To continue from a restart file, tell the test file so with arguments after ``--``:
 
 .. code-block:: console

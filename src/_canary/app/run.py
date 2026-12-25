@@ -288,7 +288,8 @@ def wipe_workspace(work_tree: str) -> Workspace:
 
 def resolve_request(options: RunOptions) -> RequestNode | None:
     """The request *options*' pathspec names: None (the workspace's tests) if none."""
-    request = resolve_pathspec(options.pathspec, options.paths_file)
+    # -w takes only paths: the names go with the workspace
+    request = resolve_pathspec(options.pathspec, options.paths_file, paths_first=options.wipe)
     if request is None or (isinstance(request, TagRequest) and not request.value):
         logger.trace("no pathspec; running the workspace's tests")
         return None

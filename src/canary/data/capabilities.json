@@ -549,7 +549,7 @@
       },
       "pathspec": {
         "canary_resolve_pathspec": {
-          "purpose": "Name the run request of one pathspec item (a test-list file, say); canary's own item kinds (view paths, session directories, git@, filesystem paths) are implementations of it, tags and expressions of tags (A or B, A and not B) are claimed first (a tag wins over a path of the same name; ./NAME is the path), and the items none recognizes are looked up as spec IDs in one go.",
+          "purpose": "Name the run request of one pathspec item (a test-list file, say); canary's own item kinds (view paths, session directories, git@, filesystem paths) are implementations of it, tags and expressions of tags (A or B, A and not B) are claimed first (a tag or job wins over a path of the same name; ./NAME is the path), and the items none recognizes are looked up as spec IDs in one go.",
           "firstresult": true,
           "arguments": [
             "item",

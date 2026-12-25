@@ -5,9 +5,10 @@
 
 View paths and session directories are ``tryfirst``: they are existing paths, but
 scanned as one, the copies of test files in them would be other tests.  Filesystem paths
-are ``trylast``, so a plugin claims an item of its own before Canary scans it.  Tags and
-tag expressions (``nightly or aria``) were claimed before the hook is asked; the items
-none recognizes are looked up as spec IDs by the caller, in one go.
+are ``trylast``, so a plugin claims an item of its own before Canary scans it.  Tags,
+tag expressions (``nightly or aria``) and jobs that share a path's name were claimed
+before the hook is asked; the items none recognizes are looked up as spec IDs by the
+caller, in one go.
 
 Helpers are imported inside the implementations so that building the plugin manager
 does not import the application and generation layers.

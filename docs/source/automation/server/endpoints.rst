@@ -85,7 +85,8 @@ the exit code of the work; :ref:`run-exit-codes` lists the codes.
 Runs jobs, as ``canary run`` does, always in the server's workspace.
 
 ``pathspec``
-   A list of paths, job IDs or tags.  Without it, the request runs the workspace's jobs.
+   A list of paths, tags, or job names or IDs.  A name wins over a path: write ``./name`` for the
+   path.  Without it, the request runs the workspace's jobs.
 ``only``
    ``all``, ``not_pass``, ``failed``, ``not_run``, ``changed`` or ``stale``.  The default is
    ``all`` for jobs named by name or ID, results directories or a result such as ``FAILED``,

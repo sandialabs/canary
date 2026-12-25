@@ -201,7 +201,7 @@ def test_run_reports_canarys_exit_codes(root, serving):
     """/canary/run goes through _canary.app (no command line), with canary's exit codes."""
     drop(root, "r1", run(["ok"]))
     assert wait_result(root, "r1")["data"] == {"exit_code": 0}
-    drop(root, "r2", run(["ok"]))  # passed already: nothing to run
+    drop(root, "r2", run(["./ok"]))  # passed already: nothing to run
     second = wait_result(root, "r2")
     assert (second["state"], second["data"]) == ("done", {"exit_code": 7})
     drop(root, "r3", run(["failing"]))
