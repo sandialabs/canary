@@ -56,6 +56,8 @@ Other changes:
 - **`canary status` shows a meta job that has no dependencies.**  Nothing else listed it.
 - **A job named beside a meta job, as in `canary run META JOB`, runs even if it passed**, as it
   does on its own.
+- **The error for a pathspec that mixes kinds names the items**, as in `Cannot mix paths (-f
+  list.json) with jobs (zed): name only one kind`.  It said `Cannot mix scanpaths with specids`.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

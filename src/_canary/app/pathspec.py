@@ -102,6 +102,14 @@ class TagRequest(RequestNode):
     value: str = ""
 
 
+_KIND_NAMES = {
+    "scanpaths": "paths",
+    "viewpaths": "results directories",
+    "specids": "jobs",
+    "tag": "tags",
+}
+
+
 @dataclass
 class RequestBuilder:
     """Mutable accumulator that collects pathspec items and produces a :class:`RequestNode`.
@@ -112,6 +120,7 @@ class RequestBuilder:
     """
 
     kind: str | None = None
+    first: str = ""  # the item that fixed the kind
     scanpaths: ScanPathPayload = field(default_factory=dict)
     viewpaths: ViewPathPayload = field(default_factory=list)
     specids: SpecIdPayload = field(default_factory=list)
@@ -129,8 +138,12 @@ class RequestBuilder:
         """Fix the request kind to *k*, recording a conflict error if it differs."""
         if self.kind is None:
             self.kind = k
+            self.first = what
         elif self.kind != k:
-            self.errors.append(f"Cannot mix {self.kind} with {what}")
+            self.errors.append(
+                f"Cannot mix {_KIND_NAMES[self.kind]} ({self.first}) with {_KIND_NAMES[k]} "
+                f"({what}): name only one kind"
+            )
 
     def add(self, node: RequestNode, what: str) -> None:
         """Merge the request *node* (from the pathspec item *what*) into this one."""
@@ -215,7 +228,7 @@ def classify_pathspec(
             builder.errors.append(str(e))
             continue
         if node is not None:
-            builder.add(node, f"{node.kind} {item}")
+            builder.add(node, item)
         elif os.path.isabs(item):  # no tag or test id starts with a separator: a missing path
             builder.errors.append(
                 f"{item}: no such file or directory (an absolute path names a file on the "
@@ -265,7 +278,7 @@ def resolve_pathspec(
     """
     builder = RequestBuilder()
     if paths_file is not None:
-        builder.require_kind("scanpaths", f"file {paths_file}")
+        builder.require_kind("scanpaths", f"-f {paths_file}")
         builder.scanpaths.update(read_testpaths_file(paths_file))
     classify_pathspec(items, builder=builder, paths_first=paths_first)
     if builder.errors:
@@ -344,7 +357,7 @@ def _tag_expression(items: list[str], tags: set[str], builder: RequestBuilder) -
             f"{text}: no tag named {', '.join(missing)} (tags: {', '.join(sorted(tags))})"
         )
     else:
-        builder.add(TagRequest(value=text), f"tag expression {text}")
+        builder.add(TagRequest(value=text), text)
     return True
 
 
@@ -359,7 +372,6 @@ def _classify_specs(items: list[str], workspace: Workspace | None, builder: Requ
     possible_specs = list(items)
     if not possible_specs:
         return
-    builder.require_kind("specids", "specids")
     try:
         found_ids = workspace.find_specids(possible_specs)
     except ValueError as e:
@@ -369,4 +381,4 @@ def _classify_specs(items: list[str], workspace: Workspace | None, builder: Requ
         if found is None:
             builder.errors.append(f"{item}: not a valid test identifier")
         else:
-            builder.specids.append(found)
+            builder.add(SpecIdsRequest(value=[found]), item)

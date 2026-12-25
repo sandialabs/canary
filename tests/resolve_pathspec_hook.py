@@ -117,7 +117,7 @@ def test_a_plugin_request_of_another_kind_conflicts(suite):
         builder = app.classify_pathspec(["t", "ids!"])
     finally:
         canary.config.pluginmanager.unregister(name="test.pathspec.ids")
-    assert builder.errors == ["Cannot mix scanpaths with specids ids!"]
+    assert builder.errors == ["Cannot mix paths (t) with jobs (ids!): name only one kind"]
 
 
 @pytest.fixture
@@ -313,6 +313,16 @@ def test_a_name_wins_over_a_path_and_dot_slash_names_the_path(named, tmp_path):
         assert resolve_pathspec([f"./{name}"]) == path
         assert resolve_scanpaths([name]) == path.value  # canary add, canary find
         assert resolve_pathspec([name], paths_first=True) == path  # canary run -w
+
+
+def test_a_job_beside_a_testpaths_file_is_an_error_that_names_both(named, tmp_path):
+    (tmp_path / "list.json").write_text('{"testpaths": [{"root": ".", "paths": ["TAG"]}]}')
+    with pytest.raises(ValueError) as e:
+        resolve_pathspec([named["base"], "nope"], "list.json")
+    assert str(e.value).splitlines() == [
+        f"Cannot mix paths (-f list.json) with jobs ({named['base']}): name only one kind",
+        "nope: not a valid test identifier",
+    ]
 
 
 @pytest.mark.usefixtures("named")
