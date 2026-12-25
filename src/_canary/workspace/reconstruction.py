@@ -9,7 +9,6 @@ finds jobs and specs by ID or pattern.  Building the jobs of a new session lives
 in :mod:`_canary.engine.jobs`.
 """
 
-import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -179,8 +178,7 @@ class JobReconstructor:
         errors: list[str] = []
         for id in ids:
             candidates: list["JobSpec"] = []
-            id_only = id.startswith(jobspec.select_sygil)
-            if id_only:
+            if id.startswith(jobspec.select_sygil):
                 id = id[1:]
             else:
                 candidates = [s for s in specs if s.fullname == id] or [
@@ -193,8 +191,6 @@ class JobReconstructor:
                     errors.append(f"{id}: ambiguous ID prefix; give more of it")
                     found.append(None)
                     continue
-            if not candidates and not id_only:
-                candidates = [s for s in specs if fnmatch.fnmatch(id, s.name)][:1]
             if len(candidates) > 1:
                 named = sorted(candidates, key=lambda s: (s.fullname, s.id))
                 errors.append(jobspec.ambiguous(id, [(s.id, s.fullname, s.file) for s in named]))

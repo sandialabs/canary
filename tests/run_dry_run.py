@@ -47,6 +47,13 @@ def state(root: Path) -> tuple[dict, list]:
     return files, rows
 
 
+def test_a_name_is_not_matched_to_a_job_whose_name_holds_a_wildcard(tmp_path: Path):
+    parameterize = "import canary_pyt\ncanary_pyt.directives.parameterize('x', ['*'])\n"
+    (tmp_path / "t.pyt").write_text(parameterize)
+    canary(tmp_path, "add", ".")
+    assert "not a valid test identifier" in canary(tmp_path, "run", "--dry-run", "t.x=1").stderr
+
+
 @pytest.mark.parametrize("name", ["down", "tagged", "META"])
 def test_an_upstream_with_no_result_runs_first(tmp_path: Path, name: str):
     (tmp_path / "up.pyt").write_text(PLAIN)
