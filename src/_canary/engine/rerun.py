@@ -36,6 +36,7 @@ import os
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Collection
 from typing import Iterable
 from typing import Literal
 
@@ -306,10 +307,18 @@ class RerunRule(RuntimeRule):
     spec IDs run.
     """
 
-    def __init__(self, strategy: str = "not_pass", priority: int = 0) -> None:
+    def __init__(
+        self,
+        strategy: str = "not_pass",
+        priority: int = 0,
+        *,
+        always: Collection[str] = (),
+    ) -> None:
+        """*always*: spec IDs that run whatever their previous result, under a strategy."""
         super().__init__(priority=priority)
         self.strategy: str
         self._ids: list[str] = []
+        self._always = frozenset(always)
         self._impl: "Strategy | None" = None
         if strategy.startswith("ids:"):
             self.strategy = "ids"
@@ -334,12 +343,14 @@ class RerunRule(RuntimeRule):
                 return RuleOutcome(ok=True)
             return RuleOutcome(False, reason="not selected")
         assert self._impl is not None
+        if job.spec.id in self._always:
+            return RuleOutcome(ok=True)
         decision = self._impl.should_run(job)
         return RuleOutcome(ok=decision.run, reason=decision.reason)
 
 
-def rerun_rule(db: WorkspaceDatabase, only: str) -> RerunRule:
-    """The rule for ``--only`` *only*."""
+def rerun_rule(db: WorkspaceDatabase, only: str, always: Collection[str] = ()) -> RerunRule:
+    """The rule for ``--only`` *only*; the jobs *always* names run whatever their result."""
     if only == "stale":
         only = "ids:" + ",".join(db.tag_spec_ids("STALE"))
-    return RerunRule(only)
+    return RerunRule(only, always=always)

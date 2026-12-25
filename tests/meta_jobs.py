@@ -74,6 +74,14 @@ def test_run_runs_the_jobs_below_that_have_not_passed(workspace):
     assert canary_cmd("run", "--dry-run", "ASB").stdout.count("h=") == 1
 
 
+def test_a_named_job_runs_under_a_meta_job_even_if_it_passed(workspace):
+    canary_cmd("run", "base")
+    ran = canary_cmd("run", "--dry-run", "ASB", "base.h=1").stdout
+    assert [ran.count(n) for n in ("base.h=1", "base.h=2", "heat.h=1")] == [1, 0, 1]
+    masked = canary_cmd("run", "--dry-run", "--only", "not_pass", "ASB", "base.h=1").stdout
+    assert masked.count("base.h=1") == 0
+
+
 def test_a_meta_job_does_not_run(workspace):
     ran = canary_cmd("run", "--dry-run")
     assert ran.stdout.count("h=") == 4

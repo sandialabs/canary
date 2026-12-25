@@ -154,9 +154,10 @@ def preview(options: RunOptions) -> Preview:
             "--dry-run: no workspace here; `canary find PATH` lists the jobs under PATH"
         ) from None
     only = resolve_only(options.only, request, workspace.db.meta_ids())
+    always = named_under_meta(options.only, request, workspace.db.meta_ids())
     with workspace.db.dry_run(), paused_gc():
         specs = _resolve_specs(workspace, request, options)
-        jobs = Engine(workspace).preview(specs, only=only)
+        jobs = Engine(workspace).preview(specs, only=only, always=always)
     latest = workspace.db.get_results([job.id for job in jobs])
     chosen = [
         {
@@ -247,6 +248,18 @@ def resolve_only(
         )
         return "all"
     return "not_pass"
+
+
+def named_under_meta(
+    requested: str | None, request: RequestNode | None, meta_ids: Collection[str] = ()
+) -> frozenset[str]:
+    """The IDs of the jobs named directly alongside a meta job, which always run (their
+    result not counting) unless *requested* ``--only`` applies to them all."""
+    if requested is not None or not isinstance(request, SpecIdsRequest):
+        return frozenset()
+    if not any(id in meta_ids for id in request.value):
+        return frozenset()
+    return frozenset(id for id in request.value if id not in meta_ids)
 
 
 def wipe_workspace(work_tree: str) -> Workspace:
@@ -347,6 +360,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
     only = resolve_only(options.only, request, workspace.db.meta_ids())
+    always = named_under_meta(options.only, request, workspace.db.meta_ids())
     inplace = kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     run_request = RunRequest(
@@ -365,7 +379,12 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         with paused_gc():
             specs = _resolve_specs(workspace, request, options)
         session = Engine(workspace).run(
-            specs, inplace=inplace, only=only, view_t=options.view, request=run_request
+            specs,
+            inplace=inplace,
+            only=only,
+            view_t=options.view,
+            request=run_request,
+            always=always,
         )
         op["returncode"] = session.returncode
     return session.returncode

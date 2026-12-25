@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
+from typing import Collection
 from typing import Literal
 
 from .. import config
@@ -255,6 +256,7 @@ class Engine:
         request: RunRequest | None = None,
         name: str | None = None,
         parent: dict[str, str] | None = None,
+        always: Collection[str] = (),
     ) -> Session:
         """Run *specs* in a new session: :meth:`prepare`, then :meth:`execute`.  Sessions an
         exited canary left running are closed first (:meth:`Workspace.close_dead_sessions`)."""
@@ -262,16 +264,28 @@ class Engine:
         self.workspace.close_dead_sessions()
         with paused_gc():
             s = self.prepare(
-                specs, inplace=inplace, only=only, request=request, name=name, parent=parent
+                specs,
+                inplace=inplace,
+                only=only,
+                request=request,
+                name=name,
+                parent=parent,
+                always=always,
             )
         return self.execute(s, view_t=view_t, request=request)
 
     @_in_use
-    def preview(self, specs: list["JobSpec"], *, only: str = "not_pass") -> list[Job]:
+    def preview(
+        self,
+        specs: list["JobSpec"],
+        *,
+        only: str = "not_pass",
+        always: Collection[str] = (),
+    ) -> list[Job]:
         """The jobs of *specs*, masked as :meth:`prepare` would mask them (the runtime
         selection reports what it excludes); nothing is written and no session is made."""
         jobs = construct_jobs(self.workspace, specs, self.workspace.sessions_dir / "dry-run")
-        self._select(jobs, only=only)
+        self._select(jobs, only=only, always=always)
         return jobs
 
     @_in_use
@@ -284,6 +298,7 @@ class Engine:
         request: RunRequest | None = None,
         name: str | None = None,
         parent: dict[str, str] | None = None,
+        always: Collection[str] = (),
     ) -> Session:
         """Build the jobs for *specs* in a new session and return it ready for :meth:`execute`.
 
@@ -297,6 +312,7 @@ class Engine:
             request: What the invocation asked of the run; ``session.lock`` records it.
             name: The new session's name; a timestamp by default.
             parent: The job of this workspace that launched the session.
+            always: IDs of jobs that run under *only* whatever their previous result.
 
         Raises:
             ValueError: If a session named *name* exists, or *inplace* is asked of jobs that
@@ -313,7 +329,7 @@ class Engine:
         if inplace:
             for job in jobs:
                 job.continue_last_run()  # before selecting, which resets them
-        self._select(jobs, only=only)
+        self._select(jobs, only=only, always=always)
         ready = self._retarget(jobs, session_dir)
         for job in ready:
             job.workspace.parent = dict(parent) if parent else None
@@ -484,11 +500,11 @@ class Engine:
         except Exception:
             logger.exception("Failed to save session %s", s.name)
 
-    def _select(self, jobs: list[Job], *, only: str) -> None:
+    def _select(self, jobs: list[Job], *, only: str, always: Collection[str] = ()) -> None:
         """Apply runtime selection rules; masks jobs in place and resets unmasked ones."""
         selector = select.RuntimeSelector(jobs, workspace=self.workspace.root)
         selector.add_rule(rules.ResourceCapacityRule())
-        selector.add_rule(rerun.rerun_rule(self.workspace.db, only))
+        selector.add_rule(rerun.rerun_rule(self.workspace.db, only, always))
         timeout = config.get_timeout("session")
         if timeout is not None and timeout >= 0.0:
             timeout *= config.timeout_multiplier()
