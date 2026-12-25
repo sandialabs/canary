@@ -41,6 +41,9 @@ Other changes:
 - **A run does not claim a `TestResults` directory that is not a results view.**  It refused to
   write its view there but marked the directory as one, and `canary view refresh` then deleted
   it.
+- **An error in writing the results view no longer fails the run.**  Canary warns and goes on; a
+  job that cannot be added is left out of the view.  The run exited with 3 and printed no
+  summary, though its jobs had passed.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

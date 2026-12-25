@@ -387,8 +387,11 @@ class Engine:
         stop_log = logging.start_json_log(s.prefix / SESSION_LOG)
         try:
             try:
-                if live_view := view_manager.start():
-                    ws.register_view(live_view)
+                try:  # the results do not depend on the view
+                    if live_view := view_manager.start():
+                        ws.register_view(live_view)
+                except Exception as e:
+                    logger.warning(f"The results view will not be updated: {e}")
                 self._run_session(s, self._context(view_manager), request=request or RunRequest())
                 ended = True
             except StopExecution:
@@ -402,9 +405,11 @@ class Engine:
                 # A job writes under the session it runs in: an earlier one when a session reruns
                 # jobs in place, or one a batch launched.  Each is sealed and packed again.
                 touched = sorted({s.name} | {j.workspace.session or s.name for j in written})
-                view = view_manager.finish()
-                if view is not None:
-                    ws.register_view(view)
+                try:
+                    if view := view_manager.finish():
+                        ws.register_view(view)
+                except Exception as e:
+                    logger.warning(f"The results view is incomplete: {e}")
                 if ended:
                     # Before the journal is packed: the session's last record goes into the pack.
                     self._finish(s, ran)
