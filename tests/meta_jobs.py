@@ -83,6 +83,23 @@ def test_a_skipped_job_counts_only_if_all_were(workspace, tmp_path):
     assert info("blocks")["status"] == "NOTRUN (BLOCKED)"
 
 
+def test_a_stale_job_below_is_counted_at_every_level(workspace, tmp_path):
+    (tmp_path / "up.pyt").write_text("import canary\n")
+    (tmp_path / "down.pyt").write_text("import canary\ncanary.directives.depends_on('up')\n")
+    canary_cmd("run", "up.pyt", "down.pyt")
+    meta("create", "inner", "down")
+    meta("create", "outer", "inner")
+    assert info("outer")["reason"] == "1 of 1 jobs have run"
+    canary_cmd("run", "up")
+    for name in ("inner", "outer"):
+        assert info(name)["status"] == "PASS (SUCCESS)"
+        assert info(name)["reason"] == "1 of 1 jobs have run, 1 stale"
+        (record,) = json.loads(canary_cmd("status", "-j", name, "--json").stdout)
+        assert record["stale"]
+    canary_cmd("run", "down")
+    assert info("outer")["reason"] == "1 of 1 jobs have run"
+
+
 def test_status_lists_meta_jobs_without_counting_them(workspace):
     canary_cmd("run", "base")
     out = canary_cmd("status").stdout

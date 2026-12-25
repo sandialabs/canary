@@ -506,7 +506,7 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
         return status.display_name(style="rich")
     elif attr == "status_reason":
         reason = row["status"].reason or ""
-        if row.get("stale"):
+        if row.get("stale") and not row.get("meta"):  # a meta job's reason counts them
             return "; ".join(filter(None, ["stale: an upstream job ran again", reason]))
         return reason
     raise AttributeError(attr)
