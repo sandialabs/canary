@@ -100,6 +100,20 @@ def test_a_stale_job_below_is_counted_at_every_level(workspace, tmp_path):
     assert info("outer")["reason"] == "1 of 1 jobs have run"
 
 
+def test_a_job_named_beside_a_meta_job_runs_though_it_passed(workspace):
+    canary_cmd("run", "baseline")
+
+    def runs(*args):
+        out = canary_cmd("run", "--dry-run", *args).stdout
+        return [line.split()[1] for line in out.splitlines()]
+
+    assert runs("baseline") == []
+    assert runs("baseline", "base.h=1") == ["base.h=1"]
+    assert runs("--only", "not_pass", "baseline", "base.h=1") == []
+    canary_cmd("run", "baseline", "base.h=1")
+    assert len(info("base.h=1")["runs"]) == 2 and len(info("base.h=2")["runs"]) == 1
+
+
 def test_status_lists_meta_jobs_without_counting_them(workspace):
     canary_cmd("run", "base")
     out = canary_cmd("status").stdout

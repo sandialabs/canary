@@ -49,6 +49,8 @@ Other changes:
 - **A meta job says how many of the jobs below it are stale**, at every level of meta jobs.  Its
   status stays the same, as a stale job's does.
 - **`canary status` shows a meta job that has no dependencies.**  Nothing else listed it.
+- **A job named beside a meta job, as in `canary run META JOB`, runs even if it passed**, as it
+  does on its own.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

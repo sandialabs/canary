@@ -36,6 +36,7 @@ import os
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Collection
 from typing import Iterable
 from typing import Literal
 
@@ -303,11 +304,14 @@ class RerunRule(RuntimeRule):
     The named strategies are defined once in this module and shared with the
     database root-selection so the two layers cannot diverge.  The ``ids:<a,b>``
     form is not a rerun strategy but an explicit allow-list: only the listed
-    spec IDs run.
+    spec IDs run.  The jobs in *always* run whatever the strategy says.
     """
 
-    def __init__(self, strategy: str = "not_pass", priority: int = 0) -> None:
+    def __init__(
+        self, strategy: str = "not_pass", priority: int = 0, always: Collection[str] = ()
+    ) -> None:
         super().__init__(priority=priority)
+        self.always = always
         self.strategy: str
         self._ids: list[str] = []
         self._impl: "Strategy | None" = None
@@ -329,6 +333,8 @@ class RerunRule(RuntimeRule):
         return "previous result is not empty"
 
     def __call__(self, job: "Job") -> RuleOutcome:
+        if job.spec.id in self.always:
+            return RuleOutcome(ok=True)
         if self.strategy == "ids":
             if job.spec.id in self._ids:
                 return RuleOutcome(ok=True)
@@ -338,8 +344,8 @@ class RerunRule(RuntimeRule):
         return RuleOutcome(ok=decision.run, reason=decision.reason)
 
 
-def rerun_rule(db: WorkspaceDatabase, only: str) -> RerunRule:
-    """The rule for ``--only`` *only*."""
+def rerun_rule(db: WorkspaceDatabase, only: str, always: Collection[str] = ()) -> RerunRule:
+    """The rule for ``--only`` *only*; the jobs in *always* run anyway."""
     if only == "stale":
         only = "ids:" + ",".join(db.tag_spec_ids("STALE"))
-    return RerunRule(only)
+    return RerunRule(only, always=always)

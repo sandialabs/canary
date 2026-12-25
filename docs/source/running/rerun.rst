@@ -44,9 +44,10 @@ Choose what to rerun with ``--only``
    canary run --only all .
    canary run --only failed .
 
-When you name jobs by ID or :ref:`result <result-tags>`, or give a path inside the
-``TestResults`` view, ``--only`` defaults to ``all``. Asking for a job by name means you
-want it to run, even if it passed. Canary logs a note when it applies this default; pass
+When you name jobs by name, ID or :ref:`result <result-tags>`, or give a path inside the
+``TestResults`` view, ``--only`` defaults to ``all``: you asked for them, so they run even if
+they passed. The jobs below a :doc:`meta job </concepts/meta-jobs>` run only if they have not
+passed. Canary logs a note when it applies this default; pass
 ``--only`` to override it, as in ``canary run --only failed a1b2c3d``.
 
 Jobs named by ID, name, tag or results directory run alone, except that a job they need

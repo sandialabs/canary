@@ -45,7 +45,8 @@ status; ``canary meta dep rm`` and ``dep add`` swap it for the job that replaced
 Give its name or ID to these commands with ``-j``, or to ``canary run``:
 
 ``canary run``
-   Runs the jobs below it that have not passed.
+   Runs the jobs below it that have not passed.  A job you name beside it runs even if it
+   passed.
 ``canary status``
    ``NOT RUN``, then ``IN PROGRESS`` until all the jobs below it have run, then the status of
    the worst.  A skipped job counts only if all were skipped.  Details says how many of the jobs

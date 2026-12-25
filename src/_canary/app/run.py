@@ -68,7 +68,8 @@ class RunOptions(AddOptions):
     only: StrategyType | None = field(
         default=None,
         description=rerun.only_help()
-        + "\n\n  [default: not_pass; all for spec ids, view paths and results (FAILED, STALE)]",
+        + "\n\n  [default: not_pass; all for jobs named by name or ID, view paths and results "
+        "(FAILED, STALE)]",
     )
     include_downstream: bool = field(
         default=False,
@@ -153,10 +154,12 @@ def preview(options: RunOptions) -> Preview:
         raise ValueError(
             "--dry-run: no workspace here; `canary find PATH` lists the jobs under PATH"
         ) from None
-    only = resolve_only(options.only, request, workspace.db.meta_ids())
+    meta_ids = workspace.db.meta_ids()
+    only = resolve_only(options.only, request, meta_ids)
+    always = named_jobs(options, request, meta_ids)
     with workspace.db.dry_run(), paused_gc():
         specs = _resolve_specs(workspace, request, options)
-        jobs = Engine(workspace).preview(specs, only=only)
+        jobs = Engine(workspace).preview(specs, only=only, always=always)
     latest = workspace.db.get_results([job.id for job in jobs])
     chosen = [
         {
@@ -258,6 +261,14 @@ def resolve_only(
     return "not_pass"
 
 
+def named_jobs(options: RunOptions, request: RequestNode | None, meta_ids: set[str]) -> set[str]:
+    """The jobs *request* names itself, not through a meta job.  They run even if they passed,
+    unless ``--only`` is given."""
+    if options.only is None and isinstance(request, SpecIdsRequest):
+        return set(request.value) - meta_ids
+    return set()
+
+
 def wipe_workspace(work_tree: str) -> Workspace:
     """A new workspace at *work_tree*, replacing the one there.
 
@@ -355,7 +366,9 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         workspace = open_workspace(work_tree)
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
-    only = resolve_only(options.only, request, workspace.db.meta_ids())
+    meta_ids = workspace.db.meta_ids()
+    only = resolve_only(options.only, request, meta_ids)
+    always = named_jobs(options, request, meta_ids)
     inplace = kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     run_request = RunRequest(
@@ -374,7 +387,12 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         with paused_gc():
             specs = _resolve_specs(workspace, request, options)
         session = Engine(workspace).run(
-            specs, inplace=inplace, only=only, view_t=options.view, request=run_request
+            specs,
+            inplace=inplace,
+            only=only,
+            always=always,
+            view_t=options.view,
+            request=run_request,
         )
         op["returncode"] = session.returncode
     return session.returncode
