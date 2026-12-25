@@ -44,6 +44,8 @@ Other changes:
 - **An error in writing the results view no longer fails the run.**  Canary warns and goes on; a
   job that cannot be added is left out of the view.  The run exited with 3 and printed no
   summary, though its jobs had passed.
+- **A skipped job no longer decides the status of its batch or of a meta job above it**, unless
+  every job was skipped.  One made a batch `FAILED` and a meta job `NOTRUN (SKIPPED)`.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

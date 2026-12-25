@@ -66,6 +66,23 @@ def test_status_comes_from_the_jobs_below(workspace):
     assert info("ASB")["reason"] == "3 of 3 jobs have run, 1 did not pass"
 
 
+def test_a_skipped_job_counts_only_if_all_were(workspace, tmp_path):
+    skip = "import canary\nif __name__ == '__main__':\n    raise canary.TestSkipped('no gpu')\n"
+    (tmp_path / "skip.pyt").write_text(skip)
+    (tmp_path / "blocked.pyt").write_text(
+        "import canary\ncanary.directives.depends_on('heat.h=1')\n"
+    )
+    canary_cmd("add", ".")
+    meta("create", "all", "skip")
+    meta("create", "some", "skip", "base.h=1")
+    meta("create", "blocks", "blocked", "base.h=1")
+    CanaryCommand("run")(".", check=False)
+    assert info("all")["status"] == "NOTRUN (SKIPPED)"
+    assert info("some")["status"] == "PASS (SUCCESS)"
+    assert info("some")["reason"] == "2 of 2 jobs have run, 1 skipped"
+    assert info("blocks")["status"] == "NOTRUN (BLOCKED)"
+
+
 def test_status_lists_meta_jobs_without_counting_them(workspace):
     canary_cmd("run", "base")
     out = canary_cmd("status").stdout

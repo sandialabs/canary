@@ -18,6 +18,7 @@ Helper functions at module level:
 * :func:`get_category` — map an ``Outcome`` to its ``Category``.
 * :func:`get_possible_outcomes` — enumerate valid ``Outcome`` values for a ``Category``.
 * :func:`get_default_outcome` — return the canonical default ``Outcome`` for a ``Category``.
+* :func:`worst_status` — the status of a group of jobs.
 """
 
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ from enum import IntEnum
 from typing import Any
 from typing import Literal
 from typing import MutableMapping
+from typing import Sequence
 
 
 class Category(str, Enum):
@@ -620,3 +622,10 @@ def get_default_outcome(arg: Category) -> "Outcome":
         return Outcome.SKIPPED
     else:
         return Outcome.NONE
+
+
+def worst_status(statuses: Sequence[Status]) -> Status:
+    """The worst of the *statuses* of a group of jobs.  Skipped jobs count only if all were."""
+    order = (Category.FAIL, Category.ABORTED, Category.NOTRUN, Category.NONE, Category.PASS)
+    counted = [status for status in statuses if status.outcome != Outcome.SKIPPED]
+    return min(counted or statuses, key=lambda status: order.index(status.category))

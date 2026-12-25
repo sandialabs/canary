@@ -11,6 +11,7 @@ import canary
 from _canary.core.status import Category
 from _canary.core.status import Outcome
 from _canary.core.status import Status
+from _canary.core.status import worst_status
 
 
 @dataclass(slots=True)
@@ -114,20 +115,6 @@ class BatchStatus:
             child.status.set(category=category, outcome=outcome, reason=reason, code=code)
 
     # ---- aggregation for reporting ----
-    def _derived_category(self) -> Category:
-        """Derive an overall category from children."""
-        present = {c.status.category for c in self.children}
-
-        if Category.FAIL in present:
-            return Category.FAIL
-        if Category.ABORTED in present:
-            return Category.ABORTED
-        if Category.NOTRUN in present:
-            return Category.NOTRUN
-        if present == {Category.PASS}:
-            return Category.PASS
-        return Category.NONE
-
     def display_name(self, **kwargs: Any) -> str:
         """Return summary string like:
         FAIL (2 FAILED, 1 TIMEOUT, 3 SUCCESS)
@@ -153,5 +140,5 @@ class BatchStatus:
             else:
                 parts.append(f"{n} {label}")
 
-        derived_cat = self._derived_category()
-        return f"{derived_cat.value} ({', '.join(parts)})"
+        overall = worst_status([child.status for child in self.children])
+        return f"{overall.category.value} ({', '.join(parts)})"

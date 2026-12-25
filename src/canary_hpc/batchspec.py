@@ -15,12 +15,15 @@ from typing import cast
 import canary
 from _canary.core import jobjournal
 from _canary.core.error import TestFailed
+from _canary.core.error import TestSkipped
 from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import BaseJob
 from _canary.core.job import JobPhase
 from _canary.core.job import JobState
 from _canary.core.jobspec import short_id
+from _canary.core.status import Outcome
 from _canary.core.status import Status
+from _canary.core.status import worst_status
 from _canary.execution.launcher import Launcher
 from _canary.history import estimate_runtime
 from _canary.util.multiprocessing import SimpleQueue
@@ -314,6 +317,8 @@ class BatchLauncher(Launcher):
         status = batch.status.base
         if status.is_failure():
             raise TestFailed(status.reason or "One or more jobs did not pass")
+        if status.outcome == Outcome.SKIPPED:
+            raise TestSkipped(status.reason)
         return 0
 
 
@@ -838,8 +843,10 @@ class BatchJob(BaseJob):
             else:
                 reason = "One or more jobs in batch did not produce a final result"
             self.status.set_base(outcome="FAILED", reason=reason)
-        elif all(job.status.is_success() for job in self.jobs):
+        elif (worst := worst_status([job.status for job in self.jobs])).is_success():
             self.status.set_base(outcome="SUCCESS")
+        elif worst.outcome == Outcome.SKIPPED:
+            self.status.set_base(outcome="SKIPPED", reason="Every job in the batch was skipped")
         else:
             self.status.set_base(outcome="FAILED", reason="One or more jobs did not pass")
 
