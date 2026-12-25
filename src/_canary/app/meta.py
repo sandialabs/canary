@@ -120,30 +120,32 @@ def remove(workspace: Workspace, name: str, deps: list[str]) -> None:
 def delete(workspace: Workspace, name: str) -> None:
     """Remove the meta job *name*; the jobs below it stay.  Refused while another meta job
     stands for it."""
-    job_id = meta_id(workspace, name)
-    if above := workspace.db.dependents(job_id):
-        names = ", ".join(sorted(repr(s.name) for s in workspace.db.load_specs(list(above))))
-        raise ValueError(f"{name!r} is in {names}: take it out with canary meta dep rm first")
-    workspace.db.drop_meta_job(job_id)
+    with workspace.db.meta_lock():
+        job_id = meta_id(workspace, name)
+        if above := workspace.db.dependents(job_id):
+            names = ", ".join(sorted(repr(s.name) for s in workspace.db.load_specs(list(above))))
+            raise ValueError(f"{name!r} is in {names}: take it out with canary meta dep rm first")
+        workspace.db.drop_meta_job(job_id)
 
 
 def rename(workspace: Workspace, old: str, new: str) -> None:
     """Give the meta job *old* the name *new*, with its records, measurements and
     dependencies.  Its ID comes from its name, so it gets a new one, and its old ID names it
     still."""
-    job_id = meta_id(workspace, old)
-    check_name(workspace, new)
-    (job,) = workspace.db.load_specs([job_id])
-    moved = MetaJob.create(workspace.root.parent, new)
-    moved.dependencies = job.dependencies
-    moved.attributes = job.attributes
-    parents = workspace.db.load_specs(list(workspace.db.dependents(job_id)))
-    for parent in parents:
-        for dep in parent.dependencies:
-            if dep.spec.id == job_id:
-                dep.spec = moved
-                dep.labels = [f"job={new}" if x == f"job={job.name}" else x for x in dep.labels]
-    workspace.db.drop_meta_job(job_id, renamed_to=moved, changed=parents)
+    with workspace.db.meta_lock():
+        job_id = meta_id(workspace, old)
+        check_name(workspace, new)
+        (job,) = workspace.db.load_specs([job_id])
+        moved = MetaJob.create(workspace.root.parent, new)
+        moved.dependencies = job.dependencies
+        moved.attributes = job.attributes
+        parents = workspace.db.load_specs(list(workspace.db.dependents(job_id)))
+        for parent in parents:
+            for dep in parent.dependencies:
+                if dep.spec.id == job_id:
+                    dep.spec = moved
+                    dep.labels = [f"job={new}" if x == f"job={job.name}" else x for x in dep.labels]
+        workspace.db.drop_meta_job(job_id, renamed_to=moved, changed=parents)
 
 
 def meta_id(workspace: Workspace, name: str) -> str:

@@ -10,6 +10,8 @@ import pytest
 
 import canary
 from _canary.app.meta import add
+from _canary.app.meta import delete
+from _canary.app.meta import rename
 from _canary.core.meta_job import MetaJob
 from _canary.testing import CanaryCommand
 from _canary.workspace.workspace import Workspace
@@ -219,6 +221,25 @@ def test_two_adds_at_once_cannot_make_a_cycle(workspace, monkeypatch):
     add(workspace, "baseline", ["other"])
     assert "cannot stand for itself" in adds[0].communicate(timeout=60)[1]
     assert "other" in edges("baseline") and "baseline" not in edges("other")
+
+
+@pytest.mark.parametrize("change", [["rm", "ASB"], ["mv", "ASB", "plug"]])
+def test_a_note_made_while_a_meta_job_goes_does_not_bring_it_back(workspace, monkeypatch, change):
+    asb = info("ASB")["id"]
+    drop = workspace.db.drop_meta_job
+    notes = []
+
+    def annotate_meanwhile(*args, **kwargs):
+        args_ = [sys.executable, "-m", "canary", "annotate", "-j", asb, "-r", "note", "text=x"]
+        notes.append(subprocess.Popen(args_, stderr=subprocess.PIPE, text=True))
+        with pytest.raises(subprocess.TimeoutExpired):
+            notes[0].wait(timeout=3)
+        drop(*args, **kwargs)
+
+    monkeypatch.setattr(workspace.db, "drop_meta_job", annotate_meanwhile)
+    {"rm": delete, "mv": rename}[change[0]](workspace, *change[1:])
+    assert "is not a meta job" in notes[0].communicate(timeout=60)[1]
+    assert "ASB" not in [spec.name for spec in workspace.db.load_specs()]
 
 
 def test_jobs_below_ends_on_a_cycle(workspace):

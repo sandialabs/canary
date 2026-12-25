@@ -27,6 +27,9 @@ Other changes:
 - **`canary run` with a job's name or ID, a tag or a meta job first runs the jobs it depends
   on that have no result**, as `canary run FILE` does.  It ran nothing, and ended with
   `no jobs to run`.
+- **`canary annotate` during `canary meta mv` or `canary meta rm` does not bring the old meta job
+  back.**  It was stored again under its old name, with the new note.  The note is now refused if
+  the meta job is gone.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

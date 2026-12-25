@@ -519,9 +519,10 @@ class WorkspaceDatabase:
     def edit_meta_job(self, id: str) -> Generator[MetaJob, None, None]:
         """The meta job *id*, stored again when the block ends."""
         with self.meta_lock():
-            (job,) = self.load_specs([id])
+            job = next(iter(self.load_specs([id])), None)  # none if it was removed meanwhile
             if not isinstance(job, MetaJob):
-                raise ValueError(f"{job.name!r} is not a meta job")
+                name = job.name if job else jobspec.short_id(id)
+                raise ValueError(f"{name!r} is not a meta job")
             yield job
             self.put_specs([job])
 
