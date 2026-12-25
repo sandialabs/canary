@@ -58,6 +58,8 @@ Other changes:
   does on its own.
 - **The error for a pathspec that mixes kinds names the items**, as in `Cannot mix paths (-f
   list.json) with jobs (zed): name only one kind`.  It said `Cannot mix scanpaths with specids`.
+- **When there are no jobs to run because they passed, `canary run` says so:** `no jobs to
+  run: 12 passed already; --only all runs them again`.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

@@ -554,7 +554,12 @@ class Engine:
 
         if not ready:
             exit_code = 0 if request.empty_ok else notests_exit_status
-            raise StopExecution("no jobs to run", exit_code=exit_code)
+            message = "no jobs to run"
+            reasons = session.excluded.items()
+            passed = sum(n for why, n in reasons if why.startswith("previous result = "))
+            if session.only == "not_pass" and passed:
+                message += f": {passed} passed already; --only all runs them again"
+            raise StopExecution(message, exit_code=exit_code)
 
         starting_dir = os.getcwd()
         crashed = False

@@ -168,5 +168,6 @@ if __name__ == "__main__":
         with pytest.raises(StopExecution) as exc:
             Engine(workspace).run(specs, only="not_pass")
 
+        assert str(exc.value) == "no jobs to run: 1 passed already; --only all runs them again"
         assert exc.value.exit_code == 7
         assert _sessions(workspace) == before  # no session left running
