@@ -30,6 +30,9 @@ Other changes:
 - **`canary annotate` during `canary meta mv` or `canary meta rm` does not bring the old meta job
   back.**  It was stored again under its old name, with the new note.  The note is now refused if
   the meta job is gone.
+- **An interrupted `canary tag` leaves no meta job out of step with its tag.**  The tag and the
+  meta jobs that follow it are stored together.  Stopped in between, `canary info -j META`
+  failed and `canary meta dep rm` could not remove what was left.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

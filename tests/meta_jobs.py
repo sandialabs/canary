@@ -13,6 +13,7 @@ from _canary.app.meta import add
 from _canary.app.meta import delete
 from _canary.app.meta import rename
 from _canary.core.meta_job import MetaJob
+from _canary.persistence.journal_index import JournalIndex
 from _canary.testing import CanaryCommand
 from _canary.workspace.workspace import Workspace
 
@@ -160,6 +161,39 @@ def test_a_meta_job_follows_its_tags(workspace):
     assert edges("ASB")["base.h=1"] == ["tag=hot"]
     canary_cmd("tag", "-d", "hot")
     assert edges("ASB") == {"baseline": ["job=baseline"], "heat.h=1": ["job=heat.h=1"]}
+
+
+@pytest.mark.parametrize("change", ["delete", "rename", "replace"])
+def test_a_tag_and_the_meta_jobs_that_follow_it_change_in_one_write(workspace, change):
+    canary_cmd("tag", "heat", "heat")
+    meta("create", "plug", "heat")
+    db = workspace.db
+    writes = []
+    journal = db._journal
+    db._journal = lambda make: writes.append([r["kind"] for r in make("op")]) or journal(make)
+    if change == "delete":
+        db.delete_selection("heat")
+    elif change == "rename":
+        db.rename_selection("heat", "hot")
+    else:
+        db.put_selection("heat", [spec for spec in db.load_specs() if spec.name == "base.h=1"])
+    assert writes == [["tag"] * (2 if change == "rename" else 1) + ["spec"]]
+
+
+def test_a_change_journaled_but_not_indexed_is_kept(workspace, monkeypatch):
+    canary_cmd("tag", "heat", "heat")
+    meta("create", "plug", "heat")
+    base = [spec for spec in workspace.db.load_specs() if spec.name == "base.h=1"]
+
+    def stop(*args):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(JournalIndex, "write_through", stop)
+        with pytest.raises(KeyboardInterrupt):
+            workspace.db.put_selection("heat", base)
+    meta("dep", "add", "plug", "heat.h=2")
+    assert edges("plug") == {"base.h=1": ["tag=heat"], "heat.h=2": ["job=heat.h=2"]}
 
 
 def meta(*args, returns=0):

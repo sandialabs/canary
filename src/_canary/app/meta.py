@@ -88,14 +88,15 @@ def check_name(workspace: Workspace, name: str) -> None:
 
 
 def create(workspace: Workspace, name: str, message: str | None, deps: list[str]) -> None:
-    check_name(workspace, name)
-    job = MetaJob.create(workspace.root.parent, name)
-    for dep in deps:
-        job.add(*resolve_dep(workspace, dep))
-    if message:
-        record = make_record("description", {"text": message}, author=default_author())
-        job.attributes["records"].append(record)
-    workspace.db.put_specs([job])
+    with workspace.db.meta_lock():  # a tag among *deps* must not change before this is stored
+        check_name(workspace, name)
+        job = MetaJob.create(workspace.root.parent, name)
+        for dep in deps:
+            job.add(*resolve_dep(workspace, dep))
+        if message:
+            record = make_record("description", {"text": message}, author=default_author())
+            job.attributes["records"].append(record)
+        workspace.db.put_specs([job])
 
 
 def add(workspace: Workspace, name: str, deps: list[str]) -> None:
