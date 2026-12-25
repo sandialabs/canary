@@ -48,6 +48,7 @@ Other changes:
   every job was skipped.  One made a batch `FAILED` and a meta job `NOTRUN (SKIPPED)`.
 - **A meta job says how many of the jobs below it are stale**, at every level of meta jobs.  Its
   status stays the same, as a stale job's does.
+- **`canary status` shows a meta job that has no dependencies.**  Nothing else listed it.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

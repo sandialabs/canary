@@ -251,7 +251,7 @@ def test_create_add_and_remove(workspace):
     assert info("plug")["records"]
     assert "is not in 'plug'" in meta("dep", "rm", "plug", "heat", returns=3).stderr
     meta("dep", "rm", "plug", "heat.h=1", "ASB")
-    assert "plug" not in canary_cmd("status").stdout
+    assert "0 of 0 jobs have run" in canary_cmd("status").stdout  # still listed
 
 
 @pytest.mark.parametrize("args", [["baseline"], ["base.h=1"], ["x", "nope"], ["x", "h=1"], ["a b"]])

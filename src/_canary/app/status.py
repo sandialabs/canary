@@ -109,8 +109,8 @@ def filter_by_outcome(rows: list[dict[str, Any]], names: list[str] | None) -> li
 
 
 def attach_stale(db: WorkspaceDatabase, results: dict[str, dict[str, Any]]) -> None:
-    """Set each row's ``stale``: whether an upstream job ran again after it.  A meta job's
-    (:func:`~.meta.meta_row`) already says whether a job below it is."""
+    """Set each row's ``stale``: whether an upstream job ran again after it.
+    :func:`~.meta.meta_row` sets a meta job's."""
     stale = db.stale_runs()
     for id, row in results.items():
         if not row.get("meta"):
