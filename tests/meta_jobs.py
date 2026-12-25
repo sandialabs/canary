@@ -67,6 +67,13 @@ def test_status_lists_meta_jobs_without_counting_them(workspace):
     assert "IN PROGRESS" in canary_cmd("status", "-j", "ASB").stdout
 
 
+def test_status_lists_a_meta_job_with_no_dependencies(workspace):
+    meta("create", "lone", "-m", "Forgotten")
+    out = canary_cmd("status").stdout
+    assert "lone" in out and "NOT RUN" in out
+    assert "NOT RUN" in canary_cmd("status", "-j", "lone").stdout
+
+
 def test_run_runs_the_jobs_below_that_have_not_passed(workspace):
     ran = canary_cmd("run", "--dry-run", "ASB").stdout
     assert [ran.count(n) for n in ("base.h=1", "base.h=2", "heat.h=1", "heat.h=2")] == [1, 1, 1, 0]
