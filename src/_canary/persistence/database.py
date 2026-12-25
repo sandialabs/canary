@@ -510,10 +510,15 @@ class WorkspaceDatabase:
         )
         return {row[0] for row in rows}
 
+    def meta_lock(self) -> contextlib.AbstractContextManager[None]:
+        """The lock to hold while changing any meta job (not reentrant).  One for them all: a
+        change to one is checked against the others."""
+        return file_lock(self.root / layout.RUN / "meta")
+
     @contextlib.contextmanager
     def edit_meta_job(self, id: str) -> Generator[MetaJob, None, None]:
         """The meta job *id*, stored again when the block ends."""
-        with file_lock(self.root / layout.RUN / id):
+        with self.meta_lock():
             (job,) = self.load_specs([id])
             if not isinstance(job, MetaJob):
                 raise ValueError(f"{job.name!r} is not a meta job")
@@ -571,15 +576,16 @@ class WorkspaceDatabase:
     def jobs_below(self, ids: Collection[str]) -> set[str]:
         """*ids*, each meta job replaced by the jobs below it."""
         meta = self.meta_ids()
+        unread = set(meta)
         found = set(ids)
-        while above := found & meta:
-            found -= above
+        while above := found & unread:
+            unread -= above
             for id in above:
                 rows = self.connection.execute(
                     "SELECT dep_id FROM spec_deps WHERE spec_id = ?", (id,)
                 )
                 found.update(row[0] for row in rows)
-        return found
+        return found - meta
 
     def spec_exec_paths(self) -> dict[str, list[tuple[str, Path]]]:
         """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to the ID

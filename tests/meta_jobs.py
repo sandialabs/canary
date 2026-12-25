@@ -3,10 +3,13 @@
 # SPDX-License-Identifier: MIT
 
 import json
+import subprocess
+import sys
 
 import pytest
 
 import canary
+from _canary.app.meta import add
 from _canary.core.meta_job import MetaJob
 from _canary.testing import CanaryCommand
 from _canary.workspace.workspace import Workspace
@@ -197,6 +200,33 @@ def test_add_refuses(workspace):
     assert "cannot stand for itself" in meta("dep", "add", "baseline", "ASB", returns=3).stderr
     assert "cannot stand for itself" in meta("dep", "add", "ASB", "ASB", returns=3).stderr
     assert "is not a meta job" in meta("dep", "add", "base.h=1", "ASB", returns=3).stderr
+
+
+def test_two_adds_at_once_cannot_make_a_cycle(workspace, monkeypatch):
+    meta("create", "other", "base.h=1")
+    find = Workspace.find_jobspec
+    adds = []
+
+    def add_the_other_way(self, name):
+        if not adds:  # after this add took the lock, before it checks for a cycle
+            args = [sys.executable, "-m", "canary", "meta", "dep", "add", "other", "baseline"]
+            adds.append(subprocess.Popen(args, stderr=subprocess.PIPE, text=True))
+            with pytest.raises(subprocess.TimeoutExpired):
+                adds[0].wait(timeout=3)
+        return find(self, name)
+
+    monkeypatch.setattr(Workspace, "find_jobspec", add_the_other_way)
+    add(workspace, "baseline", ["other"])
+    assert "cannot stand for itself" in adds[0].communicate(timeout=60)[1]
+    assert "other" in edges("baseline") and "baseline" not in edges("other")
+
+
+def test_jobs_below_ends_on_a_cycle(workspace):
+    ids = {spec.name: spec.id for spec in workspace.db.load_specs()}
+    baseline, asb = ids["baseline"], ids["ASB"]
+    workspace.db.connection.execute("INSERT INTO spec_deps VALUES (?, ?)", (baseline, asb))
+    below = {ids[name] for name in ("base.h=1", "base.h=2", "heat.h=1")}
+    assert workspace.db.jobs_below([asb]) == below
 
 
 def test_a_job_is_not_mistaken_for_another_of_its_name(workspace, tmp_path):
