@@ -61,17 +61,20 @@ class MetaJob(JobSpec):
 
 
 def meta_status(
-    jobs: int, results: Collection[dict[str, Any]], gone: int = 0
+    jobs: int, results: Collection[dict[str, Any]], gone: int = 0, stale: int = 0
 ) -> tuple[JobPhase, Status]:
     """The phase and status of a meta job, from the latest *results* of the *jobs* below it:
     running until all have run, then done with the status of the worst.  The reason also
-    counts the jobs below it whose file is *gone*, which are not among *jobs*."""
+    counts the jobs below it whose file is *gone*, which are not among *jobs*, and the jobs
+    among *jobs* that are *stale*: an upstream job ran again after them."""
     done = [row["status"] for row in results if row["state"].is_done()]
     reason = f"{len(done)} of {jobs} jobs have run"
     if failed := sum(status.category is not Category.PASS for status in done):
         reason += f", {failed} did not pass"
     if gone:
         reason += f", {gone} gone"
+    if stale:
+        reason += f", {stale} stale"
     if not results:
         return JobPhase.PENDING, Status(reason=reason)
     if len(done) < jobs:

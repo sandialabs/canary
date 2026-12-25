@@ -801,6 +801,14 @@ def test_what_depends_on_a_stale_job_is_stale(chain):
     assert stale(chain) == {"c"}
 
 
+def test_a_meta_job_says_how_many_jobs_below_it_are_stale(chain):
+    assert run_canary(chain, "meta", "create", "M", "c").returncode == 0
+    run_canary(chain, "run", "a")  # b and c are now stale
+    out = run_canary(chain, "status").stdout
+    (line,) = [line for line in out.splitlines() if "1 of 1 jobs have run" in line]
+    assert "PASS (SUCCESS)" in line and "1 of 1 jobs have run, 1 stale" in line, line
+
+
 def test_an_error_from_an_earlier_run_in_the_log_is_not_this_ones(solver):
     (where,) = job_dirs(solver, "sim")
     with (where / "canary-out.txt").open("a") as file:

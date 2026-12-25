@@ -32,7 +32,9 @@ def meta_row(workspace: Workspace, id: str) -> dict[str, Any]:
     gone = {job for job in below if specs[job].mask.is_stale}
     results = db.get_results(list(below - gone), summary=True)
     can_run = [job for job in below - gone if job in results or not specs[job].mask]
-    phase, status = meta_status(len(can_run), results.values(), gone=len(gone))
+    stale = {spec_id for spec_id, _ in db.stale_runs()}
+    n_stale = len((below - gone) & stale)
+    phase, status = meta_status(len(can_run), results.values(), gone=len(gone), stale=n_stale)
     basis = sorted(
         (
             {
