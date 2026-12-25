@@ -625,9 +625,9 @@ class ViewManager:
         if self.settings.always_disabled():
             self.enabled = False
             return None
-        self.enabled = True
         self.view = ResultsView(root=self.root, settings=self.settings)
         if self.settings.deferred_until_finish():
+            self.enabled = True
             logger.info(f"Deferring view update at {self.view.dir} until session finish")
             return None
         with self.locked():
@@ -635,6 +635,7 @@ class ViewManager:
             self.view.make(exist_ok=True)
             self._manifest = self.view.load_manifest()
             self._flush()
+        self.enabled = True  # only now: finish() writes in an enabled view's directory
         return self.view
 
     def _manifest_stamp(self) -> tuple[int, int, int] | None:

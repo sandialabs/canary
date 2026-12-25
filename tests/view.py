@@ -8,6 +8,7 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+from _canary.testing import CanaryCommand
 from _canary.workspace.view import ResultsView
 from _canary.workspace.view import ViewManager
 from _canary.workspace.view import ViewSettings
@@ -141,3 +142,11 @@ def test_auto_view_applies_queued_updates_when_the_interval_ends(tmp_path):
     assert (view.dir / "tests/b").is_symlink()
     manager.finish()
     assert set(_entries(view)) == {"a", "b"}
+
+
+def test_a_run_leaves_a_directory_that_is_not_a_view_alone(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "TestResults").mkdir()
+    (tmp_path / "a.pyt").write_text("import canary_pyt\n")
+    CanaryCommand("run")(".")
+    assert not list((tmp_path / "TestResults").iterdir())

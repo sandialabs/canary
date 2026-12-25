@@ -38,6 +38,9 @@ Other changes:
   `canary run t.x=1` ran the job `t.x=*`.
 - **`canary info -j META` marks a measurement out of date once the jobs below have changed**, as
   it does a note.
+- **A run does not claim a `TestResults` directory that is not a results view.**  It refused to
+  write its view there but marked the directory as one, and `canary view refresh` then deleted
+  it.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or
