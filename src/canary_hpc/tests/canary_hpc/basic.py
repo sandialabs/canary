@@ -243,6 +243,21 @@ def test_batched_extra_args_legacy(tmpdir):
         assert len(files) == 4
 
 
+def test_the_backstop_keeps_the_results_of_jobs_that_finished(tmpdir):
+    from _canary.workspace.workspace import Workspace
+
+    with working_dir(tmpdir.strpath, create=True):
+        write_one_basic_test()
+        Path("slow.pyt").write_text("import time\nif __name__ == '__main__':\n    time.sleep(60)\n")
+        # The shell backend does not enforce the wall limit: canary stops the batch at twice it.
+        args = ["-w", "-b", "spec=count:1", "-b", "backend=shell", "-b", "option=--time=5s", "."]
+        CanaryCommand("run")(*args, check=False)
+        results = {r["spec_name"]: r for r in Workspace.load().db.get_results().values()}
+        slow = results.pop("slow")["status"]
+        assert not slow.is_success() and "not submitted" not in slow.reason
+        assert [r["status"].outcome.name for r in results.values()] == ["SUCCESS"]
+
+
 def write_mixed_tests(pass_names: list[str], fail_names: list[str], control_file: str) -> None:
     """Write passing tests and conditionally-failing tests governed by a control file."""
     for name in pass_names:

@@ -21,6 +21,9 @@ Other changes:
 - **Two `canary meta dep add` commands run at once cannot store a cycle.**  Each checked for
   one before the other was stored.  `canary status` then never returned, and no command
   could undo it.
+- **A batch that canary stops at twice its wall limit keeps the results of the jobs that
+  finished.**  They were recorded as `BROKEN`, with the reason that the batch was not
+  submitted.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or
