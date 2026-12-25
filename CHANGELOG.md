@@ -36,6 +36,8 @@ Other changes:
 - **A batch that ends normally near its wall limit is not reported as killed by the scheduler.**
 - **`canary run` with a name no job has is an error even if a job's name holds a wildcard.**
   `canary run t.x=1` ran the job `t.x=*`.
+- **`canary info -j META` marks a measurement out of date once the jobs below have changed**, as
+  it does a note.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

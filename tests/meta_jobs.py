@@ -341,6 +341,20 @@ def test_a_note_says_which_runs_it_judged(workspace):
     )
 
 
+def test_a_measurement_is_marked_out_of_date_until_it_is_replaced(workspace):
+    def shown():
+        out = canary_cmd("info", "-j", "baseline").stdout.splitlines()
+        return next(line.strip() for line in out if "v = " in line)
+
+    canary_cmd("run", "baseline")
+    canary_cmd("annotate", "-j", "baseline", "-m", "v=3")
+    assert shown() == "- v = 3"
+    canary_cmd("run", "--only", "all", "base.h=1")
+    assert shown() == "- v = 3  (out of date: the jobs below have changed since)"
+    canary_cmd("annotate", "-j", "baseline", "--replace", "-m", "v=4")
+    assert shown() == "- v = 4"
+
+
 def test_notes_on_the_same_results_share_one_stored_basis(workspace):
     canary_cmd("run", "baseline")
     canary_cmd("annotate", "-j", "baseline", "-r", "note", "text=one", "-m", "a=1", "-m", "b=2")

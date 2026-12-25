@@ -334,17 +334,20 @@ def print_meta(workspace: "Workspace", info: dict[str, Any], indent: str = "") -
 
     print(f"{indent}{info['name']} ({short_id(info['id'])})  {info['status']}: {info['reason']}")
     indent += "  "
+    measured: dict[str, str] = {}
     for record in info["records"]:
-        if record["kind"] != "measurement":
+        stale = (
+            "  (out of date: the jobs below have changed since)"
+            if record.get("out_of_date")
+            else ""
+        )
+        if record["kind"] == "measurement":
+            measured[record["record"]["name"]] = stale
+        else:
             fields = "  ".join(f"{key}={value}" for key, value in record["record"].items())
-            stale = (
-                "  (out of date: the jobs below have changed since)"
-                if record.get("out_of_date")
-                else ""
-            )
             print(f"{indent}- {record['kind']}: {fields}{stale}")
     for key, value in info["measurements"].items():
-        print(f"{indent}- {key} = {json.dumps(finite(value))}")
+        print(f"{indent}- {key} = {json.dumps(finite(value))}{measured.get(key, '')}")
     meta = workspace.db.meta_ids()
     brought: dict[str, list[dict[str, Any]]] = {}
     for dep in info["dependencies"]:
