@@ -305,7 +305,7 @@ def _scheduler_wall_limit_reason(
     * an accounting ``state`` containing a wall-limit marker (Slurm ``TIMEOUT``,
       PBS, or the ``DUE TO TIME LIMIT`` message);
     * a Flux timeout return code (66);
-    * a heuristic fallback: the batch ran for essentially its whole requested
+    * a heuristic fallback: the batch failed after essentially its whole requested
       wall (>= 95%), which almost always means the scheduler killed it.
 
     Returns ``None`` when there is no evidence of a wall-limit termination.
@@ -320,7 +320,7 @@ def _scheduler_wall_limit_reason(
         wall = f" (wall limit {requested_wall / 60.0:.0f} min)" if requested_wall else ""
         return f"the scheduler ended the allocation at its time limit{wall}"
 
-    if requested_wall and elapsed and elapsed >= 0.95 * requested_wall:
+    if returncode != 0 and requested_wall and elapsed and elapsed >= 0.95 * requested_wall:
         return (
             f"the allocation ran for ~{elapsed / 60.0:.0f} min, at/near its "
             f"{requested_wall / 60.0:.0f} min wall limit, and was likely killed by "
