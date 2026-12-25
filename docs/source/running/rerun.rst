@@ -49,8 +49,9 @@ When you name jobs by ID or :ref:`result <result-tags>`, or give a path inside t
 want it to run, even if it passed. Canary logs a note when it applies this default; pass
 ``--only`` to override it, as in ``canary run --only failed a1b2c3d``.
 
-Jobs named by ID, name, tag or results directory run alone, and those that depend on them
-become :ref:`stale <rerun-stale>`.  Add ``--include-downstream`` to run those too:
+Jobs named by ID, name, tag or results directory run alone, except that a job they need
+that has no result runs first.  Those that depend on them become :ref:`stale <rerun-stale>`.
+Add ``--include-downstream`` to run those too:
 
 .. code-block:: console
 
