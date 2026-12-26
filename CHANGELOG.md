@@ -283,7 +283,7 @@ Breaking changes:
 - **A job in no checkout has an ID that does not depend on where the workspace is
   mounted.**  Its file's path is hashed from the workspace around it (the directory
   holding `.canary`), not from `/`, so a workspace used from two hosts that mount it at
-  different places (`/rnfs01/.../ASB`, `/projects`) gives each file one ID on both; a run
+  different places (`/rnfs01/.../project`, `/projects`) gives each file one ID on both; a run
   on the second host no longer runs again what the first ran.  A moved workspace keeps
   them too, so its next run adds to each job's runs.  Jobs in a checkout keep their IDs.  Every other job gets a new ID: `canary reindex --ids --dry-run` lists them,
   and the jobs that were one file on two hosts, which merge, with each one's runs and the

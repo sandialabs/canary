@@ -50,8 +50,8 @@ def measurements(root: Path, job: str = "job") -> dict:
 
 @pytest.fixture
 def moved(tmp_path: Path) -> Path:
-    """A workspace whose job (with a canaryconf.py) ran at host/ASB, now at c/projects."""
-    host = tmp_path / "host" / "ASB"
+    """A workspace whose job (with a canaryconf.py) ran at host/project, now at c/projects."""
+    host = tmp_path / "host" / "project"
     (host / "study").mkdir(parents=True)
     (host / "study" / "job.pyt").write_text(JOB)
     (host / "study" / "canaryconf.py").write_text(CONF)
@@ -76,7 +76,7 @@ def test_paths_remap_says_where_a_jobs_directory_is(moved, tmp_path):
     assert "(1 job(s)) is not found on this machine, so any canaryconf.py hooks" in run.stderr
     assert "paths:remap" in run.stderr
     assert "unmapped" not in json.dumps(measurements(moved))
-    recorded = str(tmp_path / "host" / "ASB" / "study")
+    recorded = str(tmp_path / "host" / "project" / "study")
     config = {"canary": {"paths": {"remap": [{"from": recorded, "to": str(elsewhere)}]}}}
     (moved / ".canary" / "etc" / "config.json").write_text(json.dumps(config))
     run = replay(moved, "mapped")

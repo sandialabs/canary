@@ -67,7 +67,7 @@ def jobs(cwd: Path) -> dict[str, tuple[str, str]]:
 def two_mounts(tmp_path: Path) -> dict:
     """A workspace whose jobs ran at one path, then (the build failing) at another: two IDs
     for each file, as on two hosts mounting it at different places."""
-    host = tmp_path / "host" / "ASB"
+    host = tmp_path / "host" / "project"
     (host / "Inputs").mkdir(parents=True)
     (host / "Inputs" / "build.pyt").write_text(BUILD)
     (host / "Inputs" / "smoke.pyt").write_text(SMOKE)
@@ -187,7 +187,7 @@ def test_a_name_of_two_jobs_lists_each_by_id_and_file(two_mounts):
     for id in builds:
         assert f"{id[:7]} build (" in run.stderr, run.stderr
     assert str(root / "Inputs" / "build.pyt") in run.stderr
-    assert str(root.parent.parent / "host" / "ASB" / "Inputs" / "build.pyt") in run.stderr
+    assert str(root.parent.parent / "host" / "project" / "Inputs" / "build.pyt") in run.stderr
 
 
 def test_a_run_refuses_a_file_collected_from_another_path(two_mounts):
