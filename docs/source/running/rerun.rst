@@ -51,6 +51,14 @@ they passed. The jobs below a :doc:`meta job </concepts/meta-jobs>` run only if 
 passed. Canary logs a note when it applies this default; pass
 ``--only`` to override it, as in ``canary run --only failed a1b2c3d``.
 
+``canary run -`` reads job IDs from stdin, one per line:
+
+.. code-block:: console
+
+   canary status --json --full-ids --outcome TIMEOUT | jq -r '.[].id' | canary run -
+
+If there are none it is an error and nothing runs.
+
 Jobs named by ID, name, tag or results directory run alone, except that a job they need
 that has no result runs first.  Those that depend on them become :ref:`stale <rerun-stale>`.
 Add ``--include-downstream`` to run those too:

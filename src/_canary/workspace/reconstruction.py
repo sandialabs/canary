@@ -174,9 +174,13 @@ class JobReconstructor:
                 the message lists every such item.
         """
         specs = self.db.load_specs()
+        known_ids = {spec.id for spec in specs}
         found: list[str | None] = []
         errors: list[str] = []
         for id in ids:
+            if id in known_ids:  # skips the scans of every spec below
+                found.append(id)
+                continue
             candidates: list["JobSpec"] = []
             if id.startswith(jobspec.select_sygil):
                 id = id[1:]

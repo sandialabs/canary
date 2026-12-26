@@ -23,6 +23,9 @@ Breaking changes:
 
 Other changes:
 
+- **`canary run -` runs the jobs whose IDs are on stdin**, one per line, as `-j -` does in other
+  commands.  With none it is an error and nothing runs, where `canary run $(...)` would run the
+  workspace's tests.
 - **Two `canary meta dep add` commands run at once cannot store a cycle.**  Each checked for
   one before the other was stored.  `canary status` then never returned, and no command
   could undo it.
