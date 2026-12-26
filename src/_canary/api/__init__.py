@@ -19,6 +19,7 @@ from ..plugins.hookspec import hookimpl
 @hookimpl(specname="canary_addendpoint")
 def core_endpoints(registry) -> None:
     from . import control
+    from . import epic
     from . import info
     from . import learn
     from . import location
@@ -28,5 +29,5 @@ def core_endpoints(registry) -> None:
     from . import status
     from . import work
 
-    for module in (control, info, learn, location, log, query, schema, status, work):
+    for module in (control, epic, info, learn, location, log, query, schema, status, work):
         module.register(registry)

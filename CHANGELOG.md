@@ -24,13 +24,12 @@ Breaking changes:
 Other changes:
 
 - **`canary run -` runs the jobs whose IDs are on stdin**, one per line, as `-j -` does in other
-  commands.  With none it is an error and nothing runs, where `canary run $(...)` would run the
-  workspace's tests.
+  commands.  With none it is an error and nothing runs.
 - **`canary epic` collects the jobs that bear on a question.**  An epic has an ID that never
-  changes, a title, a description, comments, and tags, jobs and other epics as members.  It is not
-  a job and does not run.  `canary epic` lists the epics with how many of their jobs ran and with
-  which outcomes, and `canary epic jobs EPIC` prints the jobs, to run those you choose.
-  Experimental.
+  changes, a title, a description, comments, and tags, jobs and other epics as members.  It does
+  not run.  `canary epic` lists the epics with how many of their jobs ran and with which outcomes,
+  and `canary epic jobs EPIC` prints the job IDs for `canary run -`.  Each command has a server
+  route under `/canary/epic`.  Experimental.
 - **A batch that canary stops at twice its wall limit keeps the results of the jobs that
   finished.**  They were recorded as `BROKEN`, with the reason that the batch was not
   submitted.

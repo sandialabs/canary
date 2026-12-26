@@ -42,6 +42,10 @@ check a request before sending it.
      - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``, ``{"tag": "NAME", "message": "TEXT"}``
    * - ``canary annotate -j ID -m x=1``
      - ``/canary/annotate`` ``{"job": ["ID"], "measurements": {"x": 1}}``
+   * - ``canary epic``, ``epic show EPIC``, ``epic jobs EPIC``
+     - ``/canary/epic`` ``{}``, ``/canary/epic/show`` ``{"epic": "EPIC"}``, ``/canary/epic/jobs`` ``{"epic": "EPIC"}``
+   * - ``canary epic create TITLE -m TEXT``, ``epic add EPIC ITEM``
+     - ``/canary/epic/create`` ``{"title": "TITLE", "message": "TEXT"}``, ``/canary/epic/add`` ``{"epic": "EPIC", "items": ["ITEM"]}``
    * - ``canary run``, ``canary add``, ``canary rebaseline``, ``canary hpc run``
      - ``/canary/run``, ``/canary/add``, ``/canary/rebaseline``, ``/canary/hpc/run``
 
@@ -243,6 +247,32 @@ run is changed in place, so it does not become the job's latest.
    * - ``409``
      - The run is not done
 
+``/canary/epic/{create,edit,delete,add,rm,annotate}``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Create, change and delete :doc:`epics </concepts/epics>`, as ``canary epic`` does.  The answer of each is
+``{"epic": ID}``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Route
+     - Fields
+   * - ``/canary/epic/create``
+     - ``title``, and ``message``, the description
+   * - ``/canary/epic/edit``
+     - ``epic``, and ``title``, ``message`` or both
+   * - ``/canary/epic/delete``
+     - ``epic``
+   * - ``/canary/epic/add``, ``/canary/epic/rm``
+     - ``epic``, and ``items``, a list of tags, jobs and epics
+   * - ``/canary/epic/annotate``
+     - ``epic``, ``records``, a list of ``{"kind": K, "record": {...}}``, and ``author``, by default
+       the server's user
+
+``epic`` is an epic's ID or a prefix of it.  One that does not exist is ``404``, and anything else
+that ``canary epic`` refuses is ``400``.
+
 Reads
 -----
 
@@ -387,6 +417,14 @@ Returns the record of jobs or of a session, or part of it, as ``canary query`` d
 
 Paths under ``file_root``, ``source``, ``root_at_creation`` and similar keys are shown relative to
 the workspace.  Other values, such as ``variables`` and command lines, are as recorded.
+
+``/canary/epic``, ``/canary/epic/show``, ``/canary/epic/jobs``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Return what ``canary epic``, ``canary epic show`` and ``canary epic jobs`` print with ``--json``:
+the list of epics, one epic with its members and comments, and the jobs of one epic.  The
+last two take ``epic``.  To run some of the jobs, send each ``id`` in the ``pathspec`` of
+``/canary/run``, with ``"only": "not_pass"`` to leave out those that passed.
 
 ``/canary/learn/capabilities``, ``/canary/learn/skills``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
