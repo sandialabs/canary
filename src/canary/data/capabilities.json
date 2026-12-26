@@ -719,6 +719,20 @@
           "canary tag -k EXPRESSION TAG"
         ]
       },
+      "epic": {
+        "purpose": "Collect the jobs that bear on a question: a title, a description, comments, and members (tags, jobs, other epics). An epic is not a job: it does not run and has no single status. Bare canary epic lists them with how many of their jobs ran (RUN 12/14) and the count of each outcome; show EPIC gives its members, each with its own count, and its comments; jobs EPIC prints the full job IDs, one per line, and with --json each job's name, outcome, ran, stale, masked (why it cannot run) and via (the epics and tags that lead to it). The epic reports; you decide what to run: canary epic jobs EPIC | canary run --only not_pass -. create prints the ID (e-5ec2e08), which never changes; a prefix names it. A tag is followed as it changes; a tag or epic deleted is shown as gone. annotate adds a comment (-r KIND KEY=VALUE, as canary annotate); add and rm comment what they changed. After running jobs, comment what you ran and what it showed. Experimental.",
+        "typical": [
+          "canary epic",
+          "canary epic create TITLE -m DESCRIPTION",
+          "canary epic add EPIC TAG JOB EPIC2",
+          "canary epic rm EPIC ITEM",
+          "canary epic edit EPIC --title TITLE -m DESCRIPTION",
+          "canary epic annotate EPIC -r verdict text=TEXT",
+          "canary epic show EPIC --json",
+          "canary epic jobs EPIC --json",
+          "canary epic delete EPIC"
+        ]
+      },
       "meta": {
         "purpose": "Make a meta job: one that stands for other jobs, meta or not. It has an ID, records and measurements but never runs. canary run NAME runs the jobs below it that have not passed; status -j shows NOT RUN, IN PROGRESS or the status of the worst (a skipped job counts only if all were, stale jobs are counted in the reason, a job below whose file is gone does not count, and info -j marks it gone); info -j the tree; log -j the runs; query -j its record (status, records, measurements, dependencies); annotate -j adds findings, which stay when the jobs run again, each stamped with the runs it judged (basis) and marked out_of_date once they change. A DEP is a job's name or ID, or a tag, which it follows when canary tag replaces, renames or deletes it. rm removes one (refused while another meta job stands for it); mv renames one, which gets a new ID that its old one still names. Experimental.",
         "typical": [

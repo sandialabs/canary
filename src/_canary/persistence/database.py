@@ -44,6 +44,7 @@ from typing import Sequence
 from ..core import jobjournal
 from ..core import jobrecords
 from ..core import jobspec
+from ..core.epic import Epic
 from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
@@ -1235,7 +1236,8 @@ class WorkspaceDatabase:
         )
 
     def rename_selection(self, old: str, new: str) -> None:
-        """Rename the tag *old* to *new*: delete *old* and give *new* its members and record."""
+        """Rename the tag *old* to *new*: delete *old* and give *new* its members and record, and
+        its place in the epics that hold it."""
         row = self._tag_row(old)
         if row is None:
             raise NotASelection(old)
@@ -1245,15 +1247,76 @@ class WorkspaceDatabase:
             return
         self._refuse_meta_name(new)
         members, meta = json.loads(row[0]), json.loads(row[1])
-        self._journal_tag(
-            old,
-            self.load_specs(members),
-            new,
-            lambda op: [
-                jobrecords.tag_record(op, old, None),
-                jobrecords.tag_record(op, new, members, meta),
-            ],
+        with self.epic_lock():
+            epics = [epic for epic in self.epics().values() if ("tag", old) in epic.members]
+            for epic in epics:
+                members_now = [("tag", new) if m == ("tag", old) else m for m in epic.members]
+                epic.members = list(dict.fromkeys(members_now))  # new may be a deleted tag it had
+            self._journal_tag(
+                old,
+                self.load_specs(members),
+                new,
+                lambda op: [
+                    jobrecords.tag_record(op, old, None),
+                    jobrecords.tag_record(op, new, members, meta),
+                    *(jobrecords.epic_record(op, epic) for epic in epics),
+                ],
+            )
+
+    def epic_lock(self) -> contextlib.AbstractContextManager[None]:
+        """The lock to hold from reading an epic to storing it (not reentrant)."""
+        return file_lock(self.root / layout.RUN / "epics")
+
+    def epics(self) -> dict[str, Epic]:
+        """The epics by ID, oldest first."""
+        self.catch_up()
+        rows = self.connection.execute(
+            "SELECT epic, title, description, members, created, edited FROM epics "
+            "WHERE members IS NOT NULL ORDER BY created, epic"
         )
+        return {
+            id: Epic(id, title, description, [(k, n) for k, n in json.loads(members)], *dates)
+            for id, title, description, members, *dates in rows
+        }
+
+    def epic_id_used(self, id: str) -> bool:
+        """Whether *id* is, or was, an epic's."""
+        self.catch_up()
+        return bool(self.connection.execute("SELECT 1 FROM epics WHERE epic = ?", (id,)).fetchone())
+
+    def put_epic(
+        self, epic: Epic, comments: Sequence[dict[str, Any]] = (), *, deleted: bool = False
+    ) -> None:
+        """Store *epic* as it is now, or mark it deleted, and add *comments* in the same write."""
+        self._journal(
+            lambda op: [
+                jobrecords.epic_record(op, epic, deleted=deleted),
+                *(jobrecords.epic_comment(op, epic.id, comment) for comment in comments),
+            ]
+        )
+
+    def add_epic_comments(self, id: str, comments: list[dict[str, Any]]) -> None:
+        """Add *comments* (:func:`_canary.core.job.make_record`) to the epic *id*."""
+        self._journal(lambda op: [jobrecords.epic_comment(op, id, c) for c in comments])
+
+    def epic_comments(self, id: str) -> list[dict[str, Any]]:
+        """The comments on the epic *id*, oldest first."""
+        self.catch_up()
+        rows = self.connection.execute(
+            "SELECT rid, author, date, kind, body FROM epic_comments WHERE epic = ? "
+            "ORDER BY t, rid",
+            (id,),
+        )
+        return [
+            {
+                "id": rid,
+                "author": author,
+                "date": date,
+                "kind": kind,
+                "record": json.loads(body),
+            }
+            for rid, author, date, kind, body in rows
+        ]
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
@@ -1291,6 +1354,12 @@ class WorkspaceDatabase:
             "ORDER BY tag"
         ).fetchall()
         return {row[0]: row[1] for row in rows}
+
+    def tag_members(self, tag: str) -> list[str]:
+        """The IDs of the specs tagged *tag*; none if there is no such tag."""
+        self.catch_up()
+        rows = self.connection.execute("SELECT spec_id FROM selections WHERE tag = ?", (tag,))
+        return [row[0] for row in rows]
 
     def _tag_members(self, tag: str) -> set[str]:
         if tag == "STALE":
@@ -1637,7 +1706,7 @@ class NotASelection(Exception):
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (

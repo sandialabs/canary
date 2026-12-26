@@ -35,6 +35,7 @@ from ..util.journal import RECORD_VERSION
 from ..util.journal import dumps
 from ..util.journal import make_record
 from ..util.json_helper import finite
+from .epic import Epic
 from .job import JobPhase
 
 #: A higher phase always wins over a lower one in the same attempt.
@@ -66,12 +67,16 @@ SPEC = "spec"
 SPEC_ALIAS = "spec.alias"
 SPEC_DROP = "spec.drop"
 TAG = "tag"
+EPIC = "epic"
+EPIC_COMMENT = "epic.comment"
 KINDS = frozenset(
     (
         SPEC,
         SPEC_ALIAS,
         SPEC_DROP,
         TAG,
+        EPIC,
+        EPIC_COMMENT,
         DEFINITION,
         JOB_CREATED,
         JOB_STATE,
@@ -298,6 +303,21 @@ TAGS = Table(
     rule="max",
     version=("t", "rid"),
 )
+#: An epic; its members are a JSON array of ``[kind, name]``, ``NULL`` once deleted.
+EPICS = Table(
+    "epics",
+    ("epic", "t", "rid", "title", "description", "members", "created", "edited"),
+    key=("epic",),
+    rule="max",
+    version=("t", "rid"),
+)
+#: One row per comment, so that two made at once are both kept.
+EPIC_COMMENTS = Table(
+    "epic_comments",
+    ("rid", "epic", "t", "author", "date", "kind", "body"),
+    key=("rid",),
+    rule="set",
+)
 _MEASUREMENT_ORDER = tuple(MEASUREMENTS.columns.index(c) for c in ("replace", "t", "rid"))
 TABLES: tuple[Table, ...] = (
     DEFINITIONS,
@@ -316,6 +336,8 @@ TABLES: tuple[Table, ...] = (
     SPECS_META,
     SPEC_ALIASES,
     TAGS,
+    EPICS,
+    EPIC_COMMENTS,
 )
 
 
@@ -531,6 +553,21 @@ def tag_record(
     return make_record(TAG, payload, op=op)
 
 
+def epic_record(op: str, epic: Epic, *, deleted: bool = False) -> dict:
+    """An ``epic`` record: *epic* as it is now, or with ``null`` members once deleted."""
+    payload = dataclasses.asdict(epic)
+    if deleted:
+        payload["members"] = None
+    return make_record(EPIC, payload, op=op)
+
+
+def epic_comment(op: str, epic: str, comment: dict[str, Any]) -> dict:
+    """An ``epic.comment`` record: *comment* (:func:`_canary.core.job.make_record`) on the epic
+    whose ID is *epic*."""
+    payload = {**comment, "epic": epic}
+    return make_record(EPIC_COMMENT, payload, id=payload.pop("id"), op=op)
+
+
 def unknown_label(record: dict[str, Any]) -> str:
     kind, v, payload = record.get("kind"), record.get("v"), record.get("payload")
     if v == RECORD_VERSION and kind in KINDS and isinstance(payload, dict):
@@ -633,6 +670,12 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         return [(SPEC_ALIASES, (old, t, rid, new))]
     if kind == TAG:
         return [(TAGS, _tag_row(record, rid, t, payload))]
+    if kind == EPIC:
+        return [(EPICS, _epic_row(record, rid, t, payload))]
+    if kind == EPIC_COMMENT:
+        fields = [_optional_text(record, payload, name) for name in ("author", "date", "kind")]
+        body = column_json(payload.get("record"))
+        return [(EPIC_COMMENTS, (rid, _epic_id(record, payload, "epic"), t, *fields, body))]
 
     job, session, attempt = record.get("job"), record.get("session"), record.get("attempt")
     if not (isinstance(job, str) and bool(job)):
@@ -786,6 +829,24 @@ def _tag_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
     if not isinstance(meta, dict):
         raise _invalid(record, "meta must be an object")
     return (tag, t, rid, None if members is None else column_json(members), column_json(meta))
+
+
+def _epic_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
+    id, members = _epic_id(record, payload, "id"), payload.get("members")
+    if not (members is None or isinstance(members, list)):
+        raise _invalid(record, "members must be a list or null")
+    title, description, created, edited = (
+        _optional_text(record, payload, name)
+        for name in ("title", "description", "created", "edited")
+    )
+    held = None if members is None else column_json(members)
+    return (id, t, rid, title, description, held, created, edited)
+
+
+def _epic_id(record: dict, payload: dict, name: str) -> str:
+    if not (isinstance(id := payload.get(name), str) and id):
+        raise _invalid(record, f"{name} must be an epic's ID")
+    return id
 
 
 def _op_row(record: dict, rid: str, t: float, payload: dict) -> tuple:

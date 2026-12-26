@@ -85,7 +85,7 @@ Operations
 ----------
 
 A command that changes the workspace (``run``, ``add``, ``rebaseline``, ``annotate``,
-``tag``, ``reindex``, ``runhook``; the deprecated ``select`` too, and ``collect``, which
+``tag``, ``epic``, ``reindex``, ``runhook``; the deprecated ``select`` too, and ``collect``, which
 journals as ``add``; a workspace written before ``canary add`` has ``collect`` operations) is an operation
 (:meth:`~_canary.workspace.workspace.Workspace.operation`).  It writes ``op.begin`` when it
 starts and ``op.end`` when it ends, in a shard of its own named for when it started and its
@@ -339,6 +339,13 @@ defines the kinds and a function that builds each:
    * - ``tag``
      - ``tag``, ``members`` (its spec ids, sorted, or ``null`` once deleted) and ``meta``
        (how they were chosen, with the ``op`` that chose them).  Filed under ``op``.
+   * - ``epic``
+     - An :doc:`epic </concepts/epics>` as it is now: ``id``, ``title``, ``description``,
+       ``members`` (a list of ``[kind, name]``, or ``null`` once deleted), ``created`` and
+       ``edited`` (when the description last changed).  Filed under ``op``.
+   * - ``epic.comment``
+     - A comment on the ``epic``: ``author``, ``date``, ``kind`` and ``record``.  Each comment is
+       a separate record, so two made at the same time are both kept.  Filed under ``op``.
 
 A reader skips records of another ``v`` or of a kind it does not know, and reports them.
 
@@ -370,8 +377,8 @@ key, the table's rule decides which is kept, looking only at the two rows:
    before it.
 ``max`` (``spec_aliases``)
    The latest alias of an old ID (by ``t``, then id) names its new one.
-``max`` (``spec_rows``, ``spec_meta_rows``, ``tags``)
-   The latest record of a spec or a tag (by ``t``, then id) is the one kept.  A
+``max`` (``spec_rows``, ``spec_meta_rows``, ``tags``, ``epics``)
+   The latest record of a spec, a tag or an epic (by ``t``, then id) is the one kept.  A
    ``spec.drop`` folds to a row with no data, so that an older ``spec`` record cannot bring
    the spec back; the ``specs`` and ``specs_meta`` views leave such rows out.  ``spec_deps``
    is kept from ``spec_meta_rows.deps`` and ``selections`` from ``tags.members`` by triggers,
@@ -389,7 +396,7 @@ key, the table's rule decides which is kept, looking only at the two rows:
    and journals its own as ``overruled``, which is kept as an event only: it cannot win,
    however its writer's clock compares.  A record whose ``action`` this canary
    does not know is skipped and reported, as an unknown kind is.
-``set`` (``job_definitions``, ``job_records``, ``job_events``)
+``set`` (``job_definitions``, ``job_records``, ``job_events``, ``epic_comments``)
    One row per id.  Ids are random or content hashes, so two records with one id are
    copies of one record.
 
@@ -441,6 +448,8 @@ in the workspace beside ``results``:
      - Whether each session that ``canary rm -s`` touched is removed.
    * - ``spec_aliases``
      - Each old ID's new one (``canary reindex --ids``, ``canary meta mv``).
+   * - ``epics``, ``epic_comments``
+     - Each epic, and a row for each comment on one.
    * - ``operations``
      - Each operation's latest record: command, times, return code, error, payload.
    * - ``journal_watermarks``
