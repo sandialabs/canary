@@ -511,25 +511,47 @@ class WorkspaceDatabase:
         return {row[0] for row in rows}
 
     @contextlib.contextmanager
+    def meta_lock(self) -> Generator[None, None, None]:
+        """The lock to hold while changing any meta job (not reentrant).  One for them all: a
+        change to one is checked against the others."""
+        with file_lock(self.root / layout.RUN / "meta"):
+            self.catch_up()  # a process that stopped may have journaled what it did not index
+            yield
+
+    @contextlib.contextmanager
     def edit_meta_job(self, id: str) -> Generator[MetaJob, None, None]:
         """The meta job *id*, stored again when the block ends."""
-        with file_lock(self.root / layout.RUN / id):
-            (job,) = self.load_specs([id])
+        with self.meta_lock():
+            job = next(iter(self.load_specs([id])), None)  # none if it was removed meanwhile
             if not isinstance(job, MetaJob):
-                raise ValueError(f"{job.name!r} is not a meta job")
+                name = job.name if job else jobspec.short_id(id)
+                raise ValueError(f"{name!r} is not a meta job")
             yield job
             self.put_specs([job])
 
-    def _retag(self, tag: str, specs: list[JobSpec], new: str) -> None:
-        """In the meta jobs that depend on *tag*, put *specs*, of the tag *new*, in place of the
-        jobs it brought."""
-        for id in self.meta_ids():
-            with self.edit_meta_job(id) as job:
+    def _journal_tag(
+        self,
+        tag: str,
+        specs: list[JobSpec],
+        new: str,
+        records: Callable[[str], list[dict[str, Any]]],
+    ) -> None:
+        """Journal the *records* that change *tag* and, in the same write, each meta job that
+        depends on it, with *specs*, of the tag *new*, in place of the jobs it brought."""
+        with self.meta_lock():
+            changed = []
+            for job in self.load_specs(list(self.meta_ids())):
+                assert isinstance(job, MetaJob)
                 held = job.brought_by(f"tag={tag}")
                 if held and (tag != new or {s.id for s in held} != {s.id for s in specs}):
                     job.remove(f"tag={tag}", held)
                     job.add(f"tag={new}", specs)
-                    logger.info(f"[bold]Updated[/] meta job {job.name}")
+                    changed.append(job)
+            self._journal(
+                lambda op: records(op) + [_spec_record(op, *_stored(job)) for job in changed]
+            )
+        for job in changed:
+            logger.info(f"[bold]Updated[/] meta job {job.name}")
 
     def _refuse_meta_name(self, tag: str) -> None:
         if any(spec.name == tag for spec in self.load_specs(list(self.meta_ids()))):
@@ -571,15 +593,16 @@ class WorkspaceDatabase:
     def jobs_below(self, ids: Collection[str]) -> set[str]:
         """*ids*, each meta job replaced by the jobs below it."""
         meta = self.meta_ids()
+        unread = set(meta)
         found = set(ids)
-        while above := found & meta:
-            found -= above
+        while above := found & unread:
+            unread -= above
             for id in above:
                 rows = self.connection.execute(
                     "SELECT dep_id FROM spec_deps WHERE spec_id = ?", (id,)
                 )
                 found.update(row[0] for row in rows)
-        return found
+        return found - meta
 
     def spec_exec_paths(self) -> dict[str, list[tuple[str, Path]]]:
         """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to the ID
@@ -1239,8 +1262,9 @@ class WorkspaceDatabase:
         specs = [spec for spec in specs if not isinstance(spec, MetaJob)]
         members = [spec.id for spec in specs]
         meta = jobjournal.plain(meta)
-        self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
-        self._retag(tag, specs, tag)
+        self._journal_tag(
+            tag, specs, tag, lambda op: [jobrecords.tag_record(op, tag, members, meta)]
+        )
 
     def rename_selection(self, old: str, new: str) -> None:
         """Rename the tag *old* to *new*: delete *old* and give *new* its members and record."""
@@ -1253,13 +1277,15 @@ class WorkspaceDatabase:
             return
         self._refuse_meta_name(new)
         members, meta = json.loads(row[0]), json.loads(row[1])
-        self._journal(
+        self._journal_tag(
+            old,
+            self.load_specs(members),
+            new,
             lambda op: [
                 jobrecords.tag_record(op, old, None),
                 jobrecords.tag_record(op, new, members, meta),
-            ]
+            ],
         )
-        self._retag(old, self.load_specs(members), new)
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
@@ -1349,8 +1375,7 @@ class WorkspaceDatabase:
         Returns:
             Always ``True`` (the deletion is unconditional).
         """
-        self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
-        self._retag(tag, [], tag)
+        self._journal_tag(tag, [], tag, lambda op: [jobrecords.tag_record(op, tag, None)])
         return True
 
     def delete_session(self, session: str) -> int:

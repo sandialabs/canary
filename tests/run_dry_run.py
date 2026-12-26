@@ -47,6 +47,50 @@ def state(root: Path) -> tuple[dict, list]:
     return files, rows
 
 
+def test_a_name_is_not_matched_to_a_job_whose_name_holds_a_wildcard(tmp_path: Path):
+    parameterize = "import canary_pyt\ncanary_pyt.directives.parameterize('x', ['*'])\n"
+    (tmp_path / "t.pyt").write_text(parameterize)
+    canary(tmp_path, "add", ".")
+    assert "not a valid test identifier" in canary(tmp_path, "run", "--dry-run", "t.x=1").stderr
+
+
+@pytest.mark.parametrize("name", ["down", "tagged", "META"])
+def test_an_upstream_with_no_result_runs_first(tmp_path: Path, name: str):
+    (tmp_path / "up.pyt").write_text(PLAIN)
+    (tmp_path / "skip.pyt").write_text(PLAIN)
+    skipped = "import canary_pyt\ncanary_pyt.directives.skipif(True, reason='no')\n"
+    for down, up in (("down", "up"), ("unmet", "skip")):
+        depends = f"import canary_pyt\ncanary_pyt.directives.depends_on('{up}')\n"
+        (tmp_path / f"{down}.pyt").write_text(depends)
+    canary(tmp_path, "add", ".")
+    canary(tmp_path, "tag", "tagged", "down")
+    canary(tmp_path, "meta", "create", "META", "down")
+
+    def runs(*names: str) -> list[str]:
+        out = canary(tmp_path, "run", "--dry-run", *names).stdout
+        return sorted(line.split()[1] for line in out.splitlines())
+
+    assert runs(name) == ["down", "up"]
+    (tmp_path / "skip.pyt").write_text(skipped)
+    canary(tmp_path, "add", "skip.pyt")
+    unmet = canary(tmp_path, "run", "--dry-run", "unmet")
+    assert unmet.stdout == "" and "dependency skip excluded: no" in unmet.stderr
+    assert canary(tmp_path, "run", name).returncode == 0
+    assert "up" not in runs(name)
+
+
+def test_an_upstream_behind_one_with_a_result_does_not_run(tmp_path: Path):
+    (tmp_path / "mid.pyt").write_text(PLAIN)
+    canary(tmp_path, "run", "mid.pyt")
+    (tmp_path / "up.pyt").write_text(PLAIN)
+    for name, dep in (("mid", "up"), ("down", "mid")):
+        depends = f"import canary_pyt\ncanary_pyt.directives.depends_on('{dep}')\n"
+        (tmp_path / f"{name}.pyt").write_text(depends)
+    canary(tmp_path, "add", ".")
+    out = canary(tmp_path, "run", "--dry-run", "down").stdout
+    assert [line.split()[1] for line in out.splitlines()] == ["down"]
+
+
 @pytest.fixture
 def workspace(tmp_path: Path) -> Path:
     """plain ran and failed; other, big and story were never added."""

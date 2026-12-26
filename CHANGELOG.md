@@ -18,6 +18,32 @@ Breaking changes:
 
 Other changes:
 
+- **Two `canary meta dep add` commands run at once cannot store a cycle.**  Each checked for
+  one before the other was stored.  `canary status` then never returned, and no command
+  could undo it.
+- **A batch that canary stops at twice its wall limit keeps the results of the jobs that
+  finished.**  They were recorded as `BROKEN`, with the reason that the batch was not
+  submitted.
+- **`canary run` with a job's name or ID, a tag or a meta job first runs the jobs it depends
+  on that have no result**, as `canary run FILE` does.  It ran nothing, and ended with
+  `no jobs to run`.
+- **`canary annotate` during `canary meta mv` or `canary meta rm` does not bring the old meta job
+  back.**  It was stored again under its old name, with the new note.  The note is now refused if
+  the meta job is gone.
+- **An interrupted `canary tag` leaves no meta job out of step with its tag.**  The tag and the
+  meta jobs that follow it are stored together.  Stopped in between, `canary info -j META`
+  failed and `canary meta dep rm` could not remove what was left.
+- **A batch that ends normally near its wall limit is not reported as killed by the scheduler.**
+- **`canary run` with a name no job has is an error even if a job's name holds a wildcard.**
+  `canary run t.x=1` ran the job `t.x=*`.
+- **`canary info -j META` marks a measurement out of date once the jobs below have changed**, as
+  it does a note.
+- **A run does not claim a `TestResults` directory that is not a results view.**  It refused to
+  write its view there but marked the directory as one, and `canary view refresh` then deleted
+  it.
+- **An error in writing the results view no longer fails the run.**  Canary warns and goes on; a
+  job that cannot be added is left out of the view.  The run exited with 3 and printed no
+  summary, though its jobs had passed.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

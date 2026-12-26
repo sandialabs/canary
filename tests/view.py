@@ -8,6 +8,7 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+from _canary.testing import CanaryCommand
 from _canary.workspace.view import ResultsView
 from _canary.workspace.view import ViewManager
 from _canary.workspace.view import ViewSettings
@@ -141,3 +142,36 @@ def test_auto_view_applies_queued_updates_when_the_interval_ends(tmp_path):
     assert (view.dir / "tests/b").is_symlink()
     manager.finish()
     assert set(_entries(view)) == {"a", "b"}
+
+
+def test_a_run_leaves_a_directory_that_is_not_a_view_alone(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "TestResults").mkdir()
+    (tmp_path / "a.pyt").write_text("import canary_pyt\n")
+    assert CanaryCommand("run")(".").returncode == 0
+    assert not list((tmp_path / "TestResults").iterdir())
+
+
+def test_a_job_that_cannot_be_added_is_left_out_of_the_view(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base/base.pyt").write_text("import canary_pyt\n")
+    CanaryCommand("run")("base")
+    (tmp_path / "base/new.pyt").write_text("import canary_pyt\n")
+    # TestResults/base links to the first job: TestResults/base/new would go in its directory
+    p = CanaryCommand("run")(".", capture_output=True, text=True)
+    assert p.returncode == 0
+    assert p.stderr.count("new is left out of the results view") == 1
+    assert CanaryCommand("view")("refresh").returncode == 0
+
+
+def test_a_run_ends_normally_when_the_view_cannot_be_finished(tmp_path, monkeypatch):
+    def fail(self):
+        raise OSError("No space left on device")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ViewManager, "finish", fail)
+    (tmp_path / "a.pyt").write_text("import canary_pyt\n")
+    p = CanaryCommand("run", in_process=True)(".", capture_output=True, text=True)
+    assert p.returncode == 0
+    assert "The results view is incomplete: No space left" in p.stderr

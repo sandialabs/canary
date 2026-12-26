@@ -454,7 +454,8 @@ class ResultsView:
         """Synchronize this job's latest result into the view.
 
         This removes any previous entry for the job, then conditionally adds
-        the current result depending on ViewSettings.include_job().
+        the current result depending on ViewSettings.include_job().  A job that
+        cannot be added is left out, with a warning.
         """
         if not self.exists():
             self.make(exist_ok=True)
@@ -464,13 +465,16 @@ class ResultsView:
             if save:
                 self.save_manifest(manifest)
             return True
-        changed = False
-        if self.remove_entry(job.id, manifest):
-            changed = True
-        if self.settings.include_job(job):
-            self.add(job)
-            manifest.entries[job.id] = ViewManifestEntry.from_job(job)
-            changed = True
+        changed = job.id in manifest.entries
+        try:
+            self.remove_entry(job.id, manifest)
+            if self.settings.include_job(job):
+                self.add(job)
+                manifest.entries[job.id] = ViewManifestEntry.from_job(job)
+                changed = True
+        except (OSError, ValueError) as e:
+            if job.state.is_done():  # once: it is synced at each change of its state
+                logger.warning(f"{job} is left out of the results view: {e}")
         if save and changed:
             self.save_manifest(manifest)
         return changed
@@ -625,9 +629,9 @@ class ViewManager:
         if self.settings.always_disabled():
             self.enabled = False
             return None
-        self.enabled = True
         self.view = ResultsView(root=self.root, settings=self.settings)
         if self.settings.deferred_until_finish():
+            self.enabled = True
             logger.info(f"Deferring view update at {self.view.dir} until session finish")
             return None
         with self.locked():
@@ -635,6 +639,7 @@ class ViewManager:
             self.view.make(exist_ok=True)
             self._manifest = self.view.load_manifest()
             self._flush()
+        self.enabled = True  # only now: finish() writes in an enabled view's directory
         return self.view
 
     def _manifest_stamp(self) -> tuple[int, int, int] | None:
@@ -732,7 +737,7 @@ class ViewManager:
                 except json.JSONDecodeError:
                     logger.exception(
                         f"{self.view.manifest_file}: corrupt view manifest; "
-                        "run `canary view rebuild` to repair the view"
+                        "run `canary view refresh` to repair the view"
                     )
             return self.view
         with self.locked():
@@ -741,7 +746,7 @@ class ViewManager:
             except json.JSONDecodeError:
                 logger.exception(
                     f"{self.view.manifest_file}: corrupt view manifest; "
-                    "run `canary view rebuild` to repair the view"
+                    "run `canary view refresh` to repair the view"
                 )
                 return self.view
             self._flush()

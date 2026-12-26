@@ -181,14 +181,23 @@ def print_preview(found: Preview) -> None:
 
 
 def _named_specs(workspace: Workspace, ids: list[str], include_downstream: bool) -> list[JobSpec]:
-    """The specs *ids* names, with those downstream if asked, upstreams masked."""
+    """The specs *ids* names, with those downstream if asked, upstreams masked unless a
+    job that runs needs one that has no result."""
     db = workspace.db
     if not include_downstream and (down := db.get_downstream_ids(ids) - set(ids)):
         logger.info(
             f"{len(down)} downstream {pluralize('job', len(down))} will not run "
             "(--include-downstream runs them)"
         )
-    return rerun.compute_rerun_closure(db, roots=ids, downstream=include_downstream)
+    specs = rerun.compute_rerun_closure(db, roots=ids, downstream=include_downstream)
+    upstream = [spec.id for spec in specs if spec.mask.is_upstream]
+    # Their own masks: one that is skipped stays skipped
+    never_run = {spec.id: spec.mask for spec in db.specs_without_results(upstream)}
+    for spec in reversed(specs):  # dependents first
+        for dep in spec.dependencies:
+            if not spec.mask and dep.spec.id in never_run:
+                dep.spec.mask = never_run[dep.spec.id]
+    return specs
 
 
 def _resolve_in_place(

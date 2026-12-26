@@ -650,7 +650,10 @@ class BatchJob(BaseJob):
         except Exception as e:
             logger.exception(f"Failed to run batch {self}")
             failure_reason = f"Batch execution failed: {e}"
-            self.fail_preflight(failure_reason)
+            self.refresh()  # jobs that finished keep their results
+            self.fail_preflight(
+                failure_reason, child_reasons={job.id: failure_reason for job in self.jobs}
+            )
             rc = 1
 
         finally:

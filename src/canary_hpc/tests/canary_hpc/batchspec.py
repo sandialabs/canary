@@ -454,18 +454,17 @@ def test_scheduler_wall_limit_reason_elapsed_heuristic():
     from canary_hpc.batchexec import _scheduler_wall_limit_reason
 
     # ran to ~99% of the wall with no explicit state -> heuristic fires
-    r = _scheduler_wall_limit_reason(
-        {"state": "COMPLETED"}, returncode=0, requested_wall=3600.0, elapsed=3595.0
-    )
+    r = _scheduler_wall_limit_reason({}, returncode=1, requested_wall=3600.0, elapsed=3595.0)
     assert r and "wall limit" in r.lower()
 
 
-def test_scheduler_wall_limit_reason_none_when_healthy():
+@pytest.mark.parametrize("elapsed", [120.0, 3595.0])
+def test_scheduler_wall_limit_reason_none_when_healthy(elapsed):
     from canary_hpc.batchexec import _scheduler_wall_limit_reason
 
     assert (
         _scheduler_wall_limit_reason(
-            {"state": "COMPLETED"}, returncode=0, requested_wall=3600.0, elapsed=120.0
+            {"state": "COMPLETED"}, returncode=0, requested_wall=3600.0, elapsed=elapsed
         )
         is None
     )
