@@ -1125,7 +1125,26 @@ class WorkspaceDatabase:
         """
         members = [spec.id for spec in specs]
         meta = jobjournal.plain(meta)
-        self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+        with self._tags_lock():
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+
+    def set_tag_message(self, tag: str, message: dict[str, Any] | None) -> None:
+        """Set the message of *tag*, replacing any it has.
+
+        Raises:
+            NotASelection: If *tag* does not exist.
+        """
+        with self._tags_lock():
+            self.catch_up()
+            meta = self.get_selection_metadata(tag)
+            del meta["tag"]
+            meta["message"] = message
+            members = list(self._tag_members(tag))
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+
+    def _tags_lock(self) -> contextlib.AbstractContextManager[None]:
+        """The lock to hold from reading a tag to storing it (not reentrant)."""
+        return file_lock(self.root / layout.RUN / "tags")
 
     def epics_lock(self) -> contextlib.AbstractContextManager[None]:
         """The lock to hold from reading an epic to storing it (not reentrant)."""
@@ -1260,7 +1279,8 @@ class WorkspaceDatabase:
         Returns:
             Always ``True`` (the deletion is unconditional).
         """
-        self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
+        with self._tags_lock():
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
         return True
 
     def delete_session(self, session: str) -> int:

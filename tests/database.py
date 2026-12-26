@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import hashlib
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -389,6 +390,7 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     db.put_selection("smoke", specs[:3], owners=["me"])
     db.put_selection("all", specs)
     db.put_selection("gone", specs[:1])
+    db.set_tag_message("smoke", {"text": "why"})
     db.delete_selection("gone")
     before = _spec_tables(db)
     db.close()
@@ -400,8 +402,33 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     assert _spec_tables(rebuilt) == before
     assert rebuilt.tags == ["all", "smoke"]
     assert rebuilt.get_selection_metadata("smoke")["owners"] == ["me"]
+    assert rebuilt.get_selection_metadata("smoke")["message"] == {"text": "why"}
     assert "changed_kw" in rebuilt.load_specs([specs[0].id])[0].keywords
     rebuilt.close()
+
+
+def test_a_tag_replaced_while_its_message_is_set_keeps_the_new_members(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, monkeypatch: pytest.MonkeyPatch
+):
+    specs = make_random_specs(db.path.parent, count=4)
+    db.put_specs(specs)
+    db.put_selection("smoke", specs[:3])
+    replace = threading.Thread(
+        target=lambda: WorkspaceDatabase.load(db.root).put_selection("smoke", specs[3:4])
+    )
+    read = db.get_selection_metadata
+
+    def read_then_replace(tag):
+        meta = read(tag)
+        replace.start()
+        replace.join(0.5)
+        assert replace.is_alive()  # it waits for the lock
+        return meta
+
+    monkeypatch.setattr(db, "get_selection_metadata", read_then_replace)
+    db.set_tag_message("smoke", {"text": "why"})
+    replace.join(30)
+    assert [spec.id for spec in db.load_specs_by_tagname("smoke")] == [specs[3].id]
 
 
 def test_spec_deps_follow_the_latest_spec(

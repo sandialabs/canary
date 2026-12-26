@@ -81,12 +81,9 @@ def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpe
         message = {"author": default_author(), "date": date, "text": options.message}
     exists = workspace.is_tag(name)
     if exists and record.keys() == {"tag", "message"}:
-        specs = workspace.db.load_specs_by_tagname(name)
-        meta = workspace.db.get_selection_metadata(name)
-        meta["message"] = message
         with workspace.operation("tag", {"action": "message", **record}):
-            workspace.db.put_selection(specs=specs, **meta)
-        return specs
+            workspace.db.set_tag_message(name, message)
+        return workspace.db.load_specs_by_tagname(name)
     if exists and not options.force:
         raise SelectionExists(f"tag {name!r} exists: replace it with --force, or delete it first")
     if not record.keys() - {"tag", "force", "message"}:
