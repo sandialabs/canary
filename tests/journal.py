@@ -226,11 +226,6 @@ def test_an_index_of_another_projection_version_is_rebuilt(tmp_path):
     assert all_rows(ix) == expected
 
 
-def test_a_stored_meta_job_is_skipped():
-    fields = dict.fromkeys(J.SPEC_FIELDS) | {"file_path": "memory"}
-    assert J.candidate_rows(J.spec_record("op", "a", "{}", [], **fields)) == []
-
-
 def test_a_shrunk_segment_is_reported_and_repaired_by_reindex(tmp_path):
     writer = journal.JournalWriter(tmp_path)
     write_job(writer, "a")

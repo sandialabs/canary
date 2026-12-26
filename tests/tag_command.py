@@ -275,6 +275,8 @@ def test_a_tag_has_one_message(suite):
     assert len(tagged(suite, "a")) == 3
     canary_cmd("tag", "--move", "a", "b")
     assert listed().endswith("t/fast.pyt  what happened")
+    canary_cmd("tag", "-m", "", "b")
+    assert listed().endswith("t/fast.pyt")
 
 
 def test_a_message_needs_a_tag(suite):

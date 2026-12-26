@@ -1125,20 +1125,25 @@ class WorkspaceDatabase:
         """
         members = [spec.id for spec in specs]
         meta = jobjournal.plain(meta)
-        self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+        with self.tags_and_epics_lock():
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
 
     def rename_selection(self, old: str, new: str) -> None:
         """Rename the tag *old* to *new*: delete *old* and give *new* its members and record, and
-        its place in the epics that hold it."""
-        row = self._tag_row(old)
-        if row is None:
-            raise NotASelection(old)
-        if new == old:
-            # Journaling a delete and a re-add of one tag would leave the fold to pick
-            # between two records that may share a timestamp.
-            return
-        members, meta = json.loads(row[0]), json.loads(row[1])
-        with self.epic_lock():
+        its place in the epics that hold it.
+
+        Raises:
+            NotASelection: If *old* does not exist.
+            SelectionExists: If *new* does.
+        """
+        with self.tags_and_epics_lock():
+            self.catch_up()
+            row = self._tag_row(old)
+            if row is None:
+                raise NotASelection(old)
+            if self.is_selection(new):
+                raise SelectionExists(f"selection {new!r} already exists")
+            members, meta = json.loads(row[0]), json.loads(row[1])
             epics = [epic for epic in self.epics().values() if ("tag", old) in epic.members]
             for epic in epics:
                 members_now = [("tag", new) if m == ("tag", old) else m for m in epic.members]
@@ -1151,20 +1156,29 @@ class WorkspaceDatabase:
                 ]
             )
 
-    def epic_lock(self) -> contextlib.AbstractContextManager[None]:
-        """The lock to hold from reading an epic to storing it (not reentrant)."""
-        return file_lock(self.root / layout.RUN / "epics")
+    def set_tag_message(self, tag: str, message: dict[str, Any] | None) -> None:
+        """Set the message of *tag*, replacing any it has."""
+        with self.tags_and_epics_lock():
+            members, meta = self.tag_members(tag), self.get_selection_metadata(tag)
+            del meta["tag"]
+            meta["message"] = message
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+
+    def tags_and_epics_lock(self) -> contextlib.AbstractContextManager[None]:
+        """The lock to hold from reading a tag or an epic to storing it (not reentrant).
+        Renaming a tag stores both."""
+        return file_lock(self.root / layout.RUN / "tags-and-epics")
 
     def epics(self) -> dict[str, Epic]:
         """The epics by ID, oldest first."""
         self.catch_up()
         rows = self.connection.execute(
-            "SELECT epic, title, description, members, created, edited FROM epics "
+            "SELECT epic, title, description, members, created FROM epics "
             "WHERE members IS NOT NULL ORDER BY created, epic"
         )
         return {
-            id: Epic(id, title, description, [(k, n) for k, n in json.loads(members)], *dates)
-            for id, title, description, members, *dates in rows
+            id: Epic(id, title, description, [(k, n) for k, n in json.loads(members)], created)
+            for id, title, description, members, created in rows
         }
 
     def epic_id_used(self, id: str) -> bool:
@@ -1294,7 +1308,8 @@ class WorkspaceDatabase:
         Returns:
             Always ``True`` (the deletion is unconditional).
         """
-        self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
+        with self.tags_and_epics_lock():
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
         return True
 
     def delete_session(self, session: str) -> int:
@@ -1575,13 +1590,17 @@ class NotASelection(Exception):
         super().__init__(f"No selection for tag {tag!r} found")
 
 
+class SelectionExists(ValueError):
+    """The selection to create, or to rename to, already exists."""
+
+
 # Connection configuration
 
 
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (

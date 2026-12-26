@@ -12,6 +12,7 @@ from typing import Protocol
 import pytest
 
 from _canary.persistence.database import NotASelection
+from _canary.persistence.database import SelectionExists
 from _canary.persistence.database import WorkspaceDatabase
 from _canary.persistence.database import prefix_upper_bound
 from _canary.testing import generate_random_jobs
@@ -183,18 +184,17 @@ def test_rename_selection(db: WorkspaceDatabase, make_random_specs: MakeRandomSp
     assert not db.is_selection("old")
 
 
-def test_rename_selection_to_itself_keeps_it(
-    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, monkeypatch
+def test_rename_selection_to_one_that_exists_changes_neither(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs
 ):
     specs = make_random_specs(db.path.parent, count=2)
     db.put_specs(specs)
-    db.put_selection(tag="old", specs=specs, scanpaths={})
-    import _canary.util.journal as journal
-
-    monkeypatch.setattr(journal.time, "time", lambda: 1.0e9)
-    db.rename_selection("old", "old")
-
-    assert db.is_selection("old")
+    db.put_selection("one", specs[:1])
+    db.put_selection("all", specs)
+    for new in ("one", "all"):
+        with pytest.raises(SelectionExists):
+            db.rename_selection("one", new)
+    assert db.tag_counts() == {"all": len(specs), "one": 1}
 
 
 def test_missing_selection_raises(db: WorkspaceDatabase):

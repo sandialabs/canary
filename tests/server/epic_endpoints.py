@@ -50,8 +50,9 @@ def test_an_epic_from_create_to_delete(root, do):
     do("/canary/epic/annotate", epic=id, records=[note], author="me")
     shown = do("/canary/epic/show", epic=id)
     assert (shown["title"], shown["description"]) == ("Solver", "why")
-    added, verdict = shown["comments"]
+    added, edited, verdict = shown["comments"]
     assert (added["kind"], added["record"]) == ("added", {"text": "both"})
+    assert edited["record"] == {"title": "Why does it diverge?"}
     assert (verdict["author"], verdict["record"]) == ("me", note["record"])
     cli = [sys.executable, "-m", "canary", "epic", "show", id, "--json"]
     out = subprocess.run(cli, cwd=root.parent, capture_output=True, text=True).stdout

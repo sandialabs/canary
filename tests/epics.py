@@ -4,12 +4,16 @@
 
 import json
 import re
+import subprocess
+import sys
+import threading
 
 import pytest
 
 import canary
 from _canary.app import epic
 from _canary.app.annotate import AnnotationRecord
+from _canary.service.fs.testing import wait_for
 from _canary.testing import CanaryCommand
 from _canary.workspace.workspace import Workspace
 
@@ -53,6 +57,24 @@ def study(workspace):
     return study.id, solve.id
 
 
+class BlockedChange:
+    """*change* made through another Workspace, which has to wait for this one's lock."""
+
+    def __init__(self, root, change):
+        workspace = Workspace.load(root)
+        self.thread = threading.Thread(target=lambda: change(workspace))
+
+    def start_blocked(self):
+        if self.thread.ident is None:
+            self.thread.start()
+            self.thread.join(0.5)
+            assert self.thread.is_alive()
+
+    def finish(self):
+        self.thread.join(30)
+        assert not self.thread.is_alive()
+
+
 def names(workspace, id):
     return [job["name"] for job in epic.jobs(workspace, id)]
 
@@ -61,12 +83,20 @@ def test_the_id_stays_when_the_title_changes(workspace):
     made = canary_cmd("epic", "create", "Why does it diverge?", "-m", "why").stdout.strip()
     assert re.fullmatch("e-[0-9a-f]{7}", made)
     canary_cmd("epic", "edit", made[:6], "--title", "Why does the solver diverge?")
-    shown = epic.show(workspace, made)
-    assert (shown["id"], shown["title"]) == (made, "Why does the solver diverge?")
-    assert shown["description"] == "why" and shown["edited"] is None
-    canary_cmd("epic", "edit", made, "-m", "how")
     shown = json.loads(canary_cmd("epic", "--json", "show", made).stdout)
-    assert shown["description"] == "how" and shown["edited"]
+    assert (shown["id"], shown["title"]) == (made, "Why does the solver diverge?")
+
+
+def test_a_comment_keeps_the_text_an_edit_replaced(workspace):
+    made = epic.create(workspace, "first").id
+    epic.edit(workspace, made, description="why")  # nothing replaced
+    epic.edit(workspace, made, title="second", description="how")
+    epic.edit(workspace, made, title="second")
+    shown = epic.show(workspace, made)
+    assert (shown["title"], shown["description"]) == ("second", "how")
+    (comment,) = shown["comments"]
+    assert comment["kind"] == "edited"
+    assert comment["record"] == {"title": "first", "description": "why"}
 
 
 def test_an_epic_is_not_a_job(workspace, study):
@@ -119,6 +149,35 @@ def test_a_tag_renamed_to_a_deleted_one_the_epic_holds_is_one_member(workspace):
     canary_cmd("tag", "-d", "other")
     canary_cmd("tag", "--move", "small_dt", "other")
     assert [m["name"] for m in epic.show(workspace, held)["members"]] == ["other"]
+
+
+TAG_CHANGES_BY_READER = {
+    "_tag_row": lambda db: db.rename_selection("small_dt", "fine_dt"),
+    "get_selection_metadata": lambda db: db.set_tag_message("small_dt", {"text": "why"}),
+}
+
+
+@pytest.mark.parametrize("reader", TAG_CHANGES_BY_READER)
+def test_a_tag_replaced_during_another_change_is_kept(workspace, monkeypatch, tmp_path, reader):
+    base = [spec for spec in workspace.db.load_specs() if spec.family == "base"]
+    replace = BlockedChange(tmp_path, lambda other: other.db.put_selection("small_dt", base))
+    read = getattr(workspace.db, reader)
+    monkeypatch.setattr(workspace.db, reader, lambda tag: (read(tag), replace.start_blocked())[0])
+    TAG_CHANGES_BY_READER[reader](workspace.db)
+    replace.finish()
+    assert set(workspace.db.tag_members("small_dt")) == {spec.id for spec in base}
+
+
+def test_an_epic_is_not_deleted_while_it_is_annotated(workspace, study, monkeypatch, tmp_path):
+    delete = BlockedChange(tmp_path, lambda other: epic.delete(other, study[1]))
+    make = epic.make_record
+    monkeypatch.setattr(
+        epic, "make_record", lambda *a, **kw: (make(*a, **kw), delete.start_blocked())[0]
+    )
+    epic.annotate(workspace, study[1], [AnnotationRecord("note")])
+    delete.finish()
+    assert workspace.db.epic_comments(study[1])[-1]["kind"] == "note"
+    assert study[1] not in workspace.db.epics()
 
 
 def test_a_stale_job_is_counted(workspace):
@@ -178,6 +237,42 @@ def test_records_are_added_all_or_none(workspace, study):
 def test_a_title_is_one_line(workspace, title):
     with pytest.raises(ValueError, match="title"):
         epic.create(workspace, title)
+
+
+def test_a_job_may_have_the_name_of_an_epic_id(workspace, tmp_path):
+    (tmp_path / "e-22222222.pyt").write_text(PASS)
+    canary_cmd("add", "e-22222222.pyt")
+    made = epic.create(workspace, "study").id
+    epic.add(workspace, made, ["e-22222222"])
+    assert names(workspace, made) == ["e-22222222"]
+
+
+def test_a_cycle_in_the_journal_ends(workspace):
+    a, b, other = (epic.create(workspace, title) for title in ("a", "b", "other"))
+    a.members, b.members = [("epic", b.id)], [("epic", a.id)]
+    workspace.db.put_epic(a)
+    workspace.db.put_epic(b)
+    epic.add(workspace, other.id, [a.id])
+    assert epic.jobs(workspace, other.id) == []
+
+
+def test_a_running_job_is_counted_as_running(workspace, tmp_path):
+    done = tmp_path / "done"
+    wait = f"import os, time\nif __name__ == '__main__':\n    while not os.path.exists({str(done)!r}):\n"
+    (tmp_path / "wait.pyt").write_text(wait + "        time.sleep(0.05)\n")
+    canary_cmd("add", "wait.pyt")
+    made = epic.create(workspace, "study").id
+    epic.add(workspace, made, ["wait"])
+    run = subprocess.Popen(
+        [sys.executable, "-m", "canary", "run", "wait"], stderr=subprocess.DEVNULL
+    )
+    try:
+        wait_for(lambda: epic.show(workspace, made)["outcomes"] == {"RUNNING": 1})
+        assert epic.show(workspace, made)["ran"] == 0
+    finally:
+        done.touch()
+    assert run.wait(60) == 0
+    assert epic.show(workspace, made)["outcomes"] == {"SUCCESS": 1}
 
 
 def test_an_unknown_epic_or_item_is_an_error(workspace, study):

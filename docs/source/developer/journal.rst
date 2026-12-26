@@ -337,8 +337,8 @@ defines the kinds and a function that builds each:
        (how they were chosen, with the ``op`` that chose them).  Filed under ``op``.
    * - ``epic``
      - An :doc:`epic </concepts/epics>` as it is now: ``id``, ``title``, ``description``,
-       ``members`` (a list of ``[kind, name]``, or ``null`` once deleted), ``created`` and
-       ``edited`` (when the description last changed).  Filed under ``op``.
+       ``members`` (a list of ``[kind, name]``, or ``null`` once deleted) and ``created``.
+       Filed under ``op``.
    * - ``epic.comment``
      - A comment on the ``epic``: ``author``, ``date``, ``kind`` and ``record``.  Each comment is
        a separate record, so two made at the same time are both kept.  Filed under ``op``.

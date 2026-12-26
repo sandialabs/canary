@@ -31,14 +31,14 @@ reports how many of its jobs ran and with which outcomes.
    e-5ec2e08  Why does the solver diverge?  4/5  3 success, 1 failed
    e-91c04aa  The time step is too large    2/3  1 failed, 1 success
 
-``RUN`` is how many of the jobs have run, and ``STATUS`` how many have each outcome.  The epic
-itself does not pass or fail.  A blocked or skipped job is counted under ``STATUS`` but not under
-``RUN``.  ``stale`` counts the jobs that are :ref:`stale <rerun-stale>`, and ``masked`` those that
-cannot run: their file is gone, or a condition excludes them here.  A job that belongs to several
-members is counted once.
+``RUN`` is how many of the jobs have run, and ``STATUS`` how many have each outcome or are running.
+The epic itself does not pass or fail.  A running, blocked or skipped job is counted under
+``STATUS`` but not under ``RUN``.  ``stale`` counts the jobs that are :ref:`stale <rerun-stale>`, and
+``masked`` those that cannot run: their file is gone, or a condition excludes them here.  A job that
+belongs to several members is counted once.
 
 The ID never changes.  A prefix of it names the epic (``e-5ec``).  ``canary epic edit`` changes the
-title or the description, and ``canary epic show`` says when a description was edited.
+title or the description.
 
 Members
 -------
@@ -59,9 +59,9 @@ not passed:
 
    $ canary epic jobs e-5ec2e08 | canary run --only not_pass -
 
-``--json`` prints for each job its ``name``, the ``outcome`` and ``session`` of its latest run, whether
-it ``ran`` and is ``stale``, the ``masked_reason`` if it cannot run, and ``via``, the epics and tags
-through which it belongs to the epic.
+``--json`` prints for each job its ``name``, the ``outcome`` (``RUNNING`` while it runs) and
+``session`` of its latest run, whether it ``ran`` and is ``stale``, the ``masked_reason`` if it
+cannot run, and ``via``, the epics and tags through which it belongs to the epic.
 
 Comment
 -------
@@ -82,5 +82,5 @@ never changed or removed.
    2026-12-26 08:55:02  user  added: text=small_dt
    2026-12-26 09:12:40  user  verdict: text=It diverges at any step
 
-``canary epic add`` and ``canary epic rm`` comment on the epic too, with what they added or removed.
-``canary run`` does not.  Use ``canary epic annotate`` to record what you ran and what it showed.
+``canary epic add`` and ``rm`` comment on the epic with what they added or removed, and ``edit`` with
+the title or description it replaced.  ``canary run`` does not comment.  Use ``canary epic annotate`` to record what you ran and what it showed.

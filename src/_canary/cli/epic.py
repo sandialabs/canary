@@ -141,8 +141,7 @@ def print_epic(epic: dict[str, Any], as_json: bool) -> None:
     print(f"{epic['title']} ({epic['id']})")
     print("  ".join(filter(None, tally_cells(epic))))
     if epic["description"]:
-        edited = f"  (edited {when(epic['edited'])})" if epic["edited"] else ""
-        print(f"\n{epic['description']}{edited}")
+        print(f"\n{epic['description']}")
     if epic["members"]:
         print()
         print_table([("KIND", "MEMBER", "RUN", "STATUS"), *map(member_cells, epic["members"])])

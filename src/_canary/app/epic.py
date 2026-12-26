@@ -22,7 +22,7 @@ from .annotate import AnnotationRecord
 
 def create(workspace: Workspace, title: str, description: str = "") -> Epic:
     """Store a new epic, with an ID that never changes."""
-    with workspace.operation("epic"), workspace.db.epic_lock():
+    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
         while workspace.db.epic_id_used(id := f"e-{uuid.uuid4().hex[:7]}"):
             pass
         epic = Epic(id, check_title(title), description, [], created=now())
@@ -33,25 +33,27 @@ def create(workspace: Workspace, title: str, description: str = "") -> Epic:
 def edit(
     workspace: Workspace, id: str, *, title: str | None = None, description: str | None = None
 ) -> Epic:
-    """Change the title, the description or both.  ``edited`` is set when a description is
-    replaced, not when an empty one is filled in."""
+    """Change the title, the description or both, with a comment that keeps the text replaced."""
     if title is None and description is None:
         raise ValueError("nothing to change: give a title or a description")
-    with workspace.operation("epic"), workspace.db.epic_lock():
+    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
         epic = find_epic(workspace, id)
-        if title is not None:
-            epic.title = check_title(title)
-        if description is not None and description != epic.description:
-            if epic.description:
-                epic.edited = now()
-            epic.description = description
-        workspace.db.put_epic(epic)
+        title = epic.title if title is None else check_title(title)
+        description = epic.description if description is None else description
+        replaced = {}
+        if title != epic.title:
+            replaced["title"] = epic.title
+        if epic.description and description != epic.description:
+            replaced["description"] = epic.description
+        epic.title, epic.description = title, description
+        comments = [make_record("edited", replaced, author=default_author())] if replaced else []
+        workspace.db.put_epic(epic, comments)
     return epic
 
 
 def delete(workspace: Workspace, id: str) -> Epic:
     """Delete the epic, not its jobs.  An epic that holds it shows it as gone."""
-    with workspace.operation("epic"), workspace.db.epic_lock():
+    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
         epic = find_epic(workspace, id)
         workspace.db.put_epic(epic, deleted=True)
     return epic
@@ -59,7 +61,7 @@ def delete(workspace: Workspace, id: str) -> Epic:
 
 def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
     """Add *items* to the epic, with a comment that lists those it did not have."""
-    with workspace.operation("epic"), workspace.db.epic_lock():
+    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
         epic = find_epic(workspace, id)
         epics = workspace.db.epics()
         added = []
@@ -77,7 +79,7 @@ def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
 
 def remove(workspace: Workspace, id: str, items: list[str]) -> Epic:
     """Remove *items* from the epic, with a comment that lists them."""
-    with workspace.operation("epic"), workspace.db.epic_lock():
+    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
         epic = find_epic(workspace, id)
         removed = []
         for item in items:
@@ -104,7 +106,7 @@ def annotate(
     workspace: Workspace, id: str, records: list[AnnotationRecord], author: str | None = None
 ) -> Epic:
     """Add each of *records* to the epic as a comment."""
-    with workspace.operation("epic"):
+    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
         epic = find_epic(workspace, id)
         author = author or default_author()
         comments = [make_record(r.kind, r.record, author=author) for r in records]
@@ -148,7 +150,6 @@ def show(workspace: Workspace, id: str) -> dict[str, Any]:
         "title": epic.title,
         "description": epic.description,
         "created": epic.created,
-        "edited": epic.edited,
         **tally(facts.values()),
         "members": [
             member_row(workspace, epics, member, [facts[job] for job in found])
@@ -183,16 +184,13 @@ def find_epic(workspace: Workspace, id: str) -> Epic:
         ValueError: If there are several.
     """
     epics = workspace.db.epics()
-    found = [epic for epic in epics.values() if is_epic_id(id) and epic.id.startswith(id)]
+    is_id = re.fullmatch("e-[0-9a-f]+", id) is not None
+    found = [epic for epic in epics.values() if is_id and epic.id.startswith(id)]
     if not found:
         raise NoSuchEpic(f"{id}: no such epic")
     if len(found) > 1:
         raise ValueError(f"{id}: ambiguous epic ID")
     return found[0]
-
-
-def is_epic_id(item: str) -> bool:
-    return re.fullmatch("e-[0-9a-f]+", item) is not None
 
 
 def check_title(title: str) -> str:
@@ -208,20 +206,25 @@ def now() -> str:
 
 
 def resolve_member(workspace: Workspace, item: str) -> Member:
-    """The member *item* names: an epic by ID, else a tag, else a job by name or ID."""
-    if is_epic_id(item):
-        return ("epic", find_epic(workspace, item).id)
+    """The member *item* names: a tag, else an epic by ID, else a job by name or ID."""
     if workspace.is_tag(item):
         return ("tag", item)
-    return ("job", workspace.find_jobspec(item).id)
+    try:
+        return ("epic", find_epic(workspace, item).id)
+    except NoSuchEpic:
+        return ("job", workspace.find_jobspec(item).id)
 
 
 def leads_to(epics: dict[str, Epic], start: str, target: str) -> bool:
     """Whether the epic *start* is *target* or holds it, directly or not."""
-    return start == target or any(
-        kind == "epic" and name in epics and leads_to(epics, name, target)
-        for kind, name in epics[start].members
-    )
+    seen: set[str] = set()
+    unseen = [start]
+    while unseen:
+        id = unseen.pop()
+        if id not in seen and id in epics:
+            seen.add(id)
+            unseen.extend(name for kind, name in epics[id].members if kind == "epic")
+    return target in seen
 
 
 def paths_to_jobs(
@@ -247,7 +250,8 @@ def paths_to_jobs(
 
 
 def job_facts(workspace: Workspace, ids: Collection[str]) -> dict[str, dict[str, Any]]:
-    """How each job of *ids* stands.  ``ran`` is false for a job that was blocked or skipped, and
+    """How each job of *ids* stands.  ``outcome`` is ``RUNNING`` while a job runs and ``None`` if
+    it has no result, ``ran`` is false for a job that is running, blocked or skipped, and
     ``masked_reason`` is why a job cannot run, or ``None``."""
     db = workspace.db
     results = db.get_results(list(ids), summary=True)
@@ -256,11 +260,14 @@ def job_facts(workspace: Workspace, ids: Collection[str]) -> dict[str, dict[str,
     for spec in db.load_specs(list(ids)):
         row = results.get(spec.id)
         status = row["status"] if row and row["state"].is_done() else None
+        outcome = status.outcome.name if status else None
+        if row and row["state"].is_running():
+            outcome = "RUNNING"
         facts[spec.id] = {
             "id": spec.id,
             "name": spec.display_name(),
             "ran": status is not None and status.category is not Category.NOTRUN,
-            "outcome": status.outcome.name if status else None,
+            "outcome": outcome,
             "session": row["session"] if row else None,
             "stale": spec.id in stale,
             "masked_reason": spec.mask.reason,

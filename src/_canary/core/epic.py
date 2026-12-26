@@ -17,4 +17,3 @@ class Epic:
     description: str
     members: list[Member]
     created: str
-    edited: str | None = None  # when the description last changed

@@ -302,7 +302,7 @@ TAGS = Table(
 #: An epic; its members are a JSON array of ``[kind, name]``, ``NULL`` once deleted.
 EPICS = Table(
     "epics",
-    ("epic", "t", "rid", "title", "description", "members", "created", "edited"),
+    ("epic", "t", "rid", "title", "description", "members", "created"),
     key=("epic",),
     rule="max",
     version=("t", "rid"),
@@ -820,12 +820,11 @@ def _epic_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
     id, members = _epic_id(record, payload, "id"), payload.get("members")
     if not (members is None or isinstance(members, list)):
         raise _invalid(record, "members must be a list or null")
-    title, description, created, edited = (
-        _optional_text(record, payload, name)
-        for name in ("title", "description", "created", "edited")
+    title, description, created = (
+        _optional_text(record, payload, name) for name in ("title", "description", "created")
     )
     held = None if members is None else column_json(members)
-    return (id, t, rid, title, description, held, created, edited)
+    return (id, t, rid, title, description, held, created)
 
 
 def _epic_id(record: dict, payload: dict, name: str) -> str:
