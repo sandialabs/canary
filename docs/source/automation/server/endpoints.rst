@@ -90,7 +90,7 @@ Runs jobs, as ``canary run`` does, always in the server's workspace.
 ``only``
    ``all``, ``not_pass``, ``failed``, ``not_run``, ``changed`` or ``stale``.  The default is
    ``all`` for jobs named by name or ID, results directories or a result such as ``FAILED``,
-   and ``not_pass`` otherwise, including the jobs below a meta job.  With ``not_pass``, a request for only jobs that passed runs
+   and ``not_pass`` otherwise.  With ``not_pass``, a request for only jobs that passed runs
    nothing and ends with exit code 7.
 ``keywords``, ``owners``
    Lists.
@@ -333,9 +333,6 @@ No fields
    workspace, and ``omitted`` says whether ``tail`` left out earlier lines.  With ``session``, it
    is the output of the job's run there.  With ``error``, it is the job's stderr.
 
-For a :doc:`meta job </concepts/meta-jobs>`, which has no output, the answer is ``{"id", "name",
-"runs"}``, every run of the jobs below it, oldest first.
-
 .. list-table::
    :header-rows: 1
    :widths: 15 85
@@ -343,7 +340,7 @@ For a :doc:`meta job </concepts/meta-jobs>`, which has no output, the answer is 
    * - Status
      - Cause
    * - ``400``
-     - ``error`` is sent without ``job``, or ``error`` or ``session`` with a meta job
+     - ``error`` is sent without ``job``
    * - ``404``
      - The job has no output yet, or ``error`` asks for the stderr of a job that does not keep it
        apart from its output
@@ -390,9 +387,6 @@ Returns the record of jobs or of a session, or part of it, as ``canary query`` d
 
 Paths under ``file_root``, ``source``, ``root_at_creation`` and similar keys are shown relative to
 the workspace.  Other values, such as ``variables`` and command lines, are as recorded.
-
-The record of a :doc:`meta job </concepts/meta-jobs>` is ``id``, ``name``, ``meta``, ``state``,
-``status``, ``records``, ``measurements`` and ``dependencies``.  With ``session`` it is ``400``.
 
 ``/canary/learn/capabilities``, ``/canary/learn/skills``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

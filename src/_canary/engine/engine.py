@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
-from typing import Collection
 from typing import Literal
 
 from .. import config
@@ -253,7 +252,6 @@ class Engine:
         inplace: bool = False,
         view_t: ViewSettings | None = None,
         only: str = "not_pass",
-        always: Collection[str] = (),
         request: RunRequest | None = None,
         name: str | None = None,
         parent: dict[str, str] | None = None,
@@ -264,24 +262,16 @@ class Engine:
         self.workspace.close_dead_sessions()
         with paused_gc():
             s = self.prepare(
-                specs,
-                inplace=inplace,
-                only=only,
-                always=always,
-                request=request,
-                name=name,
-                parent=parent,
+                specs, inplace=inplace, only=only, request=request, name=name, parent=parent
             )
         return self.execute(s, view_t=view_t, request=request)
 
     @_in_use
-    def preview(
-        self, specs: list["JobSpec"], *, only: str = "not_pass", always: Collection[str] = ()
-    ) -> list[Job]:
+    def preview(self, specs: list["JobSpec"], *, only: str = "not_pass") -> list[Job]:
         """The jobs of *specs*, masked as :meth:`prepare` would mask them (the runtime
         selection reports what it excludes); nothing is written and no session is made."""
         jobs = construct_jobs(self.workspace, specs, self.workspace.sessions_dir / "dry-run")
-        self._select(jobs, only=only, always=always)
+        self._select(jobs, only=only)
         return jobs
 
     @_in_use
@@ -291,7 +281,6 @@ class Engine:
         *,
         inplace: bool = False,
         only: str = "not_pass",
-        always: Collection[str] = (),
         request: RunRequest | None = None,
         name: str | None = None,
         parent: dict[str, str] | None = None,
@@ -305,7 +294,6 @@ class Engine:
             specs: Job specs to run.
             inplace: If True, each job continues its last run, in that run's directory.
             only: Rerun strategy (e.g. ``'not_pass'``).
-            always: IDs of the jobs that run whatever *only* says.
             request: What the invocation asked of the run; ``session.lock`` records it.
             name: The new session's name; a timestamp by default.
             parent: The job of this workspace that launched the session.
@@ -325,7 +313,7 @@ class Engine:
         if inplace:
             for job in jobs:
                 job.continue_last_run()  # before selecting, which resets them
-        self._select(jobs, only=only, always=always)
+        self._select(jobs, only=only)
         ready = self._retarget(jobs, session_dir)
         for job in ready:
             job.workspace.parent = dict(parent) if parent else None
@@ -501,11 +489,11 @@ class Engine:
         except Exception:
             logger.exception("Failed to save session %s", s.name)
 
-    def _select(self, jobs: list[Job], *, only: str, always: Collection[str]) -> None:
+    def _select(self, jobs: list[Job], *, only: str) -> None:
         """Apply runtime selection rules; masks jobs in place and resets unmasked ones."""
         selector = select.RuntimeSelector(jobs, workspace=self.workspace.root)
         selector.add_rule(rules.ResourceCapacityRule())
-        selector.add_rule(rerun.rerun_rule(self.workspace.db, only, always))
+        selector.add_rule(rerun.rerun_rule(self.workspace.db, only))
         timeout = config.get_timeout("session")
         if timeout is not None and timeout >= 0.0:
             timeout *= config.timeout_multiplier()

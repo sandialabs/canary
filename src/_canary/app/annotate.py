@@ -4,7 +4,6 @@
 """Annotate a job's run with records and measurements: the running job, or a finished run."""
 
 import dataclasses
-import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,7 +27,6 @@ from ..util import logging
 from ..util.filesystem import file_lock
 from ..util.journal import JournalWriter
 from ..workspace.workspace import Workspace
-from .meta import meta_row
 from .options import field
 from .query_helpers import job_row_in_session
 from .query_helpers import resolve_job_id
@@ -131,8 +129,6 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
     """
     assert options.job is not None
     job_id = resolve_job_id(workspace, options.job)
-    if options.session is None and job_id in workspace.db.meta_ids():
-        return annotate_meta(workspace, job_id, options)
     if options.session is None:
         row = workspace.db.get_results([job_id]).get(job_id)
     else:
@@ -158,24 +154,6 @@ def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[st
     if attempt is None:
         raise LookupError(f"job {short_id(job_id)} has no run in session {row['session']}")
     journal_annotations(workspace, job_id, row["session"], attempt, options, added)
-    return added
-
-
-def annotate_meta(
-    workspace: Workspace, job_id: str, options: AnnotateOptions
-) -> list[dict[str, Any]]:
-    """Annotate a meta job, which has no run: its spec keeps the annotations, each with the
-    ``basis`` it was made on, the latest run of each job below it.  The spec keeps each
-    distinct basis once, in ``bases``, and a record names its basis by digest."""
-    with workspace.db.edit_meta_job(job_id) as spec:
-        basis = meta_row(workspace, job_id)["basis"]
-        digest = hashlib.sha256(json.dumps(basis, sort_keys=True).encode()).hexdigest()[:16]
-        spec.attributes.setdefault("bases", {})[digest] = basis
-        measurements = as_measurements(spec.attributes["measurements"])
-        added = add_annotations(spec.attributes["records"], measurements, options)
-        for record in added:
-            record["basis"] = digest
-        spec.attributes["measurements"] = measurements.data
     return added
 
 

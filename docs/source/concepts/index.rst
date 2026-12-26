@@ -14,7 +14,6 @@ These pages explain the ideas the rest of the guide relies on: what a job is, wh
 
    /concepts/overview
    /concepts/jobs
-   /concepts/meta-jobs
    /concepts/epics
    /concepts/sessions
    /concepts/workspaces

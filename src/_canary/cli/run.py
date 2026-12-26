@@ -244,7 +244,7 @@ canary run f.pyt::f.np=4.n=8           run only test case f.np=4.n=8 generated b
 canary run f.pyt::f.np=4               run the cases of family f that have np=4
 canary run root:sub/f.pyt::f.np=4      same, with root as the file_root
 canary run 7yral9i                     rerun test job with hash 7yral9i
-canary run base                        rerun the job base, or the jobs below the meta job base
+canary run base                        rerun the job base
 canary run -                           rerun the jobs whose IDs are on stdin, one per line
 canary run ./base                      scan the path base, if a tag or job has that name too
 canary run smoke                       run the tests tagged smoke (canary tag ... smoke)

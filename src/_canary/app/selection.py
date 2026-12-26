@@ -126,7 +126,7 @@ def named_ids(request: RequestNode | None, workspace: Workspace) -> list[str]:
     if request.kind == "viewpaths":
         return [id for id, _ in request.value]
     if request.kind == "specids":
-        return list(workspace.db.jobs_below(request.value))
+        return request.value
     return ids_in_paths(workspace.db.load_specs(), request.value)
 
 

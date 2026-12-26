@@ -292,9 +292,6 @@ def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, 
     for i, info in enumerate(found.values()):
         if i:
             print()
-        if info["id"] in workspace.db.meta_ids():
-            print_meta(workspace, info)
-            continue
         print(f"{info['name']} ({short_id(info['id'])})")
         parameters = ", ".join(f"{k}={v}" for k, v in info["parameters"].items())
         deps = ", ".join(
@@ -326,47 +323,6 @@ def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, 
         print_table(rows)
         print_missing_inputs(info["missing_inputs"])
     return rc
-
-
-def print_meta(workspace: "Workspace", info: dict[str, Any], indent: str = "") -> None:
-    """A meta job with its status and annotations, then the jobs below it as a tree."""
-    from ..app.info import job_info
-
-    print(f"{indent}{info['name']} ({short_id(info['id'])})  {info['status']}: {info['reason']}")
-    indent += "  "
-    measured: dict[str, str] = {}
-    for record in info["records"]:
-        stale = (
-            "  (out of date: the jobs below have changed since)"
-            if record.get("out_of_date")
-            else ""
-        )
-        if record["kind"] == "measurement":
-            measured[record["record"]["name"]] = stale
-        else:
-            fields = "  ".join(f"{key}={value}" for key, value in record["record"].items())
-            print(f"{indent}- {record['kind']}: {fields}{stale}")
-    for key, value in info["measurements"].items():
-        print(f"{indent}- {key} = {json.dumps(finite(value))}{measured.get(key, '')}")
-    meta = workspace.db.meta_ids()
-    brought: dict[str, list[dict[str, Any]]] = {}
-    for dep in info["dependencies"]:
-        for label in dep["labels"]:
-            brought.setdefault(label, []).append(dep)
-    for label, deps in brought.items():
-        kind, _, name = label.partition("=")
-        below = indent
-        if kind == "tag":
-            message = workspace.db.get_selection_metadata(name).get("message")
-            print(f"{indent}{name} (tag)" + (f"  {message['text']}" if message else ""))
-            below += "  "
-        for dep in deps:
-            if dep["id"] in meta:
-                print_meta(workspace, job_info(workspace, dep["id"]), below)
-            else:
-                outcome = dep["outcome"] or "NOT RUN"
-                gone = "  (gone: its file no longer exists)" if dep["gone"] else ""
-                print(f"{below}{dep['name']} ({short_id(dep['id'])})  {outcome}{gone}")
 
 
 def blocked_line(job: dict[str, Any]) -> str:

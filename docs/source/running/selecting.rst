@@ -68,7 +68,7 @@ Rules for what a tag holds:
 
 A tag's name has letters, digits, ``_`` and ``.``.
 
-A tag, meta job or job wins over a file or directory of the same name, so write ``./name`` for
+A tag or job wins over a file or directory of the same name, so write ``./name`` for
 the path.  ``canary add``, ``canary find`` and ``canary run -w`` take only paths, and there the
 path wins.
 

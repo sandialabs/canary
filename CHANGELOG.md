@@ -4,7 +4,7 @@
 
 Breaking changes:
 
-- **A job or meta job wins over a file or directory of the same name in a pathspec**, as a tag
+- **A job wins over a file or directory of the same name in a pathspec**, as a tag
   does: once `base` is a job, `canary run base` runs the job, and `canary run ./base` scans the
   directory.  Canary says so when a name hides a path.  `canary add`, `canary find` and `canary
   run -w` take only paths, so there the path wins, over a tag too.  In `TestResults`, `canary run
@@ -31,47 +31,31 @@ Other changes:
   a job and does not run.  `canary epic` lists the epics with how many of their jobs ran and with
   which outcomes, and `canary epic jobs EPIC` prints the jobs, to run those you choose.
   Experimental.
-- **Two `canary meta dep add` commands run at once cannot store a cycle.**  Each checked for
-  one before the other was stored.  `canary status` then never returned, and no command
-  could undo it.
 - **A batch that canary stops at twice its wall limit keeps the results of the jobs that
   finished.**  They were recorded as `BROKEN`, with the reason that the batch was not
   submitted.
-- **`canary run` with a job's name or ID, a tag or a meta job first runs the jobs it depends
-  on that have no result**, as `canary run FILE` does.  It ran nothing, and ended with
+- **`canary run` with a job's name or ID, or a tag, first runs the jobs it depends on
+  that have no result**, as `canary run FILE` does.  It ran nothing, and ended with
   `no jobs to run`.
-- **`canary annotate` during `canary meta mv` or `canary meta rm` does not bring the old meta job
-  back.**  It was stored again under its old name, with the new note.  The note is now refused if
-  the meta job is gone.
-- **An interrupted `canary tag` leaves no meta job out of step with its tag.**  The tag and the
-  meta jobs that follow it are stored together.  Stopped in between, `canary info -j META`
-  failed and `canary meta dep rm` could not remove what was left.
 - **A batch that ends normally near its wall limit is not reported as killed by the scheduler.**
 - **`canary run` with a name no job has is an error even if a job's name holds a wildcard.**
   `canary run t.x=1` ran the job `t.x=*`.
-- **`canary info -j META` marks a measurement out of date once the jobs below have changed**, as
-  it does a note.
 - **A run does not claim a `TestResults` directory that is not a results view.**  It refused to
   write its view there but marked the directory as one, and `canary view refresh` then deleted
   it.
 - **An error in writing the results view no longer fails the run.**  Canary warns and goes on; a
   job that cannot be added is left out of the view.  The run exited with 3 and printed no
   summary, though its jobs had passed.
-- **A skipped job no longer decides the status of its batch or of a meta job above it**, unless
-  every job was skipped.  One made a batch `FAILED` and a meta job `NOTRUN (SKIPPED)`.
-- **A meta job says how many of the jobs below it are stale**, at every level of meta jobs.  Its
-  status stays the same, as a stale job's does.
-- **`canary status` shows a meta job that has no dependencies.**  Nothing else listed it.
-- **A job named beside a meta job, as in `canary run META JOB`, runs even if it passed**, as it
-  does on its own.
+- **A skipped job no longer decides the status of its batch**, unless every job was skipped.
+  One made a batch `FAILED`.
 - **The error for a pathspec that mixes kinds names the items**, as in `Cannot mix paths (-f
   list.json) with jobs (zed): name only one kind`.  It said `Cannot mix scanpaths with specids`.
 - **When there are no jobs to run because they passed, `canary run` says so:** `no jobs to
   run: 12 passed already; --only all runs them again`.
-- **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
+- **The help of `add`, `annotate`, `location`, `log` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
-- **`canary run` says how many of the jobs you named have lost their test file.**  A tag or
-  meta job with only such jobs ended with `no jobs to run` and no reason.
+- **`canary run` says how many of the jobs you named have lost their test file.**  A tag
+  with only such jobs ended with `no jobs to run` and no reason.
 - **`canary init -h` says that the command creates a workspace.**  It said that it initializes a
   session.
 - **The manual is reorganized.**  Exit codes, timeouts, testpaths files and concurrent sessions
@@ -122,29 +106,6 @@ Other changes:
   also refuses a name that more than one job has, and an ID prefix that more than one job
   starts with, listing each job, as `-j` does; it ran the first it found.  A name shared
   with a job whose file is gone (moved, say) names the job that is not.
-  `canary meta create` now accepts such names.
-- **`canary meta rm META` removes a meta job, and `canary meta mv META NEW` renames one.**
-  The jobs below it stay.  `rm` refuses while another meta job stands for it.  A renamed
-  meta job keeps its records, measurements, dependencies and its place in the meta jobs
-  above it; its ID comes from its name, so it gets a new one, and `-j OLD_ID` still names
-  it.  A workspace is rebuilt from its journal the first time this canary opens it; an
-  older canary then refuses it.
-- **A meta job leaves out the jobs below it whose file is gone.**  A job whose file was
-  removed or moved kept counting, with its last result, in the meta job's status.
-  `canary info -j META` now marks it `(gone: its file no longer exists)`, the status's
-  reason counts it (`2 of 2 jobs have run, 1 gone`), and each dependency in
-  `canary info --json` and `/canary/info` says whether it is `gone`.
-- **A note on a meta job says which results it judged.**  `canary annotate -j META` stamps
-  each record with its `basis`, the latest run of each job below the meta job (ID, name,
-  session, outcome).  Once one of those jobs runs again, or is added or removed, the
-  record is `out_of_date` in `canary info --json` and `canary query`, and `canary info -j
-  META` marks it.  Records made before this have no basis and are not marked.
-- **`canary query -j META` and `/canary/query` answer a meta job's record**: its `status`
-  (from the jobs below it), `records`, `measurements` and `dependencies`, so
-  `canary query -j META records` reads its notes.  They answered `no matching test job
-  found`.  With `-s SESSION` a meta job is refused, as it does not run in a session.
-- **`/canary/log` takes a meta job**, as `canary log -j META` does: it answers the runs of
-  the jobs below it, `{"id", "name", "runs"}`.  It answered `404`.
 
 Exit codes:
 
@@ -181,9 +142,6 @@ Dependencies:
 
 Selecting tests:
 
-- **Meta jobs** (experimental) stand for other jobs.  One has an ID, records and
-  measurements, and the status of the jobs below it, which `canary run` runs.  `canary
-  meta` makes them.
 - **`canary tag TAG` takes the pathspec `canary run` does**: `canary tag mesh ./mesh`,
   `canary tag coarse mesh.pyt::mesh.h=0.1`, `canary tag smoke -f paths.json`, job IDs, or
   tags (`canary tag all nightly or aria`, `canary tag broken FAILED`).  It names tests

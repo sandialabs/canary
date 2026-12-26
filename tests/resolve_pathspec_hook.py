@@ -10,7 +10,6 @@ import pytest
 
 import canary
 from _canary import app
-from _canary.app.meta import create
 from _canary.app.pathspec import ScanPathsRequest
 from _canary.app.pathspec import SpecIdsRequest
 from _canary.app.pathspec import TagRequest
@@ -291,24 +290,22 @@ def test_the_command_line_runs_a_selection_by_tag(suite):
 
 @pytest.fixture
 def named(tmp_path, monkeypatch):
-    """A job, a meta job and a tag, each with a directory of its name."""
+    """A job and a tag, each with a directory of its name."""
     monkeypatch.chdir(tmp_path)
-    for name in ("base", "META", "TAG"):
+    for name in ("base", "TAG"):
         (tmp_path / name).mkdir()
         (tmp_path / name / f"{name.lower()}.pyt").write_text("import canary\n")
     with canary.config.override():
         app.run(app.RunOptions(pathspec=["base"]))
         app.select(app.SelectOptions(tag="TAG"))
         workspace = Workspace.load()
-        create(workspace, "META", None, ["base"])
         yield {spec.name: spec.id for spec in workspace.db.load_specs()}
 
 
 def test_a_name_wins_over_a_path_and_dot_slash_names_the_path(named, tmp_path):
     assert resolve_pathspec(["base"]) == SpecIdsRequest(value=[named["base"]])
-    assert resolve_pathspec(["META"]) == SpecIdsRequest(value=[named["META"]])
     assert resolve_pathspec(["TAG"]) == TagRequest(value="TAG")
-    for name in ("base", "META", "TAG"):
+    for name in ("base", "TAG"):
         path = ScanPathsRequest(value={str(tmp_path / name): []})
         assert resolve_pathspec([f"./{name}"]) == path
         assert resolve_scanpaths([name]) == path.value  # canary add, canary find

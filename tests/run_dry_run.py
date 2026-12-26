@@ -54,7 +54,7 @@ def test_a_name_is_not_matched_to_a_job_whose_name_holds_a_wildcard(tmp_path: Pa
     assert "not a valid test identifier" in canary(tmp_path, "run", "--dry-run", "t.x=1").stderr
 
 
-@pytest.mark.parametrize("name", ["down", "tagged", "META"])
+@pytest.mark.parametrize("name", ["down", "tagged"])
 def test_an_upstream_with_no_result_runs_first(tmp_path: Path, name: str):
     (tmp_path / "up.pyt").write_text(PLAIN)
     (tmp_path / "skip.pyt").write_text(PLAIN)
@@ -64,7 +64,6 @@ def test_an_upstream_with_no_result_runs_first(tmp_path: Path, name: str):
         (tmp_path / f"{down}.pyt").write_text(depends)
     canary(tmp_path, "add", ".")
     canary(tmp_path, "tag", "tagged", "down")
-    canary(tmp_path, "meta", "create", "META", "down")
 
     def runs(*names: str) -> list[str]:
         out = canary(tmp_path, "run", "--dry-run", *names).stdout

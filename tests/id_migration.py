@@ -354,10 +354,3 @@ def test_an_epic_follows_its_jobs_to_their_new_ids(two_mounts):
     assert canary(root, "reindex", "--ids").returncode == 0
     (job,) = json.loads(canary(root, "epic", "jobs", epic, "--json").stdout)
     assert job["name"] == "smoke" and job["id"] != smoke
-
-
-def test_a_meta_job_follows_its_jobs_to_their_new_ids(two_mounts):
-    root, smoke = two_mounts["root"], two_mounts["smoke"]
-    assert canary(root, "meta", "create", "plug", smoke).returncode == 0
-    assert canary(root, "reindex", "--ids").returncode == 0
-    assert "smoke (" in canary(root, "info", "-j", "plug").stdout.splitlines()[1]

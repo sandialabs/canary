@@ -91,7 +91,7 @@ def test_dependencies_roundtrip(db: WorkspaceDatabase, make_random_specs: MakeRa
 def test_loading_a_spec_the_index_does_not_hold_loads_nothing(
     db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs
 ):
-    """A meta job's spec is in its lock only: loading it by ID finds nothing, and does not
+    """A batch's spec is in its lock only: loading it by ID finds nothing, and does not
     trip over the other specs' dependencies."""
     specs = []
     while not any(s.dependencies for s in specs):  # the random specs depend on others at times
@@ -522,9 +522,8 @@ def test_select_returns_rows_as_dicts(db: WorkspaceDatabase, make_random_specs: 
 def test_schema_reports_table_definitions(db: WorkspaceDatabase):
     schema = db.get_schema()
 
-    assert {"specs", "spec_rows", "spec_deps", "selections", "results"} <= set(schema)
-    assert schema["spec_rows"].strip().upper().startswith("CREATE TABLE")
-    assert schema["specs"].strip().upper().startswith("CREATE VIEW")
+    assert {"specs", "spec_deps", "selections", "results"} <= set(schema)
+    assert schema["specs"].strip().upper().startswith("CREATE TABLE")
 
 
 def test_a_result_read_back_names_the_attempt_it_was_saved_as(db: WorkspaceDatabase, make_session):
@@ -713,19 +712,19 @@ def test_put_specs_rewrites_only_specs_whose_blob_changed(
     specs = make_random_specs(tmp_path, count=6)
     db.put_specs(specs)
     db.put_selection("tag", specs)
-    rowids = dict(db.connection.execute("SELECT spec_id, rowid FROM spec_rows").fetchall())
+    rowids = dict(db.connection.execute("SELECT spec_id, rowid FROM specs").fetchall())
 
     statements: list[str] = []
     db.connection.set_trace_callback(statements.append)
     db.put_specs(specs)
     db.connection.set_trace_callback(None)
     assert not [
-        s for s in statements if s.lstrip().upper().startswith(("INSERT INTO SPEC_ROWS", "DELETE"))
+        s for s in statements if s.lstrip().upper().startswith(("INSERT INTO SPECS", "DELETE"))
     ]
 
     specs[0].keywords = [*specs[0].keywords, "changed_kw"]
     db.put_specs(specs)
-    assert dict(db.connection.execute("SELECT spec_id, rowid FROM spec_rows").fetchall()) == rowids
+    assert dict(db.connection.execute("SELECT spec_id, rowid FROM specs").fetchall()) == rowids
     assert "changed_kw" in db.load_specs([specs[0].id])[0].keywords
     # The upsert keeps the row, so its selection and the others' are untouched.
     assert {s.id for s in db.load_specs_by_tagname("tag")} == {s.id for s in specs}

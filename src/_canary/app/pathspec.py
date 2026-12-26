@@ -34,7 +34,6 @@ from .. import config
 from ..core.expression import ParseError
 from ..core.expression import identifiers
 from ..core.expression import is_compound
-from ..core.meta_job import MetaJob
 from ..core.status import RESULT_TAGS
 from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
@@ -263,7 +262,7 @@ def _named(
     if id is None:
         return None
     for spec in workspace.db.load_specs([id]):
-        if isinstance(spec, MetaJob) or spec.file.exists():
+        if spec.file.exists():
             return SpecIdsRequest(value=[id])
     return None
 
