@@ -58,7 +58,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             records.append({**alias, "id": rid, "t": t})
             continue
         if kind == J.EPIC:
-            epic = Epic("e-1", rng.choice("ab"), "", [("tag", "x")], created="2026-12-26")
+            epic = Epic("e-1", rng.choice("ab"), "", [("job", "x")], created="2026-12-26")
             made = J.epic_record("s1@epic", epic, deleted=rng.random() < 0.3)
             records.append({**made, "id": rid, "t": t})
             continue

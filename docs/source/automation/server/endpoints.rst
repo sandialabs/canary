@@ -262,7 +262,7 @@ Create, change and delete :doc:`epics </concepts/epics>`, as ``canary epic`` doe
    * - ``/canary/epic/delete``
      - ``epic``
    * - ``/canary/epic/add``, ``/canary/epic/rm``
-     - ``epic``, and ``items``, a list of tags, jobs and epics
+     - ``epic``, and ``items``, a list of jobs and epics
    * - ``/canary/epic/annotate``
      - ``epic``, ``records``, a list of ``{"kind": K, "record": {...}}``, and ``author``, by default
        the server's user

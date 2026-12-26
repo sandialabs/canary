@@ -53,7 +53,7 @@ class EpicItemsRequest(EpicRequest):
     """Request for /canary/epic/add and /canary/epic/rm."""
 
     items: list[str] = Field(
-        min_length=1, description="Tags, jobs (a name or ID) and other epics (an ID)"
+        min_length=1, description="Jobs (a name or ID) and other epics (an ID)"
     )
 
 

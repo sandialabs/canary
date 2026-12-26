@@ -389,7 +389,6 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     db.put_selection("smoke", specs[:3], owners=["me"])
     db.put_selection("all", specs)
     db.put_selection("gone", specs[:1])
-    db.set_tag_message("smoke", {"text": "why"})
     db.delete_selection("gone")
     before = _spec_tables(db)
     db.close()
@@ -400,7 +399,7 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     rebuilt.reindex()
     assert _spec_tables(rebuilt) == before
     assert rebuilt.tags == ["all", "smoke"]
-    assert rebuilt.get_selection_metadata("smoke")["message"] == {"text": "why"}
+    assert rebuilt.get_selection_metadata("smoke")["owners"] == ["me"]
     assert "changed_kw" in rebuilt.load_specs([specs[0].id])[0].keywords
     rebuilt.close()
 

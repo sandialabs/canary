@@ -15,6 +15,7 @@ from ..plugins.hookspec import hookimpl
 from ..util import logging
 from .annotate import parse_record
 from .base import CanarySubcommand
+from .scope import expand_stdin
 
 if TYPE_CHECKING:
     from .argparsing import Parser
@@ -36,14 +37,14 @@ examples:
 
   canary epic                                      list the epics and how their jobs stand
   canary epic create 'Why does it diverge?'        make one, and print its ID
-  canary epic add e-5ec2e08 small_dt mesh.h=1      put a tag and a job in it
+  canary epic add e-5ec2e08 mesh.h=1 mesh.h=2      put jobs in it
+  canary epic add e-5ec2e08 -                      put in the jobs whose IDs are on stdin
   canary epic annotate e-5ec2e08 -r verdict text='The time step is too large'
   canary epic show e-5ec2e08                       its members and comments
   canary epic jobs e-5ec2e08 | canary run --only not_pass -
 
 An epic does not run; pipe its jobs to canary run, as above.  Its ID never changes, and a
-prefix names it (e-5ec).  An ITEM is a tag, a job (its name or ID) or another epic (its ID).
-When a tag changes, the epic changes with it.
+prefix names it (e-5ec).  An ITEM is a job (its name or ID) or another epic (its ID).
 """
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -61,7 +62,12 @@ When a tag changes, the epic changes with it.
         for name, help in (("add", "Put items in an epic"), ("rm", "Take items out of an epic")):
             p = sub.add_parser(name, help=help)
             p.add_argument("epic", metavar="EPIC")
-            p.add_argument("items", nargs="+", metavar="ITEM")
+            p.add_argument(
+                "items",
+                nargs="+",
+                metavar="ITEM",
+                help="A job or an epic; - reads IDs from stdin, one per line",
+            )
         p = sub.add_parser("annotate", help="Comment on an epic")
         p.add_argument("epic", metavar="EPIC")
         p.add_argument(
@@ -84,7 +90,7 @@ When a tag changes, the epic changes with it.
             "--json",
             action="store_true",
             default=SUPPRESS,
-            help="Print each job's name, latest result and the members it comes from as JSON",
+            help="Print each job's name, latest result and the epics that lead to it as JSON",
         )
 
     def execute(self, args: argparse.Namespace) -> int:
@@ -109,10 +115,12 @@ When a tag changes, the epic changes with it.
             epic.edit(workspace, args.epic, title=args.title, description=args.message)
         elif args.subcommand == "delete":
             epic.delete(workspace, args.epic)
-        elif args.subcommand == "add":
-            epic.add(workspace, args.epic, args.items)
-        elif args.subcommand == "rm":
-            epic.remove(workspace, args.epic, args.items)
+        elif args.subcommand in ("add", "rm"):
+            items = args.items
+            if "-" in items:
+                items = expand_stdin(items, f"canary epic {args.subcommand} -")
+            change = epic.add if args.subcommand == "add" else epic.remove
+            change(workspace, args.epic, items)
         else:
             records = [parse_record(arg) for arg in args.records]
             epic.annotate(workspace, args.epic, records, args.author)
@@ -159,10 +167,9 @@ def member_cells(member: dict[str, Any]) -> tuple[str, str, str, str]:
         flags = ["stale"] * member["stale"] + ["masked"] * (member["masked_reason"] is not None)
         status = (member["outcome"] or "").lower() + (f" ({', '.join(flags)})" if flags else "")
         return ("job", name, "yes" if member["ran"] else "no", status)
-    name = member["name"] if member["kind"] == "tag" else f"{member['title']} ({member['id']})"
     if member["gone"]:
-        return (member["kind"], member.get("name") or member["id"], "", "gone")
-    return (member["kind"], name, *tally_cells(member))
+        return ("epic", member["id"], "", "gone")
+    return ("epic", f"{member['title']} ({member['id']})", *tally_cells(member))
 
 
 def tally_cells(tally: dict[str, Any]) -> tuple[str, str]:

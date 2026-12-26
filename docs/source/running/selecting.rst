@@ -154,9 +154,7 @@ tag from the old one, then delete the old one:
    canary tag new_tag old_tag
    canary tag --delete old_tag
 
-The message is not copied, nor are jobs that cannot run, such as those whose file is gone.  An
-:doc:`epic </concepts/epics>` that holds ``old_tag`` does not get ``new_tag``: add it with ``canary epic
-add``, and remove ``old_tag`` with ``canary epic rm``.
+The message is not copied, nor are jobs that cannot run, such as those whose file is gone.
 
 Deprecated commands
 -------------------

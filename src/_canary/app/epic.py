@@ -22,7 +22,7 @@ from .annotate import AnnotationRecord
 
 def create(workspace: Workspace, title: str, description: str = "") -> Epic:
     """Store a new epic, with an ID that never changes."""
-    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
+    with workspace.operation("epic"), workspace.db.epics_lock():
         while workspace.db.epic_id_used(id := f"e-{uuid.uuid4().hex[:7]}"):
             pass
         epic = Epic(id, check_title(title), description, [], created=now())
@@ -36,8 +36,8 @@ def edit(
     """Change the title, the description or both, with a comment that keeps the text replaced."""
     if title is None and description is None:
         raise ValueError("nothing to change: give a title or a description")
-    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
-        epic = find_epic(workspace, id)
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        epic = find_epic(workspace.db.epics(), id)
         title = epic.title if title is None else check_title(title)
         description = epic.description if description is None else description
         replaced = {}
@@ -53,20 +53,20 @@ def edit(
 
 def delete(workspace: Workspace, id: str) -> Epic:
     """Delete the epic, not its jobs.  An epic that holds it shows it as gone."""
-    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
-        epic = find_epic(workspace, id)
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        epic = find_epic(workspace.db.epics(), id)
         workspace.db.put_epic(epic, deleted=True)
     return epic
 
 
 def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
     """Add *items* to the epic, with a comment that lists those it did not have."""
-    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
-        epic = find_epic(workspace, id)
+    with workspace.operation("epic"), workspace.db.epics_lock():
         epics = workspace.db.epics()
+        epic = find_epic(epics, id)
         added = []
         for item in items:
-            member = resolve_member(workspace, item)
+            member = resolve_member(workspace, epics, item)
             if member[0] == "epic" and leads_to(epics, member[1], epic.id):
                 raise ValueError(f"{item} holds {epic.id}, so {epic.id} cannot hold it")
             if member not in epic.members:
@@ -79,13 +79,14 @@ def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
 
 def remove(workspace: Workspace, id: str, items: list[str]) -> Epic:
     """Remove *items* from the epic, with a comment that lists them."""
-    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
-        epic = find_epic(workspace, id)
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        epics = workspace.db.epics()
+        epic = find_epic(epics, id)
         removed = []
         for item in items:
-            # A deleted tag or epic no longer resolves, so look among the members first
+            # A deleted epic no longer resolves, so look among the members first
             named = [member for member in epic.members if member[1] == item]
-            member = named[0] if named else resolve_member(workspace, item)
+            member = named[0] if named else resolve_member(workspace, epics, item)
             if member not in epic.members:
                 raise ValueError(f"{item} is not in {epic.id}")
             epic.members.remove(member)
@@ -96,9 +97,9 @@ def remove(workspace: Workspace, id: str, items: list[str]) -> Epic:
 
 def members_comment(workspace: Workspace, kind: str, members: list[Member]) -> dict[str, Any]:
     """The comment that *members* were *kind* (``added`` or ``removed``)."""
-    jobs = workspace.db.load_specs([name for kind, name in members if kind == "job"])
+    jobs = workspace.db.load_specs([id for kind, id in members if kind == "job"])
     labels = {job.id: f"{job.display_name()} ({job.short_id})" for job in jobs}
-    text = ", ".join(labels.get(name, name) for _, name in members)
+    text = ", ".join(labels.get(id, id) for _, id in members)
     return make_record(kind, {"text": text}, author=default_author())
 
 
@@ -106,8 +107,8 @@ def annotate(
     workspace: Workspace, id: str, records: list[AnnotationRecord], author: str | None = None
 ) -> Epic:
     """Add each of *records* to the epic as a comment."""
-    with workspace.operation("epic"), workspace.db.tags_and_epics_lock():
-        epic = find_epic(workspace, id)
+    with workspace.operation("epic"):
+        epic = find_epic(workspace.db.epics(), id)
         author = author or default_author()
         comments = [make_record(r.kind, r.record, author=author) for r in records]
         workspace.db.add_epic_comments(epic.id, comments)
@@ -116,12 +117,13 @@ def annotate(
 
 def jobs(workspace: Workspace, id: str) -> list[dict[str, Any]]:
     """The epic's jobs by name, each once: how it stands (:func:`job_facts`) and ``via``, each
-    path of tags and epics that leads to it."""
-    epic = find_epic(workspace, id)
-    paths = paths_to_jobs(workspace, workspace.db.epics(), epic.members)
+    path of epic IDs that leads to it."""
+    epics = workspace.db.epics()
+    epic = find_epic(epics, id)
+    paths = paths_to_jobs(epics, epic.members)
     facts = job_facts(workspace, paths).values()
     return [
-        fact | {"via": [[f"{kind}={name}" for kind, name in path] for path in paths[fact["id"]]]}
+        fact | {"via": paths[fact["id"]]}
         for fact in sorted(facts, key=lambda fact: (fact["name"], fact["id"]))
     ]
 
@@ -129,7 +131,7 @@ def jobs(workspace: Workspace, id: str) -> list[dict[str, Any]]:
 def overview(workspace: Workspace) -> list[dict[str, Any]]:
     """Every epic's ``id`` and ``title`` with the :func:`tally` of its jobs, oldest first."""
     epics = workspace.db.epics()
-    ids = {epic.id: list(paths_to_jobs(workspace, epics, epic.members)) for epic in epics.values()}
+    ids = {epic.id: list(paths_to_jobs(epics, epic.members)) for epic in epics.values()}
     facts = job_facts(workspace, {job for found in ids.values() for job in found})
     return [
         {"id": epic.id, "title": epic.title, **tally([facts[job] for job in ids[epic.id]])}
@@ -139,11 +141,10 @@ def overview(workspace: Workspace) -> list[dict[str, Any]]:
 
 def show(workspace: Workspace, id: str) -> dict[str, Any]:
     """The epic's fields and the :func:`tally` of its jobs, with its ``comments`` and
-    ``members``: a job as in :func:`job_facts`, a tag or an epic with its own tally."""
-    epic = find_epic(workspace, id)
+    ``members``: a job as in :func:`job_facts`, an epic with its own tally."""
     epics = workspace.db.epics()
-    # Resolve each member only once: a tag may change between two reads
-    member_jobs = [list(paths_to_jobs(workspace, epics, [member])) for member in epic.members]
+    epic = find_epic(epics, id)
+    member_jobs = [list(paths_to_jobs(epics, [member])) for member in epic.members]
     facts = job_facts(workspace, {job for found in member_jobs for job in found})
     return {
         "id": epic.id,
@@ -152,7 +153,7 @@ def show(workspace: Workspace, id: str) -> dict[str, Any]:
         "created": epic.created,
         **tally(facts.values()),
         "members": [
-            member_row(workspace, epics, member, [facts[job] for job in found])
+            member_row(epics, member, [facts[job] for job in found])
             for member, found in zip(epic.members, member_jobs)
         ],
         "comments": workspace.db.epic_comments(epic.id),
@@ -160,30 +161,27 @@ def show(workspace: Workspace, id: str) -> dict[str, Any]:
 
 
 def member_row(
-    workspace: Workspace, epics: dict[str, Epic], member: Member, facts: list[dict[str, Any]]
+    epics: dict[str, Epic], member: Member, facts: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """How :func:`show` lists *member*, given the *facts* of its jobs."""
-    kind, name = member
+    kind, id = member
     if kind == "job":
         return {"kind": kind, **facts[0]}
-    if kind == "tag":
-        return {"kind": kind, "name": name, "gone": not workspace.is_tag(name), **tally(facts)}
-    title = epics[name].title if name in epics else None
-    return {"kind": kind, "id": name, "title": title, "gone": title is None, **tally(facts)}
+    title = epics[id].title if id in epics else None
+    return {"kind": kind, "id": id, "title": title, "gone": title is None, **tally(facts)}
 
 
 class NoSuchEpic(ValueError):
     """No epic's ID starts with the text given."""
 
 
-def find_epic(workspace: Workspace, id: str) -> Epic:
+def find_epic(epics: dict[str, Epic], id: str) -> Epic:
     """The epic whose ID starts with *id*.
 
     Raises:
         NoSuchEpic: If there is none.
         ValueError: If there are several.
     """
-    epics = workspace.db.epics()
     is_id = re.fullmatch("e-[0-9a-f]+", id) is not None
     found = [epic for epic in epics.values() if is_id and epic.id.startswith(id)]
     if not found:
@@ -205,12 +203,10 @@ def now() -> str:
     return datetime.datetime.now().astimezone().isoformat()
 
 
-def resolve_member(workspace: Workspace, item: str) -> Member:
-    """The member *item* names: a tag, else an epic by ID, else a job by name or ID."""
-    if workspace.is_tag(item):
-        return ("tag", item)
+def resolve_member(workspace: Workspace, epics: dict[str, Epic], item: str) -> Member:
+    """The member *item* names: an epic by ID, else a job by name or ID."""
     try:
-        return ("epic", find_epic(workspace, item).id)
+        return ("epic", find_epic(epics, item).id)
     except NoSuchEpic:
         return ("job", workspace.find_jobspec(item).id)
 
@@ -223,27 +219,21 @@ def leads_to(epics: dict[str, Epic], start: str, target: str) -> bool:
         id = unseen.pop()
         if id not in seen and id in epics:
             seen.add(id)
-            unseen.extend(name for kind, name in epics[id].members if kind == "epic")
+            unseen.extend(held for kind, held in epics[id].members if kind == "epic")
     return target in seen
 
 
-def paths_to_jobs(
-    workspace: Workspace, epics: dict[str, Epic], members: list[Member]
-) -> dict[str, list[list[Member]]]:
-    """The ID of each job *members* lead to, with every path of tags and epics to it.  A deleted
-    tag or epic leads to none."""
-    paths: dict[str, list[list[Member]]] = {}
+def paths_to_jobs(epics: dict[str, Epic], members: list[Member]) -> dict[str, list[list[str]]]:
+    """The ID of each job *members* lead to, with every path of epic IDs to it.  A deleted epic
+    leads to none."""
+    paths: dict[str, list[list[str]]] = {}
 
-    def walk(members: list[Member], path: list[Member]) -> None:
-        for member in members:
-            kind, name = member
+    def walk(members: list[Member], path: list[str]) -> None:
+        for kind, id in members:
             if kind == "job":
-                paths.setdefault(name, []).append(path)
-            elif kind == "tag":
-                for job in workspace.db.tag_members(name):
-                    paths.setdefault(job, []).append([*path, member])
-            elif name in epics and member not in path:
-                walk(epics[name].members, [*path, member])
+                paths.setdefault(id, []).append(path)
+            elif id in epics and id not in path:
+                walk(epics[id].members, [*path, id])
 
     walk(members, [])
     return paths

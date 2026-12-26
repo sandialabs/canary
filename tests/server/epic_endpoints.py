@@ -36,9 +36,11 @@ def do(root, serving):
 
 def test_an_epic_from_create_to_delete(root, do):
     do("/canary/add", pathspec=["ok", "failing"])
-    do("/canary/tag", tag="both", pathspec=["ok", "failing"])
     id = do("/canary/epic/create", title="Why does it diverge?", message="why")["epic"]
-    assert do("/canary/epic/add", epic=id[:6], items=["both"]) == {"epic": id, "exit_code": 0}
+    assert do("/canary/epic/add", epic=id[:6], items=["ok", "failing"]) == {
+        "epic": id,
+        "exit_code": 0,
+    }
     ids = [job["id"] for job in do("/canary/epic/jobs", epic=id)]
     assert do("/canary/run", pathspec=ids)["exit_code"] == 8
     (listed,) = do("/canary/epic")
@@ -51,14 +53,14 @@ def test_an_epic_from_create_to_delete(root, do):
     shown = do("/canary/epic/show", epic=id)
     assert (shown["title"], shown["description"]) == ("Solver", "why")
     added, edited, verdict = shown["comments"]
-    assert (added["kind"], added["record"]) == ("added", {"text": "both"})
+    assert added["kind"] == "added" and "failing" in added["record"]["text"]
     assert edited["record"] == {"title": "Why does it diverge?"}
     assert (verdict["author"], verdict["record"]) == ("me", note["record"])
     cli = [sys.executable, "-m", "canary", "epic", "show", id, "--json"]
     out = subprocess.run(cli, cwd=root.parent, capture_output=True, text=True).stdout
     assert json.loads(out) == shown
 
-    do("/canary/epic/rm", epic=id, items=["both"])
+    do("/canary/epic/rm", epic=id, items=["ok", "failing"])
     assert do("/canary/epic/jobs", epic=id) == []
     do("/canary/epic/delete", epic=id)
     assert do("/canary/epic") == []

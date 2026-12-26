@@ -1125,20 +1125,11 @@ class WorkspaceDatabase:
         """
         members = [spec.id for spec in specs]
         meta = jobjournal.plain(meta)
-        with self.tags_and_epics_lock():
-            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+        self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
 
-    def set_tag_message(self, tag: str, message: dict[str, Any] | None) -> None:
-        """Set the message of *tag*, replacing any it has."""
-        with self.tags_and_epics_lock():
-            members, meta = self.tag_members(tag), self.get_selection_metadata(tag)
-            del meta["tag"]
-            meta["message"] = message
-            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
-
-    def tags_and_epics_lock(self) -> contextlib.AbstractContextManager[None]:
-        """The lock to hold from reading a tag or an epic to storing it (not reentrant)."""
-        return file_lock(self.root / layout.RUN / "tags-and-epics")
+    def epics_lock(self) -> contextlib.AbstractContextManager[None]:
+        """The lock to hold from reading an epic to storing it (not reentrant)."""
+        return file_lock(self.root / layout.RUN / "epics")
 
     def epics(self) -> dict[str, Epic]:
         """The epics by ID, oldest first."""
@@ -1148,7 +1139,7 @@ class WorkspaceDatabase:
             "WHERE members IS NOT NULL ORDER BY created, epic"
         )
         return {
-            id: Epic(id, title, description, [(k, n) for k, n in json.loads(members)], created)
+            id: Epic(id, title, description, [(k, i) for k, i in json.loads(members)], created)
             for id, title, description, members, created in rows
         }
 
@@ -1217,12 +1208,6 @@ class WorkspaceDatabase:
         ).fetchall()
         return {row[0]: row[1] for row in rows}
 
-    def tag_members(self, tag: str) -> list[str]:
-        """The IDs of the specs tagged *tag*; none if there is no such tag."""
-        self.catch_up()
-        rows = self.connection.execute("SELECT spec_id FROM selections WHERE tag = ?", (tag,))
-        return [row[0] for row in rows]
-
     def _tag_members(self, tag: str) -> set[str]:
         if tag == "STALE":
             return {id for id, _ in self.stale_runs()}
@@ -1275,8 +1260,7 @@ class WorkspaceDatabase:
         Returns:
             Always ``True`` (the deletion is unconditional).
         """
-        with self.tags_and_epics_lock():
-            self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
+        self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
         return True
 
     def delete_session(self, session: str) -> int:

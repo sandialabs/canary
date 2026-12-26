@@ -114,8 +114,8 @@ Specs and tags
 
 ``WorkspaceDatabase.put_specs`` journals a ``spec`` record for each spec whose blob's digest
 differs from the stored one, so adding an unchanged suite writes nothing.  A test's spec is
-never deleted: one whose file is gone is masked, which is a new record.  ``put_selection``,
-``set_tag_message`` and ``delete_selection`` journal ``tag`` records.  A tag may have no specs;
+never deleted: one whose file is gone is masked, which is a new record.  ``put_selection``
+and ``delete_selection`` journal ``tag`` records.  A tag may have no specs;
 ``canary tag`` stores none when nothing matches.  The records go in the file of the current operation, or outside one (the
 database used directly) in a shard of their own, ``<time>@store``, closed at once.
 
@@ -336,7 +336,7 @@ defines the kinds and a function that builds each:
        (how they were chosen, with the ``op`` that chose them).  Filed under ``op``.
    * - ``epic``
      - An :doc:`epic </concepts/epics>` as it is now: ``id``, ``title``, ``description``,
-       ``members`` (a list of ``[kind, name]``, or ``null`` once deleted) and ``created``.
+       ``members`` (a list of ``[kind, id]``, or ``null`` once deleted) and ``created``.
        Filed under ``op``.
    * - ``epic.comment``
      - A comment on the ``epic``: ``author``, ``date``, ``kind`` and ``record``.  Each comment is

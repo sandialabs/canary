@@ -4,13 +4,13 @@
 
 import dataclasses
 
-#: What an epic holds: ``("tag", name)``, ``("job", id)`` or ``("epic", id)``.
+#: What an epic holds: ``("job", id)`` or ``("epic", id)``.
 Member = tuple[str, str]
 
 
 @dataclasses.dataclass
 class Epic:
-    """A question, and references to the tags, jobs and epics that bear on it."""
+    """A question, and references to the jobs and epics that bear on it."""
 
     id: str
     title: str

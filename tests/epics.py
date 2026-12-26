@@ -32,7 +32,7 @@ def canary_cmd(*args, returns=0, **kwargs):
 
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
-    """base.h=1, base.h=2 and the tag small_dt: solve, which fails, and post, which it blocks."""
+    """base.h=1, base.h=2, solve, which fails, post, which it blocks, up and down."""
     for name, text in (
         ("base", BASE),
         ("solve", SOLVE),
@@ -43,36 +43,17 @@ def workspace(tmp_path, monkeypatch):
         (tmp_path / f"{name}.pyt").write_text(text)
     monkeypatch.chdir(tmp_path)
     canary_cmd("add", ".")
-    canary_cmd("tag", "small_dt", "solve.pyt", "post.pyt")
     with canary.config.override():
         yield Workspace.load(tmp_path)
 
 
 @pytest.fixture
 def study(workspace):
-    """An epic that holds base.h=1 and the epic solve, which holds the tag small_dt."""
+    """An epic that holds base.h=1 and the epic solve, which holds solve and post."""
     study, solve = epic.create(workspace, "study"), epic.create(workspace, "solve")
-    epic.add(workspace, solve.id, ["small_dt"])
+    epic.add(workspace, solve.id, ["solve", "post"])
     epic.add(workspace, study.id, ["base.h=1", solve.id])
     return study.id, solve.id
-
-
-class BlockedChange:
-    """*change* made through another Workspace, which has to wait for this one's lock."""
-
-    def __init__(self, root, change):
-        workspace = Workspace.load(root)
-        self.thread = threading.Thread(target=lambda: change(workspace))
-
-    def start_blocked(self):
-        if self.thread.ident is None:
-            self.thread.start()
-            self.thread.join(0.5)
-            assert self.thread.is_alive()
-
-    def finish(self):
-        self.thread.join(30)
-        assert not self.thread.is_alive()
 
 
 def names(workspace, id):
@@ -105,10 +86,9 @@ def test_an_epic_is_not_a_job(workspace, study):
 
 
 def test_jobs_come_once_with_each_path_to_them(workspace, study):
-    epic.add(workspace, study[0], ["small_dt"])
+    epic.add(workspace, study[0], ["solve"])
     via = {job["name"]: job["via"] for job in epic.jobs(workspace, study[0])}
-    both = [[f"epic={study[1]}", "tag=small_dt"], ["tag=small_dt"]]
-    assert via == {"base.h=1": [[]], "solve": both, "post": both}
+    assert via == {"base.h=1": [[]], "solve": [[study[1]], []], "post": [[study[1]]]}
 
 
 def test_the_tally_counts_each_outcome(workspace, study):
@@ -130,39 +110,39 @@ def test_a_job_whose_file_is_gone_is_masked(workspace, study, tmp_path):
     assert epic.show(workspace, study[0])["masked"] == 1
 
 
-def test_an_epic_follows_its_tags(workspace, study):
-    canary_cmd("tag", "--force", "small_dt", "base.pyt")
-    assert names(workspace, study[1]) == ["base.h=1", "base.h=2"]
-    canary_cmd("tag", "-d", "small_dt")
-    (member,) = epic.show(workspace, study[1])["members"]
-    assert (member["name"], member["gone"], member["jobs"]) == ("small_dt", True, 0)
-    epic.remove(workspace, study[1], ["small_dt"])
-    assert epic.show(workspace, study[1])["members"] == []
+def test_items_are_read_from_stdin(workspace, study):
+    ids = canary_cmd("epic", "jobs", study[1]).stdout
+    canary_cmd("epic", "add", study[0], "-", input=ids)
+    held = {member["name"] for member in epic.show(workspace, study[0])["members"][2:]}
+    assert held == {"solve", "post"}
+    canary_cmd("epic", "rm", study[1], "-", input=ids)
+    assert names(workspace, study[1]) == []
+    assert "no job IDs" in canary_cmd("epic", "add", study[1], "-", input="", returns=3).stderr
 
 
-def test_a_tag_replaced_while_its_message_is_set_is_kept(workspace, monkeypatch, tmp_path):
-    db = workspace.db
-    base = [spec for spec in db.load_specs() if spec.family == "base"]
-    replace = BlockedChange(tmp_path, lambda other: other.db.put_selection("small_dt", base))
-    read = db.get_selection_metadata
-    monkeypatch.setattr(
-        db, "get_selection_metadata", lambda tag: (read(tag), replace.start_blocked())[0]
+def test_a_tag_is_not_an_item(workspace, study):
+    canary_cmd("tag", "both", "base.pyt")
+    with pytest.raises(ValueError, match="both"):
+        epic.add(workspace, study[0], ["both"])
+
+
+def test_two_adds_at_once_are_both_kept(workspace, study, monkeypatch, tmp_path):
+    other = threading.Thread(
+        target=lambda: epic.add(Workspace.load(tmp_path), study[0], ["base.h=2"])
     )
-    db.set_tag_message("small_dt", {"text": "why"})
-    replace.finish()
-    assert set(db.tag_members("small_dt")) == {spec.id for spec in base}
+    resolve = epic.resolve_member
 
+    def resolve_during_the_other_add(*args):
+        if other.ident is None:
+            other.start()
+            other.join(0.5)
+            assert other.is_alive()  # it waits for the lock
+        return resolve(*args)
 
-def test_an_epic_is_not_deleted_while_it_is_annotated(workspace, study, monkeypatch, tmp_path):
-    delete = BlockedChange(tmp_path, lambda other: epic.delete(other, study[1]))
-    make = epic.make_record
-    monkeypatch.setattr(
-        epic, "make_record", lambda *a, **kw: (make(*a, **kw), delete.start_blocked())[0]
-    )
-    epic.annotate(workspace, study[1], [AnnotationRecord("note")])
-    delete.finish()
-    assert workspace.db.epic_comments(study[1])[-1]["kind"] == "note"
-    assert study[1] not in workspace.db.epics()
+    monkeypatch.setattr(epic, "resolve_member", resolve_during_the_other_add)
+    epic.add(workspace, study[0], ["up"])
+    other.join(30)
+    assert {"up", "base.h=2"} <= set(names(workspace, study[0]))
 
 
 def test_a_stale_job_is_counted(workspace):
@@ -191,14 +171,17 @@ def test_an_epic_cannot_hold_itself(workspace, study):
 def test_comments_are_kept_in_order_with_what_was_added_and_removed(workspace, study):
     canary_cmd("epic", "annotate", study[1], "-r", "verdict", "text=ruled out", "--author", "me")
     epic.annotate(workspace, study[1], [AnnotationRecord("note", {"n": 1})])
-    epic.add(workspace, study[1], ["small_dt"])  # already a member: no comment
-    epic.remove(workspace, study[1], ["small_dt"])
+    epic.add(workspace, study[1], ["solve"])  # already a member: no comment
+    epic.remove(workspace, study[1], ["solve"])
     comments = epic.show(workspace, study[1])["comments"]
+    solve, post = (
+        f"{name} ({workspace.find_jobspec(name).short_id})" for name in ("solve", "post")
+    )
     assert [(c["kind"], c["record"]) for c in comments] == [
-        ("added", {"text": "small_dt"}),
+        ("added", {"text": f"{solve}, {post}"}),
         ("verdict", {"text": "ruled out"}),
         ("note", {"n": 1}),
-        ("removed", {"text": "small_dt"}),
+        ("removed", {"text": solve}),
     ]
     assert comments[1]["author"] == "me"
 
@@ -263,7 +246,7 @@ def test_a_running_job_is_counted_as_running(workspace, tmp_path):
 def test_an_unknown_epic_or_item_is_an_error(workspace, study):
     for id in ("e-", "study", "e-zzz"):
         with pytest.raises(ValueError, match="no such epic"):
-            epic.find_epic(workspace, id)
+            epic.find_epic(workspace.db.epics(), id)
     with pytest.raises(
         ValueError, match="no matching spec"
     ):  # a batch's ID: its spec is not in the index

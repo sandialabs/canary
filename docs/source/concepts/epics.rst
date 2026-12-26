@@ -12,8 +12,8 @@ Epics
    Epics are experimental and may change.
 
 An *epic* collects the jobs that bear on a question.  It has a title, a description and
-comments, and its members are tags, jobs and other epics.  An epic does not run.  It
-reports how many of its jobs ran and with which outcomes.
+comments, and its members are jobs and other epics.  An epic does not run.  It reports how many of its
+jobs ran and with which outcomes.
 
 :Commands: :ref:`canary epic <canary-epic>`
 :See also: :doc:`/running/selecting`, :doc:`/results/measurements`
@@ -24,7 +24,7 @@ reports how many of its jobs ran and with which outcomes.
    e-5ec2e08
    $ canary epic create 'The time step is too large'
    e-91c04aa
-   $ canary epic add e-91c04aa small_dt
+   $ canary epic add e-91c04aa solve.dt=1 solve.dt=2 solve.dt=4
    $ canary epic add e-5ec2e08 e-91c04aa baseline.h=1 baseline.h=2
    $ canary epic
    ID         TITLE                         RUN  STATUS
@@ -43,11 +43,16 @@ title or the description.
 Members
 -------
 
-``canary epic add`` and ``canary epic rm`` put items in and take them out.  An item is a tag, a job
-(its name or ID) or another epic (its ID).  An epic can be a member of several epics.
+``canary epic add`` and ``canary epic rm`` put items in and take them out.  An item is a job
+(its name or ID) or another epic (its ID).  ``-`` reads IDs from stdin, one per line.
+To add the jobs of a tag:
 
-When ``canary tag --force`` replaces a tag, the epics that hold it change with it.  A deleted
-tag or epic stays in the list of members, marked ``gone``, and its jobs are no longer counted.
+.. code-block:: console
+
+   $ canary info -t small_dt --json | jq -r '.specs[].id' | canary epic add e-91c04aa -
+
+An epic can be a member of several epics.  A deleted epic stays in the list of members, marked
+``gone``, and its jobs are no longer counted.
 
 Run the jobs
 ------------
@@ -61,7 +66,8 @@ not passed:
 
 ``--json`` prints for each job its ``name``, the ``outcome`` (``RUNNING`` while it runs) and
 ``session`` of its latest run, whether it ``ran`` and is ``stale``, the ``masked_reason`` if it
-cannot run, and ``via``, the epics and tags through which it belongs to the epic.
+cannot run, and ``via``, a list of epic IDs for each path to it
+(empty if it is a member itself).
 
 Comment
 -------
@@ -76,10 +82,12 @@ never changed or removed.
    The time step is too large (e-91c04aa)
    3/3  2 failed, 1 success
 
-   KIND  MEMBER    RUN  STATUS
-   tag   small_dt  3/3  2 failed, 1 success
+   KIND  MEMBER                RUN  STATUS
+   job   solve.dt=1 (3f1c9a2)  yes  failed
+   job   solve.dt=2 (b80d417)  yes  failed
+   job   solve.dt=4 (6ea52c0)  yes  success
 
-   2026-12-26 08:55:02  user  added: text=small_dt
+   2026-12-26 08:55:02  user  added: text=solve.dt=1 (3f1c9a2), solve.dt=2 (b80d417), solve.dt=4 (6ea52c0)
    2026-12-26 09:12:40  user  verdict: text=It diverges at any step
 
 ``canary epic add`` and ``rm`` comment on the epic with what they added or removed, and ``edit`` with

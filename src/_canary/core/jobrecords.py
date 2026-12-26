@@ -299,7 +299,7 @@ TAGS = Table(
     rule="max",
     version=("t", "rid"),
 )
-#: An epic; its members are a JSON array of ``[kind, name]``, ``NULL`` once deleted.
+#: An epic; its members are a JSON array of ``[kind, id]``, ``NULL`` once deleted.
 EPICS = Table(
     "epics",
     ("epic", "t", "rid", "title", "description", "members", "created"),
