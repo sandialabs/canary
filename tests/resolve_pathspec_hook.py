@@ -10,8 +10,12 @@ import pytest
 
 import canary
 from _canary import app
+from _canary.app.meta import create
 from _canary.app.pathspec import ScanPathsRequest
 from _canary.app.pathspec import SpecIdsRequest
+from _canary.app.pathspec import TagRequest
+from _canary.app.pathspec import resolve_pathspec
+from _canary.app.pathspec import resolve_scanpaths
 from _canary.engine.engine import Engine
 from _canary.persistence.database import WorkspaceDatabase
 from _canary.workspace.workspace import Workspace
@@ -113,7 +117,7 @@ def test_a_plugin_request_of_another_kind_conflicts(suite):
         builder = app.classify_pathspec(["t", "ids!"])
     finally:
         canary.config.pluginmanager.unregister(name="test.pathspec.ids")
-    assert builder.errors == ["Cannot mix scanpaths with specids ids!"]
+    assert builder.errors == ["Cannot mix paths (t) with jobs (ids!): name only one kind"]
 
 
 @pytest.fixture
@@ -283,3 +287,62 @@ def test_the_command_line_runs_a_selection_by_tag(suite):
         session = sorted(os.listdir(suite / ".canary" / "sessions"))[-1]
         ran = [row["spec_name"] for row in workspace.db.get_results_for_session(session)]
     assert ran == ["foo.a=3.b=4"]
+
+
+@pytest.fixture
+def named(tmp_path, monkeypatch):
+    """A job, a meta job and a tag, each with a directory of its name."""
+    monkeypatch.chdir(tmp_path)
+    for name in ("base", "META", "TAG"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"{name.lower()}.pyt").write_text("import canary\n")
+    with canary.config.override():
+        app.run(app.RunOptions(pathspec=["base"]))
+        app.select(app.SelectOptions(tag="TAG"))
+        workspace = Workspace.load()
+        create(workspace, "META", None, ["base"])
+        yield {spec.name: spec.id for spec in workspace.db.load_specs()}
+
+
+def test_a_name_wins_over_a_path_and_dot_slash_names_the_path(named, tmp_path):
+    assert resolve_pathspec(["base"]) == SpecIdsRequest(value=[named["base"]])
+    assert resolve_pathspec(["META"]) == SpecIdsRequest(value=[named["META"]])
+    assert resolve_pathspec(["TAG"]) == TagRequest(value="TAG")
+    for name in ("base", "META", "TAG"):
+        path = ScanPathsRequest(value={str(tmp_path / name): []})
+        assert resolve_pathspec([f"./{name}"]) == path
+        assert resolve_scanpaths([name]) == path.value  # canary add, canary find
+        assert resolve_pathspec([name], paths_first=True) == path  # canary run -w
+
+
+def test_a_job_beside_a_testpaths_file_is_an_error_that_names_both(named, tmp_path):
+    (tmp_path / "list.json").write_text('{"testpaths": [{"root": ".", "paths": ["TAG"]}]}')
+    with pytest.raises(ValueError) as e:
+        resolve_pathspec([named["base"], "nope"], "list.json")
+    assert str(e.value).splitlines() == [
+        f"Cannot mix paths (-f list.json) with jobs ({named['base']}): name only one kind",
+        "nope: not a valid test identifier",
+    ]
+
+
+@pytest.mark.usefixtures("named")
+def test_an_error_says_that_a_name_hides_a_path():
+    with pytest.raises(ValueError, match="base is the job of that name; ./base is the path"):
+        resolve_pathspec(["base", "./TAG"])
+
+
+@pytest.mark.usefixtures("named")
+def test_a_job_whose_file_is_gone_does_not_hide_a_path(tmp_path):
+    (tmp_path / "base/base.pyt").rename(tmp_path / "base/other.pyt")
+    assert resolve_pathspec(["base"]) == ScanPathsRequest(value={str(tmp_path / "base"): []})
+
+
+def test_a_name_of_two_jobs_that_is_also_a_path_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for name in ("x", "y", "base"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "base.pyt").write_text("import canary\n")
+    with canary.config.override():
+        app.run(app.RunOptions(pathspec=["."]))
+        with pytest.raises(ValueError, match="names .* jobs.*; ./base is the path"):
+            resolve_pathspec(["base"])

@@ -45,6 +45,9 @@ did not pass:
    canary query -j slurm-3f2a91c status
    canary query -j slurm-3f2a91c measurements.batch --list
 
+A batch passes if its jobs passed.  A skipped job does not count unless every job was skipped;
+the batch is then ``SKIPPED``.
+
 :doc:`/running/hpc/batch-workspaces` describes the record.
 
 Reading a batch's log

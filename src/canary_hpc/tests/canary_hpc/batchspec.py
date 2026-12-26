@@ -548,6 +548,21 @@ def test_unfinished_jobs_generic_reason_without_wall_limit(tmp_path):
     assert "final result" in (job.status.reason or "").lower()
 
 
+@pytest.mark.parametrize(
+    "outcomes, expected",
+    [
+        ((Outcome.SUCCESS, Outcome.SKIPPED), "SUCCESS"),
+        ((Outcome.SKIPPED, Outcome.SKIPPED), "SKIPPED"),
+        ((Outcome.SUCCESS, Outcome.BLOCKED), "FAILED"),
+    ],
+)
+def test_a_skipped_job_counts_only_if_all_were(tmp_path, outcomes, expected):
+    jobs = [_FinalizableJob(id=f"j{i}", outcome=outcome) for i, outcome in enumerate(outcomes)]
+    batch = make_batch(tmp_path, jobs)
+    batch.finalize_status_from_child_jobs()
+    assert batch.status.outcome.name == expected
+
+
 def test_finalize_status_tolerates_transient_child_lockfile_read_failure(tmp_path, monkeypatch):
     """A transient testcase.lock read race should not force the generic BROKEN fallback."""
     from _canary.util import json_helper

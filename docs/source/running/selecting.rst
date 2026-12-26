@@ -66,8 +66,11 @@ Rules for what a tag holds:
 * A path also brings the jobs that its jobs depend on.  A job ID or a tag does not.
 * A job that a filter leaves out takes with it the jobs that depend on it.
 
-A tag's name has letters, digits, ``_`` and ``.``.  If a file or directory has the same name, the tag
-wins, so write ``./name`` for the path.
+A tag's name has letters, digits, ``_`` and ``.``.
+
+A tag, meta job or job wins over a file or directory of the same name, so write ``./name`` for
+the path.  ``canary add``, ``canary find`` and ``canary run -w`` take only paths, and there the
+path wins.
 
 See the tags
 ~~~~~~~~~~~~

@@ -559,23 +559,6 @@ def test_results_for_session_filters_by_session(db: WorkspaceDatabase, make_sess
     assert db.get_results_for_session("does-not-exist") == []
 
 
-def test_stats_reports_latest_session_outcomes(db: WorkspaceDatabase, make_session):
-    session = make_session(db.path.parent)
-    for job in session.jobs:
-        job.workspace.session = "s1"
-    db.put_specs([job.spec for job in session.jobs])
-    db.put_results(*session.jobs)
-
-    stats = db.get_stats()
-
-    assert stats["spec_count"] == len(session.jobs)
-    assert stats["session_count"] == 1
-    assert stats["latest_session"] == "s1"
-    # make_session sets every job to SUCCESS, so the latest-session histogram
-    # must attribute all specs to a single outcome bucket.
-    assert sum(stats["outcomes"].values()) == len(session.jobs)
-
-
 # -----------------------------------------------------------------------------
 # Order-independent result upserts (shared result spool)
 # -----------------------------------------------------------------------------

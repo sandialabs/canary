@@ -667,7 +667,7 @@ class WorkspaceDatabase:
             "FROM job_results WHERE spec_name = ? OR spec_fullname = ? GROUP BY spec_id",
             (name, name),
         ).fetchall()
-        if "." not in name and "/" not in name:
+        if "/" not in name:
             # A job that has not run is looked up by its family, which is its name when it
             # has no parameters.  Such a name may look like an ID prefix (``c``), so it
             # must be found here, before the name is tried as one.
@@ -1164,38 +1164,6 @@ class WorkspaceDatabase:
             ]
         return columns
 
-    def get_stats(self) -> dict[str, Any]:
-        """Return summary statistics about the workspace database.
-
-        Returns:
-            A dict with keys ``spec_count``, ``result_count``,
-            ``session_count``, ``latest_session``, and ``outcomes`` (a mapping
-            of raw ``status_outcome`` → count for the latest result of each
-            spec).
-        """
-        self.catch_up()
-        conn = self.connection
-        total = conn.execute("SELECT COUNT(*) FROM job_latest").fetchone()[0]
-        outcome_rows = conn.execute(
-            "SELECT status_outcome, COUNT(*) FROM job_latest_results "
-            "GROUP BY status_outcome ORDER BY COUNT(*) DESC"
-        ).fetchall()
-        session_count = conn.execute("SELECT COUNT(DISTINCT session) FROM job_latest").fetchone()[0]
-        latest_row = conn.execute(
-            "SELECT session FROM job_latest WHERE session NOT IN "
-            "(SELECT session FROM session_removals WHERE removed = 1) "
-            "ORDER BY attempt DESC LIMIT 1"
-        ).fetchone()
-        latest = None if latest_row is None else latest_row[0]
-        spec_count = conn.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
-        return {
-            "spec_count": spec_count,
-            "result_count": total,
-            "session_count": session_count,
-            "latest_session": latest,
-            "outcomes": {outcome: count for outcome, count in outcome_rows},
-        }
-
     def select(
         self, sql: str, params: tuple[Any, ...] = (), *, limit: int | None = None
     ) -> list[dict[str, Any]]:
@@ -1394,23 +1362,6 @@ class WorkspaceDatabase:
         from .journal_index import JournalIndex
 
         return JournalIndex(self.path, self.journal_dir).reindex()
-
-    def get_updownstream_ids(self, seeds: list[str] | None = None) -> tuple[set[str], set[str]]:
-        """Return both the upstream prerequisites and downstream dependants of *seeds*.
-
-        Args:
-            seeds: Seed spec IDs.
-
-        Returns:
-            A ``(upstream, downstream)`` tuple of spec ID sets.  ``upstream``
-            contains all prerequisites of the full reachable set (seeds +
-            downstream); ``downstream`` contains all transitive dependants.
-        """
-        if seeds is None:
-            return set(), set()
-        downstream = self.get_downstream_ids(seeds)
-        upstream = self.get_upstream_ids(downstream.union(seeds))
-        return upstream, downstream
 
     def stale_runs(self) -> set[tuple[str, str]]:
         """The last run, as ``(spec_id, session)``, of each job that has an upstream job,

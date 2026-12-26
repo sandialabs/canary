@@ -34,6 +34,7 @@ from .. import config
 from ..core.expression import ParseError
 from ..core.expression import identifiers
 from ..core.expression import is_compound
+from ..core.meta_job import MetaJob
 from ..core.status import RESULT_TAGS
 from ..generation.scanpaths import merge_scanpaths
 from ..generation.scanpaths import read_testpaths_file
@@ -101,6 +102,14 @@ class TagRequest(RequestNode):
     value: str = ""
 
 
+_KIND_NAMES = {
+    "scanpaths": "paths",
+    "viewpaths": "results directories",
+    "specids": "jobs",
+    "tag": "tags",
+}
+
+
 @dataclass
 class RequestBuilder:
     """Mutable accumulator that collects pathspec items and produces a :class:`RequestNode`.
@@ -111,6 +120,7 @@ class RequestBuilder:
     """
 
     kind: str | None = None
+    first: str = ""  # the item that fixed the kind
     scanpaths: ScanPathPayload = field(default_factory=dict)
     viewpaths: ViewPathPayload = field(default_factory=list)
     specids: SpecIdPayload = field(default_factory=list)
@@ -128,8 +138,12 @@ class RequestBuilder:
         """Fix the request kind to *k*, recording a conflict error if it differs."""
         if self.kind is None:
             self.kind = k
+            self.first = what
         elif self.kind != k:
-            self.errors.append(f"Cannot mix {self.kind} with {what}")
+            self.errors.append(
+                f"Cannot mix {_KIND_NAMES[self.kind]} ({self.first}) with {_KIND_NAMES[k]} "
+                f"({what}): name only one kind"
+            )
 
     def add(self, node: RequestNode, what: str) -> None:
         """Merge the request *node* (from the pathspec item *what*) into this one."""
@@ -169,7 +183,9 @@ class RequestBuilder:
         raise RuntimeError(f"Unknown request kind: {self.kind!r}")
 
 
-def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None) -> RequestBuilder:
+def classify_pathspec(
+    items: list[str], *, builder: RequestBuilder | None = None, paths_first: bool = False
+) -> RequestBuilder:
     """Classify *items* into a single run-request kind against the current workspace.
 
     Opens the nearest workspace if one exists (its absence is not an error: new
@@ -183,6 +199,7 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
         builder: An existing builder to extend (so a request can be assembled
             from more than one source, e.g. a ``-f`` file plus positional
             items); a fresh one is created when omitted.
+        paths_first: Whether an item that is both a name and a path is the path.
 
     Returns:
         The builder, carrying the inferred kind, payloads, and any errors.
@@ -192,23 +209,26 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
     where = workspace.root if workspace else "no workspace"
     logger.trace(f"classifying {len(items)} pathspec item(s) against {where}")
     hook = config.pluginmanager.hook.canary_resolve_pathspec
-    # Tags win over paths of the same name (``./name`` still names the path); one lookup
-    # of the workspace's tags for the whole pathspec.
+    # One lookup of the workspace's tags for the whole pathspec.
     tags = {*workspace.db.tags, *RESULT_TAGS} if workspace is not None and items else set()
     if tags and _tag_expression(items, tags, builder):
         return builder
     unresolved: list[str] = []
+    notes: list[str] = []
     for item in items:
-        if item in tags:
-            builder.add(TagRequest(value=item), f"tag {item}")
-            continue
+        is_path = os.path.exists(item)
         try:
-            node = hook(item=item, workspace=workspace)
+            node = None if is_path and paths_first else _named(item, is_path, tags, workspace)
+            if node is None:
+                node = hook(item=item, workspace=workspace)
+            elif is_path:
+                kind = "tag" if node.kind == "tag" else "job"
+                notes.append(f"{item} is the {kind} of that name; ./{item} is the path")
         except ValueError as e:
             builder.errors.append(str(e))
             continue
         if node is not None:
-            builder.add(node, f"{node.kind} {item}")
+            builder.add(node, item)
         elif os.path.isabs(item):  # no tag or test id starts with a separator: a missing path
             builder.errors.append(
                 f"{item}: no such file or directory (an absolute path names a file on the "
@@ -218,20 +238,49 @@ def classify_pathspec(items: list[str], *, builder: RequestBuilder | None = None
         else:
             unresolved.append(item)
     _classify_specs(unresolved, workspace, builder)
+    if builder.errors:
+        builder.errors.extend(notes)
+    else:
+        for note in notes:
+            logger.info(note)
     logger.trace(f"pathspec classified as {builder.kind}")
     return builder
 
 
-def resolve_pathspec(items: list[str], paths_file: str | None = None) -> RequestNode | None:
+def _named(
+    item: str, is_path: bool, tags: set[str], workspace: Workspace | None
+) -> RequestNode | None:
+    """The request for the tag or job *item* names, if any.  A job is looked up only if *item*
+    is also a path; :func:`_classify_specs` looks up the others together."""
+    if item in tags:
+        return TagRequest(value=item)
+    if workspace is None or not is_path or os.sep in item:
+        return None
+    try:
+        id = workspace.db.spec_id_for_name(item)
+    except ValueError as e:
+        raise ValueError(f"{e}; ./{item} is the path") from None
+    if id is None:
+        return None
+    for spec in workspace.db.load_specs([id]):
+        if isinstance(spec, MetaJob) or spec.file.exists():
+            return SpecIdsRequest(value=[id])
+    return None
+
+
+def resolve_pathspec(
+    items: list[str], paths_file: str | None = None, *, paths_first: bool = False
+) -> RequestNode | None:
     """The request *items* (and the testpaths file *paths_file*) name, ``None`` for none.
+    With *paths_first*, an item that is both a name and a path is the path.
 
     Raises ``ValueError`` listing every item that does not resolve, or that mixes kinds.
     """
     builder = RequestBuilder()
     if paths_file is not None:
-        builder.require_kind("scanpaths", f"file {paths_file}")
+        builder.require_kind("scanpaths", f"-f {paths_file}")
         builder.scanpaths.update(read_testpaths_file(paths_file))
-    classify_pathspec(items, builder=builder)
+    classify_pathspec(items, builder=builder, paths_first=paths_first)
     if builder.errors:
         raise ValueError("\n".join(builder.errors))
     return builder.finalize()
@@ -239,7 +288,7 @@ def resolve_pathspec(items: list[str], paths_file: str | None = None) -> Request
 
 def resolve_scanpaths(items: list[str], paths_file: str | None = None) -> ScanPathPayload:
     """The filesystem paths *items* (and *paths_file*) name; ``ValueError`` for anything else."""
-    request = resolve_pathspec(items, paths_file)
+    request = resolve_pathspec(items, paths_file, paths_first=True)
     if request is None:
         raise ValueError("no paths given")
     if not isinstance(request, ScanPathsRequest):
@@ -308,7 +357,7 @@ def _tag_expression(items: list[str], tags: set[str], builder: RequestBuilder) -
             f"{text}: no tag named {', '.join(missing)} (tags: {', '.join(sorted(tags))})"
         )
     else:
-        builder.add(TagRequest(value=text), f"tag expression {text}")
+        builder.add(TagRequest(value=text), text)
     return True
 
 
@@ -323,7 +372,6 @@ def _classify_specs(items: list[str], workspace: Workspace | None, builder: Requ
     possible_specs = list(items)
     if not possible_specs:
         return
-    builder.require_kind("specids", "specids")
     try:
         found_ids = workspace.find_specids(possible_specs)
     except ValueError as e:
@@ -333,4 +381,4 @@ def _classify_specs(items: list[str], workspace: Workspace | None, builder: Requ
         if found is None:
             builder.errors.append(f"{item}: not a valid test identifier")
         else:
-            builder.specids.append(found)
+            builder.add(SpecIdsRequest(value=[found]), item)

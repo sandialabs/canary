@@ -201,7 +201,7 @@ class Status(CanarySubcommand):
         else:
             detail_rows = filter_by_outcome(all_rows, outcomes)
         if scope is None:
-            meta = [meta_row(workspace, id) for id in db.meta_ids() if db.jobs_below([id])]
+            meta = [meta_row(workspace, id) for id in db.meta_ids()]
             detail_rows += filter_by_outcome(sort_rows(meta, "name"), outcomes or ["all"])
         all_rows = [row for row in all_rows if not row.get("meta")]
         # Inject the resolved column choice so get_status_table_from_rows picks it up.
@@ -506,7 +506,7 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
         return status.display_name(style="rich")
     elif attr == "status_reason":
         reason = row["status"].reason or ""
-        if row.get("stale"):
+        if row.get("stale") and not row.get("meta"):  # a meta job's reason counts them
             return "; ".join(filter(None, ["stale: an upstream job ran again", reason]))
         return reason
     raise AttributeError(attr)

@@ -7,10 +7,11 @@
 Rerunning jobs
 ==============
 
-``canary run`` in a workspace that already has results runs a subset of the jobs it
-knows about.  By default that is every selected job whose latest result did not pass,
-including jobs that never ran.  Jobs that passed are left alone.  ``--only`` changes
-the rule.
+Name a job and it runs, even if it passed.  Name a group of jobs (a path, a tag or a
+:doc:`meta job </concepts/meta-jobs>`) and it runs only those that have not passed.  With no
+argument the group is the whole workspace.  A test file is a path: it can generate many jobs.
+A :ref:`result <result-tags>` such as ``FAILED``, or a directory in ``TestResults``, runs all
+its jobs.  ``--only`` changes the rule.
 
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary runhook <canary-runhook>`
 :See also: :doc:`/running/run`, :doc:`/running/finding-tests`, :doc:`/concepts/workspaces`
@@ -44,9 +45,10 @@ Choose what to rerun with ``--only``
    canary run --only all .
    canary run --only failed .
 
-When you name jobs by ID or :ref:`result <result-tags>`, or give a path inside the
-``TestResults`` view, ``--only`` defaults to ``all``. Asking for a job by name means you
-want it to run, even if it passed. Canary logs a note when it applies this default; pass
+When you name jobs by name, ID or :ref:`result <result-tags>`, or give a path inside the
+``TestResults`` view, ``--only`` defaults to ``all``: you asked for them, so they run even if
+they passed. The jobs below a :doc:`meta job </concepts/meta-jobs>` run only if they have not
+passed. Canary logs a note when it applies this default; pass
 ``--only`` to override it, as in ``canary run --only failed a1b2c3d``.
 
 Jobs named by ID, name, tag or results directory run alone, except that a job they need
@@ -80,6 +82,9 @@ run left.  Every job at or below the directory runs:
 
    canary run TestResults/pass
    cd TestResults/pass/sim && canary run .
+
+In ``TestResults/pass``, write ``./sim``: ``sim`` alone is the job's name, and runs it in a new
+directory.
 
 To continue from a restart file, tell the test file so with arguments after ``--``:
 

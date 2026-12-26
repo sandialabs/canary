@@ -4,6 +4,11 @@
 
 Breaking changes:
 
+- **A job or meta job wins over a file or directory of the same name in a pathspec**, as a tag
+  does: once `base` is a job, `canary run base` runs the job, and `canary run ./base` scans the
+  directory.  Canary says so when a name hides a path.  `canary add`, `canary find` and `canary
+  run -w` take only paths, so there the path wins, over a tag too.  In `TestResults`, `canary run
+  ./base` runs the job in place, and `canary run base` in a new session.
 - **`canary.app` is removed.**  It was the layer behind canary's own commands.  Read results
   with `canary.Workspace.load().load_jobs()`, or the JSON of `canary status`, `canary info` and
   `canary query`.  To run jobs from a script, call `canary run`.
@@ -44,6 +49,17 @@ Other changes:
 - **An error in writing the results view no longer fails the run.**  Canary warns and goes on; a
   job that cannot be added is left out of the view.  The run exited with 3 and printed no
   summary, though its jobs had passed.
+- **A skipped job no longer decides the status of its batch or of a meta job above it**, unless
+  every job was skipped.  One made a batch `FAILED` and a meta job `NOTRUN (SKIPPED)`.
+- **A meta job says how many of the jobs below it are stale**, at every level of meta jobs.  Its
+  status stays the same, as a stale job's does.
+- **`canary status` shows a meta job that has no dependencies.**  Nothing else listed it.
+- **A job named beside a meta job, as in `canary run META JOB`, runs even if it passed**, as it
+  does on its own.
+- **The error for a pathspec that mixes kinds names the items**, as in `Cannot mix paths (-f
+  list.json) with jobs (zed): name only one kind`.  It said `Cannot mix scanpaths with specids`.
+- **When there are no jobs to run because they passed, `canary run` says so:** `no jobs to
+  run: 12 passed already; --only all runs them again`.
 - **The help of `add`, `annotate`, `location`, `log`, `meta` and `tag` shows one example a
   line.**  The examples ran together in one paragraph, and were prose in the command reference.
 - **`canary run` says how many of the jobs you named have lost their test file.**  A tag or

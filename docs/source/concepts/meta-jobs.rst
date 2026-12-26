@@ -45,11 +45,13 @@ status; ``canary meta dep rm`` and ``dep add`` swap it for the job that replaced
 Give its name or ID to these commands with ``-j``, or to ``canary run``:
 
 ``canary run``
-   Runs the jobs below it that have not passed.
+   Runs the jobs below it that have not passed.  A job you name beside it runs even if it
+   passed.
 ``canary status``
    ``NOT RUN``, then ``IN PROGRESS`` until all the jobs below it have run, then the status of
-   the worst.  A meta job with dependencies has a row of its own but is not counted; ``--json`` shows only one
-   named with ``-j``.
+   the worst.  A skipped job counts only if all were skipped.  Details says how many of the jobs
+   are :ref:`stale <rerun-stale>`, which does not change the status.  A meta job has a row of
+   its own but is not counted; ``--json`` shows only one named with ``-j``.
 ``canary info``
    The jobs below it, as a tree, those of a tag under it.
 ``canary log``

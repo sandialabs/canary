@@ -549,7 +549,7 @@
       },
       "pathspec": {
         "canary_resolve_pathspec": {
-          "purpose": "Name the run request of one pathspec item (a test-list file, say); canary's own item kinds (view paths, session directories, git@, filesystem paths) are implementations of it, tags and expressions of tags (A or B, A and not B) are claimed first (a tag wins over a path of the same name; ./NAME is the path), and the items none recognizes are looked up as spec IDs in one go.",
+          "purpose": "Name the run request of one pathspec item (a test-list file, say); canary's own item kinds (view paths, session directories, git@, filesystem paths) are implementations of it, tags and expressions of tags (A or B, A and not B) are claimed first (a tag or job wins over a path of the same name; ./NAME is the path), and the items none recognizes are looked up as spec IDs in one go.",
           "firstresult": true,
           "arguments": [
             "item",
@@ -719,7 +719,7 @@
         ]
       },
       "meta": {
-        "purpose": "Make a meta job: one that stands for other jobs, meta or not. It has an ID, records and measurements but never runs. canary run NAME runs the jobs below it that have not passed; status -j shows NOT RUN, IN PROGRESS or the status of the worst (a job below whose file is gone does not count, and info -j marks it gone); info -j the tree; log -j the runs; query -j its record (status, records, measurements, dependencies); annotate -j adds findings, which stay when the jobs run again, each stamped with the runs it judged (basis) and marked out_of_date once they change. A DEP is a job's name or ID, or a tag, which it follows when canary tag replaces, renames or deletes it. rm removes one (refused while another meta job stands for it); mv renames one, which gets a new ID that its old one still names. Experimental.",
+        "purpose": "Make a meta job: one that stands for other jobs, meta or not. It has an ID, records and measurements but never runs. canary run NAME runs the jobs below it that have not passed; status -j shows NOT RUN, IN PROGRESS or the status of the worst (a skipped job counts only if all were, stale jobs are counted in the reason, a job below whose file is gone does not count, and info -j marks it gone); info -j the tree; log -j the runs; query -j its record (status, records, measurements, dependencies); annotate -j adds findings, which stay when the jobs run again, each stamped with the runs it judged (basis) and marked out_of_date once they change. A DEP is a job's name or ID, or a tag, which it follows when canary tag replaces, renames or deletes it. rm removes one (refused while another meta job stands for it); mv renames one, which gets a new ID that its old one still names. Experimental.",
         "typical": [
           "canary meta create -m MESSAGE META DEP ...",
           "canary meta dep add META DEP ...",

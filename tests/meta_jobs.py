@@ -66,6 +66,54 @@ def test_status_comes_from_the_jobs_below(workspace):
     assert info("ASB")["reason"] == "3 of 3 jobs have run, 1 did not pass"
 
 
+def test_a_skipped_job_counts_only_if_all_were(workspace, tmp_path):
+    skip = "import canary\nif __name__ == '__main__':\n    raise canary.TestSkipped('no gpu')\n"
+    (tmp_path / "skip.pyt").write_text(skip)
+    (tmp_path / "blocked.pyt").write_text(
+        "import canary\ncanary.directives.depends_on('heat.h=1')\n"
+    )
+    canary_cmd("add", ".")
+    meta("create", "all", "skip")
+    meta("create", "some", "skip", "base.h=1")
+    meta("create", "blocks", "blocked", "base.h=1")
+    CanaryCommand("run")(".", check=False)
+    assert info("all")["status"] == "NOTRUN (SKIPPED)"
+    assert info("some")["status"] == "PASS (SUCCESS)"
+    assert info("some")["reason"] == "2 of 2 jobs have run, 1 skipped"
+    assert info("blocks")["status"] == "NOTRUN (BLOCKED)"
+
+
+def test_a_stale_job_below_is_counted_at_every_level(workspace, tmp_path):
+    (tmp_path / "up.pyt").write_text("import canary\n")
+    (tmp_path / "down.pyt").write_text("import canary\ncanary.directives.depends_on('up')\n")
+    canary_cmd("run", "up.pyt", "down.pyt")
+    meta("create", "inner", "down")
+    meta("create", "outer", "inner")
+    assert info("outer")["reason"] == "1 of 1 jobs have run"
+    canary_cmd("run", "up")
+    for name in ("inner", "outer"):
+        assert info(name)["status"] == "PASS (SUCCESS)"
+        assert info(name)["reason"] == "1 of 1 jobs have run, 1 stale"
+        (record,) = json.loads(canary_cmd("status", "-j", name, "--json").stdout)
+        assert record["stale"]
+    canary_cmd("run", "down")
+    assert info("outer")["reason"] == "1 of 1 jobs have run"
+
+
+def test_a_job_named_beside_a_meta_job_runs_though_it_passed(workspace):
+    canary_cmd("run", "baseline")
+
+    def runs(*args):
+        out = canary_cmd("run", "--dry-run", *args).stdout
+        return [line.split()[1] for line in out.splitlines()]
+
+    assert runs("baseline") == []
+    assert runs("baseline", "base.h=1") == ["base.h=1"]
+    assert runs("--only", "not_pass", "baseline", "base.h=1") == []
+    canary_cmd("run", "baseline", "base.h=1")
+    assert len(info("base.h=1")["runs"]) == 2 and len(info("base.h=2")["runs"]) == 1
+
+
 def test_status_lists_meta_jobs_without_counting_them(workspace):
     canary_cmd("run", "base")
     out = canary_cmd("status").stdout
@@ -217,7 +265,7 @@ def test_create_add_and_remove(workspace):
     assert info("plug")["records"]
     assert "is not in 'plug'" in meta("dep", "rm", "plug", "heat", returns=3).stderr
     meta("dep", "rm", "plug", "heat.h=1", "ASB")
-    assert "plug" not in canary_cmd("status").stdout
+    assert "0 of 0 jobs have run" in canary_cmd("status").stdout  # still listed
 
 
 @pytest.mark.parametrize("args", [["baseline"], ["base.h=1"], ["x", "nope"], ["x", "h=1"], ["a b"]])

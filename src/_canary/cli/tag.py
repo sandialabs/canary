@@ -52,8 +52,8 @@ tests in it with those they depend on; a path with none is an error.
 A tag is a fixed set of tests, as a git tag is a fixed commit: adding tests again does not
 change it.  Re-tag with --force, or delete it and tag again.
 
-A tag name has letters, digits, '_' and '.'.  In a pathspec, a tag wins over a file or
-directory of the same name: write ./name for the path.
+A tag name has letters, digits, '_' and '.'.  In a pathspec, a tag or job wins over a file
+or directory of the same name: write ./name for the path.
 """
 
     def setup_parser(self, parser: "Parser") -> None:

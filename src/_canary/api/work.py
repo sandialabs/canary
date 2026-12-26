@@ -130,11 +130,11 @@ def preview_result(
     return {"exit_code": 0, "jobs": found.jobs, "excluded": found.excluded}
 
 
-def check_run_paths(pathspec: list[str], ctx: Context) -> None:
+def check_run_paths(pathspec: list[str], ctx: Context, *, paths_first: bool = False) -> None:
     """Refuse a pathspec that does not resolve (``400``), or names a path outside the
     workspace and the allowed roots (``403``)."""
     try:
-        request = resolve_pathspec(pathspec)
+        request = resolve_pathspec(pathspec, paths_first=paths_first)
     except ValueError as exc:
         raise RequestError(400, str(exc)) from None
     if isinstance(request, ScanPathsRequest):
@@ -144,7 +144,7 @@ def check_run_paths(pathspec: list[str], ctx: Context) -> None:
 def run(request: RunOptions, ctx: Context) -> dict[str, Any]:
     """Run tests, as ``canary run`` does: ``{"exit_code": N}`` (see :func:`run_result`)."""
     start_run()
-    check_run_paths(request.pathspec, ctx)
+    check_run_paths(request.pathspec, ctx, paths_first=request.wipe)
     if request.dry_run:
         return preview_result(request)
     return run_result(ctx, lambda: app_run(request))
