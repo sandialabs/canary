@@ -133,39 +133,24 @@ def test_a_job_whose_file_is_gone_is_masked(workspace, study, tmp_path):
 def test_an_epic_follows_its_tags(workspace, study):
     canary_cmd("tag", "--force", "small_dt", "base.pyt")
     assert names(workspace, study[1]) == ["base.h=1", "base.h=2"]
-    canary_cmd("tag", "--move", "small_dt", "fine_dt")
-    assert names(workspace, study[1]) == ["base.h=1", "base.h=2"]
-    canary_cmd("tag", "-d", "fine_dt")
+    canary_cmd("tag", "-d", "small_dt")
     (member,) = epic.show(workspace, study[1])["members"]
-    assert (member["name"], member["gone"], member["jobs"]) == ("fine_dt", True, 0)
-    epic.remove(workspace, study[1], ["fine_dt"])
+    assert (member["name"], member["gone"], member["jobs"]) == ("small_dt", True, 0)
+    epic.remove(workspace, study[1], ["small_dt"])
     assert epic.show(workspace, study[1])["members"] == []
 
 
-def test_a_tag_renamed_to_a_deleted_one_the_epic_holds_is_one_member(workspace):
-    held = epic.create(workspace, "study").id
-    canary_cmd("tag", "other", "base.pyt")
-    epic.add(workspace, held, ["small_dt", "other"])
-    canary_cmd("tag", "-d", "other")
-    canary_cmd("tag", "--move", "small_dt", "other")
-    assert [m["name"] for m in epic.show(workspace, held)["members"]] == ["other"]
-
-
-TAG_CHANGES_BY_READER = {
-    "_tag_row": lambda db: db.rename_selection("small_dt", "fine_dt"),
-    "get_selection_metadata": lambda db: db.set_tag_message("small_dt", {"text": "why"}),
-}
-
-
-@pytest.mark.parametrize("reader", TAG_CHANGES_BY_READER)
-def test_a_tag_replaced_during_another_change_is_kept(workspace, monkeypatch, tmp_path, reader):
-    base = [spec for spec in workspace.db.load_specs() if spec.family == "base"]
+def test_a_tag_replaced_while_its_message_is_set_is_kept(workspace, monkeypatch, tmp_path):
+    db = workspace.db
+    base = [spec for spec in db.load_specs() if spec.family == "base"]
     replace = BlockedChange(tmp_path, lambda other: other.db.put_selection("small_dt", base))
-    read = getattr(workspace.db, reader)
-    monkeypatch.setattr(workspace.db, reader, lambda tag: (read(tag), replace.start_blocked())[0])
-    TAG_CHANGES_BY_READER[reader](workspace.db)
+    read = db.get_selection_metadata
+    monkeypatch.setattr(
+        db, "get_selection_metadata", lambda tag: (read(tag), replace.start_blocked())[0]
+    )
+    db.set_tag_message("small_dt", {"text": "why"})
     replace.finish()
-    assert set(workspace.db.tag_members("small_dt")) == {spec.id for spec in base}
+    assert set(db.tag_members("small_dt")) == {spec.id for spec in base}
 
 
 def test_an_epic_is_not_deleted_while_it_is_annotated(workspace, study, monkeypatch, tmp_path):

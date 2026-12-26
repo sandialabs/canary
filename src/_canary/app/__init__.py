@@ -45,7 +45,6 @@ from .selection import SelectionExists
 from .selection import SelectOptions
 from .selection import TagOptions
 from .selection import delete_selection
-from .selection import rename_selection
 from .selection import select
 from .selection import tag
 
@@ -77,7 +76,6 @@ __all__ = [
     "SelectionFilters",
     "SelectionExists",
     "delete_selection",
-    "rename_selection",
     "list_jobs",
     "job_history",
     "job_info",

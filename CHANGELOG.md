@@ -20,6 +20,8 @@ Breaking changes:
 - **`canary json` writes the timekeeper's times as `submitted`, `staged`, `started`,
   `stopped` and `finished`.**  It wrote them with a leading underscore (`_submitted`, ...).
   Read the new names.
+- **`canary select --move` is removed.**  To rename a tag, use `canary tag NEW OLD`, then `canary
+  tag -d OLD`.
 
 Other changes:
 
@@ -150,7 +152,8 @@ Selecting tests:
 - **`canary tag TAG` with no pathspec and no filter is an error.**  It tagged every test in
   the workspace: `canary tag TAG .` tags those under the current directory.
 - **`canary tag -m MESSAGE TAG` gives a tag a message**, when it is made or later.
-  `canary tag` lists it.  `-m` no longer renames: use `--move`.
+  `canary tag` lists it.  `-m` no longer renames: use
+  `canary tag NEW OLD`, then `canary tag -d OLD`.
 - **`canary tag --force` has no short form**: `-f` names a file of paths, as elsewhere.
 - **`canary add --tag` and `canary run --tag` are removed**: use `canary tag`.  They
   replaced a tag of the same name without asking.

@@ -46,7 +46,7 @@ Members
 ``canary epic add`` and ``canary epic rm`` put items in and take them out.  An item is a tag, a job
 (its name or ID) or another epic (its ID).  An epic can be a member of several epics.
 
-When ``canary tag`` replaces or renames a tag, the epics that hold it change with it.  A deleted
+When ``canary tag --force`` replaces a tag, the epics that hold it change with it.  A deleted
 tag or epic stays in the list of members, marked ``gone``, and its jobs are no longer counted.
 
 Run the jobs

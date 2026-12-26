@@ -38,8 +38,8 @@ check a request before sending it.
      - ``/canary/query`` ``{"job": ["ID"], "path": "PATH"}``
    * - ``canary query -s S PATH --list``
      - ``/canary/query`` ``{"session": "S", "path": "PATH", "list": true}``
-   * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag --move OLD NEW``, ``tag -m TEXT NAME``
-     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``, ``{"tag": "NAME", "message": "TEXT"}``
+   * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag -m TEXT NAME``
+     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NAME", "message": "TEXT"}``
    * - ``canary annotate -j ID -m x=1``
      - ``/canary/annotate`` ``{"job": ["ID"], "measurements": {"x": 1}}``
    * - ``canary epic``, ``epic show EPIC``, ``epic jobs EPIC``
@@ -158,7 +158,7 @@ The answer is ``{"added": N}``, the number kept.  A path that does not exist is 
 ``/canary/tag``
 ~~~~~~~~~~~~~~~
 
-Makes, lists, renames and deletes tags, as ``canary tag`` does.  The fields say which:
+Makes, lists and deletes tags, as ``canary tag`` does.  The fields say which:
 
 .. list-table::
    :header-rows: 1
@@ -174,9 +174,6 @@ Makes, lists, renames and deletes tags, as ``canary tag`` does.  The fields say 
    * - Give a tag a message
      - ``tag`` and ``message``
      - ``{"tag": T, "selected": N}``
-   * - Rename a tag
-     - ``tag``, the new name, and ``move``, the old one
-     - ``{"renamed": OLD, "to": T}``
    * - Delete a tag
      - ``tag`` and ``"delete": true``
      - ``{"deleted": T}``
@@ -197,10 +194,10 @@ Listing tags here waits behind running work.  ``/canary/info`` lists them at onc
    * - Status
      - Cause
    * - ``400``
-     - There is nothing to tag, or an item of ``pathspec`` names no job.  Or ``delete`` or
-       ``move`` is sent without ``tag``, with ``pathspec`` or ``message``, or with the other
+     - There is nothing to tag, or an item of ``pathspec`` names no job.  Or ``delete`` is
+       sent without ``tag``, or with ``pathspec`` or ``message``
    * - ``404``
-     - The tag to delete or rename does not exist
+     - The tag to delete does not exist
    * - ``409``
      - A tag of that name exists, and ``force`` is not set
 

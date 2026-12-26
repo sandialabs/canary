@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Tags: name a set of the workspace's specs; rename and delete the name."""
+"""Tags: name a set of the workspace's specs, and delete the name."""
 
 import datetime
 import os
@@ -18,7 +18,6 @@ from ..engine.engine import Engine
 from ..engine.rerun import compute_rerun_closure
 from ..generation.scanpaths import split_case_selector
 from ..persistence.database import NotASelection
-from ..persistence.database import SelectionExists
 from ..util import logging
 from ..util.string import check_tag_name
 from ..workspace.workspace import Workspace
@@ -35,6 +34,10 @@ if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
 
 logger = logging.get_logger(__name__)
+
+
+class SelectionExists(ValueError):
+    """The selection to create already exists."""
 
 
 @dataclass
@@ -222,15 +225,3 @@ def delete_selection(tag: str, workspace: Workspace | None = None, *, command: s
         raise NotASelection(tag)
     with workspace.operation(command, {"action": "delete", "tag": tag}):
         workspace.db.delete_selection(tag)
-
-
-def rename_selection(
-    old: str, new: str, workspace: Workspace | None = None, *, command: str = "tag"
-) -> None:
-    """Rename the selection *old* to *new*, which must not exist."""
-    check_tag_name(new)
-    workspace = workspace or Workspace.load()
-    if not workspace.is_tag(old):
-        raise NotASelection(old)
-    with workspace.operation(command, {"action": "rename", "tag": old, "new": new}):
-        workspace.db.rename_selection(old, new)

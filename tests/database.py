@@ -12,7 +12,6 @@ from typing import Protocol
 import pytest
 
 from _canary.persistence.database import NotASelection
-from _canary.persistence.database import SelectionExists
 from _canary.persistence.database import WorkspaceDatabase
 from _canary.persistence.database import prefix_upper_bound
 from _canary.testing import generate_random_jobs
@@ -171,30 +170,6 @@ def test_put_and_load_selection(db: WorkspaceDatabase, make_random_specs: MakeRa
 
     loaded = db.load_specs_by_tagname("smoke")
     assert {s.id for s in loaded} == {s.id for s in specs[:2]}
-
-
-def test_rename_selection(db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs):
-    specs = make_random_specs(db.path.parent, count=2)
-    db.put_specs(specs)
-    db.put_selection(tag="old", specs=specs, scanpaths={})
-
-    db.rename_selection("old", "new")
-
-    assert db.is_selection("new")
-    assert not db.is_selection("old")
-
-
-def test_rename_selection_to_one_that_exists_changes_neither(
-    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs
-):
-    specs = make_random_specs(db.path.parent, count=2)
-    db.put_specs(specs)
-    db.put_selection("one", specs[:1])
-    db.put_selection("all", specs)
-    for new in ("one", "all"):
-        with pytest.raises(SelectionExists):
-            db.rename_selection("one", new)
-    assert db.tag_counts() == {"all": len(specs), "one": 1}
 
 
 def test_missing_selection_raises(db: WorkspaceDatabase):
@@ -414,7 +389,7 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     db.put_selection("smoke", specs[:3], owners=["me"])
     db.put_selection("all", specs)
     db.put_selection("gone", specs[:1])
-    db.rename_selection("smoke", "quick")
+    db.set_tag_message("smoke", {"text": "why"})
     db.delete_selection("gone")
     before = _spec_tables(db)
     db.close()
@@ -424,8 +399,8 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     rebuilt = WorkspaceDatabase.create(db.root)
     rebuilt.reindex()
     assert _spec_tables(rebuilt) == before
-    assert rebuilt.tags == ["all", "quick"]
-    assert rebuilt.get_selection_metadata("quick")["owners"] == ["me"]
+    assert rebuilt.tags == ["all", "smoke"]
+    assert rebuilt.get_selection_metadata("smoke")["message"] == {"text": "why"}
     assert "changed_kw" in rebuilt.load_specs([specs[0].id])[0].keywords
     rebuilt.close()
 

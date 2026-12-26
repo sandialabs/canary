@@ -1128,34 +1128,6 @@ class WorkspaceDatabase:
         with self.tags_and_epics_lock():
             self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
 
-    def rename_selection(self, old: str, new: str) -> None:
-        """Rename the tag *old* to *new*: delete *old* and give *new* its members and record, and
-        its place in the epics that hold it.
-
-        Raises:
-            NotASelection: If *old* does not exist.
-            SelectionExists: If *new* does.
-        """
-        with self.tags_and_epics_lock():
-            self.catch_up()
-            row = self._tag_row(old)
-            if row is None:
-                raise NotASelection(old)
-            if self.is_selection(new):
-                raise SelectionExists(f"selection {new!r} already exists")
-            members, meta = json.loads(row[0]), json.loads(row[1])
-            epics = [epic for epic in self.epics().values() if ("tag", old) in epic.members]
-            for epic in epics:
-                members_now = [("tag", new) if m == ("tag", old) else m for m in epic.members]
-                epic.members = list(dict.fromkeys(members_now))  # new may be a deleted tag it had
-            self._journal(
-                lambda op: [
-                    jobrecords.tag_record(op, old, None),
-                    jobrecords.tag_record(op, new, members, meta),
-                    *(jobrecords.epic_record(op, epic) for epic in epics),
-                ]
-            )
-
     def set_tag_message(self, tag: str, message: dict[str, Any] | None) -> None:
         """Set the message of *tag*, replacing any it has."""
         with self.tags_and_epics_lock():
@@ -1165,8 +1137,7 @@ class WorkspaceDatabase:
             self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
 
     def tags_and_epics_lock(self) -> contextlib.AbstractContextManager[None]:
-        """The lock to hold from reading a tag or an epic to storing it (not reentrant).
-        Renaming a tag stores both."""
+        """The lock to hold from reading a tag or an epic to storing it (not reentrant)."""
         return file_lock(self.root / layout.RUN / "tags-and-epics")
 
     def epics(self) -> dict[str, Epic]:
@@ -1229,11 +1200,6 @@ class WorkspaceDatabase:
         meta.setdefault("created_on", datetime.datetime.fromtimestamp(row[1]).isoformat())
         meta["tag"] = tag
         return meta
-
-    def _tag_row(self, tag: str) -> tuple[str, str] | None:
-        return self.connection.execute(
-            "SELECT members, payload FROM tags WHERE tag = ? AND members IS NOT NULL", (tag,)
-        ).fetchone()
 
     @property
     def tags(self) -> list[str]:
@@ -1300,7 +1266,8 @@ class WorkspaceDatabase:
 
     def is_selection(self, tag: str) -> bool:
         """Return ``True`` if *tag* names an existing selection."""
-        return self._tag_row(tag) is not None
+        sql = "SELECT 1 FROM tags WHERE tag = ? AND members IS NOT NULL"
+        return self.connection.execute(sql, (tag,)).fetchone() is not None
 
     def delete_selection(self, tag: str) -> bool:
         """Delete the tag *tag*.
@@ -1588,10 +1555,6 @@ class NotASelection(Exception):
 
     def __init__(self, tag):
         super().__init__(f"No selection for tag {tag!r} found")
-
-
-class SelectionExists(ValueError):
-    """The selection to create, or to rename to, already exists."""
 
 
 # Connection configuration
