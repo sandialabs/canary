@@ -57,7 +57,7 @@ def test_add_of_a_missing_path_is_rejected_by_the_worker(root, serving):
     assert "nowhere" in result["error"] and result["data"] == {"exit_code": 5}
 
 
-def test_tag_creates_lists_moves_and_deletes_a_tag(root, serving):
+def test_tag_creates_lists_and_deletes_a_tag(root, serving):
     _do(root, "c", "/canary/add", pathspec=["ok", "failing", "slow"])
     assert _do(root, "l0", "/canary/tag")["data"]["tags"] == []  # no tag: list the tags
     made = _do(root, "s1", "/canary/tag", tag="mine", pathspec=["ok"])
@@ -80,14 +80,9 @@ def test_tag_creates_lists_moves_and_deletes_a_tag(root, serving):
     assert (info["tag"], info["spec_count"]) == ("mine", 1)
     assert _do(root, "i2", "/canary/info")["data"]["tags"] == ["mine"]
 
-    renamed = _do(root, "s3", "/canary/tag", tag="yours", move="mine")
-    assert renamed["data"] == {"renamed": "mine", "to": "yours", "exit_code": 0}
-    assert _do(root, "s3b", "/canary/tag", tag="x", move="nope")["status_code"] == 404
-    clash = _do(root, "s3c", "/canary/tag", tag="yours", move="yours")
-    assert clash["status_code"] == 409
-    assert _do(root, "s4", "/canary/tag", tag="mine", delete=True)["status_code"] == 404
-    deleted = _do(root, "s5", "/canary/tag", tag="yours", delete=True)
-    assert (deleted["state"], deleted["data"]) == ("done", {"deleted": "yours", "exit_code": 0})
+    assert _do(root, "s4", "/canary/tag", tag="nope", delete=True)["status_code"] == 404
+    deleted = _do(root, "s5", "/canary/tag", tag="mine", delete=True)
+    assert (deleted["state"], deleted["data"]) == ("done", {"deleted": "mine", "exit_code": 0})
     assert _do(root, "l2", "/canary/tag")["data"]["tags"] == []
 
 
@@ -103,7 +98,7 @@ def test_tag_filters_choose_the_tests(root, serving):
 def test_tag_refuses_what_the_command_does(root, serving):
     _do(root, "c", "/canary/add", pathspec=["ok"])
     for n, body in enumerate(
-        ({"delete": True}, {"move": "a"}, {"tag": "t", "delete": True, "move": "a"})
+        ({"delete": True}, {"tag": "t", "delete": True, "message": "a"}, {"tag": "t", "move": "a"})
     ):
         result = _do(root, f"b{n}", "/canary/tag", **body)
         assert (result["state"], result["status_code"]) == ("rejected", 400), body

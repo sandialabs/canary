@@ -170,8 +170,8 @@ def test_tag_names_lists_renames_and_deletes(suite):
     assert listing[0].split() == ["TAG", "TESTS", "CREATED", "MADE", "BY", "MESSAGE"]
     assert [line.split()[:2] for line in listing[1:]] == [["fast_big", "2"], ["slow", "3"]]
     assert listing[1].endswith("canary tag -k fast -p 'n>1' fast_big")
-    canary_cmd("tag", "--move", "fast_big", "fb")
-    assert canary_cmd("tag").stdout.splitlines()[1].endswith("-p 'n>1' fast_big")  # kept
+    canary_cmd("tag", "fb", "fast_big")
+    canary_cmd("tag", "-d", "fast_big")
     canary_cmd("run", "fb")
     assert latest_session_ran(suite) == ["fast.n=2", "fast.n=3"]
     canary_cmd("tag", "-d", "fb")
@@ -191,17 +191,8 @@ def test_tag_only_chooses_among_the_workspace_s_tests(suite):
     )
     assert tag_counts(suite) == {"slow": 3}
     canary_cmd("tag", "-d", "slow")
-    cp = canary_cmd("tag", "--move", "nope", "other", returns=3)
+    cp = canary_cmd("tag", "-d", "nope", returns=3)
     assert "No selection for tag 'nope' found" in cp.stderr
-
-
-def test_tag_metadata_follows_a_rename(suite):
-    canary_cmd("add", "t")
-    canary_cmd("tag", "-k", "fast", "a")
-    canary_cmd("tag", "--move", "a", "b")
-    with canary.config.override():
-        meta = Workspace.load(suite).db.get_selection_metadata("b")
-    assert meta["tag"] == "b" and meta["keyword_exprs"] == ["fast"]
 
 
 @pytest.mark.skipif(sys.version_info[:2] <= (3, 11), reason="Fails on older python")
@@ -240,14 +231,12 @@ def test_canary_log_journals_add_and_every_tag_command(suite):
     canary_cmd("add", "t")
     canary_cmd("tag", "all", "t")
     canary_cmd("tag", "-k", "fast or slow", "both")
-    canary_cmd("tag", "--move", "both", "either")
-    canary_cmd("tag", "-d", "either")
+    canary_cmd("tag", "-d", "both")
     assert operations(suite) == [
         ("add", ["canary", "add", "t"]),
         ("tag", ["canary", "tag", "all", "t"]),
         ("tag", ["canary", "tag", "-k", "fast or slow", "both"]),
-        ("tag", ["canary", "tag", "--move", "both", "either"]),
-        ("tag", ["canary", "tag", "-d", "either"]),
+        ("tag", ["canary", "tag", "-d", "both"]),
     ]
     log = canary_cmd("log").stdout
     assert "canary tag -k 'fast or slow' both" in log
@@ -273,8 +262,9 @@ def test_a_tag_has_one_message(suite):
     assert after["message"]["text"] == "what happened"
     assert after["message"]["author"] and after["message"]["date"]
     assert len(tagged(suite, "a")) == 3
-    canary_cmd("tag", "--move", "a", "b")
     assert listed().endswith("t/fast.pyt  what happened")
+    canary_cmd("tag", "-m", "", "a")
+    assert listed().endswith("t/fast.pyt")
 
 
 def test_a_message_needs_a_tag(suite):

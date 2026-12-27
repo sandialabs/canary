@@ -219,7 +219,7 @@ def test_build_spec_id_without_a_checkout_anchors_at_the_workspace(tmp_path):
     from _canary.core.jobspec import _GlobalSpecCache
     from _canary.core.jobspec import build_spec_id
 
-    workspace = tmp_path / "host" / "ASB"
+    workspace = tmp_path / "host" / "project"
     (workspace / ".canary").mkdir(parents=True)
     (workspace / ".canary" / "WORKSPACE.TAG").write_text("")
     (workspace / "Inputs").mkdir()

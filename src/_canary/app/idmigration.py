@@ -31,7 +31,6 @@ from typing import Any
 from .. import config
 from ..core import jobjournal
 from ..core import jobrecords
-from ..core.jobspec import JobSpec
 from ..core.jobspec import _GlobalSpecCache
 from ..core.jobspec import build_spec_id
 from ..core.jobspec import short_id
@@ -74,10 +73,7 @@ class Plan:
 def plan(workspace: Workspace) -> Plan:
     """The new ID of each of *workspace*'s jobs, and which of them merge."""
     records = list(_records(workspace))
-    specs: dict[str, JobSpec] = {}
-    for record in records:
-        if record["kind"] == jobrecords.SPEC:
-            specs[record["payload"]["id"]] = json_helper.loads(record["payload"]["data"])
+    specs = {spec.id: spec for spec in workspace.db.load_specs()}
     rules = [(rule["from"], rule["to"]) for rule in config.get("paths:remap") or []]
     place = workspace.db.placer(workspace.root.parent, rules)
     _GlobalSpecCache.clear()

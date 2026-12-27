@@ -40,7 +40,6 @@ from _canary.app.run import run as app_run
 from _canary.app.selection import SelectionExists
 from _canary.app.selection import TagOptions
 from _canary.app.selection import delete_selection as app_delete_selection
-from _canary.app.selection import rename_selection as app_rename_selection
 from _canary.app.selection import tag as app_tag
 from _canary.config import ConfigError
 from _canary.persistence.database import NotASelection
@@ -168,8 +167,8 @@ class TagRequest(BaseModel):
     tag: str | None = Field(
         default=None,
         min_length=1,
-        description="Name the matching tests 'tag' (with delete: the tag to delete; with move: "
-        "its new name) [default: list the tags]",
+        description="Name the matching tests 'tag' (with delete: the tag to delete) "
+        "[default: list the tags]",
     )
     keywords: list[str] = Field(
         default_factory=list, description=description(TagOptions, "keywords")
@@ -182,36 +181,28 @@ class TagRequest(BaseModel):
     )
     force: bool = Field(default=False, description=description(TagOptions, "force"))
     delete: bool = Field(default=False, description="Delete the tag")
-    move: str | None = Field(default=None, description="Rename this tag to tag")
     message: str | None = Field(default=None, description=description(TagOptions, "message"))
 
 
 def tag(request: TagRequest, ctx: Context) -> Any:
-    """Create, rename or delete a tag, or list the tags: `canary tag`.
+    """Create or delete a tag, or list the tags: `canary tag`.
 
     ``tag`` with a ``pathspec`` or filters (``keywords``, ``owners``, ``parameter``,
     ``regex``), and ``force``, creates it: ``{"tag", "selected": N}`` (``409`` if it exists
     and not ``force``).  A ``message`` alone replaces that of a tag that exists.  With
-    ``delete``: ``{"deleted": tag}``; with ``move`` (the old name): ``{"renamed": old, "to":
-    tag}``; ``404`` for a tag that is not there.  Without ``tag``: ``{"tags": [...]}``, each
-    ``{"tag", "tests", "created_on", "metadata"}``.
+    ``delete``: ``{"deleted": tag}``, or ``404`` for a tag that is not there.  Without ``tag``:
+    ``{"tags": [...]}``, each ``{"tag", "tests", "created_on", "metadata"}``.
     """
     if request.tag is None:
-        if request.delete or request.move:
-            raise RequestError(400, "name the tag to delete, or the new name of the tag to move")
+        if request.delete:
+            raise RequestError(400, "name the tag to delete")
         return {"tags": list_tags(ctx)}
-    if request.delete and request.move:
-        raise RequestError(400, "delete and move cannot be combined")
-    if (request.delete or request.move) and (request.pathspec or request.message):
-        raise RequestError(400, "delete and move take tag names only")
+    if request.delete and (request.pathspec or request.message):
+        raise RequestError(400, "delete takes a tag name only")
     if request.delete:
         with selection_errors():
             app_delete_selection(request.tag, ctx.workspace)
         return {"deleted": request.tag}
-    if request.move:
-        with selection_errors():
-            app_rename_selection(request.move, request.tag, ctx.workspace)
-        return {"renamed": request.move, "to": request.tag}
     check_run_paths(request.pathspec, ctx)
     try:
         options = TagOptions(

@@ -20,6 +20,7 @@ from . import config
 from . import describe
 from . import docs
 from . import edit
+from . import epic
 from . import fetch
 from . import find
 from . import help
@@ -29,7 +30,6 @@ from . import install_skills
 from . import learn
 from . import location
 from . import log
-from . import meta
 from . import query
 from . import rebaseline
 from . import reindex
@@ -54,6 +54,7 @@ plugins = [
     describe,
     docs,
     edit,
+    epic,
     fetch,
     find,
     help,
@@ -63,7 +64,6 @@ plugins = [
     learn,
     location,
     log,
-    meta,
     query,
     rebaseline,
     reindex,

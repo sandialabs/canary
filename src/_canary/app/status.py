@@ -18,7 +18,6 @@ from ..persistence.database import WorkspaceDatabase
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
 from .failure_analysis import needs_triage
-from .meta import meta_row
 from .query_helpers import resolve_job_id
 from .query_helpers import row_to_job_entry
 from .scope import resolve_session
@@ -63,9 +62,6 @@ def job_rows(
     found: dict[str, dict[str, Any]] = {}
     for arg in ids:
         spec_id = resolve_job_id(workspace, arg)
-        if only is None and spec_id in db.meta_ids():
-            found[spec_id] = meta_row(workspace, spec_id)
-            continue
         row = (
             db.get_results(ids=[spec_id]).get(spec_id)
             if only is None
@@ -109,12 +105,10 @@ def filter_by_outcome(rows: list[dict[str, Any]], names: list[str] | None) -> li
 
 
 def attach_stale(db: WorkspaceDatabase, results: dict[str, dict[str, Any]]) -> None:
-    """Set each row's ``stale``: whether an upstream job ran again after it.
-    :func:`~.meta.meta_row` sets a meta job's."""
+    """Set each row's ``stale``: whether an upstream job ran again after it."""
     stale = db.stale_runs()
     for id, row in results.items():
-        if not row.get("meta"):
-            row["stale"] = (id, row["session"]) in stale
+        row["stale"] = (id, row["session"]) in stale
 
 
 def status_records(

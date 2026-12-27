@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Tags: name a set of the workspace's specs; rename and delete the name."""
+"""Tags: name a set of the workspace's specs, and delete the name."""
 
 import datetime
 import os
@@ -37,7 +37,7 @@ logger = logging.get_logger(__name__)
 
 
 class SelectionExists(ValueError):
-    """The selection to create, or to rename to, already exists."""
+    """The selection to create already exists."""
 
 
 @dataclass
@@ -81,12 +81,9 @@ def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpe
         message = {"author": default_author(), "date": date, "text": options.message}
     exists = workspace.is_tag(name)
     if exists and record.keys() == {"tag", "message"}:
-        specs = workspace.db.load_specs_by_tagname(name)
-        meta = workspace.db.get_selection_metadata(name)
-        meta["message"] = message
         with workspace.operation("tag", {"action": "message", **record}):
-            workspace.db.put_selection(specs=specs, **meta)
-        return specs
+            workspace.db.set_tag_message(name, message)
+        return workspace.db.load_specs_by_tagname(name)
     if exists and not options.force:
         raise SelectionExists(f"tag {name!r} exists: replace it with --force, or delete it first")
     if not record.keys() - {"tag", "force", "message"}:
@@ -126,7 +123,7 @@ def named_ids(request: RequestNode | None, workspace: Workspace) -> list[str]:
     if request.kind == "viewpaths":
         return [id for id, _ in request.value]
     if request.kind == "specids":
-        return list(workspace.db.jobs_below(request.value))
+        return request.value
     return ids_in_paths(workspace.db.load_specs(), request.value)
 
 
@@ -228,17 +225,3 @@ def delete_selection(tag: str, workspace: Workspace | None = None, *, command: s
         raise NotASelection(tag)
     with workspace.operation(command, {"action": "delete", "tag": tag}):
         workspace.db.delete_selection(tag)
-
-
-def rename_selection(
-    old: str, new: str, workspace: Workspace | None = None, *, command: str = "tag"
-) -> None:
-    """Rename the selection *old* to *new*, which must not exist."""
-    check_tag_name(new)
-    workspace = workspace or Workspace.load()
-    if not workspace.is_tag(old):
-        raise NotASelection(old)
-    if workspace.is_tag(new):
-        raise SelectionExists(f"selection {new!r} already exists")
-    with workspace.operation(command, {"action": "rename", "tag": old, "new": new}):
-        workspace.db.rename_selection(old, new)

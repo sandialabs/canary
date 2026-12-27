@@ -204,12 +204,21 @@ def parse_style(value: str) -> dict[str, Any]:
 
 
 class PathspecAndScriptArgs(argparse.Action):
-    """Store the pathspec, and the script arguments that follow ``--`` in it."""
+    """Store the pathspec, reading job IDs from stdin for ``-``, and the script arguments after
+    ``--``."""
 
     def __call__(self, parser, namespace, values, option_string=None) -> None:
+        from .scope import expand_stdin
+
         values = list(values or [])  # ty: ignore[invalid-argument-type]
         end = values.index("--") if "--" in values else len(values)
-        setattr(namespace, self.dest, values[:end])
+        pathspec = values[:end]
+        if "-" in pathspec:
+            try:
+                pathspec = expand_stdin(pathspec, "-")
+            except ValueError as e:
+                parser.error(str(e))
+        setattr(namespace, self.dest, pathspec)
         namespace.script_args = values[end + 1 :]
 
 
@@ -235,7 +244,8 @@ canary run f.pyt::f.np=4.n=8           run only test case f.np=4.n=8 generated b
 canary run f.pyt::f.np=4               run the cases of family f that have np=4
 canary run root:sub/f.pyt::f.np=4      same, with root as the file_root
 canary run 7yral9i                     rerun test job with hash 7yral9i
-canary run base                        rerun the job base, or the jobs below the meta job base
+canary run base                        rerun the job base
+canary run -                           rerun the jobs whose IDs are on stdin, one per line
 canary run ./base                      scan the path base, if a tag or job has that name too
 canary run smoke                       run the tests tagged smoke (canary tag ... smoke)
 canary run smoke or gpu and not long   run the tests tagged smoke, and those tagged gpu but not long

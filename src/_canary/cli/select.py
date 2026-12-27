@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Implements ``canary select``: create, rename or delete a tagged selection of tests."""
+"""Implements ``canary select``: create or delete a tagged selection of tests."""
 
 import argparse
 from typing import TYPE_CHECKING
@@ -52,9 +52,6 @@ class Select(CanarySubcommand):
         group.add_argument(
             "-d", "--delete", dest="delete_tag", action="store_true", help="Delete tag"
         )
-        group.add_argument(
-            "-m", "--move", dest="move_tag", metavar="oldtag", help="Move/rename oldtag to tag"
-        )
         parser.add_argument("tag", help="Name this selection 'tag'")
         parser.add_argument(
             "pathspec",
@@ -74,8 +71,6 @@ class Select(CanarySubcommand):
         )
         if args.delete_tag:
             app.delete_selection(args.tag, command="select")
-        elif args.move_tag:
-            app.rename_selection(args.move_tag, args.tag, command="select")
         else:
             app.select(from_namespace(app.SelectOptions, args))
             logger.info(f"To run this selection execute '[bold]canary run {args.tag}[/]'")

@@ -1,0 +1,262 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+"""Make, change and annotate epics, and report how their jobs stand."""
+
+import datetime
+import re
+import uuid
+from collections import Counter
+from typing import Any
+from typing import Collection
+
+from ..core.epic import Epic
+from ..core.epic import Member
+from ..core.job import default_author
+from ..core.job import make_record
+from ..core.status import Category
+from ..workspace.workspace import Workspace
+from .annotate import AnnotationRecord
+
+
+def create(workspace: Workspace, title: str, description: str = "") -> Epic:
+    """Store a new epic, with an ID that never changes."""
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        while workspace.db.epic_id_used(id := f"e-{uuid.uuid4().hex[:7]}"):
+            pass
+        epic = Epic(id, check_title(title), description, [], created=now())
+        workspace.db.put_epic(epic)
+    return epic
+
+
+def edit(
+    workspace: Workspace, id: str, *, title: str | None = None, description: str | None = None
+) -> Epic:
+    """Change the title, the description or both, with a comment that keeps the text replaced."""
+    if title is None and description is None:
+        raise ValueError("nothing to change: give a title or a description")
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        epic = find_epic(workspace.db.epics(), id)
+        title = epic.title if title is None else check_title(title)
+        description = epic.description if description is None else description
+        replaced = {}
+        if title != epic.title:
+            replaced["title"] = epic.title
+        if epic.description and description != epic.description:
+            replaced["description"] = epic.description
+        epic.title, epic.description = title, description
+        comments = [make_record("edited", replaced, author=default_author())] if replaced else []
+        workspace.db.put_epic(epic, comments)
+    return epic
+
+
+def delete(workspace: Workspace, id: str) -> Epic:
+    """Delete the epic, not its jobs.  An epic that holds it shows it as gone."""
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        epic = find_epic(workspace.db.epics(), id)
+        workspace.db.put_epic(epic, deleted=True)
+    return epic
+
+
+def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
+    """Add *items* to the epic, with a comment that lists those it did not have."""
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        epics = workspace.db.epics()
+        epic = find_epic(epics, id)
+        added = []
+        for item in items:
+            member = resolve_member(workspace, epics, item)
+            if ("epic", epic.id) in members_below(epics, [member]):
+                raise ValueError(f"{item} holds {epic.id}, so {epic.id} cannot hold it")
+            if member not in epic.members:
+                epic.members.append(member)
+                added.append(member)
+        if added:
+            workspace.db.put_epic(epic, [members_comment(workspace, "added", added)])
+    return epic
+
+
+def remove(workspace: Workspace, id: str, items: list[str]) -> Epic:
+    """Remove *items* from the epic, with a comment that lists them."""
+    with workspace.operation("epic"), workspace.db.epics_lock():
+        epics = workspace.db.epics()
+        epic = find_epic(epics, id)
+        removed = []
+        for item in items:
+            # A deleted epic no longer resolves, so look among the members first
+            named = [member for member in epic.members if member[1] == item]
+            member = named[0] if named else resolve_member(workspace, epics, item)
+            if member not in epic.members:
+                raise ValueError(f"{item} is not in {epic.id}")
+            epic.members.remove(member)
+            removed.append(member)
+        workspace.db.put_epic(epic, [members_comment(workspace, "removed", removed)])
+    return epic
+
+
+def members_comment(workspace: Workspace, kind: str, members: list[Member]) -> dict[str, Any]:
+    """The comment that *members* were *kind* (``added`` or ``removed``)."""
+    jobs = workspace.db.load_specs([id for kind, id in members if kind == "job"])
+    labels = {job.id: f"{job.display_name()} ({job.short_id})" for job in jobs}
+    text = ", ".join(labels.get(id, id) for _, id in members)
+    return make_record(kind, {"text": text}, author=default_author())
+
+
+def annotate(
+    workspace: Workspace, id: str, records: list[AnnotationRecord], author: str | None = None
+) -> Epic:
+    """Add each of *records* to the epic as a comment."""
+    with workspace.operation("epic"):
+        epic = find_epic(workspace.db.epics(), id)
+        author = author or default_author()
+        comments = [make_record(r.kind, r.record, author=author) for r in records]
+        workspace.db.add_epic_comments(epic.id, comments)
+    return epic
+
+
+def jobs(workspace: Workspace, id: str) -> list[dict[str, Any]]:
+    """The :func:`job_facts` of each of the epic's jobs, sorted by name."""
+    epics = workspace.db.epics()
+    facts = job_facts(workspace, jobs_below(epics, find_epic(epics, id).members))
+    return sorted(facts.values(), key=lambda fact: (fact["name"], fact["id"]))
+
+
+def overview(workspace: Workspace) -> list[dict[str, Any]]:
+    """Every epic's ``id`` and ``title`` with the :func:`tally` of its jobs, oldest first."""
+    epics = workspace.db.epics()
+    ids = {epic.id: jobs_below(epics, epic.members) for epic in epics.values()}
+    facts = job_facts(workspace, {job for found in ids.values() for job in found})
+    return [
+        {"id": epic.id, "title": epic.title, **tally([facts[job] for job in ids[epic.id]])}
+        for epic in epics.values()
+    ]
+
+
+def show(workspace: Workspace, id: str) -> dict[str, Any]:
+    """The epic's fields and the :func:`tally` of its jobs, with its ``comments`` and
+    ``members``: a job as in :func:`job_facts`, an epic with its own tally."""
+    epics = workspace.db.epics()
+    epic = find_epic(epics, id)
+    member_jobs = [jobs_below(epics, [member]) for member in epic.members]
+    facts = job_facts(workspace, {job for found in member_jobs for job in found})
+    return {
+        "id": epic.id,
+        "title": epic.title,
+        "description": epic.description,
+        "created": epic.created,
+        **tally(facts.values()),
+        "members": [
+            member_row(epics, member, [facts[job] for job in found])
+            for member, found in zip(epic.members, member_jobs)
+        ],
+        "comments": workspace.db.epic_comments(epic.id),
+    }
+
+
+def member_row(
+    epics: dict[str, Epic], member: Member, facts: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """How :func:`show` lists *member*, given the *facts* of its jobs."""
+    kind, id = member
+    if kind == "job":
+        return {"kind": kind, **facts[0]}
+    title = epics[id].title if id in epics else None
+    return {"kind": kind, "id": id, "title": title, "gone": title is None, **tally(facts)}
+
+
+class NoSuchEpic(ValueError):
+    """No epic's ID starts with the text given."""
+
+
+def find_epic(epics: dict[str, Epic], id: str) -> Epic:
+    """The epic whose ID starts with *id*.
+
+    Raises:
+        NoSuchEpic: If there is none.
+        ValueError: If there are several.
+    """
+    is_id = re.fullmatch("e-[0-9a-f]+", id) is not None
+    found = [epic for epic in epics.values() if is_id and epic.id.startswith(id)]
+    if not found:
+        raise NoSuchEpic(f"{id}: no such epic")
+    if len(found) > 1:
+        raise ValueError(f"{id}: ambiguous epic ID")
+    return found[0]
+
+
+def check_title(title: str) -> str:
+    """*title* without surrounding blanks; an error if it is empty or more than one line."""
+    title = title.strip()
+    if len(title.splitlines()) != 1:
+        raise ValueError("an epic's title is one line, and not empty")
+    return title
+
+
+def now() -> str:
+    return datetime.datetime.now().astimezone().isoformat()
+
+
+def resolve_member(workspace: Workspace, epics: dict[str, Epic], item: str) -> Member:
+    """The member *item* names: an epic by ID, else a job by name or ID."""
+    try:
+        return ("epic", find_epic(epics, item).id)
+    except NoSuchEpic:
+        return ("job", workspace.find_jobspec(item).id)
+
+
+def members_below(epics: dict[str, Epic], members: list[Member]) -> set[Member]:
+    """*members*, and the members of each epic among them, all the way down."""
+    found: set[Member] = set()
+    unseen = list(members)
+    while unseen:
+        kind, id = member = unseen.pop()
+        if member not in found:
+            found.add(member)
+            if kind == "epic" and id in epics:
+                unseen.extend(epics[id].members)
+    return found
+
+
+def jobs_below(epics: dict[str, Epic], members: list[Member]) -> set[str]:
+    """The IDs of the jobs in :func:`members_below`."""
+    return {id for kind, id in members_below(epics, members) if kind == "job"}
+
+
+def job_facts(workspace: Workspace, ids: Collection[str]) -> dict[str, dict[str, Any]]:
+    """How each job of *ids* stands.  ``outcome`` is ``RUNNING`` while a job runs and ``None`` if
+    it has no result, ``ran`` is false for a job that is running, blocked or skipped, and
+    ``masked_reason`` is why a job cannot run, or ``None``."""
+    db = workspace.db
+    results = db.get_results(list(ids), summary=True)
+    stale = {id for id, _ in db.stale_runs()}
+    facts = {}
+    for spec in db.load_specs(list(ids)):
+        row = results.get(spec.id)
+        status = row["status"] if row and row["state"].is_done() else None
+        outcome = status.outcome.name if status else None
+        if row and row["state"].is_running():
+            outcome = "RUNNING"
+        facts[spec.id] = {
+            "id": spec.id,
+            "name": spec.display_name(),
+            "ran": status is not None and status.category is not Category.NOTRUN,
+            "outcome": outcome,
+            "session": row["session"] if row else None,
+            "stale": spec.id in stale,
+            "masked_reason": spec.mask.reason,
+        }
+    return facts
+
+
+def tally(facts: Collection[dict[str, Any]]) -> dict[str, Any]:
+    """Counts over *facts* (:func:`job_facts`): ``jobs``, ``ran``, ``outcomes`` (most common
+    first), ``stale`` and ``masked``."""
+    outcomes = Counter(fact["outcome"] for fact in facts if fact["outcome"])
+    return {
+        "jobs": len(facts),
+        "ran": sum(fact["ran"] for fact in facts),
+        "outcomes": dict(sorted(outcomes.items(), key=lambda item: (-item[1], item[0]))),
+        "stale": sum(fact["stale"] for fact in facts),
+        "masked": sum(fact["masked_reason"] is not None for fact in facts),
+    }

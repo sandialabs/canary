@@ -15,7 +15,6 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
-from typing import Collection
 from typing import cast
 
 from .. import config
@@ -42,7 +41,6 @@ from .add import open_workspace
 from .options import field
 from .options import request_record
 from .pathspec import RequestNode
-from .pathspec import SpecIdsRequest
 from .pathspec import TagRequest
 from .pathspec import resolve_pathspec
 
@@ -154,12 +152,10 @@ def preview(options: RunOptions) -> Preview:
         raise ValueError(
             "--dry-run: no workspace here; `canary find PATH` lists the jobs under PATH"
         ) from None
-    meta_ids = workspace.db.meta_ids()
-    only = resolve_only(options.only, request, meta_ids)
-    always = named_jobs(options, request, meta_ids)
+    only = resolve_only(options.only, request)
     with workspace.db.dry_run(), paused_gc():
         specs = _resolve_specs(workspace, request, options)
-        jobs = Engine(workspace).preview(specs, only=only, always=always)
+        jobs = Engine(workspace).preview(specs, only=only)
     latest = workspace.db.get_results([job.id for job in jobs])
     chosen = [
         {
@@ -240,16 +236,12 @@ def _as_last_run(workspace: Workspace, spec: JobSpec, row: dict[str, Any]) -> Jo
     return dataclasses.replace(ran.spec, dependencies=spec.dependencies, mask=spec.mask)
 
 
-def resolve_only(
-    requested: str | None, request: RequestNode | None, meta_ids: Collection[str] = ()
-) -> str:
+def resolve_only(requested: str | None, request: RequestNode | None) -> str:
     """The ``--only`` strategy: *requested*, else ``all`` if *request* names jobs by ID, view
-    path or result, else ``not_pass``, as for a job of *meta_ids*."""
+    path or result, else ``not_pass``."""
     if requested is not None:
         return requested
     kind = None if request is None else request.kind
-    if isinstance(request, SpecIdsRequest) and any(id in meta_ids for id in request.value):
-        return "not_pass"
     if kind in ("specids", "viewpaths") or (
         isinstance(request, TagRequest)
         and RESULT_TAGS.intersection(re.split(r"[\s()]+", request.value))
@@ -259,14 +251,6 @@ def resolve_only(
         )
         return "all"
     return "not_pass"
-
-
-def named_jobs(options: RunOptions, request: RequestNode | None, meta_ids: set[str]) -> set[str]:
-    """The jobs *request* names itself, not through a meta job.  They run even if they passed,
-    unless ``--only`` is given."""
-    if options.only is None and isinstance(request, SpecIdsRequest):
-        return set(request.value) - meta_ids
-    return set()
 
 
 def wipe_workspace(work_tree: str) -> Workspace:
@@ -324,8 +308,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
         if len(sids) > 3:
             sids = [*sids[:2], "…", sids[-1]]
         logger.info(f"[bold]Running[/] {pluralize('spec', len(sids))} {', '.join(sids)}")
-        ids = list(workspace.db.jobs_below(value))
-        specs = _named_specs(workspace, ids, options.include_downstream)
+        specs = _named_specs(workspace, value, options.include_downstream)
     elif kind == "viewpaths":
         specs = _resolve_in_place(workspace, value, options.include_downstream)
     elif kind == "tag":
@@ -367,9 +350,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         workspace = open_workspace(work_tree)
     logging.add_handler(logging.json_file_handler(workspace.logs_dir / "canary.0.log"))
 
-    meta_ids = workspace.db.meta_ids()
-    only = resolve_only(options.only, request, meta_ids)
-    always = named_jobs(options, request, meta_ids)
+    only = resolve_only(options.only, request)
     inplace = kind == "viewpaths"
     logger.trace(f"run: only={only} inplace={inplace} view={options.view}")
     run_request = RunRequest(
@@ -388,12 +369,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
         with paused_gc():
             specs = _resolve_specs(workspace, request, options)
         session = Engine(workspace).run(
-            specs,
-            inplace=inplace,
-            only=only,
-            always=always,
-            view_t=options.view,
-            request=run_request,
+            specs, inplace=inplace, only=only, view_t=options.view, request=run_request
         )
         op["returncode"] = session.returncode
     return session.returncode

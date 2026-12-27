@@ -15,7 +15,6 @@ from ..core.jobspec import STALE_REASON
 from ..core.jobspec import Mask
 from ..core.jobspec import build_spec_id
 from ..core.jobspec import short_id
-from ..core.meta_job import MetaJob
 from ..generation.collect import Collector
 from ..generation.generate import Generator
 from ..util import logging
@@ -59,11 +58,7 @@ def collect_specs(
     scanned = {Path(g.file).resolve() for g in generators}
 
     def stored_specs() -> list["JobSpec"]:
-        return [
-            spec
-            for spec in db.load_specs()
-            if not isinstance(spec, MetaJob) and Path(spec.file).resolve() not in scanned
-        ]
+        return [spec for spec in db.load_specs() if Path(spec.file).resolve() not in scanned]
 
     generator = Generator(
         generators,
@@ -205,7 +200,6 @@ def mask_missing(db: "WorkspaceDatabase", specs: list["JobSpec"]) -> list[str]:
     Such a spec keeps its results and is shown, with the reason, but never runs; if its
     file comes back, collecting it stores the same ID unmasked.  Returns the IDs masked.
     """
-    specs = [spec for spec in specs if not isinstance(spec, MetaJob)]
     gone = missing_files({Path(spec.file) for spec in specs if not spec.mask.is_stale})
     stale = [spec for spec in specs if Path(spec.file) in gone and not spec.mask.is_stale]
     for spec in stale:

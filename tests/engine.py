@@ -388,13 +388,11 @@ def test_select_journals_which_change_it_made(tmp_path):
     workspace, _ = make_workspace(tmp_path, "a")
     with working_dir(tmp_path), canary.config.override():
         app.select(app.SelectOptions(tag="mine", from_root=["."]), workspace)
-        app.rename_selection("mine", "ours", workspace)
-        app.delete_selection("ours", workspace)
-        create, rename, delete = workspace.db.get_operations()
+        app.delete_selection("mine", workspace)
+        create, delete = workspace.db.get_operations()
     assert (create["request"]["action"], create["request"]["tag"]) == ("create", "mine")
     assert create["request"]["from_root"] == [str(tmp_path)]
-    assert rename["request"] == {"action": "rename", "tag": "mine", "new": "ours"}
-    assert delete["request"] == {"action": "delete", "tag": "ours"}
+    assert delete["request"] == {"action": "delete", "tag": "mine"}
 
 
 def test_run_collects_its_pathspec_within_its_operation(tmp_path):

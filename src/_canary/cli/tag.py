@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Implements ``canary tag``: name, list, rename and delete tagged sets of workspace tests."""
+"""Implements ``canary tag``: name, list and delete tagged sets of workspace tests."""
 
 import argparse
 from typing import TYPE_CHECKING
@@ -42,8 +42,8 @@ examples:
   canary run fn or gpu                run the tests tagged 'fn' or 'gpu'
   canary run fn and not gpu           run the tests tagged 'fn' but not 'gpu'
   canary tag -m 'Reproduces #12' fn   give the tag 'fn' a message
-  canary tag --move fn fast_nightly   rename the tag 'fn' to 'fast_nightly'
-  canary tag -d fast_nightly          delete the tag (its tests stay in the workspace)
+  canary tag fast_nightly fn          give the tests tagged 'fn' the tag 'fast_nightly' too
+  canary tag -d fn                    delete the tag (its tests stay in the workspace)
   canary tag --force -k fast fn       re-tag: 'fn' becomes the tests with keyword fast
 
 Only tests already in the workspace are tagged (canary add adds them).  A path tags the
@@ -68,7 +68,6 @@ or directory of the same name: write ./name for the path.
         group.add_argument(
             "--force", dest="force", action="store_true", help=description(TagOptions, "force")
         )
-        group.add_argument("--move", dest="move_tag", metavar="oldtag", help="Rename oldtag to tag")
         parser.add_argument(
             "-m", "--message", dest="message", help=description(TagOptions, "message")
         )
@@ -88,17 +87,13 @@ or directory of the same name: write ./name for the path.
         from .options import from_namespace
 
         if args.tag is None:
-            if args.delete_tag or args.move_tag or args.paths_file or args.message:
-                raise ValueError("-d, --move, -f and -m need a tag name")
+            if args.delete_tag or args.paths_file or args.message:
+                raise ValueError("-d, -f and -m need a tag name")
             return list_tags()
-        if (args.delete_tag or args.move_tag) and (
-            args.pathspec or args.paths_file or args.message
-        ):
-            raise ValueError("-d and --move take tag names only")
+        if args.delete_tag and (args.pathspec or args.paths_file or args.message):
+            raise ValueError("-d takes a tag name only")
         if args.delete_tag:
             app.delete_selection(args.tag)
-        elif args.move_tag:
-            app.rename_selection(args.move_tag, args.tag)
         else:
             existed = Workspace.load().is_tag(args.tag)
             specs = app.tag(from_namespace(app.TagOptions, args))

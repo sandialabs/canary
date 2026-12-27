@@ -696,6 +696,7 @@
           "canary run TAG1 or TAG2 and not TAG3",
           "canary run FAILED or STALE (jobs by latest result)",
           "canary run JOBID",
+          "canary run - (JOBIDs on stdin, one per line; with none, an error)",
           "canary run --include-downstream JOBID (also what depends on it)",
           "canary run --only stale PATH (the stale jobs in PATH)",
           "canary run PATH -- ARGUMENTS_FOR_TEST_SCRIPT",
@@ -710,7 +711,7 @@
         ]
       },
       "tag": {
-        "purpose": "Tag tests already in the workspace, by pathspec (PATH, FILE::CASE, -f FILE, JOBID, a tag expression, a result such as FAILED) and/or filters. A path also tags what its tests depend on; a path with no added tests is an error (canary add them first). TAG . tags every test under this directory. Run it with canary run TAG (TAG1 or TAG2, TAG1 and TAG2, TAG1 and not TAG2, parentheses, as -k; no quotes needed; names are letters, digits, _ and ., not and/or/not); bare canary tag lists tags; a tag is fixed (add does not change it): --force re-tags, --move OLD NEW renames, -d deletes. -m MESSAGE says what a tag is for or what its jobs showed: with tests, as it is made; alone, it replaces the message of a tag that exists. canary tag lists the messages. Replaces the deprecated canary select.",
+        "purpose": "Tag tests already in the workspace, by pathspec (PATH, FILE::CASE, -f FILE, JOBID, a tag expression, a result such as FAILED) and/or filters. A path also tags what its tests depend on; a path with no added tests is an error (canary add them first). TAG . tags every test under this directory. Run it with canary run TAG (TAG1 or TAG2, TAG1 and TAG2, TAG1 and not TAG2, parentheses, as -k; no quotes needed; names are letters, digits, _ and ., not and/or/not); bare canary tag lists tags; a tag is fixed (add does not change it): --force re-tags, -d deletes; to rename, canary tag NEW OLD, then canary tag -d OLD. -m MESSAGE says what a tag is for or what its jobs showed: with tests, as it is made; alone, it replaces the message of a tag that exists. canary tag lists the messages. Replaces the deprecated canary select.",
         "typical": [
           "canary tag",
           "canary tag TAG PATH",
@@ -718,14 +719,18 @@
           "canary tag -k EXPRESSION TAG"
         ]
       },
-      "meta": {
-        "purpose": "Make a meta job: one that stands for other jobs, meta or not. It has an ID, records and measurements but never runs. canary run NAME runs the jobs below it that have not passed; status -j shows NOT RUN, IN PROGRESS or the status of the worst (a skipped job counts only if all were, stale jobs are counted in the reason, a job below whose file is gone does not count, and info -j marks it gone); info -j the tree; log -j the runs; query -j its record (status, records, measurements, dependencies); annotate -j adds findings, which stay when the jobs run again, each stamped with the runs it judged (basis) and marked out_of_date once they change. A DEP is a job's name or ID, or a tag, which it follows when canary tag replaces, renames or deletes it. rm removes one (refused while another meta job stands for it); mv renames one, which gets a new ID that its old one still names. Experimental.",
+      "epic": {
+        "purpose": "Collect the jobs that bear on a question: a title, a description, comments, and members (jobs, other epics). An epic does not run and has no status of its own. Bare canary epic lists them with how many of their jobs ran (RUN 12/14) and the count of each outcome, RUNNING included; show EPIC gives its members, each with its own count, and its comments; jobs EPIC prints the full job IDs, one per line, and with --json each job's id, name, outcome, session, ran, stale and masked_reason (why it cannot run). To run those that have not passed: canary epic jobs EPIC | canary run --only not_pass -. create prints the ID (e-5ec2e08), which never changes; a prefix names it. add and rm take job names or IDs and epic IDs, and - reads IDs from stdin, one per line. A deleted epic is shown as gone. annotate adds a comment (-r KIND KEY=VALUE, as canary annotate); add, rm and edit comment what they changed, edit with the text it replaced. After running jobs, comment what you ran and what it showed. Experimental.",
         "typical": [
-          "canary meta create -m MESSAGE META DEP ...",
-          "canary meta dep add META DEP ...",
-          "canary meta dep rm META DEP ...",
-          "canary meta mv META NEW",
-          "canary meta rm META"
+          "canary epic",
+          "canary epic create TITLE -m DESCRIPTION",
+          "canary epic add EPIC JOB EPIC2",
+          "canary epic rm EPIC ITEM",
+          "canary epic edit EPIC --title TITLE -m DESCRIPTION",
+          "canary epic annotate EPIC -r verdict text=TEXT",
+          "canary epic show EPIC --json",
+          "canary epic jobs EPIC --json",
+          "canary epic delete EPIC"
         ]
       },
       "find": {

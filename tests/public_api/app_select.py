@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Selection lifecycle: ``app.select``, ``app.rename_selection``, ``app.delete_selection``.
-
-``canary select`` and ``/canary/select`` create selections through :func:`_canary.app.select`
-(from a pathspec, all specs, or another tag), and rename and delete them through the app's
-selection functions.  These tests pin that lifecycle.
-"""
+"""Selection lifecycle: ``app.select`` and ``app.delete_selection``, behind ``canary select``."""
 
 import pytest
 
@@ -59,18 +54,6 @@ def test_select_from_tag_filters_source_selection(tmp_path, monkeypatch):
         assert Workspace.load().is_tag("just_a")
 
 
-def test_rename_selection_moves_tag(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    with canary.config.override():
-        _seed_workspace(tmp_path)
-        select("old")
-
-        app.rename_selection("old", "new")
-
-        assert Workspace.load().is_tag("new")
-        assert not Workspace.load().is_tag("old")
-
-
 def test_delete_selection_removes_tag(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with canary.config.override():
@@ -110,9 +93,6 @@ def test_select_refuses_an_existing_tag_and_a_missing_source(tmp_path, monkeypat
             select("mine")
         with pytest.raises(NotASelection):
             select("other", from_tag="nowhere")
-        select("other")
-        with pytest.raises(app.SelectionExists):
-            app.rename_selection("other", "mine")
         with pytest.raises(NotASelection):
             app.delete_selection("nowhere")
 

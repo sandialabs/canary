@@ -158,7 +158,6 @@ class Status(CanarySubcommand):
             except NotAWorkspaceError:
                 raise StopExecution("canary status must be run inside a workspace", 1) from None
 
-        from ..app.meta import meta_row
         from ..app.scope import JobScope
         from ..app.scope import SessionScope
         from ..app.scope import resolve_session
@@ -200,16 +199,12 @@ class Status(CanarySubcommand):
             detail_rows, omitted = limit_passed(all_rows)
         else:
             detail_rows = filter_by_outcome(all_rows, outcomes)
-        if scope is None:
-            meta = [meta_row(workspace, id) for id in db.meta_ids()]
-            detail_rows += filter_by_outcome(sort_rows(meta, "name"), outcomes or ["all"])
-        all_rows = [row for row in all_rows if not row.get("meta")]
         # Inject the resolved column choice so get_status_table_from_rows picks it up.
         args.format_cols = args.format_cols or _DEFAULT_COLS
 
         console = Console()
 
-        if total == 0 and not detail_rows:
+        if total == 0:
             console.print("[dim]No results found in workspace.[/dim]")
             return 0
 
@@ -219,8 +214,7 @@ class Status(CanarySubcommand):
                 detail_rows, args, omitted=omitted, session=session
             )
             page_rich(console, table, table.row_count, no_pager=config.get("no_pager"))
-        if all_rows:
-            console.print(_build_summary_line(all_rows))
+        console.print(_build_summary_line(all_rows))
 
         if getattr(args, "group", False):
             from ..app.failure_analysis import collect_failure_groups
@@ -478,8 +472,6 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
     Raises:
         AttributeError: If *attr* is not a recognised column key.
     """
-    from ..app.meta import status_label
-
     if attr == "id":
         return row["id"] if full_ids else short_id(row["id"])
     elif attr == "name":
@@ -497,8 +489,6 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
     elif attr == "status_name":
         state: JobState = row["state"]
         status: _Status = row["status"]
-        if row.get("meta") and not state.is_done():
-            return status_label(row)
         if state.is_running() and status.is_unset():
             # Only on its host can a job be seen to have stopped.
             where = f" on {host}" if (host := row.get("host")) else ""
@@ -506,7 +496,7 @@ def get_attribute(row: dict[str, Any], attr: str, *, full_ids: bool = False) -> 
         return status.display_name(style="rich")
     elif attr == "status_reason":
         reason = row["status"].reason or ""
-        if row.get("stale") and not row.get("meta"):  # a meta job's reason counts them
+        if row.get("stale"):
             return "; ".join(filter(None, ["stale: an upstream job ran again", reason]))
         return reason
     raise AttributeError(attr)

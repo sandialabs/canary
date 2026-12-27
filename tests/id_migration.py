@@ -67,7 +67,7 @@ def jobs(cwd: Path) -> dict[str, tuple[str, str]]:
 def two_mounts(tmp_path: Path) -> dict:
     """A workspace whose jobs ran at one path, then (the build failing) at another: two IDs
     for each file, as on two hosts mounting it at different places."""
-    host = tmp_path / "host" / "ASB"
+    host = tmp_path / "host" / "project"
     (host / "Inputs").mkdir(parents=True)
     (host / "Inputs" / "build.pyt").write_text(BUILD)
     (host / "Inputs" / "smoke.pyt").write_text(SMOKE)
@@ -187,7 +187,7 @@ def test_a_name_of_two_jobs_lists_each_by_id_and_file(two_mounts):
     for id in builds:
         assert f"{id[:7]} build (" in run.stderr, run.stderr
     assert str(root / "Inputs" / "build.pyt") in run.stderr
-    assert str(root.parent.parent / "host" / "ASB" / "Inputs" / "build.pyt") in run.stderr
+    assert str(root.parent.parent / "host" / "project" / "Inputs" / "build.pyt") in run.stderr
 
 
 def test_a_run_refuses_a_file_collected_from_another_path(two_mounts):
@@ -347,8 +347,10 @@ def test_ids_and_close_are_separate_runs(two_mounts):
     assert run.returncode == 5 and "--ids and --close" in run.stderr, run.stderr
 
 
-def test_a_meta_job_follows_its_jobs_to_their_new_ids(two_mounts):
+def test_an_epic_follows_its_jobs_to_their_new_ids(two_mounts):
     root, smoke = two_mounts["root"], two_mounts["smoke"]
-    assert canary(root, "meta", "create", "plug", smoke).returncode == 0
+    epic = canary(root, "epic", "create", "study").stdout.strip()
+    assert canary(root, "epic", "add", epic, smoke).returncode == 0
     assert canary(root, "reindex", "--ids").returncode == 0
-    assert "smoke (" in canary(root, "info", "-j", "plug").stdout.splitlines()[1]
+    (job,) = json.loads(canary(root, "epic", "jobs", epic, "--json").stdout)
+    assert job["name"] == "smoke" and job["id"] != smoke

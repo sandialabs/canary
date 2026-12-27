@@ -78,7 +78,7 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
 
     if "-" in jobs:
         try:
-            jobs = expand_stdin(jobs, command)
+            jobs = expand_stdin(jobs, f"canary {command} -j -")
         except ValueError as e:
             raise StopExecution(str(e), USAGE_ERROR) from None
     if any(GLOB_CHARS.intersection(job) for job in jobs):
@@ -91,11 +91,12 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
     return JobScope(tuple(jobs), session)
 
 
-def expand_stdin(jobs: list[str], command: str) -> list[str]:
-    """*jobs* with each ``-`` replaced by the job IDs read from stdin, one per line."""
+def expand_stdin(jobs: list[str], source: str) -> list[str]:
+    """*jobs* with each ``-`` replaced by the job IDs read from stdin, one per line.  With none,
+    raise ``ValueError`` naming *source*."""
     from_stdin = [line.strip() for line in sys.stdin if line.strip()]
     if not from_stdin:
-        raise ValueError(f"canary {command} -j -: no job IDs on stdin")
+        raise ValueError(f"{source}: no job IDs on stdin")
     expanded: list[str] = []
     for job in jobs:
         if job == "-":

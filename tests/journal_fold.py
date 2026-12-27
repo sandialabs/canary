@@ -11,6 +11,7 @@ import uuid
 import pytest
 
 from _canary.core import jobrecords as J
+from _canary.core.epic import Epic
 from _canary.persistence import journal_index
 
 SESSIONS = ("s1", "s2")
@@ -30,7 +31,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             [J.JOB_STATE, J.JOB_STATE, J.JOB_MEASUREMENT, J.JOB_MEASUREMENT, J.JOB_RECORD]
             + [J.JOB_ANNOTATION, J.JOB_CREATED, J.JOB_ALLOCATION, J.DEFINITION]
             + [J.SESSION_CREATED, J.SESSION_STATE, J.SESSION_SEAL, J.SESSION_REMOVE]
-            + [J.OP_BEGIN, J.OP_END, J.SPEC_ALIAS]
+            + [J.OP_BEGIN, J.OP_END, J.SPEC_ALIAS, J.EPIC, J.EPIC_COMMENT]
         )
         if kind == J.DEFINITION:
             spec = {
@@ -55,6 +56,15 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
         if kind == J.SPEC_ALIAS:
             alias = J.spec_alias(job, rng.choice(["new1", "new2"]), op=f"{session}.reindex")
             records.append({**alias, "id": rid, "t": t})
+            continue
+        if kind == J.EPIC:
+            epic = Epic("e-1", rng.choice("ab"), "", [("job", "x")], created="2026-12-26")
+            made = J.epic_record("s1@epic", epic, deleted=rng.random() < 0.3)
+            records.append({**made, "id": rid, "t": t})
+            continue
+        if kind == J.EPIC_COMMENT:
+            note = {"author": "u", "date": "2026-12-26", "kind": "note", "record": {}, "id": rid}
+            records.append({**J.epic_comment("s1@epic", "e-1", note), "t": t})
             continue
         if kind in (J.OP_BEGIN, J.OP_END):
             fields = {"command": rng.choice(["run", "rm"]), "started_on": "2026-12-14T00:00:00"}

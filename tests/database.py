@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import hashlib
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -91,7 +92,7 @@ def test_dependencies_roundtrip(db: WorkspaceDatabase, make_random_specs: MakeRa
 def test_loading_a_spec_the_index_does_not_hold_loads_nothing(
     db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs
 ):
-    """A meta job's spec is in its lock only: loading it by ID finds nothing, and does not
+    """A batch's spec is in its lock only: loading it by ID finds nothing, and does not
     trip over the other specs' dependencies."""
     specs = []
     while not any(s.dependencies for s in specs):  # the random specs depend on others at times
@@ -170,31 +171,6 @@ def test_put_and_load_selection(db: WorkspaceDatabase, make_random_specs: MakeRa
 
     loaded = db.load_specs_by_tagname("smoke")
     assert {s.id for s in loaded} == {s.id for s in specs[:2]}
-
-
-def test_rename_selection(db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs):
-    specs = make_random_specs(db.path.parent, count=2)
-    db.put_specs(specs)
-    db.put_selection(tag="old", specs=specs, scanpaths={})
-
-    db.rename_selection("old", "new")
-
-    assert db.is_selection("new")
-    assert not db.is_selection("old")
-
-
-def test_rename_selection_to_itself_keeps_it(
-    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, monkeypatch
-):
-    specs = make_random_specs(db.path.parent, count=2)
-    db.put_specs(specs)
-    db.put_selection(tag="old", specs=specs, scanpaths={})
-    import _canary.util.journal as journal
-
-    monkeypatch.setattr(journal.time, "time", lambda: 1.0e9)
-    db.rename_selection("old", "old")
-
-    assert db.is_selection("old")
 
 
 def test_missing_selection_raises(db: WorkspaceDatabase):
@@ -414,7 +390,7 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     db.put_selection("smoke", specs[:3], owners=["me"])
     db.put_selection("all", specs)
     db.put_selection("gone", specs[:1])
-    db.rename_selection("smoke", "quick")
+    db.set_tag_message("smoke", {"text": "why"})
     db.delete_selection("gone")
     before = _spec_tables(db)
     db.close()
@@ -424,10 +400,35 @@ def test_deleted_database_is_rebuilt_from_the_journal(
     rebuilt = WorkspaceDatabase.create(db.root)
     rebuilt.reindex()
     assert _spec_tables(rebuilt) == before
-    assert rebuilt.tags == ["all", "quick"]
-    assert rebuilt.get_selection_metadata("quick")["owners"] == ["me"]
+    assert rebuilt.tags == ["all", "smoke"]
+    assert rebuilt.get_selection_metadata("smoke")["owners"] == ["me"]
+    assert rebuilt.get_selection_metadata("smoke")["message"] == {"text": "why"}
     assert "changed_kw" in rebuilt.load_specs([specs[0].id])[0].keywords
     rebuilt.close()
+
+
+def test_a_tag_replaced_while_its_message_is_set_keeps_the_new_members(
+    db: WorkspaceDatabase, make_random_specs: MakeRandomSpecs, monkeypatch: pytest.MonkeyPatch
+):
+    specs = make_random_specs(db.path.parent, count=4)
+    db.put_specs(specs)
+    db.put_selection("smoke", specs[:3])
+    replace = threading.Thread(
+        target=lambda: WorkspaceDatabase.load(db.root).put_selection("smoke", specs[3:4])
+    )
+    read = db.get_selection_metadata
+
+    def read_then_replace(tag):
+        meta = read(tag)
+        replace.start()
+        replace.join(0.5)
+        assert replace.is_alive()  # it waits for the lock
+        return meta
+
+    monkeypatch.setattr(db, "get_selection_metadata", read_then_replace)
+    db.set_tag_message("smoke", {"text": "why"})
+    replace.join(30)
+    assert [spec.id for spec in db.load_specs_by_tagname("smoke")] == [specs[3].id]
 
 
 def test_spec_deps_follow_the_latest_spec(
@@ -522,9 +523,8 @@ def test_select_returns_rows_as_dicts(db: WorkspaceDatabase, make_random_specs: 
 def test_schema_reports_table_definitions(db: WorkspaceDatabase):
     schema = db.get_schema()
 
-    assert {"specs", "spec_rows", "spec_deps", "selections", "results"} <= set(schema)
-    assert schema["spec_rows"].strip().upper().startswith("CREATE TABLE")
-    assert schema["specs"].strip().upper().startswith("CREATE VIEW")
+    assert {"specs", "spec_deps", "selections", "results"} <= set(schema)
+    assert schema["specs"].strip().upper().startswith("CREATE TABLE")
 
 
 def test_a_result_read_back_names_the_attempt_it_was_saved_as(db: WorkspaceDatabase, make_session):
@@ -713,19 +713,19 @@ def test_put_specs_rewrites_only_specs_whose_blob_changed(
     specs = make_random_specs(tmp_path, count=6)
     db.put_specs(specs)
     db.put_selection("tag", specs)
-    rowids = dict(db.connection.execute("SELECT spec_id, rowid FROM spec_rows").fetchall())
+    rowids = dict(db.connection.execute("SELECT spec_id, rowid FROM specs").fetchall())
 
     statements: list[str] = []
     db.connection.set_trace_callback(statements.append)
     db.put_specs(specs)
     db.connection.set_trace_callback(None)
     assert not [
-        s for s in statements if s.lstrip().upper().startswith(("INSERT INTO SPEC_ROWS", "DELETE"))
+        s for s in statements if s.lstrip().upper().startswith(("INSERT INTO SPECS", "DELETE"))
     ]
 
     specs[0].keywords = [*specs[0].keywords, "changed_kw"]
     db.put_specs(specs)
-    assert dict(db.connection.execute("SELECT spec_id, rowid FROM spec_rows").fetchall()) == rowids
+    assert dict(db.connection.execute("SELECT spec_id, rowid FROM specs").fetchall()) == rowids
     assert "changed_kw" in db.load_specs([specs[0].id])[0].keywords
     # The upsert keeps the row, so its selection and the others' are untouched.
     assert {s.id for s in db.load_specs_by_tagname("tag")} == {s.id for s in specs}

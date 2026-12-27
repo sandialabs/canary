@@ -204,6 +204,13 @@ def test_query_several_jobs_is_keyed_by_each_as_named(workspace):
     assert json.loads(run.stdout) == {"good": "SUCCESS", "bad": "FAILED"}
 
 
+def test_run_job_ids_from_stdin(workspace):
+    run = canary(workspace, "run", "--dry-run", "-", input="good\nbad\n")
+    assert sorted(line.split()[1] for line in run.stdout.splitlines()) == ["bad", "good"]
+    empty = canary(workspace, "run", "-", input="")
+    assert empty.returncode == 5 and "no job IDs on stdin" in empty.stderr
+
+
 def test_query_job_ids_from_stdin(workspace):
     rows = json.loads(
         canary(workspace, "status", "--json", "--outcome", "all", "--full-ids").stdout

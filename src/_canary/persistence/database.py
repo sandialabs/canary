@@ -44,12 +44,11 @@ from typing import Sequence
 from ..core import jobjournal
 from ..core import jobrecords
 from ..core import jobspec
+from ..core.epic import Epic
 from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
-from ..core.meta_job import META_PATH
-from ..core.meta_job import MetaJob
 from ..core.status import RESULT_TAGS
 from ..core.status import Status
 from ..util import json_helper as json
@@ -298,7 +297,9 @@ class WorkspaceDatabase:
         self.catch_up()
         rows: dict[str, tuple[JobSpec, str, str]] = {}
         for spec in specs:
-            rows[spec.id] = _stored(spec)
+            blob = json.dumps_min(spec)
+            digest = hashlib.sha256(blob.encode()).hexdigest()[:32]
+            rows[spec.id] = (spec, blob, digest)
         with self._temp_ids(rows) as conn:
             stored = dict(
                 conn.execute(
@@ -475,13 +476,11 @@ class WorkspaceDatabase:
             with self._temp_ids(ids):
                 sql += " AND spec_id IN (SELECT id FROM _ids)"
                 rows = self.connection.execute(sql).fetchall()
-        specs = [json.loads(row[-1]) for row in rows]
-        return [spec for spec in specs if not isinstance(spec, MetaJob)]
+        return [json.loads(row[-1]) for row in rows]
 
     def count_specs(self) -> int:
         """The number of collected specs."""
-        n = self.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
-        return n - len(self.meta_ids())
+        return self.connection.execute("SELECT COUNT(*) FROM specs").fetchone()[0]
 
     def spec_roots(self) -> list[str]:
         """The distinct generator roots of the collected specs, sorted."""
@@ -501,108 +500,6 @@ class WorkspaceDatabase:
         """``(id, file_root, file_path)`` of every stored spec, without loading them."""
         rows = self.connection.execute("SELECT spec_id, file_root, file_path FROM specs_meta")
         return [(id, Path(root), Path(path)) for id, root, path in rows if root and path]
-
-    def meta_ids(self) -> set[str]:
-        """The IDs of the meta jobs (:class:`~_canary.core.meta_job.MetaJob`)."""
-        path = str(META_PATH)
-        rows = self.connection.execute(
-            "SELECT spec_id FROM specs_meta WHERE file_path = ?", (path,)
-        )
-        return {row[0] for row in rows}
-
-    @contextlib.contextmanager
-    def meta_lock(self) -> Generator[None, None, None]:
-        """The lock to hold while changing any meta job (not reentrant).  One for them all: a
-        change to one is checked against the others."""
-        with file_lock(self.root / layout.RUN / "meta"):
-            self.catch_up()  # a process that stopped may have journaled what it did not index
-            yield
-
-    @contextlib.contextmanager
-    def edit_meta_job(self, id: str) -> Generator[MetaJob, None, None]:
-        """The meta job *id*, stored again when the block ends."""
-        with self.meta_lock():
-            job = next(iter(self.load_specs([id])), None)  # none if it was removed meanwhile
-            if not isinstance(job, MetaJob):
-                name = job.name if job else jobspec.short_id(id)
-                raise ValueError(f"{name!r} is not a meta job")
-            yield job
-            self.put_specs([job])
-
-    def _journal_tag(
-        self,
-        tag: str,
-        specs: list[JobSpec],
-        new: str,
-        records: Callable[[str], list[dict[str, Any]]],
-    ) -> None:
-        """Journal the *records* that change *tag* and, in the same write, each meta job that
-        depends on it, with *specs*, of the tag *new*, in place of the jobs it brought."""
-        with self.meta_lock():
-            changed = []
-            for job in self.load_specs(list(self.meta_ids())):
-                assert isinstance(job, MetaJob)
-                held = job.brought_by(f"tag={tag}")
-                if held and (tag != new or {s.id for s in held} != {s.id for s in specs}):
-                    job.remove(f"tag={tag}", held)
-                    job.add(f"tag={new}", specs)
-                    changed.append(job)
-            self._journal(
-                lambda op: records(op) + [_spec_record(op, *_stored(job)) for job in changed]
-            )
-        for job in changed:
-            logger.info(f"[bold]Updated[/] meta job {job.name}")
-
-    def _refuse_meta_name(self, tag: str) -> None:
-        if any(spec.name == tag for spec in self.load_specs(list(self.meta_ids()))):
-            raise ValueError(f"{tag!r} is a meta job: give the tag another name")
-
-    def dependents(self, id: str) -> set[str]:
-        """The IDs of the specs that depend on *id* itself."""
-        self.catch_up()
-        rows = self.connection.execute("SELECT spec_id FROM spec_deps WHERE dep_id = ?", (id,))
-        return {row[0] for row in rows}
-
-    def drop_meta_job(
-        self, id: str, renamed_to: JobSpec | None = None, changed: Sequence[JobSpec] = ()
-    ) -> None:
-        """Stop storing the meta job *id*, storing *changed* (the meta jobs above it) in the
-        same write.  With *renamed_to*, store it too, and its ID, and every old ID that
-        named it, name *renamed_to* from now on.
-
-        Raises:
-            ValueError: If *id* is not a meta job.
-        """
-        if id not in self.meta_ids():
-            raise ValueError(f"{jobspec.short_id(id)}: not a meta job")
-        stored = [_stored(spec) for spec in (*changed, *([renamed_to] if renamed_to else []))]
-        olds = [id]
-        if renamed_to is not None:
-            rows = self.connection.execute("SELECT old FROM spec_aliases WHERE new = ?", (id,))
-            olds.extend(row[0] for row in rows if row[0] != renamed_to.id)
-
-        def records(op: str) -> list[dict[str, Any]]:
-            out = [_spec_record(op, *row) for row in stored]
-            out.append(jobrecords.spec_drop(id, op=op))
-            if renamed_to is not None:
-                out.extend(jobrecords.spec_alias(old, renamed_to.id, op=op) for old in olds)
-            return out
-
-        self._journal(records)
-
-    def jobs_below(self, ids: Collection[str]) -> set[str]:
-        """*ids*, each meta job replaced by the jobs below it."""
-        meta = self.meta_ids()
-        unread = set(meta)
-        found = set(ids)
-        while above := found & unread:
-            unread -= above
-            for id in above:
-                rows = self.connection.execute(
-                    "SELECT dep_id FROM spec_deps WHERE spec_id = ?", (id,)
-                )
-                found.update(row[0] for row in rows)
-        return found - meta
 
     def spec_exec_paths(self) -> dict[str, list[tuple[str, Path]]]:
         """Maps each stored spec's :attr:`~_canary.core.jobspec.JobSpec.exec_dir` to the ID
@@ -1226,34 +1123,77 @@ class WorkspaceDatabase:
             specs: Specs to include in the selection.
             **meta: How the specs were chosen, returned by :meth:`get_selection_metadata`.
         """
-        self._refuse_meta_name(tag)
-        specs = [spec for spec in specs if not isinstance(spec, MetaJob)]
         members = [spec.id for spec in specs]
         meta = jobjournal.plain(meta)
-        self._journal_tag(
-            tag, specs, tag, lambda op: [jobrecords.tag_record(op, tag, members, meta)]
+        with self._tags_lock():
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+
+    def set_tag_message(self, tag: str, message: dict[str, Any] | None) -> None:
+        """Set the message of *tag*, replacing any it has.
+
+        Raises:
+            NotASelection: If *tag* does not exist.
+        """
+        with self._tags_lock():
+            self.catch_up()
+            meta = self.get_selection_metadata(tag)
+            del meta["tag"]
+            meta["message"] = message
+            members = list(self._tag_members(tag))
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, members, meta)])
+
+    def _tags_lock(self) -> contextlib.AbstractContextManager[None]:
+        """The lock to hold from reading a tag to storing it (not reentrant)."""
+        return file_lock(self.root / layout.RUN / "tags")
+
+    def epics_lock(self) -> contextlib.AbstractContextManager[None]:
+        """The lock to hold from reading an epic to storing it (not reentrant)."""
+        return file_lock(self.root / layout.RUN / "epics")
+
+    def epics(self) -> dict[str, Epic]:
+        """The epics by ID, oldest first."""
+        self.catch_up()
+        rows = self.connection.execute(
+            "SELECT epic, title, description, members, created FROM epics "
+            "WHERE members IS NOT NULL ORDER BY created, epic"
+        )
+        return {
+            id: Epic(id, title, description, [(k, i) for k, i in json.loads(members)], created)
+            for id, title, description, members, created in rows
+        }
+
+    def epic_id_used(self, id: str) -> bool:
+        """Whether *id* is, or was, an epic's."""
+        self.catch_up()
+        return bool(self.connection.execute("SELECT 1 FROM epics WHERE epic = ?", (id,)).fetchone())
+
+    def put_epic(
+        self, epic: Epic, comments: Sequence[dict[str, Any]] = (), *, deleted: bool = False
+    ) -> None:
+        """Store *epic* as it is now, or mark it deleted, and add *comments* in the same write."""
+        self._journal(
+            lambda op: [
+                jobrecords.epic_record(op, epic, deleted=deleted),
+                *(jobrecords.epic_comment(op, epic.id, comment) for comment in comments),
+            ]
         )
 
-    def rename_selection(self, old: str, new: str) -> None:
-        """Rename the tag *old* to *new*: delete *old* and give *new* its members and record."""
-        row = self._tag_row(old)
-        if row is None:
-            raise NotASelection(old)
-        if new == old:
-            # Journaling a delete and a re-add of one tag would leave the fold to pick
-            # between two records that may share a timestamp.
-            return
-        self._refuse_meta_name(new)
-        members, meta = json.loads(row[0]), json.loads(row[1])
-        self._journal_tag(
-            old,
-            self.load_specs(members),
-            new,
-            lambda op: [
-                jobrecords.tag_record(op, old, None),
-                jobrecords.tag_record(op, new, members, meta),
-            ],
+    def add_epic_comments(self, id: str, comments: list[dict[str, Any]]) -> None:
+        """Add *comments* (:func:`_canary.core.job.make_record`) to the epic *id*."""
+        self._journal(lambda op: [jobrecords.epic_comment(op, id, c) for c in comments])
+
+    def epic_comments(self, id: str) -> list[dict[str, Any]]:
+        """The comments on the epic *id*, oldest first."""
+        self.catch_up()
+        rows = self.connection.execute(
+            "SELECT rid, author, date, kind, body FROM epic_comments WHERE epic = ? "
+            "ORDER BY t, rid",
+            (id,),
         )
+        return [
+            {"id": rid, "author": author, "date": date, "kind": kind, "record": json.loads(body)}
+            for rid, author, date, kind, body in rows
+        ]
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
@@ -1270,11 +1210,6 @@ class WorkspaceDatabase:
         meta.setdefault("created_on", datetime.datetime.fromtimestamp(row[1]).isoformat())
         meta["tag"] = tag
         return meta
-
-    def _tag_row(self, tag: str) -> tuple[str, str] | None:
-        return self.connection.execute(
-            "SELECT members, payload FROM tags WHERE tag = ? AND members IS NOT NULL", (tag,)
-        ).fetchone()
 
     @property
     def tags(self) -> list[str]:
@@ -1335,7 +1270,8 @@ class WorkspaceDatabase:
 
     def is_selection(self, tag: str) -> bool:
         """Return ``True`` if *tag* names an existing selection."""
-        return self._tag_row(tag) is not None
+        sql = "SELECT 1 FROM tags WHERE tag = ? AND members IS NOT NULL"
+        return self.connection.execute(sql, (tag,)).fetchone() is not None
 
     def delete_selection(self, tag: str) -> bool:
         """Delete the tag *tag*.
@@ -1343,7 +1279,8 @@ class WorkspaceDatabase:
         Returns:
             Always ``True`` (the deletion is unconditional).
         """
-        self._journal_tag(tag, [], tag, lambda op: [jobrecords.tag_record(op, tag, None)])
+        with self._tags_lock():
+            self._journal(lambda op: [jobrecords.tag_record(op, tag, None)])
         return True
 
     def delete_session(self, session: str) -> int:
@@ -1387,8 +1324,7 @@ class WorkspaceDatabase:
         return set(self.connection.execute(sql))
 
     def get_downstream_ids(self, seeds: Collection[str]) -> set[str]:
-        """Return all transitive dependants of *seeds* (specs that depend on them), without
-        the meta jobs, which do not run.
+        """Return all transitive dependants of *seeds* (specs that depend on them).
 
         Uses a recursive CTE to traverse ``spec_deps`` in the forward direction.
         """
@@ -1409,7 +1345,7 @@ class WorkspaceDatabase:
                 SELECT DISTINCT id FROM downstream
             """
             rows = self.connection.execute(sql).fetchall()
-        return {r[0] for r in rows} - self.meta_ids()
+        return {r[0] for r in rows}
 
     def get_upstream_ids(self, seeds: Collection[str]) -> set[str]:
         """Return all transitive prerequisites of *seeds* (specs they depend on).
@@ -1572,12 +1508,6 @@ class PartialSpec:
     resources: list[Path] = dataclasses.field(default_factory=list)
 
 
-def _stored(spec: JobSpec) -> tuple[JobSpec, str, str]:
-    """*spec*, its blob and the blob's digest, as :func:`_spec_record` takes them."""
-    blob = json.dumps_min(spec)
-    return spec, blob, hashlib.sha256(blob.encode()).hexdigest()[:32]
-
-
 def _spec_record(op: str, spec: JobSpec, blob: str, digest: str) -> dict[str, Any]:
     """The ``spec`` record of *spec*, whose blob is *blob* and its digest *digest*."""
     return jobrecords.spec_record(
@@ -1637,7 +1567,7 @@ class NotASelection(Exception):
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 10
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (

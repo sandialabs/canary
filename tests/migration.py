@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from _canary.core import jobrecords
 from _canary.persistence import database
 from _canary.util import journal
 from _canary.util import layout
@@ -108,8 +109,8 @@ def test_a_saved_workspace_opens_and_runs(saved):
 def test_a_database_with_other_tables_is_rebuilt_from_the_journal(saved):
     conn = sqlite3.connect(database_file(saved))
     conn.execute("DROP VIEW results")
-    conn.execute("ALTER TABLE tags RENAME TO old_tags")
-    conn.execute("CREATE VIEW old_view AS SELECT * FROM old_tags")
+    conn.execute("ALTER TABLE specs RENAME TO old_specs")
+    conn.execute("CREATE VIEW old_view AS SELECT * FROM old_specs")
     conn.execute(f"PRAGMA user_version = {database.SCHEMA_VERSION - 1}")
     conn.commit()
     conn.close()
@@ -120,7 +121,7 @@ def test_a_database_with_other_tables_is_rebuilt_from_the_journal(saved):
     assert contents(saved) == EXPECTED
     conn = sqlite3.connect(database_file(saved))
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
-    assert not {"old_tags", "old_view"} & names and {"specs", "tags", "results"} <= names
+    assert not {"old_specs", "old_view"} & names and {"specs", "results"} <= names
     assert conn.execute("PRAGMA user_version").fetchone()[0] == database.SCHEMA_VERSION
     conn.close()
 
@@ -216,3 +217,25 @@ def test_an_older_database_that_cannot_be_written_is_read_from_a_copy(saved, mon
     assert db.count_specs() == 3 and len(db.get_results()) == 3
     db.close()
     assert database_file(saved).read_bytes() == before
+
+
+def test_a_workspace_that_had_meta_jobs_works_without_them(tmp_path):
+    """The journal has one meta job, and another that was renamed."""
+    make(tmp_path)
+    kept, old, new = ("a" * 64, "b" * 64, "c" * 64)
+    db = Workspace.load(tmp_path).db
+    jobs = {spec.id for spec in db.load_specs()}
+    data = json.dumps({"id": kept, "__type__": "_canary.core.meta_job::MetaJob"})
+    fields = dict.fromkeys(jobrecords.SPEC_FIELDS) | {"file_path": "memory"}
+    db._journal(
+        lambda op: [
+            jobrecords.spec_record(op, kept, data, sorted(jobs), **fields),
+            jobrecords.spec_record(op, old, data, [], **fields),
+            jobrecords.make_record("spec.drop", {"id": old}, op=op),
+            jobrecords.spec_alias(old, new, op=op),
+        ]
+    )
+    for command in (["reindex"], ["reindex", "--ids"], ["run", "-k", "fast", "--only", "all"]):
+        done = canary(tmp_path, *command)
+        assert done.returncode == 0, done.stderr
+    assert {spec.id for spec in Workspace.load(tmp_path).db.load_specs()} == jobs

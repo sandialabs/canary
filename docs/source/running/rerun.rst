@@ -7,11 +7,10 @@
 Rerunning jobs
 ==============
 
-Name a job and it runs, even if it passed.  Name a group of jobs (a path, a tag or a
-:doc:`meta job </concepts/meta-jobs>`) and it runs only those that have not passed.  With no
-argument the group is the whole workspace.  A test file is a path: it can generate many jobs.
-A :ref:`result <result-tags>` such as ``FAILED``, or a directory in ``TestResults``, runs all
-its jobs.  ``--only`` changes the rule.
+Name a job and it runs, even if it passed.  Name a group of jobs (a path or a tag) and it runs
+only those that have not passed.  With no argument the group is the whole workspace.  A test file
+is a path: it can generate many jobs.  A :ref:`result <result-tags>` such as ``FAILED``, or a
+directory in ``TestResults``, runs all its jobs.  ``--only`` changes the rule.
 
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary runhook <canary-runhook>`
 :See also: :doc:`/running/run`, :doc:`/running/finding-tests`, :doc:`/concepts/workspaces`
@@ -47,9 +46,16 @@ Choose what to rerun with ``--only``
 
 When you name jobs by name, ID or :ref:`result <result-tags>`, or give a path inside the
 ``TestResults`` view, ``--only`` defaults to ``all``: you asked for them, so they run even if
-they passed. The jobs below a :doc:`meta job </concepts/meta-jobs>` run only if they have not
-passed. Canary logs a note when it applies this default; pass
+they passed. Canary logs a note when it applies this default; pass
 ``--only`` to override it, as in ``canary run --only failed a1b2c3d``.
+
+``canary run -`` reads job IDs from stdin, one per line:
+
+.. code-block:: console
+
+   canary status --json --full-ids --outcome TIMEOUT | jq -r '.[].id' | canary run -
+
+With no IDs, the command is an error and nothing runs.
 
 Jobs named by ID, name, tag or results directory run alone, except that a job they need
 that has no result runs first.  Those that depend on them become :ref:`stale <rerun-stale>`.

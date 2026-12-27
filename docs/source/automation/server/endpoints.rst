@@ -38,10 +38,14 @@ check a request before sending it.
      - ``/canary/query`` ``{"job": ["ID"], "path": "PATH"}``
    * - ``canary query -s S PATH --list``
      - ``/canary/query`` ``{"session": "S", "path": "PATH", "list": true}``
-   * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag --move OLD NEW``, ``tag -m TEXT NAME``
-     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NEW", "move": "OLD"}``, ``{"tag": "NAME", "message": "TEXT"}``
+   * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag -m TEXT NAME``
+     - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NAME", "message": "TEXT"}``
    * - ``canary annotate -j ID -m x=1``
      - ``/canary/annotate`` ``{"job": ["ID"], "measurements": {"x": 1}}``
+   * - ``canary epic``, ``epic show EPIC``, ``epic jobs EPIC``
+     - ``/canary/epic`` ``{}``, ``/canary/epic/show`` ``{"epic": "EPIC"}``, ``/canary/epic/jobs`` ``{"epic": "EPIC"}``
+   * - ``canary epic create TITLE -m TEXT``, ``epic add EPIC ITEM``
+     - ``/canary/epic/create`` ``{"title": "TITLE", "message": "TEXT"}``, ``/canary/epic/add`` ``{"epic": "EPIC", "items": ["ITEM"]}``
    * - ``canary run``, ``canary add``, ``canary rebaseline``, ``canary hpc run``
      - ``/canary/run``, ``/canary/add``, ``/canary/rebaseline``, ``/canary/hpc/run``
 
@@ -90,7 +94,7 @@ Runs jobs, as ``canary run`` does, always in the server's workspace.
 ``only``
    ``all``, ``not_pass``, ``failed``, ``not_run``, ``changed`` or ``stale``.  The default is
    ``all`` for jobs named by name or ID, results directories or a result such as ``FAILED``,
-   and ``not_pass`` otherwise, including the jobs below a meta job.  With ``not_pass``, a request for only jobs that passed runs
+   and ``not_pass`` otherwise.  With ``not_pass``, a request for only jobs that passed runs
    nothing and ends with exit code 7.
 ``keywords``, ``owners``
    Lists.
@@ -154,7 +158,7 @@ The answer is ``{"added": N}``, the number kept.  A path that does not exist is 
 ``/canary/tag``
 ~~~~~~~~~~~~~~~
 
-Makes, lists, renames and deletes tags, as ``canary tag`` does.  The fields say which:
+Makes, lists and deletes tags, as ``canary tag`` does.  The fields say which:
 
 .. list-table::
    :header-rows: 1
@@ -170,9 +174,6 @@ Makes, lists, renames and deletes tags, as ``canary tag`` does.  The fields say 
    * - Give a tag a message
      - ``tag`` and ``message``
      - ``{"tag": T, "selected": N}``
-   * - Rename a tag
-     - ``tag``, the new name, and ``move``, the old one
-     - ``{"renamed": OLD, "to": T}``
    * - Delete a tag
      - ``tag`` and ``"delete": true``
      - ``{"deleted": T}``
@@ -193,10 +194,10 @@ Listing tags here waits behind running work.  ``/canary/info`` lists them at onc
    * - Status
      - Cause
    * - ``400``
-     - There is nothing to tag, or an item of ``pathspec`` names no job.  Or ``delete`` or
-       ``move`` is sent without ``tag``, with ``pathspec`` or ``message``, or with the other
+     - There is nothing to tag, or an item of ``pathspec`` names no job.  Or ``delete`` is
+       sent without ``tag``, or with ``pathspec`` or ``message``
    * - ``404``
-     - The tag to delete or rename does not exist
+     - The tag to delete does not exist
    * - ``409``
      - A tag of that name exists, and ``force`` is not set
 
@@ -242,6 +243,32 @@ run is changed in place, so it does not become the job's latest.
      - The job or session does not exist, or the job has no result there
    * - ``409``
      - The run is not done
+
+``/canary/epic/{create,edit,delete,add,rm,annotate}``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Create, change and delete :doc:`epics </concepts/epics>`, as ``canary epic`` does.  The answer of each is
+``{"epic": ID}``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Route
+     - Fields
+   * - ``/canary/epic/create``
+     - ``title``, and ``message``, the description
+   * - ``/canary/epic/edit``
+     - ``epic``, and ``title``, ``message`` or both
+   * - ``/canary/epic/delete``
+     - ``epic``
+   * - ``/canary/epic/add``, ``/canary/epic/rm``
+     - ``epic``, and ``items``, a list of jobs and epics
+   * - ``/canary/epic/annotate``
+     - ``epic``, ``records``, a list of ``{"kind": K, "record": {...}}``, and ``author``, by default
+       the server's user
+
+``epic`` is an epic's ID or a prefix of it.  One that does not exist is ``404``, and anything else
+that ``canary epic`` refuses is ``400``.
 
 Reads
 -----
@@ -333,9 +360,6 @@ No fields
    workspace, and ``omitted`` says whether ``tail`` left out earlier lines.  With ``session``, it
    is the output of the job's run there.  With ``error``, it is the job's stderr.
 
-For a :doc:`meta job </concepts/meta-jobs>`, which has no output, the answer is ``{"id", "name",
-"runs"}``, every run of the jobs below it, oldest first.
-
 .. list-table::
    :header-rows: 1
    :widths: 15 85
@@ -343,7 +367,7 @@ For a :doc:`meta job </concepts/meta-jobs>`, which has no output, the answer is 
    * - Status
      - Cause
    * - ``400``
-     - ``error`` is sent without ``job``, or ``error`` or ``session`` with a meta job
+     - ``error`` is sent without ``job``
    * - ``404``
      - The job has no output yet, or ``error`` asks for the stderr of a job that does not keep it
        apart from its output
@@ -391,8 +415,13 @@ Returns the record of jobs or of a session, or part of it, as ``canary query`` d
 Paths under ``file_root``, ``source``, ``root_at_creation`` and similar keys are shown relative to
 the workspace.  Other values, such as ``variables`` and command lines, are as recorded.
 
-The record of a :doc:`meta job </concepts/meta-jobs>` is ``id``, ``name``, ``meta``, ``state``,
-``status``, ``records``, ``measurements`` and ``dependencies``.  With ``session`` it is ``400``.
+``/canary/epic``, ``/canary/epic/show``, ``/canary/epic/jobs``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Return what ``canary epic``, ``canary epic show`` and ``canary epic jobs`` print with ``--json``:
+the list of epics, one epic with its members and comments, and the jobs of one epic.  The
+last two take ``epic``.  To run some of the jobs, send each ``id`` in the ``pathspec`` of
+``/canary/run``, with ``"only": "not_pass"`` to leave out those that passed.
 
 ``/canary/learn/capabilities``, ``/canary/learn/skills``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

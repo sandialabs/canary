@@ -68,7 +68,7 @@ Rules for what a tag holds:
 
 A tag's name has letters, digits, ``_`` and ``.``.
 
-A tag, meta job or job wins over a file or directory of the same name, so write ``./name`` for
+A tag or job wins over a file or directory of the same name, so write ``./name`` for
 the path.  ``canary add``, ``canary find`` and ``canary run -w`` take only paths, and there the
 path wins.
 
@@ -135,8 +135,8 @@ combine with your own tags:
 These run their jobs even if they passed.  You cannot use the names for tags of your own, but you
 can keep the jobs of one: ``canary tag broken FAILED`` tags those that fail now.
 
-Re-tag, rename or delete a tag
-------------------------------
+Re-tag or delete a tag
+----------------------
 
 A tag is a fixed set of jobs, as a git tag is a fixed commit.  Jobs you add later are not in it, even
 if they would pass its filters.  Make the tag again with ``--force`` to include them:
@@ -144,10 +144,17 @@ if they would pass its filters.  Make the tag again with ``--force`` to include 
 .. code-block:: console
 
    canary tag --force -k fast fast
-   canary tag --move old_tag new_tag
    canary tag --delete obsolete_tag
 
-Deleting a tag leaves its jobs in the workspace.
+Deleting a tag leaves its jobs in the workspace.  To rename a tag, make the new
+tag from the old one, then delete the old one:
+
+.. code-block:: console
+
+   canary tag new_tag old_tag
+   canary tag --delete old_tag
+
+The message is not copied, nor are jobs that cannot run, such as those whose file is gone.
 
 Deprecated commands
 -------------------
