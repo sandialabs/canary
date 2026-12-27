@@ -401,7 +401,7 @@ def add_repeat_options(parser: "Parser") -> None:
         metavar="N",
         command="run",
         group=group,
-        help="Allow each test to run up to N times in order to pass",
+        help="Rerun a test that does not pass, up to N times",
     )
     parser.add_argument(
         "--repeat-after-timeout",
@@ -409,7 +409,7 @@ def add_repeat_options(parser: "Parser") -> None:
         metavar="N",
         command="run",
         group=group,
-        help="Allow each test to run up to N times if it times out",
+        help="Rerun a test that times out, up to N times",
     )
     parser.add_argument(
         "--repeat-until-fail",

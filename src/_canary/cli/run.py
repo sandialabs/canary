@@ -213,6 +213,8 @@ class PathspecAndScriptArgs(argparse.Action):
         values = list(values or [])  # ty: ignore[invalid-argument-type]
         end = values.index("--") if "--" in values else len(values)
         pathspec = values[:end]
+        if option := next((v for v in pathspec if v.startswith("-") and v != "-"), None):
+            parser.error(f"{option}: options go before the paths")
         if "-" in pathspec:
             try:
                 pathspec = expand_stdin(pathspec, "-")
