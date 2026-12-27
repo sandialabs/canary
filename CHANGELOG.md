@@ -74,6 +74,8 @@ Other changes:
   changed.
 - **A hook adds a note with `case.add_note(TEXT)`**, as `canary annotate TEXT` does inside the job:
   on the run, by the user unless `author=` names another.  A replayed hook adds it again.
+- **An option may come between a command's arguments before Python 3.13 too**, as in `canary tag
+  NAME -k EXPR PATH`.  It was an error: `unrecognized arguments`.
 - **A batch that canary stops at twice its wall limit keeps the results of the jobs that
   finished.**  They were recorded as `BROKEN`, with the reason that the batch was not
   submitted.

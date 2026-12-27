@@ -185,6 +185,16 @@ class Parser(argparse.ArgumentParser):
         namespace, unknown_args = super().parse_known_args(args, namespace)
         return namespace, unknown_args
 
+    def _match_arguments_partial(self, actions, arg_strings_pattern):
+        """Leave an optional positional that matches nothing before an option for what follows the
+        option, as Python 3.13 does: ``annotate JOB -s SESSION TEXT``."""
+        counts = super()._match_arguments_partial(actions, arg_strings_pattern)
+        end = sum(counts)
+        if arg_strings_pattern[end : end + 1] == "O":
+            while counts and not counts[-1]:
+                counts.pop()
+        return counts
+
     def _read_args_from_files(self, arg_strings: list[str]) -> list[str]:
         arg_strings = super()._read_args_from_files(arg_strings)
         self.argv = arg_strings
