@@ -48,7 +48,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 28
+PROJECTION_VERSION = 29
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -135,14 +135,14 @@ RESULTS_SELECT = """SELECT
   COALESCE(l.reason, '') AS status_reason,
   l.exit_code AS status_code,
   json_object(
-    '_submitted', json(CASE
+    'submitted', json(CASE
       WHEN l.attempt > 0 AND abs(l.submitted * 1000000.0 - l.attempt) < 1.0
       THEN printf('%d.%06d', l.attempt / 1000000, l.attempt % 1000000)
       ELSE printf('%.6f', COALESCE(l.submitted, -1.0)) END),
-    '_staged', json(printf('%.6f', COALESCE(l.staged, -1.0))),
-    '_started', json(printf('%.6f', COALESCE(l.started, -1.0))),
-    '_stopped', json(printf('%.6f', COALESCE(l.stopped, -1.0))),
-    '_finished', json(printf('%.6f', COALESCE(l.finished, -1.0))),
+    'staged', json(printf('%.6f', COALESCE(l.staged, -1.0))),
+    'started', json(printf('%.6f', COALESCE(l.started, -1.0))),
+    'stopped', json(printf('%.6f', COALESCE(l.stopped, -1.0))),
+    'finished', json(printf('%.6f', COALESCE(l.finished, -1.0))),
     '__type__', '_canary.core.timekeeper::Timekeeper'
   ) AS timekeeper,
   json_set((SELECT json_group_object(m.name, json(m.value)) FROM (

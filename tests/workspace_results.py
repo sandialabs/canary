@@ -27,9 +27,9 @@ def test_job_save_refresh_roundtrip_preserves_status_timekeeper_measurements(tmp
     job = make_job(tmp_path)
 
     job.status.set(outcome="SUCCESS")
-    job.timekeeper.submitted = 1.0
-    job.timekeeper.started = 2.0
-    job.timekeeper.finished = 5.0
+    job.timekeeper._submitted = 1.0
+    job.timekeeper._started = 2.0
+    job.timekeeper._finished = 5.0
     job.measurements.add_measurement("answer", 42)
     job.save()
 
@@ -40,9 +40,9 @@ def test_job_save_refresh_roundtrip_preserves_status_timekeeper_measurements(tmp
     job.refresh()
 
     assert job.status.is_success()
-    assert job.timekeeper.submitted == 1.0
-    assert job.timekeeper.started == 2.0
-    assert job.timekeeper.finished == 5.0
+    assert job.timekeeper._submitted == 1.0
+    assert job.timekeeper._started == 2.0
+    assert job.timekeeper._finished == 5.0
     assert job.measurements.data["answer"] == 42
 
 
@@ -50,17 +50,17 @@ def test_job_refresh_missing_lock_is_noop(tmp_path):
     job = make_job(tmp_path)
 
     job.status.set(outcome="FAILED", reason="before")
-    job.timekeeper.submitted = 1.0
-    job.timekeeper.started = 2.0
-    job.timekeeper.finished = 3.0
+    job.timekeeper._submitted = 1.0
+    job.timekeeper._started = 2.0
+    job.timekeeper._finished = 3.0
 
     job.refresh()
 
     assert job.status.outcome.name == "FAILED"
     assert job.status.reason == "before"
-    assert job.timekeeper.submitted == 1.0
-    assert job.timekeeper.started == 2.0
-    assert job.timekeeper.finished == 3.0
+    assert job.timekeeper._submitted == 1.0
+    assert job.timekeeper._started == 2.0
+    assert job.timekeeper._finished == 3.0
 
 
 def test_job_refresh_corrupt_lock_is_noop(tmp_path):
@@ -69,17 +69,17 @@ def test_job_refresh_corrupt_lock_is_noop(tmp_path):
     job.lockfile.write_text("{not valid json")
 
     job.status.set(outcome="FAILED", reason="before")
-    job.timekeeper.submitted = 1.0
-    job.timekeeper.started = 2.0
-    job.timekeeper.finished = 3.0
+    job.timekeeper._submitted = 1.0
+    job.timekeeper._started = 2.0
+    job.timekeeper._finished = 3.0
 
     job.refresh()
 
     assert job.status.outcome.name == "FAILED"
     assert job.status.reason == "before"
-    assert job.timekeeper.submitted == 1.0
-    assert job.timekeeper.started == 2.0
-    assert job.timekeeper.finished == 3.0
+    assert job.timekeeper._submitted == 1.0
+    assert job.timekeeper._started == 2.0
+    assert job.timekeeper._finished == 3.0
 
 
 def test_workspace_db_put_result_from_saved_job(tmp_path):
@@ -91,9 +91,9 @@ def test_workspace_db_put_result_from_saved_job(tmp_path):
 
     job = make_job(root)
     job.status.set(outcome="SUCCESS")
-    job.timekeeper.submitted = 1.0
-    job.timekeeper.started = 2.0
-    job.timekeeper.finished = 3.0
+    job.timekeeper._submitted = 1.0
+    job.timekeeper._started = 2.0
+    job.timekeeper._finished = 3.0
     job.save()
 
     workspace.db.put_results(job)

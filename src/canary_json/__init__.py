@@ -34,9 +34,14 @@ def canary_session_finish(session: canary.Session) -> None:
     output = JsonReporter.default_output
     try:
         path = Path(canary.config.invocation_dir, output)
-        JsonReporter().write(JsonReportRequest(jobs=session.jobs, output=path))
+        write(session.jobs, path)
     except Exception:
         logger.exception("Failed to write the JSON report to %s", output)
+
+
+def write(jobs: list[canary.Job], output: Path) -> None:
+    notes = canary.Workspace.load().job_notes([job.id for job in jobs])
+    JsonReporter().write(JsonReportRequest(jobs=jobs, output=output, notes=notes))
 
 
 @canary.hookimpl
@@ -58,6 +63,5 @@ class Json(canary.CanarySubcommand):
         )
 
     def execute(self, args: argparse.Namespace) -> int:
-        jobs = canary.Workspace.load().load_jobs()
-        JsonReporter().write(JsonReportRequest(jobs=jobs, output=Path(args.output).absolute()))
+        write(canary.Workspace.load().load_jobs(), Path(args.output).absolute())
         return 0

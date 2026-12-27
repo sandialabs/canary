@@ -541,8 +541,8 @@ def test_a_result_read_back_names_the_attempt_it_was_saved_as(db: WorkspaceDatab
     (text,) = db.connection.execute(
         "SELECT timekeeper FROM job_results WHERE spec_id = ?", (job.id,)
     ).fetchone()
-    assert json.loads(text)["_submitted"] == 1797543161.282468
-    assert '"_submitted":1797543161.282468,' in text
+    assert json.loads(text)["submitted"] == 1797543161.282468
+    assert '"submitted":1797543161.282468,' in text
     row = db.get_results([job.id])[job.id]
     assert attempt_of(row["timekeeper"]._submitted) == attempt_of(job.timekeeper._submitted)
 

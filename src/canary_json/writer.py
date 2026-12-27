@@ -8,6 +8,7 @@ import dataclasses
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import canary
 
@@ -18,6 +19,8 @@ logger = canary.get_logger(__name__)
 class JsonReportRequest:
     jobs: list[canary.Job]
     output: Path
+    #: The notes on each job, by its ID, oldest first.
+    notes: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
 
 
 class JsonReporter:
@@ -35,10 +38,7 @@ class JsonReporter:
         data: dict[str, object] = {}
         for job in request.jobs:
             record = canary.serialize(job, strict=True)
-            record["timekeeper"] = {
-                name.lstrip("_"): at for name, at in record["timekeeper"].items()
-            }
-            data[job.id] = record
+            data[job.id] = {**record, "notes": request.notes.get(job.id, [])}
 
         try:
             with open(tmp, "w") as fh:

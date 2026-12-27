@@ -327,11 +327,13 @@ class ReportAlias(argparse.Action):
 
     def __call__(self, parser, namespace, values, option_string=None):
         if values == "none":
+            deprecated("canary run --report none", "it does nothing; remove it")
             return
         flag = next((a for a in parser._actions if a.dest == values and a.option_strings), None)
         if flag is None:
             parser.error(f"--report: unknown report format {values!r}")
         else:
+            deprecated(f"canary run --report {values}", f"use --{values}")
             setattr(namespace, flag.dest, flag.const)
 
 

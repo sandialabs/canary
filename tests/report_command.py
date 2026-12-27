@@ -55,9 +55,10 @@ def test_report_alias_sets_the_format_flag(tmp_path):
     (tmp_path / "a.pyt").write_text(PASSING)
     with working_dir(tmp_path):
         cp = canary.CanaryCommand("run", in_process=True)(
-            "--report", "junit", "--report", "none", "."
+            "--report", "junit", "--report", "none", ".", capture_output=True, text=True
         )
         assert cp.returncode == 0, cp.stderr
+        assert "canary run --report junit is deprecated" in cp.stderr
         assert (tmp_path / "junit.xml").exists()
         assert not (tmp_path / "canary.json").exists()
         cp = canary.CanaryCommand("run", in_process=True)(

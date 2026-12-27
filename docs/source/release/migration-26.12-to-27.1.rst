@@ -146,6 +146,8 @@ Deprecated forms warn, name their replacement, and work until January 2028:
      - ``canary add PATH``, then ``canary tag TAG PATH``
    * - ``canary report FORMAT``
      - ``canary junit``, ``json``, ``html``, ``markdown``, ``cdash`` or ``gitlab-mr``
+   * - ``canary run --report FORMAT``
+     - ``canary run --FORMAT``, as in ``--junit``
    * - ``canary log JOB``, ``canary location JOB``, ``canary status JOB``
      - The same command with ``-j JOB``
    * - ``canary status -rCHARS``
@@ -213,8 +215,6 @@ These still exist but behave differently:
 - ``canary status`` lists the jobs that did not pass and the first 10 that did.
 - ``canary status --json`` lists only the jobs that did not pass, unless you add
   ``--outcome all``.
-- ``canary json`` writes the ``timekeeper`` keys without the underscore: ``started``, not
-  ``_started``.
 
 Before Python 3.13, an option between a command's arguments was an error (``unrecognized
 arguments``).  ``canary annotate JOB -s SESSION TEXT`` and ``canary tag NAME -k EXPR PATH`` now work
@@ -282,6 +282,8 @@ Files that scripts read
 -----------------------
 
 - ``session.lock`` has a new key, ``parent``: for a batch's session, the session and ID of the batch.
+- The keys of a job's ``timekeeper`` have no underscore: ``started``, not ``_started``.  This holds in
+  ``testcase.lock``, ``canary query`` and ``canary json``.
 - ``testcase.lock`` is written when the job is set up and when it ends, not while it runs.  Read a
   running job with ``canary query -j JOB``.  It has no ``records``.  Its ``upstream`` is new.
 - ``workspace.sqlite3`` moved to ``.canary/var/lib/``, and is rebuilt from the journal beside it.  Read

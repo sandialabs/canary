@@ -458,7 +458,7 @@ def row_to_job_entry(
 
     ``started_at`` and ``stopped_at`` are absolute unix epoch floats marking
     when the job's actual execution began and ended.  For local-worker jobs
-    these come from ``timekeeper._started`` / ``timekeeper._stopped``.  For
+    these come from ``timekeeper.started`` / ``timekeeper.stopped``.  For
     HPC batch jobs they fall back to the batch-level Slurm start/stop times.
     Both are ``null`` when no timestamp is available.  These fields enable
     overlap/concurrency analysis without reading raw lock files.

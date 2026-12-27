@@ -22,14 +22,14 @@ The formats differ in what they say about a job besides its result:
      - Yes
      - Yes
    * - Markdown
-     - No
+     - Yes, as a JSON block
      - Yes
    * - CDash
      - Yes
      - Yes, as the test's ``Notes`` measurement
    * - JSON
      - Yes
-     - No
+     - Yes
    * - JUnit
      - No
      - No

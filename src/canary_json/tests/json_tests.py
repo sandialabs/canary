@@ -59,3 +59,16 @@ def test_writer_keys_jobs_by_id(workspace, tmp_path):
 def test_the_timekeeper_has_public_names(workspace):
     (record,) = json.loads((workspace / "canary.json").read_text()).values()
     assert set(record["timekeeper"]) == {"submitted", "staged", "started", "stopped", "finished"}
+
+
+def test_a_job_has_its_notes(workspace):
+    with canary.filesystem.working_dir(workspace):
+        cp = canary.CanaryCommand("annotate", in_process=True)("one", "accepted")
+        assert cp.returncode == 0, cp.stderr
+        cp = canary.CanaryCommand("json", in_process=True)("-o", "notes.json")
+        assert cp.returncode == 0, cp.stderr
+    notes = {
+        job["spec"]["family"]: [note["text"] for note in job["notes"]]
+        for job in json.loads((workspace / "notes.json").read_text()).values()
+    }
+    assert notes["one"] == ["accepted"]

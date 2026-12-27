@@ -104,4 +104,5 @@ In reports
 The HTML and Markdown reports (``canary html``, ``canary markdown``, or ``--html`` and
 ``--markdown`` on ``canary run``) show a job's notes on its page, oldest first, each with its date,
 author and the session of its run.  A CDash report adds them to the test as its ``Notes``
-measurement.  ``canary query -j JOB notes`` prints the notes on one run.
+measurement.  ``canary json`` has them under each job's ``notes``.  ``canary query -j JOB notes`` prints the
+notes on one run.
