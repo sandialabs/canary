@@ -85,10 +85,9 @@ def test_an_epic_is_not_a_job(workspace, study):
     assert "not a valid test identifier" in canary_cmd("run", study[0], returns=3).stderr
 
 
-def test_jobs_come_once_with_each_path_to_them(workspace, study):
+def test_a_job_held_twice_comes_once(workspace, study):
     epic.add(workspace, study[0], ["solve"])
-    via = {job["name"]: job["via"] for job in epic.jobs(workspace, study[0])}
-    assert via == {"base.h=1": [[]], "solve": [[study[1]], []], "post": [[study[1]]]}
+    assert names(workspace, study[0]) == ["base.h=1", "post", "solve"]
 
 
 def test_the_tally_counts_each_outcome(workspace, study):
@@ -184,6 +183,18 @@ def test_comments_are_kept_in_order_with_what_was_added_and_removed(workspace, s
         ("removed", {"text": solve}),
     ]
     assert comments[1]["author"] == "me"
+
+
+def test_only_a_list_of_items_is_cut_short_when_printed(workspace, study, tmp_path):
+    (tmp_path / "many.pyt").write_text(BASE.replace("[1, 2]", "list(range(30))"))
+    canary_cmd("add", "many.pyt")
+    epic.add(workspace, study[1], [f"many.h={h}" for h in range(30)])
+    epic.annotate(workspace, study[1], [AnnotationRecord("verdict", {"text": "why " * 100})])
+    added, verdict = canary_cmd("epic", "show", study[1]).stdout.splitlines()[-2:]
+    assert added.endswith(" ...") and len(added) < 300
+    assert verdict.count("why") == 100
+    comments = epic.show(workspace, study[1])["comments"]
+    assert "many.h=29" in comments[-2]["record"]["text"]
 
 
 def test_a_comment_names_the_job_not_the_prefix_typed(workspace, study):

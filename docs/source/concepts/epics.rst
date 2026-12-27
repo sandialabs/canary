@@ -64,10 +64,9 @@ not passed:
 
    $ canary epic jobs e-5ec2e08 | canary run --only not_pass -
 
-``--json`` prints for each job its ``name``, the ``outcome`` (``RUNNING`` while it runs) and
-``session`` of its latest run, whether it ``ran`` and is ``stale``, the ``masked_reason`` if it
-cannot run, and ``via``, a list of epic IDs for each path to it
-(empty if it is a member itself).
+``--json`` prints for each job its ``id`` and ``name``, the ``outcome`` (``RUNNING`` while it runs)
+and ``session`` of its latest run, whether it ``ran`` and is ``stale``, and the ``masked_reason`` if
+it cannot run.
 
 Comment
 -------
@@ -91,4 +90,6 @@ never changed or removed.
    2026-12-26 09:12:40  user  verdict: text=It diverges at any step
 
 ``canary epic add`` and ``rm`` comment on the epic with what they added or removed, and ``edit`` with
-the title or description it replaced.  ``canary run`` does not comment.  Use ``canary epic annotate`` to record what you ran and what it showed.
+the title or description it replaced.  ``canary epic show`` cuts a long list of added or removed
+items short; ``--json`` prints all of it.  ``canary run`` does not comment.  Use
+``canary epic annotate`` to record what you ran and what it showed.

@@ -90,7 +90,7 @@ prefix names it (e-5ec).  An ITEM is a job (its name or ID) or another epic (its
             "--json",
             action="store_true",
             default=SUPPRESS,
-            help="Print each job's name, latest result and the epics that lead to it as JSON",
+            help="Print each job's name and latest result as JSON",
         )
 
     def execute(self, args: argparse.Namespace) -> int:
@@ -157,6 +157,8 @@ def print_epic(epic: dict[str, Any], as_json: bool) -> None:
         print()
     for comment in epic["comments"]:
         fields = "  ".join(f"{key}={value}" for key, value in comment["record"].items())
+        if comment["kind"] in ("added", "removed") and len(fields) > 200:
+            fields = fields[:200] + " ..."
         by = f"{when(comment['date'])}  {comment['author']}"
         print(f"{by}  {comment['kind']}: {fields}")
 

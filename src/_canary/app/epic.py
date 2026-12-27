@@ -67,7 +67,7 @@ def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
         added = []
         for item in items:
             member = resolve_member(workspace, epics, item)
-            if member[0] == "epic" and leads_to(epics, member[1], epic.id):
+            if ("epic", epic.id) in members_below(epics, [member]):
                 raise ValueError(f"{item} holds {epic.id}, so {epic.id} cannot hold it")
             if member not in epic.members:
                 epic.members.append(member)
@@ -116,22 +116,16 @@ def annotate(
 
 
 def jobs(workspace: Workspace, id: str) -> list[dict[str, Any]]:
-    """The epic's jobs by name, each once: how it stands (:func:`job_facts`) and ``via``, each
-    path of epic IDs that leads to it."""
+    """The :func:`job_facts` of each of the epic's jobs, sorted by name."""
     epics = workspace.db.epics()
-    epic = find_epic(epics, id)
-    paths = paths_to_jobs(epics, epic.members)
-    facts = job_facts(workspace, paths).values()
-    return [
-        fact | {"via": paths[fact["id"]]}
-        for fact in sorted(facts, key=lambda fact: (fact["name"], fact["id"]))
-    ]
+    facts = job_facts(workspace, jobs_below(epics, find_epic(epics, id).members))
+    return sorted(facts.values(), key=lambda fact: (fact["name"], fact["id"]))
 
 
 def overview(workspace: Workspace) -> list[dict[str, Any]]:
     """Every epic's ``id`` and ``title`` with the :func:`tally` of its jobs, oldest first."""
     epics = workspace.db.epics()
-    ids = {epic.id: list(paths_to_jobs(epics, epic.members)) for epic in epics.values()}
+    ids = {epic.id: jobs_below(epics, epic.members) for epic in epics.values()}
     facts = job_facts(workspace, {job for found in ids.values() for job in found})
     return [
         {"id": epic.id, "title": epic.title, **tally([facts[job] for job in ids[epic.id]])}
@@ -144,7 +138,7 @@ def show(workspace: Workspace, id: str) -> dict[str, Any]:
     ``members``: a job as in :func:`job_facts`, an epic with its own tally."""
     epics = workspace.db.epics()
     epic = find_epic(epics, id)
-    member_jobs = [list(paths_to_jobs(epics, [member])) for member in epic.members]
+    member_jobs = [jobs_below(epics, [member]) for member in epic.members]
     facts = job_facts(workspace, {job for found in member_jobs for job in found})
     return {
         "id": epic.id,
@@ -211,32 +205,22 @@ def resolve_member(workspace: Workspace, epics: dict[str, Epic], item: str) -> M
         return ("job", workspace.find_jobspec(item).id)
 
 
-def leads_to(epics: dict[str, Epic], start: str, target: str) -> bool:
-    """Whether the epic *start* is *target* or holds it, directly or not."""
-    seen: set[str] = set()
-    unseen = [start]
+def members_below(epics: dict[str, Epic], members: list[Member]) -> set[Member]:
+    """*members*, and the members of each epic among them, all the way down."""
+    found: set[Member] = set()
+    unseen = list(members)
     while unseen:
-        id = unseen.pop()
-        if id not in seen and id in epics:
-            seen.add(id)
-            unseen.extend(held for kind, held in epics[id].members if kind == "epic")
-    return target in seen
+        kind, id = member = unseen.pop()
+        if member not in found:
+            found.add(member)
+            if kind == "epic" and id in epics:
+                unseen.extend(epics[id].members)
+    return found
 
 
-def paths_to_jobs(epics: dict[str, Epic], members: list[Member]) -> dict[str, list[list[str]]]:
-    """The ID of each job *members* lead to, with every path of epic IDs to it.  A deleted epic
-    leads to none."""
-    paths: dict[str, list[list[str]]] = {}
-
-    def walk(members: list[Member], path: list[str]) -> None:
-        for kind, id in members:
-            if kind == "job":
-                paths.setdefault(id, []).append(path)
-            elif id in epics and id not in path:
-                walk(epics[id].members, [*path, id])
-
-    walk(members, [])
-    return paths
+def jobs_below(epics: dict[str, Epic], members: list[Member]) -> set[str]:
+    """The IDs of the jobs in :func:`members_below`."""
+    return {id for kind, id in members_below(epics, members) if kind == "job"}
 
 
 def job_facts(workspace: Workspace, ids: Collection[str]) -> dict[str, dict[str, Any]]:
