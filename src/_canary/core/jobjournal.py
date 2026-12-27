@@ -312,7 +312,7 @@ def record_additions(
 ) -> None:
     """Write measurements ``(name, value, action)`` and records added to run *attempt* of
     job *job_id* by a process that does not run it: the test, through
-    ``TestInstance.open``, or ``canary annotate``."""
+    ``TestInstance.open``, or ``canary measurement``."""
     new = [
         jobrecords.job_measurement(
             job_id, session, attempt, name, plain(value), action=action, annotation=annotation

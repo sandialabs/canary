@@ -12,7 +12,6 @@ from pydantic import ConfigDict
 from pydantic import Field
 
 from _canary.app import epic
-from _canary.app.annotate import AnnotationRecord
 
 from .dispatch import Context
 from .dispatch import EndpointRegistry
@@ -57,17 +56,6 @@ class EpicItemsRequest(EpicRequest):
     )
 
 
-class EpicAnnotateRequest(EpicRequest):
-    """Request for /canary/epic/annotate."""
-
-    records: list[AnnotationRecord] = Field(
-        min_length=1, description='The comments to add, each {"kind": K, "record": {...}}'
-    )
-    author: str | None = Field(
-        default=None, description="Who comments (default: the server's user)"
-    )
-
-
 def overview(request: EpicListRequest, ctx: Context) -> list[dict[str, Any]]:
     """List the epics, each with how many of its jobs ran and their outcomes, as `canary epic
     --json` does."""
@@ -75,7 +63,7 @@ def overview(request: EpicListRequest, ctx: Context) -> list[dict[str, Any]]:
 
 
 def show(request: EpicRequest, ctx: Context) -> dict[str, Any]:
-    """An epic, its members and its comments, as `canary epic show --json` prints them."""
+    """An epic, its members and its notes, as `canary epic show --json` prints them."""
     with epic_errors():
         return epic.show(ctx.workspace, request.epic)
 
@@ -120,13 +108,6 @@ def rm(request: EpicItemsRequest, ctx: Context) -> dict[str, Any]:
         return {"epic": epic.remove(ctx.workspace, request.epic, request.items).id}
 
 
-def annotate(request: EpicAnnotateRequest, ctx: Context) -> dict[str, Any]:
-    """Comment on an epic: ``{"epic": ID}``."""
-    with epic_errors():
-        annotated = epic.annotate(ctx.workspace, request.epic, request.records, request.author)
-    return {"epic": annotated.id}
-
-
 @contextlib.contextmanager
 def epic_errors() -> Generator[None, None, None]:
     """Answer ``404`` for an epic that does not exist and ``400`` for anything else refused."""
@@ -147,4 +128,3 @@ def register(registry: EndpointRegistry) -> None:
     registry.register("/canary/epic/delete", delete, lane="work")
     registry.register("/canary/epic/add", add, lane="work")
     registry.register("/canary/epic/rm", rm, lane="work")
-    registry.register("/canary/epic/annotate", annotate, lane="work")

@@ -24,10 +24,11 @@ def core_endpoints(registry) -> None:
     from . import learn
     from . import location
     from . import log
+    from . import note
     from . import query
     from . import schema
     from . import status
     from . import work
 
-    for module in (control, epic, info, learn, location, log, query, schema, status, work):
+    for module in (control, epic, info, learn, location, log, note, query, schema, status, work):
         module.register(registry)

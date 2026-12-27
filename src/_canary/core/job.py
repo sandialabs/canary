@@ -209,8 +209,7 @@ class Measurements:
             yield item
 
 
-#: Set in a job's environment: its lock file, id, session and run (``canary annotate`` and
-#: ``TestInstance.open`` read them).
+#: Set in a job's environment: its lock file, id, session and run.
 LOCKFILE_ENV = "CANARY_LOCKFILE"
 SESSIONS_DIR_ENV = "CANARY_SESSIONS_DIR"
 JOB_ID_ENV = "CANARY_JOB_ID"
@@ -1328,7 +1327,7 @@ class Job(BaseJob):
         being set up) or is done.
 
         Done, the job first takes in what its processes journaled (``TestInstance.open``,
-        ``canary annotate``), so its lock shows them.
+        ``canary measurement``), so its lock shows them.
         """
         from . import jobjournal
 

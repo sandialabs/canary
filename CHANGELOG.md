@@ -22,17 +22,32 @@ Breaking changes:
   Read the new names.
 - **`canary select --move` is removed.**  To rename a tag, use `canary tag NEW OLD`, then `canary
   tag -d OLD`.
+- **`canary annotate` adds and lists notes, and `canary measurement` stores measurements.**  `canary
+  annotate` no longer takes `-r`, `-m`, `-j` or `-s`.
+  - `canary annotate -j ID -m x=1` is now `canary measurement job:ID '{"x": 1}'`, and `canary annotate
+    -m x=1` inside a job is `canary measurement '{"x": 1}'`.
+  - `canary annotate -j ID -r note text=TEXT` is now `canary annotate job:ID TEXT`, and inside a job
+    `canary annotate TEXT`.
+  - `-r software`, `-r file` and the other records have no command.  Add them from Python, with
+    `add_record`.
+  - Both take one job, as `job:` and its ID or a prefix of it, not a name or a pattern.  There is no
+    `-s`: measurements go on the job's latest run.
+  - The server's `/canary/annotate` takes `object`, `text` and `author`; `/canary/annotate/list` and
+    `/canary/measurement` are new.
 
 Other changes:
 
 - **`canary run -` runs the jobs whose IDs are on stdin**, one per line, as `-j -` does in other
   commands.  With none it is an error and nothing runs.
 - **`canary epic` collects the jobs that bear on a question.**  An epic has an ID that never
-  changes, a title, a description, comments, and jobs and other epics as members.  It does
+  changes, a title, a description, notes, and jobs and other epics as members.  It does
   not run.  `canary epic` lists the epics with how many of their jobs ran and with which outcomes,
   and `canary epic jobs EPIC` prints the job IDs for `canary run -`;
   `canary epic add EPIC -` reads them from stdin.  Each command has a server
   route under `/canary/epic`.  Experimental.
+- **A note is text on a job, a session or an epic**, such as `canary annotate e-5ec2e08 'It diverges at
+  any step'`.  `canary annotate OBJECT` lists them.  `canary epic add`, `rm` and `edit` note what they
+  changed.
 - **A batch that canary stops at twice its wall limit keeps the results of the jobs that
   finished.**  They were recorded as `BROKEN`, with the reason that the batch was not
   submitted.

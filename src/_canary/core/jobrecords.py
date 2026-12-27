@@ -37,6 +37,7 @@ from ..util.journal import make_record
 from ..util.json_helper import finite
 from .epic import Epic
 from .job import JobPhase
+from .note import Note
 
 #: A higher phase always wins over a lower one in the same attempt.
 PHASE_RANK: dict[str, int] = {phase.value: rank for rank, phase in enumerate(JobPhase)}
@@ -67,7 +68,9 @@ SPEC = "spec"
 SPEC_ALIAS = "spec.alias"
 TAG = "tag"
 EPIC = "epic"
+#: No longer written; one with text folds into a note, any other is dropped.
 EPIC_COMMENT = "epic.comment"
+NOTE = "note"
 KINDS = frozenset(
     (
         SPEC,
@@ -75,6 +78,7 @@ KINDS = frozenset(
         TAG,
         EPIC,
         EPIC_COMMENT,
+        NOTE,
         DEFINITION,
         JOB_CREATED,
         JOB_STATE,
@@ -307,10 +311,11 @@ EPICS = Table(
     rule="max",
     version=("t", "rid"),
 )
-#: One row per comment, so that two made at once are both kept.
-EPIC_COMMENTS = Table(
-    "epic_comments",
-    ("rid", "epic", "t", "author", "date", "kind", "body"),
+#: One row per note, so that two made at once are both kept.  A note's ``on`` is the column
+#: ``object``, because ``on`` is an SQL keyword.
+NOTES = Table(
+    "notes",
+    ("rid", "object", "on_id", "session", "attempt", "author", "date", "text", "t"),
     key=("rid",),
     rule="set",
 )
@@ -333,7 +338,7 @@ TABLES: tuple[Table, ...] = (
     SPEC_ALIASES,
     TAGS,
     EPICS,
-    EPIC_COMMENTS,
+    NOTES,
 )
 
 
@@ -407,7 +412,7 @@ def job_measurement(
     action: str = SET,
     annotation: bool = False,
 ) -> dict[str, Any]:
-    """A measurement of run *attempt*; one made by ``canary annotate`` after the run is an
+    """A measurement of run *attempt*; one made by ``canary measurement`` after the run is an
     *annotation*, which a session's seal leaves out."""
     payload = {"name": name, "value": value, "action": action}
     if annotation:
@@ -552,11 +557,14 @@ def epic_record(op: str, epic: Epic, *, deleted: bool = False) -> dict:
     return make_record(EPIC, payload, op=op)
 
 
-def epic_comment(op: str, epic: str, comment: dict[str, Any]) -> dict:
-    """An ``epic.comment`` record: *comment* (:func:`_canary.core.job.make_record`) on the epic
-    whose ID is *epic*."""
-    payload = {**comment, "epic": epic}
-    return make_record(EPIC_COMMENT, payload, id=payload.pop("id"), op=op)
+def note_record(note: Note, *, op: str | None = None) -> dict:
+    """The ``note`` record of *note*, filed under the session of the run it is on, or else under
+    *op*."""
+    payload = {name: note[name] for name in ("on", "on_id", "author", "date", "text")}
+    id, session, attempt = note["id"], note["session"], note["attempt"]
+    if session is None:
+        return make_record(NOTE, payload, id=id, op=op)
+    return make_record(NOTE, payload, id=id, job=note["on_id"], session=session, attempt=attempt)
 
 
 def unknown_label(record: dict[str, Any]) -> str:
@@ -657,10 +665,14 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         return [(TAGS, _tag_row(record, rid, t, payload))]
     if kind == EPIC:
         return [(EPICS, _epic_row(record, rid, t, payload))]
+    if kind == NOTE:
+        return [(NOTES, _note_row(record, rid, t, payload))]
     if kind == EPIC_COMMENT:
-        fields = [_optional_text(record, payload, name) for name in ("author", "date", "kind")]
-        body = column_json(payload.get("record"))
-        return [(EPIC_COMMENTS, (rid, _epic_id(record, payload, "epic"), t, *fields, body))]
+        body = payload.get("record")
+        if not (isinstance(body, dict) and isinstance(body.get("text"), str) and body["text"]):
+            return []
+        note = {**payload, "on": "epic", "on_id": payload.get("epic"), "text": body["text"]}
+        return [(NOTES, _note_row(record, rid, t, note))]
 
     job, session, attempt = record.get("job"), record.get("session"), record.get("attempt")
     if not (isinstance(job, str) and bool(job)):
@@ -817,7 +829,9 @@ def _tag_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
 
 
 def _epic_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
-    id, members = _epic_id(record, payload, "id"), payload.get("members")
+    id, members = payload.get("id"), payload.get("members")
+    if not (isinstance(id, str) and id):
+        raise _invalid(record, "id must be an epic's ID")
     if not (members is None or isinstance(members, list)):
         raise _invalid(record, "members must be a list or null")
     title, description, created = (
@@ -827,10 +841,17 @@ def _epic_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
     return (id, t, rid, title, description, held, created)
 
 
-def _epic_id(record: dict, payload: dict, name: str) -> str:
-    if not (isinstance(id := payload.get(name), str) and id):
-        raise _invalid(record, f"{name} must be an epic's ID")
-    return id
+def _note_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
+    on, on_id, text = (payload.get(name) for name in ("on", "on_id", "text"))
+    if on not in ("job", "session", "epic"):
+        raise _invalid(record, f"a note is not on a {on!r}")
+    if not (isinstance(on_id, str) and on_id and isinstance(text, str) and text):
+        raise _invalid(record, "a note needs the ID of what it is on, and text")
+    session, attempt = _optional_text(record, record, "session"), record.get("attempt")
+    if not (attempt is None if session is None else _is_int(attempt)):
+        raise _invalid(record, "a note on a run needs its session and attempt")
+    author, date = (_optional_text(record, payload, name) for name in ("author", "date"))
+    return (rid, on, on_id, session, attempt, author, date, text, t)
 
 
 def _op_row(record: dict, rid: str, t: float, payload: dict) -> tuple:

@@ -19,8 +19,8 @@ from pydantic import field_validator
 # ==============================================================================
 # Request models: one route per command, its fields named as the command's long options
 #
-# /canary/run, /canary/add, /canary/rebaseline and /canary/annotate take their app
-# options dataclass; /canary/tag has its model beside its handler (api/work.py).
+# /canary/run, /canary/add and /canary/rebaseline take their app options dataclass; the
+# models in api/work.py, api/note.py and api/epic.py are beside their handlers.
 # A route that names jobs or a session has ``job`` (a list) and ``session``: ``-j`` and
 # ``-s``.  Paths are relative to the request's cwd.
 # ==============================================================================

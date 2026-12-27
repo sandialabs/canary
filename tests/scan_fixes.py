@@ -636,6 +636,11 @@ def job_dirs(root, name):
     return sorted(d for d in dirs if not d.is_symlink())
 
 
+def measure(root, measurements, job="sim"):
+    cp = run_canary(root, "measurement", f"job:{query(root, 'spec.id', job)}", measurements)
+    assert cp.returncode == 0, cp.stderr
+
+
 def query(root, what, job="sim"):
     return json.loads(run_canary(root, "query", "-j", job, what).stdout)
 
@@ -669,8 +674,7 @@ def test_a_run_in_place_continues_in_the_directory_as_it_is(solver, how):
 
 
 def test_a_run_in_place_adds_to_the_measurements_and_records(solver):
-    run_canary(solver, "annotate", "-j", "sim", "-m", "reviewer=tim", "-m", "step=3")
-    run_canary(solver, "annotate", "-j", "sim", "-r", "note", "text=first")
+    measure(solver, '{"reviewer": "tim", "step": 3}')
     assert "failure" in query(solver, "measurements")
     (solver / "TestResults" / "sim" / "sim.pyt").write_text(
         SOLVER.replace(
@@ -688,7 +692,8 @@ def test_a_run_in_place_adds_to_the_measurements_and_records(solver):
     assert {item["dest"] for item in measurements["inputs"]} == {"sim.pyt", "deck.i"}
     run_canary(solver, "run", "TestResults/sim", "--", "--restart")
     records = query(solver, "records")
-    assert [r["record"] for r in records if r["kind"] == "note"] == [{"text": "first"}]
+    measured = [r["record"]["name"] for r in records if r["kind"] == "measurement"]
+    assert measured == ["reviewer", "step"]
     assert "no problem" in run_canary(solver, "verify").stdout
 
 
@@ -824,7 +829,7 @@ def test_repeating_a_job_in_place_keeps_its_directory(solver):
 def test_a_job_blocked_in_place_keeps_its_measurements(solver):
     run_canary(solver, "run", "TestResults/sim", "--", "--restart")
     run_canary(solver, "run", "post")
-    run_canary(solver, "annotate", "-j", "post", "-m", "reviewer=tim")
+    measure(solver, '{"reviewer": "tim"}', "post")
     run_canary(solver, "run", "TestResults/sim")  # fails
     run_canary(solver, "run", "TestResults/post")
     assert query(solver, "status.outcome", "post") == "BLOCKED"

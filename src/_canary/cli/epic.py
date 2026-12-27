@@ -13,7 +13,7 @@ from typing import Any
 from ..core.jobspec import short_id
 from ..plugins.hookspec import hookimpl
 from ..util import logging
-from .annotate import parse_record
+from .annotate import print_notes
 from .base import CanarySubcommand
 from .scope import expand_stdin
 
@@ -39,12 +39,12 @@ examples:
   canary epic create 'Why does it diverge?'        make one, and print its ID
   canary epic add e-5ec2e08 mesh.h=1 mesh.h=2      put jobs in it
   canary epic add e-5ec2e08 -                      put in the jobs whose IDs are on stdin
-  canary epic annotate e-5ec2e08 -r verdict text='The time step is too large'
-  canary epic show e-5ec2e08                       its members and comments
+  canary epic show e-5ec2e08                       its members and notes
   canary epic jobs e-5ec2e08 | canary run --only not_pass -
 
 An epic does not run; pipe its jobs to canary run, as above.  Its ID never changes, and a
 prefix names it (e-5ec).  An ITEM is a job (its name or ID) or another epic (its ID).
+canary annotate adds a note to an epic.
 """
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -68,20 +68,7 @@ prefix names it (e-5ec).  An ITEM is a job (its name or ID) or another epic (its
                 metavar="ITEM",
                 help="A job or an epic; - reads IDs from stdin, one per line",
             )
-        p = sub.add_parser("annotate", help="Comment on an epic")
-        p.add_argument("epic", metavar="EPIC")
-        p.add_argument(
-            "-r",
-            "--record",
-            dest="records",
-            action="append",
-            nargs="+",
-            required=True,
-            metavar="ARG",
-            help="Add a comment: KIND [KEY=VALUE ... | JSON] (repeatable)",
-        )
-        p.add_argument("--author", help="Who comments (default: the user)")
-        p = sub.add_parser("show", help="Show an epic, its members and its comments")
+        p = sub.add_parser("show", help="Show an epic, its members and its notes")
         p.add_argument("epic", metavar="EPIC")
         p.add_argument("--json", action="store_true", default=SUPPRESS, help="Print it as JSON")
         p = sub.add_parser("jobs", help="Print the IDs of an epic's jobs, one per line")
@@ -115,15 +102,12 @@ prefix names it (e-5ec).  An ITEM is a job (its name or ID) or another epic (its
             epic.edit(workspace, args.epic, title=args.title, description=args.message)
         elif args.subcommand == "delete":
             epic.delete(workspace, args.epic)
-        elif args.subcommand in ("add", "rm"):
+        else:
             items = args.items
             if "-" in items:
                 items = expand_stdin(items, f"canary epic {args.subcommand} -")
             change = epic.add if args.subcommand == "add" else epic.remove
             change(workspace, args.epic, items)
-        else:
-            records = [parse_record(arg) for arg in args.records]
-            epic.annotate(workspace, args.epic, records, args.author)
         return 0
 
 
@@ -141,7 +125,6 @@ def print_overview(epics: list[dict[str, Any]], as_json: bool) -> None:
 
 def print_epic(epic: dict[str, Any], as_json: bool) -> None:
     from .info import print_table
-    from .info import when
 
     if as_json:
         print(json.dumps(epic, indent=2))
@@ -153,14 +136,9 @@ def print_epic(epic: dict[str, Any], as_json: bool) -> None:
     if epic["members"]:
         print()
         print_table([("KIND", "MEMBER", "RUN", "STATUS"), *map(member_cells, epic["members"])])
-    if epic["comments"]:
+    if epic["notes"]:
         print()
-    for comment in epic["comments"]:
-        fields = "  ".join(f"{key}={value}" for key, value in comment["record"].items())
-        if comment["kind"] in ("added", "removed") and len(fields) > 200:
-            fields = fields[:200] + " ..."
-        by = f"{when(comment['date'])}  {comment['author']}"
-        print(f"{by}  {comment['kind']}: {fields}")
+    print_notes(epic["notes"])
 
 
 def member_cells(member: dict[str, Any]) -> tuple[str, str, str, str]:

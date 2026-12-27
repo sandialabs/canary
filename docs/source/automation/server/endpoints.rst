@@ -40,8 +40,10 @@ check a request before sending it.
      - ``/canary/query`` ``{"session": "S", "path": "PATH", "list": true}``
    * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag -m TEXT NAME``
      - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NAME", "message": "TEXT"}``
-   * - ``canary annotate -j ID -m x=1``
-     - ``/canary/annotate`` ``{"job": ["ID"], "measurements": {"x": 1}}``
+   * - ``canary annotate OBJECT TEXT``, ``annotate OBJECT``
+     - ``/canary/annotate`` ``{"object": "OBJECT", "text": "TEXT"}``, ``/canary/annotate/list`` ``{"object": "OBJECT"}``
+   * - ``canary measurement job:ID '{"x": 1}'``
+     - ``/canary/measurement`` ``{"object": "job:ID", "measurements": {"x": 1}}``
    * - ``canary epic``, ``epic show EPIC``, ``epic jobs EPIC``
      - ``/canary/epic`` ``{}``, ``/canary/epic/show`` ``{"epic": "EPIC"}``, ``/canary/epic/jobs`` ``{"epic": "EPIC"}``
    * - ``canary epic create TITLE -m TEXT``, ``epic add EPIC ITEM``
@@ -214,22 +216,18 @@ request then fails with ``500``, and its ``error`` names the jobs that were not 
 ``/canary/annotate``
 ~~~~~~~~~~~~~~~~~~~~
 
-Adds records and measurements to finished runs, as ``canary annotate -j`` does.
+Adds a :doc:`note </results/notes>`, as ``canary annotate`` does.
 
-``job``
-   The jobs, a list.  Required.  Each job's latest run is annotated, or its run in ``session``.
-``records``
-   A list of ``{"kind": K, "record": {...}}``.
-``measurements``
-   An object of names and values.  Each measurement also gets a ``measurement`` record.
-``replace``
-   Replace measurements that the run already has.  Without it they are kept, and are not in the
-   answer.
+``object``
+   What the note is on: ``job:ID``, a session's name or an epic's ID.  A unique prefix is enough.
+``text``
+   The note.
 ``author``
    By default, the server's user.
 
-The answer is ``{"records": [...], "jobs": {...}}``: the records added, together and by job.  The
-run is changed in place, so it does not become the job's latest.
+The answer is ``{"note": {...}}``, with the note's ``id``, ``on`` (``job``, ``session`` or ``epic``),
+``on_id``, ``session``, ``attempt``, ``author``, ``date`` and ``text``.  To list notes, see
+:ref:`/canary/annotate/list <server-annotate-list>`.
 
 .. list-table::
    :header-rows: 1
@@ -238,14 +236,41 @@ run is changed in place, so it does not become the job's latest.
    * - Status
      - Cause
    * - ``400``
-     - There is no ``job``, or nothing to add
+     - ``object`` is written as none of the three or is ambiguous, ``text`` is blank, or ``author`` is
+       ``canary``
    * - ``404``
-     - The job or session does not exist, or the job has no result there
+     - The job, session or epic does not exist
+
+``/canary/measurement``
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Adds measurements to a job's latest run, as ``canary measurement`` does.
+
+``object``
+   The job, as ``job:ID``.  A unique prefix is enough.
+``measurements``
+   An object of names and values.
+``replace``
+   Replace measurements that the run already has.  Without it they are kept, and are not in the
+   answer.
+
+The answer is ``{"records": [...]}``, a ``measurement`` record for each one added.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 85
+
+   * - Status
+     - Cause
+   * - ``400``
+     - ``object`` is not written ``job:ID`` or is ambiguous, or there are no measurements
+   * - ``404``
+     - The job does not exist or has no result
    * - ``409``
      - The run is not done
 
-``/canary/epic/{create,edit,delete,add,rm,annotate}``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+``/canary/epic/{create,edit,delete,add,rm}``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Create, change and delete :doc:`epics </concepts/epics>`, as ``canary epic`` does.  The answer of each is
 ``{"epic": ID}``.
@@ -263,9 +288,6 @@ Create, change and delete :doc:`epics </concepts/epics>`, as ``canary epic`` doe
      - ``epic``
    * - ``/canary/epic/add``, ``/canary/epic/rm``
      - ``epic``, and ``items``, a list of jobs and epics
-   * - ``/canary/epic/annotate``
-     - ``epic``, ``records``, a list of ``{"kind": K, "record": {...}}``, and ``author``, by default
-       the server's user
 
 ``epic`` is an epic's ID or a prefix of it.  One that does not exist is ``404``, and anything else
 that ``canary epic`` refuses is ``400``.
@@ -415,11 +437,19 @@ Returns the record of jobs or of a session, or part of it, as ``canary query`` d
 Paths under ``file_root``, ``source``, ``root_at_creation`` and similar keys are shown relative to
 the workspace.  Other values, such as ``variables`` and command lines, are as recorded.
 
+.. _server-annotate-list:
+
+``/canary/annotate/list``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Returns a list of the notes on ``object`` (as in ``/canary/annotate``), oldest first.  The notes on a job
+include those on its runs, which have a ``session`` and an ``attempt``.
+
 ``/canary/epic``, ``/canary/epic/show``, ``/canary/epic/jobs``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Return what ``canary epic``, ``canary epic show`` and ``canary epic jobs`` print with ``--json``:
-the list of epics, one epic with its members and comments, and the jobs of one epic.  The
+the list of epics, one epic with its members and notes, and the jobs of one epic.  The
 last two take ``epic``.  To run some of the jobs, send each ``id`` in the ``pathspec`` of
 ``/canary/run``, with ``"only": "not_pass"`` to leave out those that passed.
 

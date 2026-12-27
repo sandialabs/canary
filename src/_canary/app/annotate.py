@@ -1,221 +1,95 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""Annotate a job's run with records and measurements: the running job, or a finished run."""
+"""``canary annotate``: add and list the notes on a job, a session or an epic."""
 
-import dataclasses
 import os
-from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
-from typing import Any
 
 from ..core import jobjournal
 from ..core import jobrecords
+from ..core.job import ATTEMPT_ENV
 from ..core.job import JOB_ID_ENV
-from ..core.job import LOCKFILE_ENV
-from ..core.job import JobPhase
-from ..core.job import Measurements
+from ..core.job import SESSION_ENV
 from ..core.job import default_author
-from ..core.job import make_record
-from ..core.job import unnest_measurements
-from ..core.jobspec import short_id
-from ..core.testinst import load_instance
-from ..persistence.journal_index import JournalIndex
-from ..util import json_helper as json
-from ..util import logging
-from ..util.filesystem import file_lock
-from ..util.journal import JournalWriter
+from ..core.note import CANARY
+from ..core.note import Note
+from ..core.note import On
+from ..core.note import make_note
+from ..core.note import note_from_row
+from ..core.note import parse_object
 from ..workspace.workspace import Workspace
-from .options import field
-from .query_helpers import job_row_in_session
-from .query_helpers import resolve_job_id
+from .epic import find_epic
 from .query_helpers import resolve_session_dir
-from .query_helpers import row_exec_dir
-
-if TYPE_CHECKING:
-    from ..core.job import Job
-
-logger = logging.get_logger(__name__)
 
 
-@dataclass
-class AnnotationRecord:
-    """A record to add: its *kind* (``note``, ``software``, ...) and its fields."""
-
-    kind: str
-    record: dict[str, Any] = dataclasses.field(default_factory=dict)
+class InvalidObject(ValueError):
+    """The text given for an object has none of its forms."""
 
 
-@dataclass
-class AnnotateOptions:
-    """What to add to a job's run (*records* and *measurements*, by *author*), and which run.
-
-    Without *job*, the job this process runs inside (``CANARY_LOCKFILE``); with it, that
-    job's finished run: its latest, or the one in *session*.
-    """
-
-    records: list[AnnotationRecord] = field(
-        default_factory=list, description="Records to add, each a kind and its fields"
-    )
-    measurements: dict[str, Any] = field(
-        default_factory=dict,
-        description="Add a measurement; the value is parsed as JSON, falling back to a string "
-        "(repeatable)",
-    )
-    replace: bool = field(default=False, description="Replace measurements already recorded")
-    author: str | None = field(
-        default=None, description="Who adds the annotations (default: the user)"
-    )
-    job: str | None = field(
-        default=None, description="Annotate this job's finished run (an ID prefix or a name)"
-    )
-    session: str | None = field(
-        default=None,
-        description="With job, the run in this session (a name, a prefix or 'LATEST'; default: "
-        "the job's latest run)",
-    )
+def add_note(
+    workspace: Workspace, on: On, on_id: str, text: str, author: str | None = None
+) -> Note:
+    """Add a note by *author*, by default the user, to the object of :func:`resolve_object`."""
+    note = make_note(on, on_id, text, person(author))
+    with workspace.operation("annotate"):
+        workspace.db.put_note(note)
+    return note
 
 
-class RunNotDone(ValueError):
-    """The run to annotate after the fact has not finished."""
+def add_note_to_this_run(text: str, author: str | None = None) -> None:
+    """Add a note to the run of the job this process is inside."""
+    directory, session, job, attempt = this_run()
+    note = make_note("job", job, text, person(author), session=session, attempt=attempt)
+    out = jobjournal.writer(directory)
+    assert out is not None  # given a directory
+    jobjournal.extend(out, [jobrecords.note_record(note)])
 
 
-def annotate(options: AnnotateOptions, workspace: Workspace | None = None) -> list[dict[str, Any]]:
-    """Add *options*' records and measurements to the run it names; return the records added.
+def list_notes_on_this_run() -> list[Note]:
+    """The notes on the run this process is inside, oldest first, read from the journal because a
+    compute node may not be able to use the index."""
+    folded = jobjournal.run_fold(*this_run())
+    rows = sorted(folded.rows(jobrecords.NOTES), key=lambda row: (row[-1], row[0]))
+    return [note_from_row(row[:-1]) for row in rows]
+
+
+def this_run() -> tuple[Path, str, str, int]:
+    """The journal, session, job and attempt of the run this process is inside."""
+    env = os.environ
+    try:
+        directory, attempt = Path(env[jobjournal.JOURNAL_ENV]), int(env[ATTEMPT_ENV])
+        return directory, env[SESSION_ENV], env[JOB_ID_ENV], attempt
+    except KeyError as e:
+        raise ValueError(
+            f"without an OBJECT, annotate must run inside a canary job ({e.args[0]} is not set)"
+        ) from None
+
+
+def resolve_object(workspace: Workspace, object: str) -> tuple[On, str]:
+    """Whether *object* names a job, a session or an epic, and its full ID.
 
     Raises:
-        ValueError: If there is nothing to add, or *session* is given without *job*, or
-            without *job* this is not inside a canary job.
-        LookupError: If the job has no result (in *session*).
-        RunNotDone: If the run is not done.
+        InvalidObject: If *object* has none of the forms.
+        ValueError: If it names nothing, or more than one thing.
     """
-    if not options.records and not options.measurements:
-        raise ValueError("nothing to add: give records or measurements")
-    if options.session and not options.job:
-        raise ValueError("a session needs a job")
-    if options.job is None:
-        return annotate_this_job(options)
-    workspace = workspace or Workspace.load()
-    with workspace.operation("annotate") as op:
-        op["jobs"] = 1
-        return annotate_run(options, workspace)
-
-
-def annotate_this_job(options: AnnotateOptions) -> list[dict[str, Any]]:
-    """Annotate the job this process runs inside, found through ``CANARY_LOCKFILE``."""
-    lockfile = os.getenv(LOCKFILE_ENV)
-    if not lockfile:
-        raise ValueError(
-            f"without a job, annotate must run inside a canary job ({LOCKFILE_ENV} is not set)"
+    if (parsed := parse_object(object)) is None:
+        raise InvalidObject(
+            f"{object!r} names no job (job:ID), session (YYYY-MM-DDTHH-MM-SS.ffffff) or epic (e-HEX)"
         )
-    instance = load_instance(Path(lockfile))
-    if (job_id := os.getenv(JOB_ID_ENV)) and job_id != instance.id:
-        raise ValueError(f"{lockfile} is not the lock of job {job_id} ({JOB_ID_ENV})")
-    with instance.open() as f:
-        added = [f.add_record(r.kind, r.record, author=options.author) for r in options.records]
-        for name, value in options.measurements.items():
-            f.add_measurement(name, value, replace=options.replace)
-    return added
+    on, prefix = parsed
+    if on == "epic":
+        return on, find_epic(workspace.db.epics(), prefix).id
+    if on == "session":
+        return on, resolve_session_dir(workspace, prefix).name
+    if (id := workspace.db.resolve_spec_id(prefix)) is None:
+        raise ValueError(f"{object}: no such job")
+    return on, id
 
 
-def annotate_run(options: AnnotateOptions, workspace: Workspace) -> list[dict[str, Any]]:
-    """Annotate the finished run *options* names.
-
-    Its lock file is updated and the annotations journaled into the run's session, so
-    which run is the job's latest does not change.  Each measurement also gets a ``measurement`` record by the
-    author, so a value added after the fact is told apart from one the job produced.
-    Nothing is written if a measurement exists and not *replace*.
-    """
-    assert options.job is not None
-    job_id = resolve_job_id(workspace, options.job)
-    if options.session is None:
-        row = workspace.db.get_results([job_id]).get(job_id)
-    else:
-        session = resolve_session_dir(workspace, options.session).name
-        row = job_row_in_session(workspace, job_id, session)
-    if row is None:
-        where = f" in session {options.session}" if options.session is not None else ""
-        raise LookupError(f"job {short_id(job_id)} has no result{where}")
-    if row["state"].phase is not JobPhase.DONE:
-        raise RunNotDone(f"job {short_id(job_id)} in session {row['session']} is not done")
-
-    lockfile = row_exec_dir(workspace, row) / "testcase.lock"
-    if lockfile.exists():
-        with file_lock(lockfile):
-            stored: "Job" = json.loads(lockfile.read_text())
-            added = add_annotations(stored.records, stored.measurements, options)
-            json.safesave(lockfile, stored)
-    else:
-        logger.warning(f"{lockfile} is gone; annotating the journal only")
-        records, measurements = list(row["records"]), as_measurements(row["measurements"])
-        added = add_annotations(records, measurements, options)
-    attempt = workspace.db.run_attempt(job_id, row["session"])
-    if attempt is None:
-        raise LookupError(f"job {short_id(job_id)} has no run in session {row['session']}")
-    journal_annotations(workspace, job_id, row["session"], attempt, options, added)
-    return added
-
-
-def journal_annotations(
-    workspace: Workspace,
-    job_id: str,
-    session: str,
-    attempt: int,
-    options: AnnotateOptions,
-    added: list[dict[str, Any]],
-) -> None:
-    """Write the annotations to the session's journal and pack it again, so an ended session
-    stays one file."""
-    kept = {r["record"]["name"] for r in added if r["kind"] == "measurement"}
-
-    def action(name: str) -> str:
-        if options.replace:
-            return jobrecords.REPLACE
-        return jobrecords.SET if name in kept else jobrecords.OVERRULED
-
-    with JournalWriter(workspace.journal_dir) as out:
-        jobjournal.record_additions(
-            out,
-            job_id,
-            session,
-            attempt,
-            [(name, value, action(name)) for name, value in options.measurements.items()],
-            added,
-            annotation=True,
-        )
-    try:
-        JournalIndex(workspace.db.path, workspace.journal_dir).finish_session(session)
-    except Exception:
-        logger.warning("Failed to pack the journal of session %s", session, exc_info=True)
-
-
-def add_annotations(
-    records: list[dict[str, Any]], measurements: Measurements, options: AnnotateOptions
-) -> list[dict[str, Any]]:
-    """Add the annotations to *records* and *measurements*; a measurement already recorded is
-    kept, and warned of, unless *options* replace it (it is still journaled)."""
-    taken = [] if options.replace else [n for n in options.measurements if n in measurements.data]
-    if taken:
-        logger.warning(
-            f"measurements {taken} were already recorded; keeping the recorded values "
-            "(replace them to change them)"
-        )
-    author = options.author or default_author()
-    added = [make_record(r.kind, r.record, author=author) for r in options.records]
-    for name, value in options.measurements.items():
-        if name in taken:
-            continue
-        entry: dict[str, Any] = {"name": name, "value": value}
-        if name in measurements.data:
-            entry["previous"] = measurements.data[name]
-        measurements.add_measurement(name, value)
-        added.append(make_record("measurement", entry, author=author))
-    records.extend(added)
-    return added
-
-
-def as_measurements(value: Any) -> Measurements:
-    if isinstance(value, Measurements):
-        return value
-    return Measurements(data=unnest_measurements(value or {}))
+def person(author: str | None) -> str:
+    """*author*, or the user if it is not given; an error if that is canary's own name."""
+    author = author or default_author()
+    if author == CANARY:
+        raise ValueError(f"only canary's own notes have the author {CANARY!r}: name another")
+    return author

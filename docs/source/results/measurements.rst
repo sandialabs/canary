@@ -12,9 +12,9 @@ and facts about how the run came to be (records).  Both are stored with the run 
 workspace, so you read them back with ``canary query`` instead of searching logs, and
 reports and later jobs can use them.
 
-:Commands: :ref:`canary annotate <canary-annotate>`, :ref:`canary query <canary-query>`
+:Commands: :ref:`canary measurement <canary-measurement>`, :ref:`canary query <canary-query>`
 :API: :func:`canary.get_instance`
-:See also: :doc:`/writing/canaryconf`, :doc:`/results/query`, :doc:`/results/provenance`, :doc:`/running/rerun`
+:See also: :doc:`/writing/canaryconf`, :doc:`/results/query`, :doc:`/results/provenance`, :doc:`/results/notes`, :doc:`/running/rerun`
 
 A measurement has a name and a JSON value: a number, a string, a list, or a mapping.  A
 record has a ``kind`` (``software``, ``note``, ...) and a dictionary of fields.  Measurements
@@ -70,19 +70,21 @@ Record from a shell script
 --------------------------
 
 A job that is not Python, such as a shell script or a solver wrapper, uses ``canary
-annotate``.  Inside a job, it needs no arguments to find the job: Canary sets
+measurement``.  Inside a job, it needs no argument to find the job: Canary sets
 ``CANARY_LOCKFILE`` (the job's ``testcase.lock``), ``CANARY_JOB_ID``, and
-``CANARY_SESSION`` in every job's environment, and ``canary annotate`` records into
+``CANARY_SESSION`` in every job's environment, and ``canary measurement`` records into
 that job's run from any directory the job has moved to.
 
 .. code-block:: console
 
-   canary annotate -m max_stress=412.5 -m solver.iterations=17
-   canary annotate -r software name=my_fe_solver version=2026.2
-   canary annotate -r note text="refined mesh at fillet" --author Claude
-   canary annotate -r file '{"path": "out.exo", "bytes": 1024}'
+   canary measurement '{"max_stress": 412.5, "solver.iterations": 17}'
+   canary measurement - < result.json
 
-For example, this wrapper records the solver's version, two of its results and a note:
+The argument is one JSON object, and ``-`` reads it from standard input.  Each key is the name of a
+measurement, exactly as written: a dot in it means nothing.  Each value is that measurement.
+Several processes of one job may record at the same time.
+
+For example, this wrapper records two of the solver's results and leaves a :doc:`note </results/notes>`:
 
 .. literalinclude:: /examples/measurements/annotate.sh
    :language: sh
@@ -91,35 +93,28 @@ A ``.pyt`` file runs it as a job.  After the run, the values are saved with the 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./measurements/annotate.pyt", "cwd": "examples"}]
-   :script: [{"args": "canary query -j annotate measurements.max_stress", "cwd": "examples"}, {"args": "canary query -j annotate records", "cwd": "examples"}]
+   :script: [{"args": "canary query -j annotate measurements.max_stress", "cwd": "examples"}]
 
-``-m NAME=VALUE`` adds a measurement.  The value is parsed as JSON and kept as a string
-if it is not JSON.  ``-r KIND`` adds a record, with fields given as ``KEY=VALUE`` (always
-strings, so ``version=2026.10`` stays ``"2026.10"``) or as one JSON object when you need
-numbers or nested values; ``-`` reads the object from standard input.  Repeat ``-m`` and
-``-r`` as needed.  Each call is one locked write, so several processes of one job may
-call it at the same time.  ``--author`` names who is adding the record and defaults to
-you.  ``--replace`` replaces measurements already recorded.
+A name that the run already has keeps its value, with a warning.  ``--replace`` replaces it.
 
-Annotate a finished run
------------------------
+A shell script cannot add a record.  Record its software, inputs and settings from a hook, as above.
 
-With ``--job``, ``canary annotate`` adds to a run that is done: the job's latest run, or
-its run in ``--session``.  This is how a person or an agent records a judgment of a
-result:
+Add to a finished run
+---------------------
+
+With ``job:`` and a job's ID, or a unique prefix of it, ``canary measurement`` adds to the job's latest
+run:
 
 .. code-block:: console
 
-   canary annotate -j JOB_ID -r note text="accepted for review" -m verdict=accepted
-   canary annotate -j JOB_ID -s SESSION -m verdict=rejected --replace
+   canary measurement job:3f1c9a2 '{"verdict": "accepted"}'
+   canary measurement job:3f1c9a2 '{"verdict": "rejected"}' --replace
 
-Canary updates the run's lock file and its row in the workspace database.  Annotating an
-older run does not change which run is the job's latest.  If the lock file is gone, only
-the database is updated, with a warning.  Canary refuses to annotate a run that is not
-done.
+Canary updates the run's lock file and its row in the workspace database.  If the lock file is
+gone, only the database is updated, with a warning.  Canary refuses if the latest run is not done.
 
 Each measurement added after the fact also gets a ``measurement`` record, with the
-``name``, the ``value``, and the ``previous`` value if it replaced one, so a value that
+``name``, the ``value``, and the ``previous`` value if ``--replace`` replaced one, so a value that
 someone added later is told apart from one the job produced.
 
 Records

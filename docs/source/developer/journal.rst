@@ -75,16 +75,16 @@ files of every host, and refuses if a writer of them on this host is alive.  ``c
 and ``canary status`` name the host of a session running elsewhere (the ``host`` of its
 ``environment``) for that reason.
 
-Any process may write into a session after it ended: ``canary annotate`` or a session
+Any process may write into a session after it ended: ``canary measurement`` or a session
 that reruns an earlier session's jobs in place.  Its file is read like any other;
-``annotate`` and the rerunning session pack the session again.  A session is never removed
+``measurement`` and the rerunning session pack the session again.  A session is never removed
 from the journal, except by the engine, of a session it prepared and discarded before it
 ran.
 
 Operations
 ----------
 
-A command that changes the workspace (``run``, ``add``, ``rebaseline``, ``annotate``,
+A command that changes the workspace (``run``, ``add``, ``rebaseline``, ``annotate``, ``measurement``,
 ``tag``, ``epic``, ``reindex``, ``runhook``; the deprecated ``select`` too, and ``collect``, which
 journals as ``add``; a workspace written before ``canary add`` has ``collect`` operations) is an operation
 (:meth:`~_canary.workspace.workspace.Workspace.operation`).  It writes ``op.begin`` when it
@@ -154,8 +154,8 @@ The ``session.seal`` record holds a sha256 over a line per job with a state
 id and status of its winning state, and how many records it has other than annotations.
 At the end of a run it is read from the index job by job, so its cost follows the
 session's jobs, not the workspace's.  An annotation (``job.annotation``, or a ``job.measurement`` that ``canary
-annotate`` marks ``annotation``) changes no seal, so commentary added later leaves the run
-sealed.  The seal is written before the session is packed, so it is in the pack.
+measurement`` marks ``annotation``) changes no seal, and neither does a ``note``, so commentary
+added later leaves the run sealed.  The seal is written before the session is packed, so it is in the pack.
 
 ``canary verify`` (:meth:`~_canary.persistence.journal_index.JournalIndex.verify`) folds
 the whole journal in memory and reports as problems a completed file whose last line is
@@ -177,8 +177,8 @@ changed since the process last wrote the job: a ``job.state`` when its narrow st
 changed, the measurements and records it has not written, a ``job.created`` when what the
 lock holds beyond the spec changed (``variables``, ``rparameters``, ``mask``,
 ``script_args``; the run's latest is kept) and a ``job.allocation`` when its resources
-did.  ``TestInstance.open()`` writes what the test added, and ``canary annotate`` inside a
-job its annotations; neither touches the lock.
+did.  ``TestInstance.open()`` writes what the test added, ``canary measurement`` inside a
+job its measurements and ``canary annotate`` its notes; none touches the lock.
 
 A job's runner, and every process the job starts (``CANARY_JOB_ID`` set), name their files
 with the job's tag (``<host>~<pid>~<start_ns>~<tag>.jsonl``).  The job's processes leave
@@ -338,9 +338,14 @@ defines the kinds and a function that builds each:
      - An :doc:`epic </concepts/epics>` as it is now: ``id``, ``title``, ``description``,
        ``members`` (a list of ``[kind, id]``, or ``null`` once deleted) and ``created``.
        Filed under ``op``.
+   * - ``note``
+     - A :doc:`note </results/notes>`: ``on`` (``job``, ``session`` or ``epic``), ``on_id``, ``author``,
+       ``date`` and ``text``.  A note from inside a job is on its run: the envelope has the
+       ``job``, ``session`` and ``attempt``, and the record is filed under the session.  Any other
+       is filed under ``op``.  Notes whose author is ``canary`` are canary's own.
    * - ``epic.comment``
-     - A comment on the ``epic``: ``author``, ``date``, ``kind`` and ``record``.  Each comment is
-       a separate record, so two made at the same time are both kept.  Filed under ``op``.
+     - Not written any more.  One whose ``record`` has a ``text`` folds into a note on the ``epic``;
+       any other is dropped.
 
 A reader skips records of another ``v`` or of a kind it does not know, and reports them.
 
@@ -385,11 +390,11 @@ key, the table's rule decides which is kept, looking only at the two rows:
 ``measurement`` (``job_measurements``)
    The earliest ``set`` of a name in a run (by ``t``, then id) is kept, unless a value was
    recorded with ``replace``; then the latest of those is kept.  A job, a test or
-   ``canary annotate`` that records a name already recorded keeps the first value, warns,
+   ``canary measurement`` that records a name already recorded keeps the first value, warns,
    and journals its own as ``overruled``, which is kept as an event only: it cannot win,
    however its writer's clock compares.  A record whose ``action`` this canary
    does not know is skipped and reported, as an unknown kind is.
-``set`` (``job_definitions``, ``job_records``, ``job_events``, ``epic_comments``)
+``set`` (``job_definitions``, ``job_records``, ``job_events``, ``notes``)
    One row per id.  Ids are random or content hashes, so two records with one id are
    copies of one record.
 
@@ -441,8 +446,10 @@ in the workspace beside ``results``:
      - Whether each session that ``canary rm -s`` touched is removed.
    * - ``spec_aliases``
      - Each old ID's new one (``canary reindex --ids``).
-   * - ``epics``, ``epic_comments``
-     - Each epic, and a row for each comment on one.
+   * - ``epics``
+     - Each epic.
+   * - ``notes``
+     - A row for each note.  The column ``object`` holds its ``on``, a word SQL reserves.
    * - ``operations``
      - Each operation's latest record: command, times, return code, error, payload.
    * - ``journal_watermarks``

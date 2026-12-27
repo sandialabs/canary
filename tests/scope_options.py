@@ -399,10 +399,6 @@ def test_a_name_comes_before_an_id_prefix_before_the_job_has_run(tmp_path):
         assert run.returncode == 0, run.stderr
         assert [line.split()[1] for line in run.stdout.splitlines()] == [name], run.stdout
         assert canary(tmp_path, "run", name).returncode == 0
-    run = canary(tmp_path, "annotate", "-j", name, "-r", "note", "text=mine")
-    assert run.returncode == 0, run.stderr
-    assert "mine" not in canary(tmp_path, "query", "-j", other, "records").stdout
-    assert "mine" in canary(tmp_path, "query", "-j", name, "records").stdout
 
 
 def test_a_name_of_a_job_that_ran_and_one_that_did_not_names_neither(tmp_path):

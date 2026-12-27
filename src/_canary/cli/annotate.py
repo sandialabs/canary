@@ -1,20 +1,18 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""``canary annotate``: add records and measurements to a job's run."""
+"""``canary annotate``: add notes to a job, a session or an epic, or list them."""
 
 import argparse
-import json
+import os
 import sys
 from typing import TYPE_CHECKING
-from typing import Any
 
 from ..plugins.hookspec import hookimpl
-from ..util import json_helper
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
-    from ..app.annotate import AnnotationRecord
+    from ..core.note import Note
     from .argparsing import Parser
 
 
@@ -26,127 +24,91 @@ def canary_addcommand(parser: "Parser") -> None:
 class Annotate(CanarySubcommand):
     name = "annotate"
     group = "results"
-    description = "Add records and measurements to a job's run"
+    description = "Add a note to a job, a session or an epic, or list its notes"
     epilog = """\
-From inside a canary job (a shell script, a solver's wrapper), annotate that job; canary
-sets CANARY_LOCKFILE in every job's environment.  With -j, annotate a finished run: the
-job's latest, or with -s SESSION its run there.
+examples:
 
-  canary annotate -r software name=my_fe_solver version=2026.2
-  canary annotate -r file '{"path": "out.exo", "bytes": 1024}'
-  canary annotate -m max_stress=412.5 -m solver.iterations=17
-  canary annotate -j ID -r note text="accepted for review" -m verdict=accepted
-  canary annotate -j ID -s 2026-11-11T16-21-16 -r note text="baseline"
+  canary annotate job:3f1c9a2 'accepted for review'     add a note to a job
+  canary annotate e-91c04aa 'It diverges at any step'   add a note to an epic
+  canary annotate 2026-12-26T08-55 'after the rebuild'  add a note to a session
+  canary annotate e-91c04aa -                           add the text on stdin
+  canary annotate e-91c04aa                             list the notes, oldest first
+  canary annotate 'refined the mesh at the fillet'      inside a job: add a note to its run
+  canary annotate                                       inside a job: list its run's notes
 
--r KIND takes KEY=VALUE fields (strings: version=2026.10 stays "2026.10"), or a JSON
-object ('-' reads it from stdin).  -m values are parsed as JSON, falling back to a
-string.  A measurement added to a finished run also gets a `measurement` record."""
+An OBJECT is job:ID, a session's name (session: may come before it) or an epic's ID (epic: may
+come before it).  A unique prefix of the ID or name is enough.  The notes on a job include those
+on its runs.  canary measurement stores a number."""
 
     def setup_parser(self, parser: "Parser") -> None:
-        from ..app.annotate import AnnotateOptions
-        from ..app.options import description
-        from .options import Merge
-        from .options import argument_type
-
         parser.add_argument(
-            "-r",
-            "--record",
-            dest="records",
-            action="append",
-            nargs="+",
-            default=[],
-            metavar="ARG",
-            help="Add a record: KIND [KEY=VALUE ... | JSON] (repeatable)",
+            "object",
+            nargs="?",
+            metavar="OBJECT",
+            help="What the note is on [default: the run of the job this is inside]",
         )
         parser.add_argument(
-            "-m",
-            "--measurement",
-            dest="measurements",
-            action=Merge,
-            start=dict,
-            type=argument_type(parse_measurement),
-            metavar="NAME=VALUE",
-            help=description(AnnotateOptions, "measurements"),
+            "text",
+            nargs="?",
+            metavar="TEXT",
+            help="The note, one argument; - reads it from stdin [default: list the notes]",
         )
-        parser.add_argument(
-            "--replace",
-            dest="replace",
-            action="store_true",
-            default=False,
-            help=description(AnnotateOptions, "replace"),
-        )
-        parser.add_argument("--author", dest="author", help=description(AnnotateOptions, "author"))
-        from .scope import add_scope_arguments
-
-        add_scope_arguments(
-            parser,
-            job_help="Annotate JOB's finished run (an ID prefix, a name, or a glob pattern); repeatable; - reads "
-            "IDs from stdin, one per line",
-            session_help="With -j, annotate the jobs' runs in SESSION (a name, a unique prefix, "
-            'or "LATEST") [default: each job\'s latest run]',
-            positional=False,
-        )
+        parser.add_argument("--author", help="The person who writes the note [default: the user]")
 
     def execute(self, args: argparse.Namespace) -> int:
-        from ..app.annotate import AnnotateOptions
-        from ..app.annotate import annotate
-        from ..app.scope import JobScope
-        from .scope import scope_from_namespace
+        from ..app import annotate
+        from ..core.job import JOB_ID_ENV
+        from ..core.note import parse_object
+        from ..workspace.workspace import Workspace
 
+        object, text = args.object, args.text
+        inside_job = JOB_ID_ENV in os.environ
+        if inside_job and object is not None and text is None and parse_object(object) is None:
+            object, text = None, object
         try:
-            scope = scope_from_namespace(args, command="annotate")
-            if scope is not None and not isinstance(scope, JobScope):
-                raise ValueError("-s SESSION needs -j JOB: a session itself is not annotated")
-            records = [parse_record(arg) for arg in args.records]
-            jobs: list[str | None] = list(scope.jobs) if scope else [None]
-            for job in jobs:
-                options = AnnotateOptions(
-                    records=records,
-                    measurements=args.measurements or {},
-                    replace=args.replace,
-                    author=args.author,
-                    job=job,
-                    session=scope.session if scope else None,
-                )
-                annotate(options)
-        except (ValueError, LookupError, FileNotFoundError) as e:
+            if text is None:
+                if object is None:
+                    notes = annotate.list_notes_on_this_run()
+                else:
+                    workspace = Workspace.load()
+                    notes = workspace.db.notes(*annotate.resolve_object(workspace, object))
+                if args.author:
+                    raise ValueError("--author needs a TEXT")
+                print_notes(notes)
+                return 0
+            if text == "-":
+                text = sys.stdin.read()
+            if object is None:
+                annotate.add_note_to_this_run(text, args.author)
+            else:
+                workspace = Workspace.load()
+                on, on_id = annotate.resolve_object(workspace, object)
+                annotate.add_note(workspace, on, on_id, text, args.author)
+        except (ValueError, FileNotFoundError) as e:
             sys.stderr.write(f"canary annotate: {e}\n")
             return 1
         return 0
 
 
-def parse_measurement(arg: str) -> dict[str, Any]:
-    """``NAME=VALUE``, the value parsed as JSON or, failing that, kept as a string."""
-    name, sep, value = arg.partition("=")
-    if not sep or not name:
-        raise ValueError(f"expected NAME=VALUE, got {arg!r}")
-    try:
-        return {name: json_helper.loads(value)}
-    except ValueError:
-        return {name: value}
+#: Characters printed of a note canary wrote, which can name thousands of jobs.
+CUT = 200
 
 
-def parse_record(arg: list[str]) -> "AnnotationRecord":
-    """``KIND [KEY=VALUE ...]`` or ``KIND JSON [KEY=VALUE ...]`` (``-`` reads JSON from stdin)."""
-    from ..app.annotate import AnnotationRecord
+def print_notes(notes: list["Note"]) -> None:
+    """Print *notes*, those canary wrote dim and cut short."""
+    from rich.console import Console
+    from rich.text import Text
 
-    kind, *rest = arg
-    if "=" in kind:
-        raise ValueError(f"-r needs a record kind first, got {kind!r}")
-    fields: dict[str, str] = {}
-    if rest and (rest[0] == "-" or rest[0].lstrip().startswith("{")):
-        text = sys.stdin.read() if rest[0] == "-" else rest[0]
-        try:
-            data = json.loads(text)
-        except ValueError as e:
-            raise ValueError(f"-r {kind}: {e}") from None
-        if not isinstance(data, dict):
-            raise ValueError(f"-r {kind}: fields must be a JSON object")
-        fields.update(data)
-        rest = rest[1:]
-    for item in rest:
-        name, sep, value = item.partition("=")
-        if not sep or not name:
-            raise ValueError(f"expected NAME=VALUE, got {item!r}")
-        fields[name] = value
-    return AnnotationRecord(kind, fields)
+    from ..core.note import CANARY
+    from .info import when
+
+    console = Console()
+    for note in notes:
+        text, style = note["text"].rstrip("\n"), ""
+        if note["author"] == CANARY:
+            style = "dim"
+            if len(text) > CUT:
+                text = text[:CUT] + "..."
+        run = f"  (session {note['session']})" if note["session"] else ""
+        line = f"{when(note['date'])}  {note['author']}{run}  {text}"
+        console.print(Text(line, style=style), soft_wrap=True)

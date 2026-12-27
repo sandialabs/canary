@@ -83,18 +83,18 @@ def test_a_rerun_in_a_new_session_is_a_second_run(tmp_path):
     assert len(rows) == 2 and len({column(J.LATEST, r, "session") for r in rows}) == 2
 
 
-def test_annotating_a_finished_run_journals_an_annotation(tmp_path):
+def test_measuring_a_finished_run_journals_an_annotation(tmp_path):
     (tmp_path / "job.pyt").write_text(JOB)
     canary(tmp_path, "run", "-w", ".")
-    run = canary(
-        tmp_path, "annotate", "--job", "job", "-r", "note", "text=reviewed", "-m", "verdict=ok"
-    )
-    assert run.returncode == 0, run.stderr
     root = tmp_path / ".canary"
     ix = JournalIndex(root / "var/lib/workspace.sqlite3", root / "var/lib/journal")
+    (latest,) = ix.rows(J.LATEST)
+    job = f"job:{column(J.LATEST, latest, 'spec_id')}"
+    run = canary(tmp_path, "measurement", job, '{"verdict": "ok"}')
+    assert run.returncode == 0, run.stderr
     ix.catch_up()
     sources = collections.Counter(column(J.RECORDS, r, "source") for r in ix.rows(J.RECORDS))
-    assert sources["annotation"] == 2  # the note, and the record of the measurement
+    assert sources["annotation"] == 1  # the record of the measurement
     names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
     assert "verdict" in names
     (session,) = sessions(root / "var/lib/journal", "completed")
