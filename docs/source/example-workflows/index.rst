@@ -14,8 +14,31 @@ current directory with
 
    canary fetch examples
 
-which creates ``./examples``.  The tutorial and many pages of the user guide run
-their commands from there, so you can repeat anything the manual shows.  Run the
+which creates ``./examples``.  Start with the one nearest to your work:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - You want to
+     - Example
+     - Read
+   * - Run a regression suite, from CTest, vvtest or your own test files
+     - ``ctest/``, ``vvtest/``, ``basic/``
+     - :doc:`/integrations/cmake/ctest`, :doc:`/integrations/vvtest/guide-vvtest`,
+       :doc:`/start/tutorial/first-test`
+   * - Develop a simulation code: mesh, solve and post-process at several resolutions, on a cluster
+     - ``refinement/``
+     - :doc:`/start/tutorial/refinement`
+   * - Study results: say what was run, judge it, and draw a conclusion across jobs
+     - ``analysis/``
+     - :doc:`/start/tutorial/analysis`
+
+All the examples
+----------------
+
+The tutorial and many pages of the user guide run
+their commands from ``./examples``, so you can repeat anything the manual shows.  Run the
 whole set with ``canary run ./examples``; some of the examples are meant to fail or
 diff, to show those statuses.
 
@@ -84,6 +107,10 @@ Each directory's tests carry a topic keyword, so one topic runs on its own, for 
      - ``analysis``
      - An analysis study: notes, measurements and a conclusion from hooks in a
        ``canaryconf.py``.  See :doc:`/start/tutorial/analysis`.
+   * - ``refinement/``
+     - ``refinement``
+     - A pipeline: meshes, solves and a convergence check, for a small finite element code.
+       See :doc:`/start/tutorial/refinement`.
    * - ``ctest/``
      - ``ctest``
      - A CTest suite run by Canary.  See :doc:`/integrations/cmake/index`.

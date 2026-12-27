@@ -22,7 +22,7 @@ another change in the same clock tick would leave it unchanged; the server's clo
 from a file touched in the journal, never this host's, which may be skewed from it.
 
 The index tables live beside the workspace's other tables; their names start with
-``job_`` and ``journal_`` so they do not collide with ``results`` and its ``records`` view.
+``job_`` and ``journal_`` so they do not collide with the ``results`` view.
 """
 
 import dataclasses

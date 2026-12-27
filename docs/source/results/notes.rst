@@ -51,8 +51,9 @@ story of the job's runs:
    $ canary run job:3f1c9a2
    $ canary annotate 3f1c9a2 "converges with dt halved"
 
-The jobs of a batch run in a session of the batch's own, which ``LATEST`` does not name.  Leave out
-``-s`` for such a job's latest run, or take the session from ``canary info -j JOB``.
+The jobs of a batch run in a session of the batch's own, which ``LATEST`` does not name
+(:ref:`hpc-latest`).  Leave out ``-s`` for such a job's latest run, or take the session from
+``canary info -j JOB``.
 
 Canary stores the text as you wrote it and never changes or removes a note.
 

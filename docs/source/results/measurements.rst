@@ -16,8 +16,28 @@ and reports and later jobs can use them.  What a result means, and how it was ma
 :API: :func:`canary.get_instance`
 :See also: :doc:`/writing/canaryconf`, :doc:`/results/query`, :doc:`/results/provenance`, :doc:`/results/notes`, :doc:`/running/rerun`
 
-A measurement has a name and a JSON value: a number, a string, a list, or a mapping.  Put in a
-measurement what you will query, compare or plot; put in a note what a reader needs to know.
+A measurement has a name and a JSON value: a number, a string, a list, or a mapping.  NumPy scalars
+and arrays, and tuples, are stored as numbers and lists.
+
+.. list-table:: A measurement or a note?
+   :header-rows: 1
+   :widths: 24 38 38
+
+   * -
+     - Measurement
+     - Note
+   * - Holds
+     - A value under a name
+     - Text, with its author and date
+   * - Put in it
+     - What you will filter, compare or plot: error norms, timings, a verdict, a commit
+     - What a reader needs to know: the purpose, the versions, the conclusion
+   * - Written again
+     - The first value is kept, unless you replace it
+     - Another note is added
+   * - Read with
+     - ``canary query -j JOB measurements``
+     - ``canary annotate JOB``
 
 Record from a ``.pyt`` file
 ---------------------------
@@ -101,8 +121,9 @@ Add to a finished run
 
 Given a job, named as ``canary run`` names one (its name, a prefix of its ID or its file, with
 ``job:`` before it if you like), ``canary measurement`` adds to the job's latest run, or with
-``-s SESSION`` (a name, a unique prefix or ``LATEST``) to its run in that session.  Without the
-JSON, it lists the run's measurements:
+``-s SESSION`` (a name, a unique prefix or ``LATEST``) to its run in that session.  ``LATEST`` does not
+name the session of a job that ran in a batch (:ref:`hpc-latest`).  Without the JSON, it lists the
+run's measurements:
 
 .. code-block:: console
 

@@ -1,0 +1,33 @@
+# Copyright NTESS. See COPYRIGHT file for details.
+#
+# SPDX-License-Identifier: MIT
+
+#VVT: keywords : vvtest
+#VVT: parameterize (autotype) : n = 1 2
+#VVT: analyze : --analyze
+
+import os
+import sys
+
+import vvtest_util as vvt
+
+
+def run():
+    """Write the midpoint-rule integral of x**2 over [0, 1] on n intervals."""
+    h = 1 / vvt.n
+    with open("integral.txt", "w") as fh:
+        fh.write(repr(h * sum(((i + 0.5) * h) ** 2 for i in range(vvt.n))))
+
+
+def analyze():
+    """Runs once, after the job of each n: the error must shrink."""
+    errors = {}
+    for n in vvt.PARAM_n:
+        with open(os.path.join("..", f"{vvt.NAME}.n={n}", "integral.txt")) as fh:
+            errors[n] = abs(float(fh.read()) - 1 / 3)
+    if errors[2] > errors[1] / 3:
+        sys.exit(vvt.diff_exit_status)
+
+
+if __name__ == "__main__":
+    analyze() if "--analyze" in sys.argv[1:] else run()

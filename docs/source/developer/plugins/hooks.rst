@@ -325,7 +325,9 @@ Running jobs
 ``canary_runtest_start(case)``
    Per-job setup, in the job's execution directory, before its command runs.  The
    default (``tryfirst``) creates the directory and calls ``case.setup()``; plugin
-   implementations run after it and may write files or set ``case.variables``.
+   implementations run after it and may write files or set ``case.variables``.  A plugin's
+   implementation is also called for each batch of an HPC run, as are those of the other hooks
+   that take a ``case``.  ``case.spec.launches`` is true for a batch, which has no parameters.
 
 ``canary_runtest(case)``
    Run the job.  The first implementation that returns a value other than ``None``

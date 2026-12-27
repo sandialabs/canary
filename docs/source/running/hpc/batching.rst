@@ -37,7 +37,10 @@ Batch size
   would run on the backend's nodes.  This is the default, with ``30m``.
 
 ``count=N``
-  Make at most ``N`` batches.
+  Make at most ``N`` batches.  Unless the spec is ``atomic``, ``N`` must be at least the number of steps
+  in the longest chain of dependencies, since each step needs a batch of its own.  A mesh, solve,
+  compare pipeline needs ``count=3`` or more, and with fewer the run stops with ``count=2 is
+  insufficient for 3 DAG/resource partitions``.
 
 ``count=max``
   Make as many batches as the other settings allow: one job per batch, or, with

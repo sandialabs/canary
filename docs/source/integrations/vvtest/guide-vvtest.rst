@@ -20,7 +20,8 @@ Running a suite
 ---------------
 
 Canary ships a small vvtest suite with its examples.  ``include.vvt`` pulls its directives
-from a shared file, and ``test_exec_dir.vvt`` is parameterized over ``np`` and ``x``:
+from a shared file, ``refine.vvt`` has an analyze job that compares the results of its parameters, and
+``test_exec_dir.vvt`` is parameterized over ``np`` and ``x``:
 
 .. literalinclude:: /examples/vvtest/test_exec_dir.vvt
    :language: python
@@ -33,6 +34,54 @@ from a shared file, and ``test_exec_dir.vvt`` is parameterized over ``np`` and `
 Everything else in ``canary run`` works on ``.vvt`` jobs as it does on ``.pyt`` jobs: ``-k``
 selects by keyword, ``-o`` turns on options, and ``-r`` and ``--workers`` control resources.
 A directory that holds both kinds of file runs both.
+
+.. _coming-from-vvtest:
+
+Equivalents of vvtest options
+-----------------------------
+
+``-k``, ``-p``, ``-o``, ``-R``, ``-a`` and ``-w`` mean what they do in vvtest.  In Canary they go before the
+path, as in ``canary run -k fast tests``.  For the others:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - ``vvtest``
+     - ``canary``
+   * - ``-k fail/diff``
+     - ``canary run FAILED or DIFFED``.  Between keywords, or in ``-p``, write ``or``: ``-k 'fast or medium'``.
+   * - ``-K long``, ``-P np``
+     - ``-k 'not long'``, ``-p '!np'``
+   * - ``-n 8``, ``--devices 2``
+     - ``canary -r cpus=8 -r gpus=2 run tests``
+   * - ``-T 10m``
+     - ``--timeout all=10m``
+   * - ``--timeout-multiplier 2``, ``--total-timeout 1h``
+     - ``--timeout multiplier=2``, ``--timeout session=1h``
+   * - ``--search REGEX``
+     - ``--regex REGEX``
+   * - ``--config DIR``
+     - ``--vvtest-config DIR``
+   * - ``--test-args ARGS``
+     - ``canary run tests -- ARGS``
+   * - ``-i``
+     - ``canary status``
+   * - ``--files``, ``--keys``
+     - ``canary find --files tests``, ``canary find --keywords tests``
+   * - ``-b``
+     - ``canary rebaseline JOB...``, naming the jobs that diffed
+   * - ``-B``
+     - ``canary rebaseline``
+   * - ``--batch``
+     - ``canary hpc run --backend slurm tests``
+   * - ``--batch-limit 5``, ``--batch-length 1h``
+     - ``--workers 5``, ``--batch-spec duration=1h``, both of ``canary hpc run``
+   * - ``--junit``, ``--json``, ``--html``, ``--cdash``
+     - ``canary junit``, ``canary json``, ``canary html``, ``canary cdash create`` and ``post``, after the run
+
+Results are in ``TestResults``, which is a view of the latest run of each job; Canary keeps the earlier
+runs too.
 
 How a ``.vvt`` job runs
 -----------------------

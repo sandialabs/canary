@@ -57,6 +57,9 @@
     "copy_and_link/copy_and_link": {
       "outcome": "SUCCESS"
     },
+    "ctest/after_ctest_test": {
+      "outcome": "SUCCESS"
+    },
     "ctest/ctest_test": {
       "outcome": "SUCCESS"
     },
@@ -240,6 +243,33 @@
     "rebaseline/rebaseline": {
       "outcome": "SUCCESS"
     },
+    "refinement/convergence": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/mesh.n=16": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/mesh.n=32": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/mesh.n=64": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/mesh.n=8": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/poisson.n=16": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/poisson.n=32": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/poisson.n=64": {
+      "outcome": "SUCCESS"
+    },
+    "refinement/poisson.n=8": {
+      "outcome": "SUCCESS"
+    },
     "resources/cpus": {
       "outcome": "SUCCESS"
     },
@@ -262,6 +292,15 @@
       "outcome": "TIMEOUT"
     },
     "vvtest/include": {
+      "outcome": "SUCCESS"
+    },
+    "vvtest/refine": {
+      "outcome": "SUCCESS"
+    },
+    "vvtest/refine.n=1": {
+      "outcome": "SUCCESS"
+    },
+    "vvtest/refine.n=2": {
       "outcome": "SUCCESS"
     },
     "vvtest/test_exec_dir.np=3.x=1.234e6": {

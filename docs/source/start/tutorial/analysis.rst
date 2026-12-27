@@ -9,10 +9,14 @@
 
 A test passes or fails.  A study asks more: what was run, with which software, what
 it produced, and whether that meets a requirement.  Canary keeps those answers with
-each job, as *notes* (text: what was run and what it means) and *measurements* (the values
-it produced), so you read them back with ``canary annotate`` and ``canary query`` instead of
-rerunning scripts over output files.  This chapter keeps the job itself thin and puts the bookkeeping in
-hooks in a ``canaryconf.py`` beside it.
+each job, as notes and measurements:
+
+- A *measurement* is a value with a name, such as ``analysis.error = 0.0026``.  Scripts filter, compare
+  and plot it.  Read it with ``canary query``.
+- A *note* is a sentence with an author and a date, such as "python 3.13.1, modules: none".  People read
+  it, to know what was run and what it means.  Read it with ``canary annotate``.
+
+This chapter keeps the job itself thin and puts the bookkeeping in hooks in a ``canaryconf.py`` beside it.
 
 The job
 -------
@@ -85,15 +89,30 @@ The measurements are replaced, because the hook passes ``replace=True``: the 20-
 no longer passes.  Notes are never replaced, so the job now has a second verdict note, and its
 notes tell the story of the analysis.
 
+The conclusion about the whole study is replayed the same way.  After a change to
+``canary_session_finish``, run ``canary runhook canary_session_finish``.
+
+A person's judgment goes in a note too, on a job or on the session:
+
+.. code-block:: console
+
+   $ canary annotate rod.n=10 "too coarse: do not use"
+   $ canary annotate 2026-12-26T08-54 "second order, as expected for the midpoint rule"
+
 This is how a study grows.  The first look at a result can be a script you run by
 hand.  As soon as you run it a second time, or cite its number, move it into a
 ``canary_runtest_finish`` hook and replay it with ``canary runhook``.  The next run of
 the study then measures every job the same way, and the results explain themselves to
 whoever reads them later.
 
+The study runs on a cluster unchanged: ``canary hpc run --backend slurm ./analysis`` calls the same hooks
+for each job, and ``canary_session_finish`` once, after the last batch.  A study that takes several rounds
+can collect its jobs in an :doc:`epic </concepts/epics>`, which is experimental.
+
 See also
 --------
 
+* :doc:`/start/tutorial/refinement` for a study with several steps.
 * :doc:`/results/measurements` for recording from a job, a shell script, or a hook, and
   for querying what was recorded.
 * :doc:`/writing/canaryconf` for where ``canaryconf.py`` files apply.

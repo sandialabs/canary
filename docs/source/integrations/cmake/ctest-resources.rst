@@ -89,8 +89,8 @@ Files written for earlier versions of Canary, in which ``local`` is a single
 Example
 -------
 
-The CTest file below, from the examples that ship with Canary (``examples/ctest``), defines three tests.  ``ctest_test`` needs no resources.  The other
-two ask for resource groups and check the variables Canary sets.
+The CTest file below, from the examples that ship with Canary (``examples/ctest``), defines four tests.  ``ctest_test`` and ``after_ctest_test``, which runs after
+it, need no resources.  The other two ask for resource groups and check the variables Canary sets.
 
 .. literalinclude:: /examples/ctest/CTestTestfile.cmake
    :language: cmake

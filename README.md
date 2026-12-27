@@ -61,8 +61,10 @@ On a cluster, the same file runs in batches with `canary hpc run --backend slurm
 - **Regression testing** of large simulation codes: thousands of tests packed onto
   the resources there are, failures grouped by cause, and results sent to CDash or GitLab.
   It runs existing CTest and [vvtest](https://github.com/sandialabs/vvtest) suites as they are.
-- **Parameter studies and multistage simulations**: mesh, solve, post-process and
-  compare, each a job that waits for the ones it needs.
+- **Developing simulation codes**: mesh, solve, post-process and compare at several
+  resolutions, each a job that waits for the ones it needs, on a laptop or a cluster.
+- **Studying results**: each job keeps what it ran with and what it measured, and hooks
+  judge the results and draw conclusions without running the jobs again.
 - **Work driven by AI agents**: the agent writes and runs the jobs, and reads
   results as JSON instead of scraping logs. `canary install-skills` teaches it how.
   See [Working with coding agents](https://canary-wm.readthedocs.io/en/latest/automation/agents.html).

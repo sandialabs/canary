@@ -218,7 +218,7 @@ class Config:
         # Load plugins listed in current self.data, then let them add config
         # sections.  These come from a config snapshot (an HPC batch child, flux
         # job, or worker); relative plugin paths follow the same rule as the
-        # workspace config.yaml — resolved against the workspace anchor (the
+        # workspace config.json — resolved against the workspace anchor (the
         # directory containing .canary).  A batch child runs from within the
         # workspace tree (.canary/sessions/.../batches/<B>), so walking up finds
         # the same anchor the plugin was stored against, regardless of the
@@ -722,7 +722,7 @@ def is_plugin_path(name: str) -> bool:
 
 
 def normalize_plugin_for_storage(name: str, *, anchor: str | Path) -> str | dict[str, str]:
-    """Normalize a plugin spec for persistence in a workspace ``config.yaml``.
+    """Normalize a plugin spec for persistence in a workspace ``config.json``.
 
     Path-like plugins are stored RELATIVE to the workspace *anchor* (the
     directory containing ``.canary``) when they live inside that tree, so the
@@ -742,7 +742,7 @@ def resolve_plugin(name: str | dict[str, str], *, base: str | Path | None) -> st
     A relative *path* plugin is resolved against *base*, which is always the
     workspace anchor (the directory containing ``.canary``) — the single rule
     for relative paths in a workspace config, whether they come from
-    ``.canary/config.yaml`` or from a config snapshot consumed by an HPC batch
+    ``.canary/etc/config.json`` or from a config snapshot consumed by an HPC batch
     child, flux job, or worker.  Because such children run from within the
     workspace tree, the anchor they discover is the same one the plugin was
     stored against, so the path resolves identically regardless of the absolute

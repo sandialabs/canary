@@ -7,7 +7,7 @@
 JSON report
 ===========
 
-``canary json`` writes the latest result of every job in the workspace to one JSON file, for scripts and dashboards that need the whole record.  To query results interactively, use :doc:`/results/query`.
+``canary json`` writes the latest result of every job in the workspace to one JSON file, for scripts and dashboards.  It has everything about the job but its :doc:`notes </results/notes>`, which ``canary query -j JOB notes`` prints.  To query results interactively, use :doc:`/results/query`.
 
 :Commands: :ref:`canary json <canary-json>`, :ref:`canary run <canary-run>`
 :See also: :doc:`/reports/junit`, :doc:`/results/query`
