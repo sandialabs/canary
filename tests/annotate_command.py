@@ -103,7 +103,7 @@ def test_what_annotate_refuses(workspace, names):
         (("case", "text"), "names no job (job:ID), session (YYYY-MM-DDTHH-MM-SS.ffffff) or epic"),
         (("tag:x", "text"), "names no job"),
         (("job:case", "text"), "no such job"),
-        (("e-0", "text"), "no such epic"),
+        (("e-00000000", "text"), "no such epic"),  # longer than an ID
         (("2020-01", "text"), "no matching session"),
         ((epic, " "), "needs text"),
         ((epic, "text", "--author", "canary"), "'canary'"),
