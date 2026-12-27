@@ -124,6 +124,9 @@ def _scan(chunks: Iterable[tuple[str, int]]) -> dict[str, Any] | None:
 #: ``secondary_errors``, ``log``, ``log_line``).  ``canary status`` and ``canary query
 #: failures`` group failures by it instead of reading the logs again.
 FAILURE_MEASUREMENT = "failure"
+#: The measurement canary records on a job that passed though its logs hold a traceback or error
+#: line: what :func:`log_warning` found.  Comparing runs tells a pass whose warning changed.
+WARNING_MEASUREMENT = "warning"
 
 
 def scan_job_log_files(job: Any, names: list[str] | None = None) -> dict[str, Any] | None:
@@ -139,7 +142,8 @@ def scan_job_log_files(job: Any, names: list[str] | None = None) -> dict[str, An
 
 
 def log_warning(job: Any) -> dict[str, Any] | None:
-    """A ``warning`` record body for a passing *job* whose log holds a traceback or error line."""
+    """The :data:`WARNING_MEASUREMENT` of a passing *job* whose log holds a traceback or error
+    line."""
     if found := scan_job_log_files(job):
         return {key: found[key] for key in ("signature", "exception_type", "log", "log_line")}
     return None

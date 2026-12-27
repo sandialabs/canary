@@ -63,6 +63,7 @@ from .view import ViewSettings
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
+    from ..core.note import Note
     from ..persistence.journal_index import CatchUp
 
 logger = logging.get_logger(__name__)
@@ -1158,6 +1159,10 @@ class Workspace:
     def find_job(self, root: str) -> Job:
         """Locate a Job by ID or pattern (see :meth:`JobReconstructor.find_job`)."""
         return self._reconstructor.find_job(root)
+
+    def job_notes(self, job_ids: list[str]) -> dict[str, list["Note"]]:
+        """The notes on each job of *job_ids* (those on its runs too), oldest first, by ID."""
+        return self.db.job_notes(job_ids)
 
     def find_jobspec(self, root: str) -> "JobSpec":
         """Locate a JobSpec by ID or pattern (see :meth:`JobReconstructor.find_jobspec`)."""

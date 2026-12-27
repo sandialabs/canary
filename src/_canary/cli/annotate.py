@@ -28,7 +28,8 @@ class Annotate(CanarySubcommand):
     epilog = """\
 examples:
 
-  canary annotate job:3f1c9a2 'accepted for review'     add a note to a job
+  canary annotate rod.n=10 'accepted for review'        add a note to the job's latest run
+  canary annotate 3f1c9a2 -s 2026-12-26T08 'bad mesh'   add a note to its run in that session
   canary annotate e-91c04aa 'It diverges at any step'   add a note to an epic
   canary annotate 2026-12-26T08-55 'after the rebuild'  add a note to a session
   canary annotate e-91c04aa -                           add the text on stdin
@@ -36,9 +37,11 @@ examples:
   canary annotate 'refined the mesh at the fillet'      inside a job: add a note to its run
   canary annotate                                       inside a job: list its run's notes
 
-An OBJECT is job:ID, a session's name (session: may come before it) or an epic's ID (epic: may
-come before it).  A unique prefix of the ID or name is enough.  The notes on a job include those
-on its runs.  canary measurement stores a number."""
+An OBJECT is a job, named as canary run names one (its name, a prefix of its ID, or its file), a
+session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which.  A unique
+prefix of an ID or a session's name is enough.  Inside a job, a lone argument is the note unless
+it is a session's name, an epic's ID or job: and a job.  The notes on a job include those on its
+runs.  canary measurement stores a value."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(
@@ -54,6 +57,12 @@ on its runs.  canary measurement stores a number."""
             help="The note, one argument; - reads it from stdin [default: list the notes]",
         )
         parser.add_argument("--author", help="The person who writes the note [default: the user]")
+        parser.add_argument(
+            "-s",
+            "--session",
+            help="With a job, the session of the run the note is on (a name, a prefix or LATEST) "
+            "[default: the job's latest finished run, or the job if it has none]",
+        )
 
     def execute(self, args: argparse.Namespace) -> int:
         from ..app import annotate
@@ -72,19 +81,26 @@ on its runs.  canary measurement stores a number."""
                 else:
                     workspace = Workspace.load()
                     notes = workspace.db.notes(*annotate.resolve_object(workspace, object))
-                if args.author:
-                    raise ValueError("--author needs a TEXT")
+                if args.author or args.session:
+                    raise ValueError(f"--{'author' if args.author else 'session'} needs a TEXT")
                 print_notes(notes)
                 return 0
             if text == "-":
                 text = sys.stdin.read()
             if object is None:
+                if args.session:
+                    raise ValueError("--session needs a job")
                 annotate.add_note_to_this_run(text, args.author)
             else:
                 workspace = Workspace.load()
                 on, on_id = annotate.resolve_object(workspace, object)
-                annotate.add_note(workspace, on, on_id, text, args.author)
-        except (ValueError, FileNotFoundError) as e:
+                if on == "job":
+                    annotate.add_note_to_job(workspace, on_id, text, args.session, args.author)
+                elif args.session:
+                    raise ValueError("--session needs a job")
+                else:
+                    annotate.add_note(workspace, on, on_id, text, args.author)
+        except (ValueError, LookupError, FileNotFoundError) as e:
             sys.stderr.write(f"canary annotate: {e}\n")
             return 1
         return 0

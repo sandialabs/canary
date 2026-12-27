@@ -291,7 +291,8 @@ defines the kinds and a function that builds each:
      - ``spec``, the job's frozen spec as JSON.  The record's id is the sha256 of the spec,
        so the same definition written twice is one record.
    * - ``job.created``
-     - ``def`` (the definition's sha256) and ``exec_path``, for one attempt of a job.
+     - ``def`` (the definition's sha256) and ``exec_path``, for one attempt of a job, and
+       ``upstreams``: the ``id``, ``session`` and ``when`` of each upstream run it used.
    * - ``job.state``
      - ``phase`` and the job's whole narrow state: ``category``, ``status``, ``reason``,
        ``exit_code``, the times, ``failure_sig``.  It replaces the previous state, so it repeats the
@@ -299,9 +300,9 @@ defines the kinds and a function that builds each:
    * - ``job.measurement``
      - ``name``, ``value`` and ``action``, one of ``set``, ``replace`` and ``overruled``.
    * - ``job.record``, ``job.annotation``
-     - A record made by ``make_record``: ``kind``, ``author``, ``date``, ``record``, and
-       ``action``, ``append``.  Its id is the record's id.  Annotations are records added
-       after the run.
+     - No longer written: notes replaced them.  One in an older journal is kept as an event
+       only.  A measurement added after the run is a ``job.annotation`` too, and is folded as
+       one.
    * - ``job.allocation``
      - ``resources``, the resources the job was given.
    * - ``session.created``
@@ -394,7 +395,7 @@ key, the table's rule decides which is kept, looking only at the two rows:
    and journals its own as ``overruled``, which is kept as an event only: it cannot win,
    however its writer's clock compares.  A record whose ``action`` this canary
    does not know is skipped and reported, as an unknown kind is.
-``set`` (``job_definitions``, ``job_records``, ``job_events``, ``notes``)
+``set`` (``job_definitions``, ``job_events``, ``notes``)
    One row per id.  Ids are random or content hashes, so two records with one id are
    copies of one record.
 
@@ -426,8 +427,6 @@ in the workspace beside ``results``:
        job that launched its session.
    * - ``job_measurements``
      - Each measurement of each attempt.
-   * - ``job_records``
-     - Records and annotations.
    * - ``job_events``
      - One row per record, whether it is an annotation, and its payload when it is at most
        512 bytes.

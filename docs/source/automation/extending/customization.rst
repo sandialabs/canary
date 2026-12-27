@@ -33,13 +33,13 @@ The hooks
 ``canary_session_start(session)``
    Called once, in the process that runs the session, before any job starts.  Use it to
    check what every job needs, such as a solver on ``PATH``, and fail early.  Jobs run in
-   other processes, so per-job records belong in ``canary_runtest_start``.
+   other processes, so per-job notes belong in ``canary_runtest_start``.
 
 ``canary_session_finish(session)``
    Called once, in the process that ran the session, after every job has finished.  Use
    it to aggregate across jobs.
 
-:doc:`/start/tutorial/analysis` uses these hooks for a small study: records before each
+:doc:`/start/tutorial/analysis` uses these hooks for a small study: notes before each
 job, measurements and a verdict after it, and a result across jobs at the end.
 
 ``case`` is a :class:`canary.Job` and ``session`` a :class:`canary.Session <_canary.workspace.session.Session>`.  Both have

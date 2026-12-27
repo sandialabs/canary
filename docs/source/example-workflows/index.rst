@@ -82,7 +82,7 @@ Each directory's tests carry a topic keyword, so one topic runs on its own, for 
        See :doc:`/automation/extending/customization`.
    * - ``analysis/``
      - ``analysis``
-     - An analysis study: records, measurements and a conclusion from hooks in a
+     - An analysis study: notes, measurements and a conclusion from hooks in a
        ``canaryconf.py``.  See :doc:`/start/tutorial/analysis`.
    * - ``ctest/``
      - ``ctest``

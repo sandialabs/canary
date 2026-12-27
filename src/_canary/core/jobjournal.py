@@ -9,7 +9,7 @@ processes it starts, or else the ``journal`` beside the ``sessions`` directory t
 the job.  A job outside any workspace session writes nothing.  Each process remembers what
 it has written for each job (``_sent``), so a save writes only what changed since that
 process last wrote: a ``job.state`` when the job's narrow state changed, and the
-measurements and records it has not written yet.
+measurements it has not written yet.
 
 The job's runner, the process forked to run one job, writes with authority ``RUNNER``;
 every other process (the session's parent, a tool) with ``OBSERVER``.  The runner and the
@@ -181,8 +181,8 @@ def plain(value: Any) -> Any:
 
 def _sent(job: "Job", attempt: int, directory: Path) -> dict[str, Any]:
     """What this process wrote of *job*'s run *attempt* to the journal at *directory*: its
-    definition's sha, digests of its run fields, allocation and measurements (by name), its
-    last state and its record ids.  Kept by job id, since a process may hold several copies
+    definition's sha, digests of its run fields, allocation and measurements (by name) and its
+    last state.  Kept by job id, since a process may hold several copies
     of one job."""
     # A forked child inherits its parent's memo and so starts from what the parent wrote;
     # a spawned one starts empty and writes the job again, which the fold ignores.
@@ -194,7 +194,6 @@ def _sent(job: "Job", attempt: int, directory: Path) -> dict[str, Any]:
             "allocation": None,
             "state": None,
             "measurements": {},
-            "records": set(),
         }
     return sent
 
@@ -266,6 +265,7 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         "script_args": plain(job.script_args),
         **({"launches": True} if job.spec.launches else {}),
         **({"parent": dict(job.workspace.parent)} if job.workspace.parent else {}),
+        **({"upstreams": upstreams} if (upstreams := upstreams_of(job)) else {}),
     }
     if (digest := _digest(created)) != sent["run"]:
         out.append(
@@ -288,10 +288,6 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         )
         out.append(measurement)
         sent["measurements"][name] = digest
-    for record in job.records:
-        if record["id"] not in sent["records"]:
-            out.append(jobrecords.job_record(job.id, session, attempt, record))
-            sent["records"].add(record["id"])
     current = state_of(job)
     key = tuple(current.values())
     if key != sent["state"]:
@@ -306,11 +302,10 @@ def record_additions(
     session: str,
     attempt: int,
     measurements: list[tuple[str, Any, str]],
-    records: list[dict[str, Any]],
     *,
     annotation: bool = False,
 ) -> None:
-    """Write measurements ``(name, value, action)`` and records added to run *attempt* of
+    """Write measurements ``(name, value, action)`` added to run *attempt* of
     job *job_id* by a process that does not run it: the test, through
     ``TestInstance.open``, or ``canary measurement``."""
     new = [
@@ -318,10 +313,6 @@ def record_additions(
             job_id, session, attempt, name, plain(value), action=action, annotation=annotation
         )
         for name, value, action in measurements
-    ]
-    new += [
-        jobrecords.job_record(job_id, session, attempt, record, annotation=annotation)
-        for record in records
     ]
     append(out, new)
 
@@ -381,9 +372,7 @@ def record_overruled(job: "Job", name: str, value: Any) -> None:
         if session := job.workspace.session:
             attempt = attempt_of(job.timekeeper._submitted)
             out = writer(journal_dir(job))
-            record_additions(
-                out, job.id, session, attempt, [(name, value, jobrecords.OVERRULED)], []
-            )
+            record_additions(out, job.id, session, attempt, [(name, value, jobrecords.OVERRULED)])
     except Exception:
         logger.warning("Failed to journal a value of %s that lost", name, exc_info=True)
 
@@ -471,14 +460,6 @@ def _merge(job: "Job", folded: jobrecords.Fold, *, state: bool) -> None:
                     f"than once; keeping {value!r}, not {held!r}"
                 )
         job.measurements.data[m["name"]] = value
-    have = {record["id"] for record in job.records}
-    for r in sorted(
-        (dict(zip(jobrecords.RECORDS.columns, row)) for row in folded.rows(jobrecords.RECORDS)),
-        key=lambda r: (r["t"], r["rid"]),
-    ):
-        if r["rid"] not in have:
-            record = {"author": r["author"], "date": r["date"], "kind": r["kind"]}
-            job.records.append({"id": r["rid"], **record, "record": json.loads(r["body"])})
     if not state:
         return
     if runs := folded.rows(jobrecords.RUNS):
@@ -508,11 +489,10 @@ def _mark_sent(job: "Job", folded: jobrecords.Fold) -> None:
     for row in folded.rows(jobrecords.MEASUREMENTS):
         m = dict(zip(jobrecords.MEASUREMENTS.columns, row))
         sent["measurements"][m["name"]] = _digest(rawjson.loads(m["value"]))
-    sent["records"].update(row[0] for row in folded.rows(jobrecords.RECORDS))
 
 
 def journaled(job: "Job", state: dict[str, Any]) -> None:
-    """Take the measurements and records of *state*, which *job*'s runner journaled and sent
+    """Take the measurements of *state*, which *job*'s runner journaled and sent
     (``Job.getstate``), as written by this process."""
     try:
         with _lock:
@@ -522,7 +502,6 @@ def journaled(job: "Job", state: dict[str, Any]) -> None:
             if measurements := state.get("measurements"):
                 for name, value in measurements.data.items():
                     sent["measurements"][name] = _digest(plain(value))
-            sent["records"].update(record["id"] for record in state.get("records") or [])
     except Exception:
         logger.debug("Failed to note what %s journaled", job.display_name(), exc_info=True)
 
@@ -545,18 +524,14 @@ def complete_job(job: "Job") -> None:
         logger.warning("Failed to complete the journal of %s", job.display_name(), exc_info=True)
 
 
-def upstream_runs(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The run of each upstream job a job used, by upstream ID, from the ``dependency``
-    records canary wrote (author ``canary``, with the upstream's ``id`` and ``session``).
-    A workspace may hold a record of that kind a job added itself; it names no run."""
-    runs: dict[str, dict[str, Any]] = {}
-    for r in records:
-        record = r.get("record")
-        if r.get("kind") != "dependency" or r.get("author") != "canary":
-            continue
-        if isinstance(record, dict) and "id" in record and "session" in record:
-            runs[record["id"]] = record
-    return runs
+def upstreams_of(job: "Job") -> list[dict[str, Any]]:
+    """Which run of each upstream job *job* used: its ``id``, the ``session`` that produced it, and
+    ``when`` the dependency holds.  An upstream that has not run is left out."""
+    return [
+        {"id": d.job.id, "session": d.job.workspace.session, "when": d.when}
+        for d in job.dependencies
+        if d.job.workspace.session
+    ]
 
 
 def job_from_journal(
@@ -607,11 +582,7 @@ def job_from_journal(
     _merge(job, folded, state=True)
     if not job.state.is_done() and job._allocation["resources"]:
         job._allocation["state"] = "active"
-    upstreams = upstream_runs(job.records)
-    for dep in job.spec.dependencies:
-        used = upstreams.get(dep.spec["id"] if isinstance(dep.spec, dict) else dep.spec.id)
-        if used is None:
-            continue
+    for used in created.get("upstreams") or []:
         up = job_from_journal(directory, sessions_dir, used["session"], used["id"], sessions, made)
         if up is not None:
             job.dependencies.append(Dependency(job=up, when=used["when"]))

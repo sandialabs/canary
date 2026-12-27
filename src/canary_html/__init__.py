@@ -12,6 +12,7 @@ import canary
 
 from .writer import HTMLReporter
 from .writer import HTMLReportRequest
+from .writer import job_notes
 from .writer import serve_html_report
 
 logger = canary.get_logger(__name__)
@@ -43,7 +44,8 @@ def canary_session_finish(session: canary.Session) -> None:
 
 
 def write(jobs: list[canary.Job], output_dir: Path) -> None:
-    entrypoint = HTMLReporter().write(HTMLReportRequest(jobs=jobs, output_dir=output_dir))
+    request = HTMLReportRequest(jobs=jobs, output_dir=output_dir, notes=job_notes(jobs))
+    entrypoint = HTMLReporter().write(request)
     rel = os.path.relpath(entrypoint, canary.config.invocation_dir)
     logger.info(f"HTML report written to {rel}")
 

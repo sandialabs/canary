@@ -102,8 +102,8 @@ In place:
 
 - Canary removes nothing and copies or links only the files that are missing, so your edits
   there are used, and changes to the originals are not.
-- The job keeps the directives of its last run, and its measurements, records and
-  annotations.  A measurement that is recorded again takes the new value.
+- The job keeps the directives of its last run, and its measurements.  A measurement that is
+  recorded again takes the new value.  Notes stay on the run they were made on.
 - The last run's log is renamed ``canary-out.txt.1``.
 - ``--include-downstream`` runs the jobs downstream in place too.
 - Only a job's last run can be run in place, and not in batches.

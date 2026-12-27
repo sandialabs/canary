@@ -63,7 +63,8 @@ Every test carries these named measurements: ``Exit Code``, ``Exit Value``,
 ``Processors``, plus ``GPUs`` when the job used any.  Every measurement saved with the
 job (see :doc:`/results/measurements`) is added as well, with its name capitalized
 (``cpu_percent`` becomes ``Cpu Percent``).  Dictionaries and lists are written as
-comma-separated text.
+comma-separated text.  A job with :doc:`notes </results/notes>` gets a ``Notes`` measurement:
+each note, oldest first, under its date, author and the session of its run.
 
 The job's output is attached to the test, compressed.  To keep reports small, a job that
 passed keeps the first 1 KB and the last part of its output up to 2 KB in all, and a job
@@ -131,7 +132,7 @@ hooks, which ``canary cdash create`` calls while it writes each test.  ``case`` 
 
 Every measurement a job recorded is already posted.  This plugin labels each test with
 its family, puts the analysis jobs (:doc:`/start/tutorial/analysis`) under an
-``Analysis`` subproject, and posts each job's latest verdict:
+``Analysis`` subproject, and posts each job's verdict under a name of its own:
 
 .. literalinclude:: /examples/plugins/cdash_report.py
    :language: python

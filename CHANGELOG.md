@@ -23,17 +23,44 @@ Breaking changes:
 - **`canary select --move` is removed.**  To rename a tag, use `canary tag NEW OLD`, then `canary
   tag -d OLD`.
 - **`canary annotate` adds and lists notes, and `canary measurement` stores measurements.**  `canary
-  annotate` no longer takes `-r`, `-m`, `-j` or `-s`.
-  - `canary annotate -j ID -m x=1` is now `canary measurement job:ID '{"x": 1}'`, and `canary annotate
+  annotate` no longer takes `-r`, `-m` or `-j`.
+  - `canary annotate -j ID -m x=1` is now `canary measurement JOB '{"x": 1}'`, and `canary annotate
     -m x=1` inside a job is `canary measurement '{"x": 1}'`.
-  - `canary annotate -j ID -r note text=TEXT` is now `canary annotate job:ID TEXT`, and inside a job
+  - `canary annotate -j ID -r note text=TEXT` is now `canary annotate JOB TEXT`, and inside a job
     `canary annotate TEXT`.
-  - `-r software`, `-r file` and the other records have no command.  Add them from Python, with
-    `add_record`.
-  - Both take one job, as `job:` and its ID or a prefix of it, not a name or a pattern.  There is no
-    `-s`: measurements go on the job's latest run.
-  - The server's `/canary/annotate` takes `object`, `text` and `author`; `/canary/annotate/list` and
-    `/canary/measurement` are new.
+  - `-r software`, `-r file` and the other records are gone.  Write the same facts as a note.
+  - Both take one job, named as `canary run` names one: its name, a prefix of its ID or its file,
+    with `job:` before it if you like.  A measurement goes on the job's latest run, and a note
+    on its latest finished run, or on the job if it has none.  With `-s SESSION` either goes on the
+    job's run in that session.  Both take `--author`.
+  - `-s LATEST` finds no run for a job that ran in a batch, as in `canary query`: a batch's jobs run
+    in a session of its own.  Leave out `-s` for the job's latest run, or take the session from
+    `canary info -j JOB`.
+  - Without the text, `canary annotate OBJECT` lists the notes, and without the JSON, `canary
+    measurement JOB` lists the run's measurements.
+  - The server's `/canary/annotate` takes `object`, `text`, `author` and `session`;
+    `/canary/annotate/list`, `/canary/measurement` and `/canary/measurement/list` are new.
+
+- **Notes replace records.**  Canary and its plugins no longer add records, and a job's text
+  about itself is a note.
+  - A hook adds one with `case.add_note(TEXT)`, and a job's Python with
+    `canary.get_instance().open()` and `f.add_note(TEXT)`.
+  - `add_record(KIND, RECORD)` is deprecated.  It adds the note `KIND: {JSON}` and warns.  It
+    will be removed in January 2028.
+  - Records are no longer stored.  `Job.records`, the `records` of `testcase.lock`, of
+    `canary query -j ID` and of the server's job documents, and the `records` SQL view are gone;
+    `canary query -j ID notes` gives the notes on the run instead.  A record already in a
+    workspace's journal is ignored.  The database is rebuilt from the journal when first opened.
+  - The run of each upstream job a run used is kept with the run (`upstreams`), not as a
+    `dependency` record.
+  - A passing job whose log holds a traceback or error line gets the `warning` measurement, as
+    a failed one gets `failure`, not a `warning` record.
+  - A measurement added after the run (`canary measurement JOB`) gets a note by its author,
+    `added measurements: verdict = "rejected" (was "accepted")`, not a `measurement` record.
+    `/canary/measurement` answers `{"added": {...}}`.
+- **`canary_git` is removed.**  The commit of a job's file says little: the file is copied into
+  the job's directory.  Note the version of the code under study from a hook instead
+  (`case.add_note("results generated using baz 1.0.0, git sha 1a2b3c4")`).
 
 Other changes:
 
@@ -48,6 +75,10 @@ Other changes:
 - **A note is text on a job, a session or an epic**, such as `canary annotate e-5ec2e08 'It diverges at
   any step'`.  `canary annotate OBJECT` lists them.  `canary epic add`, `rm` and `edit` note what they
   changed.
+- **A hook adds a note with `case.add_note(TEXT)`**, as `canary annotate TEXT` does inside the job:
+  on the run, by the user unless `author=` names another.  A replayed hook adds it again.
+- **An option may come between a command's arguments before Python 3.13 too**, as in `canary tag
+  NAME -k EXPR PATH`.  It was an error: `unrecognized arguments`.
 - **A batch that canary stops at twice its wall limit keeps the results of the jobs that
   finished.**  They were recorded as `BROKEN`, with the reason that the batch was not
   submitted.

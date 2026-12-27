@@ -55,6 +55,8 @@ DEFINITION = "definition"
 JOB_CREATED = "job.created"
 JOB_STATE = "job.state"
 JOB_MEASUREMENT = "job.measurement"
+#: No longer written: a job's records were replaced by notes.  One in a journal is kept as an
+#: event and otherwise dropped.
 JOB_RECORD = "job.record"
 JOB_ANNOTATION = "job.annotation"
 JOB_ALLOCATION = "job.allocation"
@@ -103,9 +105,7 @@ SESSION_PHASE_RANK: dict[str, int] = {"running": 0, "finished": 1, "crashed": 1}
 SET = "set"
 REPLACE = "replace"
 OVERRULED = "overruled"
-APPEND = "append"
 MEASUREMENT_ACTIONS = frozenset((SET, REPLACE, OVERRULED))
-RECORD_ACTIONS = frozenset((APPEND,))
 
 STATE_FIELDS = (
     "category",
@@ -187,12 +187,6 @@ MEASUREMENTS = Table(
     ("spec_id", "session", "attempt", "name", "replace", "t", "rid", "value"),
     key=("spec_id", "session", "attempt", "name"),
     rule="measurement",
-)
-RECORDS = Table(
-    "job_records",
-    ("rid", "spec_id", "session", "attempt", "source", "kind", "author", "date", "t", "body"),
-    key=("rid",),
-    rule="set",
 )
 EVENTS = Table(
     "job_events",
@@ -326,7 +320,6 @@ TABLES: tuple[Table, ...] = (
     LATEST,
     ALLOCATIONS,
     MEASUREMENTS,
-    RECORDS,
     EVENTS,
     SESSIONS,
     SESSION_LATEST,
@@ -418,15 +411,6 @@ def job_measurement(
     if annotation:
         payload["annotation"] = True
     return _job_record(JOB_MEASUREMENT, job, session, attempt, payload)
-
-
-def job_record(
-    job: str, session: str, attempt: int, record: dict[str, Any], *, annotation: bool = False
-) -> dict[str, Any]:
-    """*record* as made by ``core.job.make_record``; its id becomes the record's id."""
-    payload = {k: record[k] for k in ("kind", "author", "date", "record")} | {"action": APPEND}
-    kind = JOB_ANNOTATION if annotation else JOB_RECORD
-    return make_record(kind, payload, id=record["id"], job=job, session=session, attempt=attempt)
 
 
 def job_allocation(job: str, session: str, attempt: int, resources: Any) -> dict[str, Any]:
@@ -742,23 +726,6 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
         replace = 1 if action == REPLACE else 0
         value = column_json(payload["value"])
         rows.append((MEASUREMENTS, (job, session, attempt, name, replace, t, rid, value)))
-    elif kind in (JOB_RECORD, JOB_ANNOTATION):
-        if payload.get("action", APPEND) not in RECORD_ACTIONS:
-            raise UnknownKind(f"unknown record action {payload.get('action')!r}")
-        source = "annotation" if kind == JOB_ANNOTATION else "record"
-        row = (
-            rid,
-            job,
-            session,
-            attempt,
-            source,
-            _optional_text(record, payload, "kind"),
-            _optional_text(record, payload, "author"),
-            _optional_text(record, payload, "date"),
-            t,
-            column_json(payload.get("record")),
-        )
-        rows.append((RECORDS, row))
     elif kind == JOB_ALLOCATION:
         rows.append(
             (ALLOCATIONS, (job, session, attempt, t, rid, column_json(payload.get("resources"))))

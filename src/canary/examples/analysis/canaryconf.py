@@ -18,21 +18,16 @@ TOLERANCE = 1e-3
 @canary.hookimpl
 def canary_runtest_start(case: canary.Job) -> None:
     n = case.spec.parameters["n"]
-    case.add_record(
-        "description",
-        {"text": f"midpoint rule for the integral of sin(pi x) on [0, 1], {n} elements"},
+    case.add_note(
+        f"midpoint rule for the integral of sin(pi x) on [0, 1], {n} elements; "
+        f"the absolute error must be below {TOLERANCE}",
         author="analysis",
     )
-    case.add_record("requirement", {"text": f"absolute error below {TOLERANCE}"}, author="analysis")
-    case.add_record(
-        "software",
-        {"name": "python", "version": platform.python_version(), "path": sys.executable},
+    modules = os.environ.get("LOADEDMODULES", "none")
+    case.add_note(
+        f"python {platform.python_version()} ({sys.executable}), modules: {modules}",
         author="analysis",
     )
-    configuration: dict = {"n": n, "method": "midpoint"}
-    if modules := os.environ.get("LOADEDMODULES"):
-        configuration["modules"] = modules.split(":")
-    case.add_record("configuration", configuration, author="analysis")
 
 
 @canary.hookimpl
@@ -41,9 +36,10 @@ def canary_runtest_finish(case: canary.Job) -> None:
     if not result.exists():
         return
     error = abs(json.loads(result.read_text())["integral"] - EXACT)
-    case.add_measurement("analysis.error", error, replace=True)
     verdict = "pass" if error < TOLERANCE else "fail"
-    case.add_record("note", {"text": f"error {error:.2e}", "verdict": verdict}, author="analysis")
+    case.add_measurement("analysis.error", error, replace=True)
+    case.add_measurement("analysis.verdict", verdict, replace=True)
+    case.add_note(f"error {error:.2e}: {verdict}", author="analysis")
 
 
 @canary.hookimpl

@@ -15,7 +15,7 @@ was run, what it showed, whether the result is accepted.  A job can leave notes 
 
 .. code-block:: console
 
-   $ canary annotate job:3f1c9a2 'accepted for review'
+   $ canary annotate 'rod.n=10' 'accepted for review'
    $ canary annotate 2026-12-26T08-54 'after the solver was rebuilt'
    $ canary annotate e-91c04aa 'It diverges at any step' --author Claude
    $ canary annotate e-91c04aa - < conclusion.txt
@@ -31,13 +31,28 @@ which marks the notes that Canary writes.
    * - On
      - Written as
    * - A job
-     - ``job:`` and the job's ID.  A name, or an ID without ``job:``, is an error.
+     - As ``canary run`` names it: its name (``rod.n=10``), a prefix of its ID (``3f1c9a2``) or
+       its file.  ``job:`` may come before it.
    * - A session
      - The session's name, ``2026-12-26T08-54-31.250525``.  ``session:`` may come before it.
    * - An epic
      - The epic's ID, ``e-91c04aa``.  ``epic:`` may come before it.
 
-A unique prefix of the ID or the name is enough.
+A unique prefix of an ID or a session's name is enough.  A name two jobs share is an error that
+lists both.
+
+A note on a job goes on its latest finished run, or on the job if it has none.  ``-s SESSION`` (a
+name, a unique prefix or ``LATEST``) puts it on the job's run in that session, so the notes tell the
+story of the job's runs:
+
+.. code-block:: console
+
+   $ canary annotate 3f1c9a2 -s 2026-12-26T08 "diverged: the time step is too large"
+   $ canary run job:3f1c9a2
+   $ canary annotate 3f1c9a2 "converges with dt halved"
+
+The jobs of a batch run in a session of the batch's own, which ``LATEST`` does not name.  Leave out
+``-s`` for such a job's latest run, or take the session from ``canary info -j JOB``.
 
 Canary stores the text as you wrote it and never changes or removes a note.
 
@@ -48,9 +63,9 @@ Without a text, ``canary annotate`` lists the notes, oldest first:
 
 .. code-block:: console
 
-   $ canary annotate job:3f1c9a2
+   $ canary annotate 3f1c9a2
    2026-12-26 08:54:33  solver-wrapper  (session 2026-12-26T08-54-31.250525)  converged in 17 iterations
-   2026-12-26 09:20:11  ann  accepted for review
+   2026-12-26 09:20:11  ann  (session 2026-12-26T08-54-31.250525)  accepted for review
 
 The notes on a job include those that the job left on its runs, each with the session of the run.
 
@@ -64,6 +79,28 @@ Inside a job, leave out what the note is on, and it is on the run of that job:
    canary annotate 'refined the mesh at the fillet'
    canary annotate
 
-The second command lists the notes on the run.  A single argument that is written as a job, a session or an
-epic in the table above is taken as one, and its notes are listed.  Only the job itself can add a note to one
-of its runs; from outside, a note is on the job.
+The second command lists the notes on the run.  A single argument that is a session's name, an epic's
+ID or ``job:`` and a job is taken as one, and its notes are listed; any other is the text.  A note
+from outside never goes on a run that is still going: it goes on the job's latest finished run.
+
+From a hook
+-----------
+
+A hook adds a note with ``case.add_note(text)``, on the run, by the user unless ``author=`` names another:
+
+.. code-block:: python
+
+   @canary.hookimpl
+   def canary_runtest_finish(case):
+       case.add_note(f"error {error:.2e}: within tolerance")
+       case.add_measurement("error", error)
+
+A replayed hook (``canary runhook``) adds the note again.
+
+In reports
+----------
+
+The HTML and Markdown reports (``canary html``, ``canary markdown``, or ``--html`` and
+``--markdown`` on ``canary run``) show a job's notes on its page, oldest first, each with its date,
+author and the session of its run.  A CDash report adds them to the test as its ``Notes``
+measurement.  ``canary query -j JOB notes`` prints the notes on one run.

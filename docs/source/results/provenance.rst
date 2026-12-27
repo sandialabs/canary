@@ -4,82 +4,54 @@
 
 .. _usage-provenance:
 
-Recording git provenance
-========================
+Recording provenance
+====================
 
-Canary can record the git commit and content hash of each job's file when the job
-starts, so you can trace a result back to the source that produced it.  The record is
-off by default.  Turn it on for one run with ``-p canary_git``, or for a project by adding
-it to the ``plugins`` list in the configuration file:
+A result is worth as much as what you know about how it was made: which version of the code under
+study, which inputs, which modules.  Canary already keeps the job's file (copied into its directory),
+its parameters, its environment (``canary query -j JOB_ID env``) and the run of each job it depended
+on.  The rest only your project knows; say it in a :doc:`note </results/notes>`.
 
-.. code-block:: console
+:Commands: :ref:`canary annotate <canary-annotate>`
+:See also: :doc:`/results/notes`, :doc:`/results/measurements`, :doc:`/writing/canaryconf`
 
-   canary -p canary_git run ./tests
+From a hook
+-----------
 
-.. code-block:: yaml
+A ``canaryconf.py`` beside the jobs notes it once, for every job:
 
-   plugins: [canary_git]
+.. code-block:: python
 
-:Commands: :ref:`canary query <canary-query>`
-:See also: :doc:`/results/measurements`, :doc:`/results/query`
+   import subprocess
 
-What is recorded
-----------------
+   import canary
 
-When the job's file is tracked by git, the job gets a ``file`` record authored by
-``canary_git``:
 
-.. code-block:: json
+   @canary.hookimpl
+   def canary_runtest_start(case: canary.Job) -> None:
+       sha = subprocess.run(
+           ["git", "-C", "/path/to/solver", "rev-parse", "HEAD"], capture_output=True, text=True
+       ).stdout.strip()
+       case.add_note(f"results generated using my_solver 2026.2, git sha {sha}", author="study")
 
-   {
-     "id": "...",
-     "author": "canary_git",
-     "date": "2026-11-28T12:37:00-07:00",
-     "kind": "file",
-     "record": {
-       "commit": "1cb2f00...",
-       "dirty": false,
-       "root": "/path/to/repo",
-       "path": "tests/foo.pyt",
-       "sha256": "9f86d08..."
-     }
-   }
+From a job
+----------
 
-``commit``
-   ``HEAD`` of the repository that contains the test file.
-``dirty``
-   ``true`` if the test file, staged or not, differs from ``HEAD``.  Changes to other
-   files in the repository do not count.
-``root``
-   The repository's top-level directory.
-``path``
-   The test file's path relative to ``root``.
-``sha256``
-   The SHA-256 of the test file's content when the job started.
+A job that knows its own code can note it as it runs, from the shell (``canary annotate TEXT``) or
+from Python:
+
+.. code-block:: python
+
+   with canary.get_instance().open() as f:
+       f.add_note("solved with my_solver 2026.2 (git sha 1cb2f00)")
 
 Read it back
 ------------
 
-The record is saved with the job's other records (see :doc:`/results/measurements`):
+``canary annotate JOB`` lists the notes on a job, each with the session of its run.  When a
+value is one you will filter or compare on, such as a commit you want to find every result of,
+record it as a :doc:`measurement </results/measurements>` instead:
 
-.. code-block:: console
+.. code-block:: python
 
-   canary query -j JOB_ID records
-
-To find the jobs a given commit produced, read the records of every job and filter them:
-
-.. code-block:: console
-
-   canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - records \
-     | jq -r 'to_entries[] | select(any(.value[]; .kind == "file" and ((.record.commit // "") | startswith("1cb2f00")))) | .key'
-
-Limitations
------------
-
-- Canary records nothing when the test file is not tracked, the repository has no
-  commits, ``git`` is not on ``PATH``, or a git command fails or takes longer than 10
-  seconds.  A missing record never changes a job's status.
-- Canary checks the file where the job runs.  In scheduler batches, ``git`` and the
-  source tree must be available on the compute node.
-- Only the test file is checked.  For CMake jobs the test file is the generated
-  ``CTestTestfile.cmake`` in the build tree, which is usually not tracked.
+   case.add_measurement("solver.commit", sha)

@@ -20,8 +20,8 @@ RECORDING = """\
 import canary
 if __name__ == "__main__":
     with canary.get_instance().open() as f:
-        f.add_record("description", {"text": "checks that ok runs"}, author="ok.pyt")
-        f.add_record("note", {"text": "ran clean", "verdict": "pass"}, author="ok.pyt")
+        f.add_note("checks that ok runs", author="ok.pyt")
+        f.add_note("ran clean: pass", author="ok.pyt")
 """
 FAILING = 'import sys\nif __name__ == "__main__":\n    sys.exit(1)\n'
 
@@ -302,13 +302,14 @@ def test_a_job_is_named_by_name_id_prefix_or_pattern(get):
     assert sorted(both.values()) == ["FAILED", "SUCCESS"]  # a pattern is keyed by the IDs
 
 
-def test_records_a_job_wrote_read_back_with_query(get):
-    records = _done(get("/canary/query", job=["ok"], path="records"))
-    assert [(r["kind"], r["author"]) for r in records] == [
-        ("description", "ok.pyt"),
-        ("note", "ok.pyt"),
+def test_the_notes_a_job_wrote_read_back(get):
+    id = _done(get("/canary/query", job=["ok"], path="spec.id"))
+    notes = _done(get("/canary/annotate/list", object=f"job:{id}"))
+    assert [(n["text"], n["author"]) for n in notes] == [
+        ("checks that ok runs", "ok.pyt"),
+        ("ran clean: pass", "ok.pyt"),
     ]
-    assert records[1]["record"] == {"text": "ran clean", "verdict": "pass"}
+    assert all(n["session"] for n in notes)
 
 
 def test_removed_routes_are_unknown(get):

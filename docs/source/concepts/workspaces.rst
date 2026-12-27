@@ -121,7 +121,7 @@ Key files and directories:
   ``canary run -w``.  ``canary rm`` removes a workspace of any version.
 
 ``var/lib/journal/``
-  The record of every added spec, tag, job state, measurement and record, one file per
+  The record of every added spec, tag, job state, measurement and note, one file per
   process that wrote them.  It is the workspace's history, and the database is made from it.
   Back it up if you need to keep old results.
 
@@ -156,7 +156,7 @@ the absolute path of such a file into its job's ID (see :ref:`spec-id-anchor`). 
 the job an ID of its own, and ran again what the other had run.
 
 ``canary reindex --ids`` gives every job the ID this canary computes.  The jobs that the hosts added
-for one file *merge* into one, which keeps the runs, records and notes of both.
+for one file *merge* into one, which keeps the runs, measurements and notes of both.
 
 First look at what it would do:
 

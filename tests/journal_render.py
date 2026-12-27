@@ -34,7 +34,7 @@ canary.directives.depends_on("up.n=1")
 def test():
     with canary.get_instance().open() as f:
         f.add_measurement("down", [1, 2.5, "x"])
-        f.add_record("software", {"name": "solver", "version": "1.0"})
+        f.add_note("solved with solver 1.0")
     with canary.get_instance().open() as f:
         f.add_measurement("down", 3)
         f.add_measurement("later", {"k": None}, replace=True)
@@ -56,7 +56,7 @@ def test_a_finished_jobs_lock_is_rendered_from_the_journal_alone(tmp_path):
     # The first value of a name is kept; a replace replaces it.
     assert down["measurements"]["down"] == [1, 2.5, "x"]
     assert down["measurements"]["later"] == {"k": None}
-    assert [r["record"]["name"] for r in down["records"] if r["kind"] == "software"] == ["solver"]
+    assert "records" not in down  # notes are in the journal, not the lock
     for lock in locks:
         stored = json.loads(lock.read_text())
         lock.unlink()

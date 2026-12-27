@@ -48,7 +48,7 @@ logger = logging.get_logger(__name__)
 
 #: Bump when a table, a column or a fold rule changes; an index of another version is
 #: rebuilt from the journal.
-PROJECTION_VERSION = 27
+PROJECTION_VERSION = 28
 
 # Table and column names in the SQL below come from the ``core.jobrecords`` tables, never from
 # input, which is why its f-strings are marked ``nosec``.
@@ -70,7 +70,6 @@ _REAL = frozenset(("t", "submitted", "staged", "started", "stopped", "finished")
 
 _SECONDARY_INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_job_latest_session ON job_latest (session)",
-    "CREATE INDEX IF NOT EXISTS ix_job_records_job ON job_records (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events (spec_id, session)",
     "CREATE INDEX IF NOT EXISTS ix_job_runs_parent ON job_runs (parent_session, parent_job)",
     # Names of jobs that have not run, for ``WorkspaceDatabase.spec_id_for_name``.
@@ -150,12 +149,6 @@ RESULTS_SELECT = """SELECT
      SELECT name, value FROM job_measurements
      WHERE spec_id = l.spec_id AND session = l.session AND attempt = l.attempt
      ORDER BY t, rid) AS m), '$.__type__', '_canary.core.job::Measurements') AS measurements,
-  (SELECT json_group_array(json_object(
-     'id', x.rid, 'author', x.author, 'date', x.date, 'kind', x.kind, 'record', json(x.body)))
-   FROM (
-     SELECT rid, author, date, kind, body FROM job_records
-     WHERE spec_id = l.spec_id AND session = l.session AND attempt = l.attempt
-     ORDER BY t, rid) AS x) AS records,
   l.attempt AS attempt,
   r.launches AS launches,
   r.parent_session AS parent_session,

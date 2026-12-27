@@ -188,7 +188,6 @@ class WorkspaceDatabase:
 
         def add_views(conn: sqlite3.Connection) -> None:
             conn.execute(RESULTS_VIEW_DDL)
-            conn.execute(RECORDS_VIEW_DDL)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
         if version:
@@ -723,7 +722,7 @@ class WorkspaceDatabase:
             ids: Restrict results to these spec IDs.  ``None`` returns all specs, and an
                 empty list none.
             include_upstreams: Also include upstream prerequisite specs.
-            summary: Leave out ``measurements`` and ``records``, the bulk of each row
+            summary: Leave out ``measurements``, the bulk of each row
                 (most of the cost for large workspaces).
 
         Returns:
@@ -1096,7 +1095,7 @@ class WorkspaceDatabase:
         ``file_root``, ``file_path``, ``session``, ``workspace``, ``state``
         (:class:`~_canary.core.job.JobState`), ``status``
         (:class:`~_canary.core.status.Status`), ``timekeeper``
-        (:class:`~_canary.core.timekeeper.Timekeeper`), ``measurements`` and ``records``
+        (:class:`~_canary.core.timekeeper.Timekeeper`) and ``measurements``
         (absent if *row* holds only the :data:`_SUMMARY_RESULT_COLUMNS`).
         """
         d: dict[str, Any] = {}
@@ -1114,7 +1113,6 @@ class WorkspaceDatabase:
         d["timekeeper"] = json.loads(row[12])
         if len(row) > len(_SUMMARY_RESULT_COLUMNS):
             d["measurements"] = json.loads(row[13])
-            d["records"] = json.loads(row[14] or "[]")
         return d
 
     def put_selection(self, tag: str, specs: list["JobSpec"], **meta: Any) -> None:
@@ -1190,6 +1188,19 @@ class WorkspaceDatabase:
             (on, on_id),
         )
         return [note_from_row(row) for row in rows]
+
+    def job_notes(self, ids: list[str]) -> dict[str, list[Note]]:
+        """The notes on each job of *ids* (those on its runs too), by ID, oldest first."""
+        self.catch_up()
+        with self._temp_ids(ids) as conn:
+            rows = conn.execute(
+                "SELECT rid, object, on_id, session, attempt, author, date, text FROM notes "
+                "WHERE object = 'job' AND on_id IN (SELECT id FROM _ids) ORDER BY t, rid"
+            ).fetchall()
+        notes: dict[str, list[Note]] = {id: [] for id in ids}
+        for note in map(note_from_row, rows):
+            notes[note["on_id"]].append(note)
+        return notes
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
@@ -1563,7 +1574,7 @@ class NotASelection(Exception):
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (
@@ -1581,7 +1592,6 @@ RESULTS_COLUMNS = (
     "status_code",
     "timekeeper",
     "measurements",
-    "records",
 )
 
 #: ``results``, for SQL across jobs and sessions: one row per run in each session.
@@ -1592,15 +1602,6 @@ RESULTS_VIEW_DDL = (
 
 #: The leading ``results`` columns that ``get_results(summary=True)`` reads.
 _SUMMARY_RESULT_COLUMNS = RESULTS_COLUMNS[: RESULTS_COLUMNS.index("measurements")]
-
-#: One row per record of each result (``Job.add_record``), for SQL across jobs and
-#: sessions.  ``record`` is JSON: ``json_extract(record, '$.version')``.
-RECORDS_VIEW_DDL = """CREATE VIEW IF NOT EXISTS records AS
-  SELECT r.spec_id, r.spec_name, r.session, x.rid AS id, x.author, x.date, x.kind,
-    json_extract(x.body, '$') AS record
-  FROM job_results AS r JOIN job_records AS x
-    ON x.spec_id = r.spec_id AND x.session = r.session AND x.attempt = r.attempt
-  ORDER BY r.spec_id, r.session, x.t, x.rid"""
 
 
 class DatabaseVersionError(RuntimeError):

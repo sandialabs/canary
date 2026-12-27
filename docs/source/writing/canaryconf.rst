@@ -122,7 +122,7 @@ reruns, ``canary runhook``, ``canary rebaseline``, reports and HPC batch childre
 the same way a fresh run does.  A file that fails to import is reported as an error
 and skipped.  The jobs it governs still run, but a job that passes is marked
 ``PASS_WITH_ERRORS`` with the import error as its reason (other outcomes keep theirs
-and gain the error in their reason), so missing records and measurements do not go
+and gain the error in their reason), so missing notes and measurements do not go
 unnoticed.
 
 .. note::

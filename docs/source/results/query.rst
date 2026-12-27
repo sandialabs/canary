@@ -112,16 +112,16 @@ Failed jobs grouped by their cause come from ``canary status --group``, and
 with no traceback, known error line, or status reason goes to the ``unattributed`` group.
 A blocked job takes the most common signature of its failed upstream jobs.
 
-To feed a list into ``canary query``, write the IDs to stdin.  This prints the records of
+To feed a list into ``canary query``, write the IDs to stdin.  This prints the measurements of
 every job in the latest results as one object keyed by ID:
 
 .. code-block:: console
 
-   canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - records
+   canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - measurements
 
 Measurements of many jobs are already in the ``measurements`` field of the
 ``canary status --json`` rows.  The runs of one job across sessions are ``canary info -j JOB_ID``; one run's
-measurements and records are ``canary query -j JOB_ID -s SESSION``.  To read the logs of
+measurements are ``canary query -j JOB_ID -s SESSION``, and its notes ``canary annotate JOB``.  To read the logs of
 the failed jobs, see :doc:`/results/logs`.
 
 .. _moving-a-workspace:

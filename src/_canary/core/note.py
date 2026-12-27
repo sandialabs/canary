@@ -10,6 +10,9 @@ from typing import Any
 from typing import Literal
 from typing import TypedDict
 
+from ..util import json_helper as json
+from ..util.deprecation import deprecated
+
 #: The author of canary's own notes; nothing else tells them from a person's.
 CANARY = "canary"
 
@@ -28,6 +31,22 @@ class Note(TypedDict):
     author: str
     date: str
     text: str
+
+
+def record_text(kind: str, record: dict[str, Any]) -> str:
+    """The note that the deprecated ``add_record(kind, record)`` adds, with its warning."""
+    deprecated("add_record", "use add_note, or add_measurement for a value")
+    return f"{kind}: {json.dumps(record)}"
+
+
+def person(author: str | None) -> str:
+    """*author*, or the user if it is not given; an error if that is canary's own name."""
+    from .job import default_author
+
+    author = author or default_author()
+    if author == CANARY:
+        raise ValueError(f"only canary's own notes have the author {CANARY!r}: name another")
+    return author
 
 
 def make_note(

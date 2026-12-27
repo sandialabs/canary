@@ -8,6 +8,7 @@ import dataclasses
 import json
 import os
 from pathlib import Path
+from typing import Any
 from typing import TextIO
 
 import canary
@@ -21,6 +22,8 @@ MANIFEST = "manifest.json"
 class MarkdownReportRequest:
     jobs: list[canary.Job]
     output_dir: Path
+    #: The notes on each job, by its ID, oldest first.
+    notes: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -72,7 +75,7 @@ class MarkdownReporter:
             tmp = page.with_name(f".{page.name}.tmp-{os.getpid()}")
             try:
                 with open(tmp, "w") as fh:
-                    self.generate_case_file(job, fh)
+                    self.generate_case_file(job, fh, notes=request.notes.get(job.id, []))
                 os.replace(tmp, page)
             except Exception:
                 tmp.unlink(missing_ok=True)
@@ -115,9 +118,12 @@ class MarkdownReporter:
         total_file = md_dir / "Total.md"
         self.write_all_tests_index_records(totals, file=total_file, md_dir=md_dir)
 
-    def generate_case_file(self, job: canary.Job, fh: TextIO) -> None:
+    def generate_case_file(
+        self, job: canary.Job, fh: TextIO, *, notes: list[dict[str, Any]] | None = None
+    ) -> None:
         fh.write(f"# {escape_markdown_text(job.display_name())}\n\n")
         self.render_test_info_table(job, fh)
+        self.render_notes(notes or [], fh)
         fh.write("## Test output\n\n")
 
         output = job.read_output()
@@ -127,6 +133,16 @@ class MarkdownReporter:
         if output and not output.endswith("\n"):
             fh.write("\n")
         fh.write(f"{fence}\n\n")
+
+    def render_notes(self, notes: list[dict[str, Any]], fh: TextIO) -> None:
+        """The notes on the job, oldest first, each under its date, author and run's session."""
+        if not notes:
+            return
+        fh.write("## Notes\n\n")
+        for note in notes:
+            fh.write(f"**{escape_markdown_text(note_heading(note))}**\n\n")
+            fence = code_fence_for(note["text"])
+            fh.write(f"{fence}text\n{note['text'].rstrip(chr(10))}\n{fence}\n\n")
 
     def render_test_info_table(self, job: canary.Job, fh: TextIO) -> None:
         info: dict[str, str] = {
@@ -324,3 +340,22 @@ def code_fence_for(text: str) -> str:
             current = 0
 
     return "`" * max(3, longest + 1)
+
+
+def job_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+    """The notes on each of *jobs*, by ID, from their workspace; none if it cannot be read."""
+    if not jobs:
+        return {}
+    try:
+        workspace = canary.Workspace.load(jobs[0].workspace.root)
+        return workspace.job_notes([job.id for job in jobs])
+    except Exception as e:
+        logger.warning(f"The report leaves out the jobs' notes: {e}")
+        return {}
+
+
+def note_heading(note: dict[str, Any]) -> str:
+    """Who wrote *note* and when: ``2026-12-26 08:54  ann  (session ...)``."""
+    date = str(note.get("date") or "").replace("T", " ")[:16]
+    session = f"  (session {note['session']})" if note.get("session") else ""
+    return f"{date}  {note.get('author', '')}{session}"

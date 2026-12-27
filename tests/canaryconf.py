@@ -126,27 +126,23 @@ def test_canaryconf_hooks_load_without_collection(tmp_path):
     assert markers(jobs) == {"a": {"a"}, "b": set()}
 
 
-RECORDS_HOOK = """\
+NOTES_HOOK = """\
 import canary
 
 @canary.hookimpl
 def canary_runtest_start(case):
-    case.add_record("description", {"text": "what it is"}, author="study")
+    case.add_note("what it is", author="study")
 
 @canary.hookimpl
 def canary_runtest_finish(case):
-    case.add_record("note", {"text": "what it means"}, author="study")
+    case.add_note("what it means", author="study")
 """
 
 
-def test_replaying_the_finish_hook_keeps_the_runs_records(tmp_path):
-    """``canary runhook`` replays on the stored run: the job's lock keeps the records the
-    run made and adds the hook's.  Readying the jobs for the replay reset them, and the
-    lock was saved with the hook's new record alone."""
-    import json
-
+def test_replaying_the_finish_hook_adds_its_notes_to_the_run(tmp_path):
+    """``canary runhook`` replays on the stored run: its notes join those the run made."""
     write(tmp_path / "a" / "a.pyt", JOB)
-    write(tmp_path / "canaryconf.py", RECORDS_HOOK)
+    write(tmp_path / "canaryconf.py", NOTES_HOOK)
     with working_dir(tmp_path):
         with canary.config.override():
             workspace = Workspace.create(tmp_path)
@@ -154,9 +150,11 @@ def test_replaying_the_finish_hook_keeps_the_runs_records(tmp_path):
             Engine(workspace).run(specs, only="all")
         with canary.config.override():
             assert run_finish_hook(RunHookOptions(only="all")) == 0
-            (job,) = Workspace.load().load_jobs()
-    lock = json.loads((Path(job.workspace.dir) / "testcase.lock").read_text())
-    assert [r["kind"] for r in lock["records"]] == ["description", "note", "note"]
+            ws = Workspace.load()
+            (job,) = ws.load_jobs()
+            notes = ws.db.notes("job", job.id)
+    assert [n["text"] for n in notes] == ["what it is", "what it means", "what it means"]
+    assert {n["session"] for n in notes} == {job.workspace.session}
 
 
 def test_runhook_returns_1_however_many_jobs_the_hook_failed_for(tmp_path):
@@ -173,29 +171,6 @@ def test_runhook_returns_1_however_many_jobs_the_hook_failed_for(tmp_path):
             Engine(workspace).run(specs, only="all")
         with canary.config.override():
             assert run_finish_hook(RunHookOptions(only="all")) == 1
-
-
-def test_replaying_repairs_a_lock_that_lost_the_runs_records(tmp_path):
-    """A lock an earlier canary runhook saved with only its own records gets the run's back
-    from the journal on the next replay."""
-    import json
-
-    write(tmp_path / "a" / "a.pyt", JOB)
-    write(tmp_path / "canaryconf.py", RECORDS_HOOK)
-    with working_dir(tmp_path):
-        with canary.config.override():
-            workspace = Workspace.create(tmp_path)
-            specs = Engine(workspace).collect({str(tmp_path): []})
-            Engine(workspace).run(specs, only="all")
-            (job,) = Workspace.load().load_jobs()
-        lockfile = Path(job.workspace.dir) / "testcase.lock"
-        lock = json.loads(lockfile.read_text())
-        lock["records"] = [r for r in lock["records"] if r["kind"] == "note"]
-        lockfile.write_text(json.dumps(lock))
-        with canary.config.override():
-            assert run_finish_hook(RunHookOptions(only="all")) == 0
-    lock = json.loads(lockfile.read_text())
-    assert [r["kind"] for r in lock["records"]] == ["description", "note", "note"]
 
 
 def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(tmp_path, caplog):
@@ -326,7 +301,7 @@ def test_replaying_on_one_job_in_an_earlier_session(tmp_path):
     """runhook -j JOB -s SESSION replays on that run only."""
     write(tmp_path / "a" / "a.pyt", JOB)
     write(tmp_path / "b" / "b.pyt", JOB)
-    write(tmp_path / "canaryconf.py", RECORDS_HOOK)
+    write(tmp_path / "canaryconf.py", NOTES_HOOK)
     with working_dir(tmp_path):
         with canary.config.override():
             workspace = Workspace.create(tmp_path)
@@ -340,8 +315,9 @@ def test_replaying_on_one_job_in_an_earlier_session(tmp_path):
             rows = {row["spec_name"]: row for row in ws.db.get_results_for_session(first)}
             latest = {row["spec_name"]: row for row in ws.db.get_results().values()}
 
-    def notes(row):
-        return [r["kind"] for r in row["records"]].count("note")
+            def notes(row):
+                runs = [n["session"] for n in ws.db.notes("job", row["id"])]
+                return runs.count(row["session"]) - 1  # the start hook's note
 
     assert notes(rows["a"]) == 2 and notes(rows["b"]) == 1
     assert notes(latest["a"]) == 1

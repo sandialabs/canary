@@ -134,15 +134,18 @@ def test_a_failed_job_records_what_its_log_held_when_it_finished(triage):
     assert "failure" not in query(triage.root, "-j", "ok").get("measurements", {})
 
 
-def test_pass_that_logged_a_traceback_gets_a_warning_record(triage):
-    def warnings(name):
-        records = query(triage.root, "-j", name, "-s", triage.first, "records")
-        return [r["record"] for r in records if r["kind"] == "warning"]
+def test_pass_that_logged_a_traceback_gets_a_warning_measurement(triage):
+    def warning(name):
+        return (
+            query(triage.root, "-j", name, "-s", triage.first)
+            .get("measurements", {})
+            .get("warning")
+        )
 
-    (warning,) = warnings("noisy")
-    assert warning["signature"] == "ValueError: handled but noisy 42"
-    assert warning["log"] == "canary-out.txt"
-    assert warnings("ok") == []
+    noisy = warning("noisy")
+    assert noisy["signature"] == "ValueError: handled but noisy 42"
+    assert noisy["log"] == "canary-out.txt"
+    assert warning("ok") is None
 
 
 def test_info_names_the_failures_upstream_that_blocked_a_job(triage):

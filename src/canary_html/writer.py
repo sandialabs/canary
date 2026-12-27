@@ -17,6 +17,7 @@ import json
 import os
 from importlib import resources
 from pathlib import Path
+from typing import Any
 from typing import TextIO
 
 import canary
@@ -61,6 +62,8 @@ TEXT_EXTENSIONS = {
 class HTMLReportRequest:
     jobs: list[canary.Job]
     output_dir: Path
+    #: The notes on each job, by its ID, oldest first.
+    notes: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -114,7 +117,7 @@ class HTMLReporter:
             tmp = page.with_name(f".{page.name}.tmp-{os.getpid()}")
             try:
                 with open(tmp, "w") as fh:
-                    self.generate_case_file(job, fh)
+                    self.generate_case_file(job, fh, notes=request.notes.get(job.id, []))
                 os.replace(tmp, page)
             except Exception:
                 tmp.unlink(missing_ok=True)
@@ -293,7 +296,9 @@ document.addEventListener("DOMContentLoaded", () => {
         badge = self.status_badge_record(record)
         return f'<a class="badge-link" href="{href}">{badge}</a>'
 
-    def generate_case_file(self, job: canary.Job, fh: TextIO) -> None:
+    def generate_case_file(
+        self, job: canary.Job, fh: TextIO, *, notes: list[dict[str, Any]] | None = None
+    ) -> None:
         fh.write("<!doctype html>\n<html>\n")
         fh.write(self.head)
         fh.write("<body><main>\n")
@@ -312,6 +317,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         self.write_metadata_panel(job, fh)
         self.write_measurements_panel(job, fh)
+        self.write_notes_panel(notes or [], fh)
 
         fh.write('<section class="output">\n')
         fh.write("<h2>Test output</h2>\n<pre>")
@@ -365,6 +371,19 @@ document.addEventListener("DOMContentLoaded", () => {
         fh.write('<div class="meta-grid">\n')
         for key, value in sorted(measurements, key=lambda item: str(item[0])):
             self.write_measurement_row(fh, str(key), value)
+        fh.write("</div>\n")
+        fh.write("</details>\n")
+
+    def write_notes_panel(self, notes: list[dict[str, Any]], fh: TextIO) -> None:
+        """The notes on the job, oldest first, each with its date, author and run's session."""
+        if not notes:
+            return
+        fh.write('<details class="panel" open>\n')
+        fh.write(f"<summary>Notes ({len(notes)})</summary>\n")
+        fh.write('<div class="meta-grid">\n')
+        for note in notes:
+            fh.write(f'<div class="meta-key">{html.escape(note_heading(note))}</div>\n')
+            fh.write(f'<div class="note-text">{html.escape(note["text"])}</div>\n')
         fh.write("</div>\n")
         fh.write("</details>\n")
 
@@ -877,3 +896,22 @@ def artifact_path(workspace_dir: Path, relpath: Path) -> Path | None:
     if any(part in ("", ".", "..") for part in relpath.parts):
         return None
     return workspace_dir / relpath
+
+
+def job_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+    """The notes on each of *jobs*, by ID, from their workspace; none if it cannot be read."""
+    if not jobs:
+        return {}
+    try:
+        workspace = canary.Workspace.load(jobs[0].workspace.root)
+        return workspace.job_notes([job.id for job in jobs])
+    except Exception as e:
+        logger.warning(f"The report leaves out the jobs' notes: {e}")
+        return {}
+
+
+def note_heading(note: dict[str, Any]) -> str:
+    """Who wrote *note* and when: ``2026-12-26 08:54  ann  (session ...)``."""
+    date = str(note.get("date") or "").replace("T", " ")[:16]
+    session = f"  (session {note['session']})" if note.get("session") else ""
+    return f"{date}  {note.get('author', '')}{session}"

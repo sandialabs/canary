@@ -673,7 +673,7 @@ def test_a_run_in_place_continues_in_the_directory_as_it_is(solver, how):
     assert "HOOK_RAN" in (where / "env.json").read_text()
 
 
-def test_a_run_in_place_adds_to_the_measurements_and_records(solver):
+def test_a_run_in_place_adds_to_the_measurements(solver):
     measure(solver, '{"reviewer": "tim", "step": 3}')
     assert "failure" in query(solver, "measurements")
     (solver / "TestResults" / "sim" / "sim.pyt").write_text(
@@ -691,9 +691,8 @@ def test_a_run_in_place_adds_to_the_measurements_and_records(solver):
     assert "failure" not in measurements  # it passed
     assert {item["dest"] for item in measurements["inputs"]} == {"sim.pyt", "deck.i"}
     run_canary(solver, "run", "TestResults/sim", "--", "--restart")
-    records = query(solver, "records")
-    measured = [r["record"]["name"] for r in records if r["kind"] == "measurement"]
-    assert measured == ["reviewer", "step"]
+    notes = run_canary(solver, "annotate", f"job:{query(solver, 'spec.id')}").stdout
+    assert 'added measurements: reviewer = "tim", step = 3' in notes
     assert "no problem" in run_canary(solver, "verify").stdout
 
 

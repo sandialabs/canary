@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from _canary.core import jobrecords as J
-from _canary.core.job import make_record
 from _canary.util import journal
 
 BUILD = """\
@@ -58,6 +57,12 @@ def canary(cwd: Path, *args: str, old: bool = False, **env: str) -> subprocess.C
         text=True,
         env=os.environ | env,
     )
+
+
+def select(cwd: Path, sql: str) -> list[dict]:
+    from _canary.workspace.workspace import Workspace
+
+    return Workspace.load(cwd).db.select(sql)
 
 
 def jobs(cwd: Path) -> dict[str, tuple[str, str]]:
@@ -163,6 +168,9 @@ def test_locks_and_the_timing_cache_carry_the_new_ids(two_mounts):
     for lock in (root / ".canary" / "sessions").rglob("*.lock"):
         text = lock.read_text()
         assert not any(id in text for id in old), lock
+    runs = [row["payload"] for row in select(root, "SELECT payload FROM job_runs")]
+    assert any('"upstreams"' in run for run in runs)  # smoke's, naming the build it used
+    assert not any(id in run for run in runs for id in old)
     cache = root / ".canary" / "var" / "cache" / "jobs"
     assert {p.parent.name + p.stem for p in cache.rglob("*.jsonl")} <= set(new)
     assert sorted(p.name for p in cache.iterdir()) == sorted(id[:2] for id in new)
@@ -296,30 +304,28 @@ def test_a_swap_that_fails_leaves_the_journal_in_place(two_mounts, monkeypatch):
     ]
 
 
-def test_a_user_dependency_record_does_not_stop_the_migration(two_mounts):
-    """An earlier canary let a user add a record of canary's own kind ``dependency``."""
+def test_a_record_an_earlier_canary_wrote_does_not_stop_the_migration(two_mounts):
+    """Records are gone, but a journal may hold them: an earlier canary let a user add one of
+    canary's own kind ``dependency``."""
     root, smoke = two_mounts["root"], two_mounts["smoke"]
     directory = root / ".canary/var/lib/journal"
     records = (
         r for path in journal.segments(directory) for r in journal.read_segment(path).records
     )
     run = next(r for r in records if r["kind"] == J.JOB_CREATED and r["job"] == smoke)
-    record = {"id": "r1", "kind": "dependency", "author": "u", "date": "2026-12-01"}
-    record["record"] = {"how": "looked up by name"}
+    payload = {"kind": "dependency", "author": "u", "date": "2026-12-01", "action": "append"}
+    payload["record"] = {"how": "looked up by name"}
+    old = journal.make_record(
+        J.JOB_ANNOTATION, payload, job=smoke, session=run["session"], attempt=run["attempt"]
+    )
     with journal.JournalWriter(directory) as out:
-        out.append(J.job_record(smoke, run["session"], run["attempt"], record, annotation=True))
+        out.append(old)
     run = canary(root, "reindex", "--ids")
     assert run.returncode == 0, run.stderr
     assert "could not write the lock" not in run.stderr, run.stderr
     assert canary(root, "rm", "-s", two_mounts["session"]).returncode == 0
-    records = canary(root, "query", "-j", smoke[:7], "records")
-    assert records.returncode == 0, records.stderr
-    assert "looked up by name" in records.stdout, records.stdout
-
-
-def test_only_canary_may_add_a_dependency_record():
-    with pytest.raises(ValueError, match="record kind 'dependency' is canary's own"):
-        make_record("dependency", {"how": "by name"}, author="me")
+    status = canary(root, "query", "-j", smoke[:7], "status")
+    assert status.returncode == 0, status.stderr
 
 
 def test_ids_and_close_are_separate_runs(two_mounts):

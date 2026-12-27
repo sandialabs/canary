@@ -74,3 +74,15 @@ def test_writer_updates_in_place(workspace, tmp_path):
     assert after[updated.id]["group"] == "Fail"
     for job in jobs[1:]:
         assert after[job.id]["status"] == before[job.id]["status"]
+
+
+def test_a_jobs_page_shows_its_notes(workspace):
+    with canary.filesystem.working_dir(workspace):
+        cp = canary.CanaryCommand("annotate", in_process=True)("one", "accepted <for> review")
+        assert cp.returncode == 0, cp.stderr
+        cp = canary.CanaryCommand("html", in_process=True)("-o", "NOTES")
+    assert cp.returncode == 0, cp.stderr
+    (job_id,) = [i for i, r in manifest(workspace / "NOTES").items() if r["name"] == "one"]
+    page = (workspace / "NOTES" / "jobs" / f"{job_id}.html").read_text()
+    assert "<summary>Notes (1)</summary>" in page
+    assert "accepted &lt;for&gt; review" in page and "(session " in page
