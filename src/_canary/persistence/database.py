@@ -49,6 +49,8 @@ from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
+from ..core.note import Note
+from ..core.note import note_from_row
 from ..core.status import RESULT_TAGS
 from ..core.status import Status
 from ..util import json_helper as json
@@ -1167,33 +1169,27 @@ class WorkspaceDatabase:
         self.catch_up()
         return bool(self.connection.execute("SELECT 1 FROM epics WHERE epic = ?", (id,)).fetchone())
 
-    def put_epic(
-        self, epic: Epic, comments: Sequence[dict[str, Any]] = (), *, deleted: bool = False
-    ) -> None:
-        """Store *epic* as it is now, or mark it deleted, and add *comments* in the same write."""
+    def put_epic(self, epic: Epic, notes: Sequence[Note] = (), *, deleted: bool = False) -> None:
+        """Store *epic* as it is now, or mark it deleted, and add *notes* in the same write."""
         self._journal(
             lambda op: [
                 jobrecords.epic_record(op, epic, deleted=deleted),
-                *(jobrecords.epic_comment(op, epic.id, comment) for comment in comments),
+                *(jobrecords.note_record(note, op=op) for note in notes),
             ]
         )
 
-    def add_epic_comments(self, id: str, comments: list[dict[str, Any]]) -> None:
-        """Add *comments* (:func:`_canary.core.job.make_record`) to the epic *id*."""
-        self._journal(lambda op: [jobrecords.epic_comment(op, id, c) for c in comments])
+    def put_note(self, note: Note) -> None:
+        self._journal(lambda op: [jobrecords.note_record(note, op=op)])
 
-    def epic_comments(self, id: str) -> list[dict[str, Any]]:
-        """The comments on the epic *id*, oldest first."""
+    def notes(self, on: str, on_id: str) -> list[Note]:
+        """The notes on a job (those on its runs too), a session or an epic, oldest first."""
         self.catch_up()
         rows = self.connection.execute(
-            "SELECT rid, author, date, kind, body FROM epic_comments WHERE epic = ? "
-            "ORDER BY t, rid",
-            (id,),
+            "SELECT rid, object, on_id, session, attempt, author, date, text FROM notes "
+            "WHERE object = ? AND on_id = ? ORDER BY t, rid",
+            (on, on_id),
         )
-        return [
-            {"id": rid, "author": author, "date": date, "kind": kind, "record": json.loads(body)}
-            for rid, author, date, kind, body in rows
-        ]
+        return [note_from_row(row) for row in rows]
 
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.

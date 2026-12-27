@@ -12,6 +12,10 @@ from pathlib import Path
 
 import pytest
 
+from _canary.core import jobrecords as J
+from _canary.core.job import make_record
+from _canary.util import journal
+
 BUILD = """\
 import os, sys
 def test():
@@ -74,12 +78,7 @@ def two_mounts(tmp_path: Path) -> dict:
     assert canary(host, "run", "-w", "Inputs", old=True).returncode == 0
     first = jobs(host)
     smoke = next(id for id, (name, _) in first.items() if name == "smoke")
-    assert (
-        canary(
-            host, "annotate", "-j", smoke[:7], "-r", "note", "decision=keep", old=True
-        ).returncode
-        == 0
-    )
+    assert canary(host, "annotate", f"job:{smoke}", f"keep job:{smoke}", old=True).returncode == 0
     (tmp_path / "container").mkdir()
     root = tmp_path / "container" / "projects"
     host.rename(root)
@@ -139,7 +138,7 @@ def test_migrating_merges_the_runs_of_each_file(two_mounts):
     assert canary(root, "verify").returncode == 0
 
 
-def test_runs_records_and_old_ids_follow_the_new_id(two_mounts):
+def test_runs_notes_and_old_ids_follow_the_new_id(two_mounts):
     root = two_mounts["root"]
     assert canary(root, "reindex", "--ids").returncode == 0
     (build,) = [id for id, (name, _) in jobs(root).items() if name == "build"]
@@ -151,9 +150,9 @@ def test_runs_records_and_old_ids_follow_the_new_id(two_mounts):
             assert f"build ({build[:7]})" in info.stdout
             assert "SUCCESS" in info.stdout and "FAILED" in info.stdout
     assert canary(root, "rm", "-s", two_mounts["session"]).returncode == 0
-    records = canary(root, "query", "-j", two_mounts["smoke"][:7], "records")
-    assert records.returncode == 0, records.stderr
-    assert '"decision"' in records.stdout, records.stdout
+    smoke = two_mounts["smoke"]
+    notes = canary(root, "annotate", f"job:{smoke[:7]}")
+    assert notes.stdout.endswith(f"keep job:{smoke}\n"), notes.stderr  # its text is not rewritten
 
 
 def test_locks_and_the_timing_cache_carry_the_new_ids(two_mounts):
@@ -297,34 +296,18 @@ def test_a_swap_that_fails_leaves_the_journal_in_place(two_mounts, monkeypatch):
     ]
 
 
-#: Runs canary as one that let a job add a record of canary's own kind ``dependency``.
-LAX_CANARY = OLD_CANARY.replace(
-    "from _canary.engine import collection\n",
-    "from _canary.engine import collection\n"
-    "import _canary.core.job\n"
-    "_canary.core.job.CANARY_KINDS = frozenset()\n",
-)
-
-
 def test_a_user_dependency_record_does_not_stop_the_migration(two_mounts):
+    """An earlier canary let a user add a record of canary's own kind ``dependency``."""
     root, smoke = two_mounts["root"], two_mounts["smoke"]
-    run = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            LAX_CANARY,
-            "annotate",
-            "-j",
-            smoke[:7],
-            "-r",
-            "dependency",
-            "how=looked up by name",
-        ],
-        cwd=root,
-        capture_output=True,
-        text=True,
+    directory = root / ".canary/var/lib/journal"
+    records = (
+        r for path in journal.segments(directory) for r in journal.read_segment(path).records
     )
-    assert run.returncode == 0, run.stderr
+    run = next(r for r in records if r["kind"] == J.JOB_CREATED and r["job"] == smoke)
+    record = {"id": "r1", "kind": "dependency", "author": "u", "date": "2026-12-01"}
+    record["record"] = {"how": "looked up by name"}
+    with journal.JournalWriter(directory) as out:
+        out.append(J.job_record(smoke, run["session"], run["attempt"], record, annotation=True))
     run = canary(root, "reindex", "--ids")
     assert run.returncode == 0, run.stderr
     assert "could not write the lock" not in run.stderr, run.stderr
@@ -334,12 +317,9 @@ def test_a_user_dependency_record_does_not_stop_the_migration(two_mounts):
     assert "looked up by name" in records.stdout, records.stdout
 
 
-def test_a_job_may_not_add_a_dependency_record(tmp_path: Path):
-    (tmp_path / "build.pyt").write_text(BUILD)
-    assert canary(tmp_path, "run", "-w", ".").returncode == 0
-    run = canary(tmp_path, "annotate", "-j", "build", "-r", "dependency", "how=by name")
-    assert run.returncode != 0
-    assert "record kind 'dependency' is canary's own" in run.stderr, run.stderr
+def test_only_canary_may_add_a_dependency_record():
+    with pytest.raises(ValueError, match="record kind 'dependency' is canary's own"):
+        make_record("dependency", {"how": "by name"}, author="me")
 
 
 def test_ids_and_close_are_separate_runs(two_mounts):

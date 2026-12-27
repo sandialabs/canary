@@ -1,7 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""/canary/add, /canary/tag, /canary/annotate and /canary/rebaseline: _canary.app in the worker child."""
+"""/canary/add, /canary/tag, /canary/annotate, /canary/measurement and /canary/rebaseline: _canary.app in the worker child."""
 
 import subprocess
 import sys
@@ -11,9 +11,12 @@ import pytest
 
 from _canary.app.lifecycle import BootstrapOptions
 from _canary.service.fs.server import serve
+from _canary.service.fs.testing import cancel
 from _canary.service.fs.testing import drop
 from _canary.service.fs.testing import run
 from _canary.service.fs.testing import start_server_process
+from _canary.service.fs.testing import status
+from _canary.service.fs.testing import wait_for
 from _canary.service.fs.testing import wait_for_server
 from _canary.service.fs.testing import wait_result
 
@@ -322,58 +325,53 @@ def test_hpc_run_goes_through_canary_hpcs_application_layer(root, serving):
     assert wait_result(root, "h2")["data"]["exit_code"] not in (0, 7)
 
 
-def test_annotate_adds_to_a_finished_run(root, serving):
+def test_measurements_on_a_finished_run(root, serving):
     drop(root, "r", run(["ok"]))
     assert wait_result(root, "r")["data"]["exit_code"] == 0
     (job,) = _do(root, "q", "/canary/status", outcome="all", full_ids=True)["data"]
+    route, name = "/canary/measurement", f"job:{job['id'][:9]}"
 
-    result = _do(
-        root, "a1", "/canary/annotate", job=[job["name"]], author="Claude",
-        records=[{"kind": "note", "record": {"text": "accepted for review"}}],
-        measurements={"verdict": "accepted"},
-    )  # fmt: skip
+    result = _do(root, "m1", route, object=name, measurements={"verdict": "accepted"})
     assert result["state"] == "done", result
-    note, measured = result["data"]["records"]
-    assert (note["kind"], note["author"], note["record"]) == (
-        "note", "Claude", {"text": "accepted for review"}
-    )  # fmt: skip
-    assert measured["record"] == {"name": "verdict", "value": "accepted"}
-    stored = _do(root, "q2", "/canary/query", job=[job["id"]])["data"]
-    assert stored["measurements"]["verdict"] == "accepted"
-    assert _do(root, "q2r", "/canary/query", job=[job["id"]], path="records")["data"][-2:] == [
-        note,
-        measured,
-    ]
+    (record,) = result["data"]["records"]
+    assert record["record"] == {"name": "verdict", "value": "accepted"}
+    stored = _do(root, "q1", "/canary/query", job=[job["id"]])["data"]
+    assert stored["measurements"]["verdict"] == "accepted" and stored["records"][-1] == record
 
-    again = _do(root, "a2", "/canary/annotate", job=[job["id"]], measurements={"verdict": "no"})
-    assert again["state"] == "done", again  # the recorded value is kept, with a warning
-    stored = _do(root, "q3", "/canary/query", job=[job["id"]])["data"]
-    assert stored["measurements"]["verdict"] == "accepted"
-    unknown = _do(root, "a3", "/canary/annotate", job=["nope"], measurements={"x": 1})
-    assert (unknown["state"], unknown["status_code"]) == ("rejected", 404)
-    no_job = _do(root, "a4", "/canary/annotate", measurements={"x": 1})
-    assert (no_job["state"], no_job["status_code"]) == ("rejected", 400)
-    no_session = _do(
-        root, "a5", "/canary/annotate", job=[job["id"]], session="nope", measurements={"x": 1}
-    )
-    assert (no_session["state"], no_session["status_code"]) == ("rejected", 404)
-    nothing = _do(root, "a6", "/canary/annotate", job=[job["id"]])
-    assert (nothing["state"], nothing["status_code"]) == ("rejected", 400)
-    in_session = _do(
-        root, "a7", "/canary/annotate", job=[job["id"]], session="latest", measurements={"y": 2}
-    )
-    assert in_session["state"] == "done", in_session
+    again = _do(root, "m2", route, object=name, measurements={"verdict": "no"})
+    assert again["data"]["records"] == []  # the recorded value is kept, with a warning
+    again = _do(root, "m3", route, object=name, measurements={"verdict": "no"}, replace=True)
+    assert again["data"]["records"][0]["record"]["previous"] == "accepted"
+    for i, (code, object, measurements) in enumerate(
+        [
+            (404, "job:nope", {"x": 1}),
+            (400, job["id"], {"x": 1}),
+            (400, "e-5ec2e08", {"x": 1}),
+            (400, name, {}),
+        ]
+    ):
+        refused = _do(root, f"x{i}", route, object=object, measurements=measurements)
+        assert (refused["state"], refused["status_code"]) == ("rejected", code), refused
 
 
-def test_annotate_several_jobs_answers_keyed_by_job_as_named(root, serving):
-    drop(root, "r", run(["ok", "failing"]))
-    wait_result(root, "r")
-    both = _do(root, "a", "/canary/annotate", job=["ok", "failing"], measurements={"seen": True})
-    assert both["state"] == "done", both
-    assert list(both["data"]["jobs"]) == ["ok", "failing"]
-    assert len(both["data"]["records"]) == 2
-    assert all(
-        v[0]["record"] == {"name": "seen", "value": True} for v in both["data"]["jobs"].values()
-    )
-    stored = _do(root, "q", "/canary/query", job=["ok", "failing"], path="measurements.seen")
-    assert stored["data"] == {"ok": True, "failing": True}
+def test_notes_are_listed_while_work_runs(root, serving):
+    assert _do(root, "a", "/canary/add", pathspec=["slow"])["state"] == "done"
+    id = _do(root, "c", "/canary/epic/create", title="study")["data"]["epic"]
+    added = _do(root, "n1", "/canary/annotate", object=id, text="see job:1", author="Claude")
+    note = added["data"]["note"]
+    assert (note["on"], note["on_id"], note["author"]) == ("epic", id, "Claude")
+    drop(root, "busy", run(["slow"]))
+    wait_for(lambda: status(root, "busy").get("state") == "running")
+    assert _do(root, "l", "/canary/annotate/list", object=id[:6])["data"] == [note]
+    cancel(root, "busy")
+    wait_result(root, "busy")
+    for i, (code, body) in enumerate(
+        [
+            (404, {"object": "e-0000000", "text": "x"}),
+            (400, {"object": "study", "text": "x"}),
+            (400, {"object": id, "text": " "}),
+            (400, {"object": id, "text": "x", "author": "canary"}),
+            (400, {"object": id}),
+        ]
+    ):
+        assert _do(root, f"x{i}", "/canary/annotate", **body)["status_code"] == code, body

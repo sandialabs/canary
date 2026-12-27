@@ -720,17 +720,34 @@
         ]
       },
       "epic": {
-        "purpose": "Collect the jobs that bear on a question: a title, a description, comments, and members (jobs, other epics). An epic does not run and has no status of its own. Bare canary epic lists them with how many of their jobs ran (RUN 12/14) and the count of each outcome, RUNNING included; show EPIC gives its members, each with its own count, and its comments; jobs EPIC prints the full job IDs, one per line, and with --json each job's id, name, outcome, session, ran, stale and masked_reason (why it cannot run). To run those that have not passed: canary epic jobs EPIC | canary run --only not_pass -. create prints the ID (e-5ec2e08), which never changes; a prefix names it. add and rm take job names or IDs and epic IDs, and - reads IDs from stdin, one per line. A deleted epic is shown as gone. annotate adds a comment (-r KIND KEY=VALUE, as canary annotate); add, rm and edit comment what they changed, edit with the text it replaced. After running jobs, comment what you ran and what it showed. Experimental.",
+        "purpose": "Collect the jobs that bear on a question: a title, a description, notes, and members (jobs, other epics). An epic does not run and has no status of its own. Bare canary epic lists them with how many of their jobs ran (RUN 12/14) and the count of each outcome, RUNNING included; show EPIC gives its members, each with its own count, and its notes; jobs EPIC prints the full job IDs, one per line, and with --json each job's id, name, outcome, session, ran, stale and masked_reason (why it cannot run). To run those that have not passed: canary epic jobs EPIC | canary run --only not_pass -. create prints the ID (e-5ec2e08), which never changes; a prefix names it. add and rm take job names or IDs and epic IDs, and - reads IDs from stdin, one per line. A deleted epic is shown as gone. add, rm and edit add a note of what they changed, with canary as its author. After running jobs, add a note of what you ran and what it showed: canary annotate EPIC TEXT. Experimental.",
         "typical": [
           "canary epic",
           "canary epic create TITLE -m DESCRIPTION",
           "canary epic add EPIC JOB EPIC2",
           "canary epic rm EPIC ITEM",
           "canary epic edit EPIC --title TITLE -m DESCRIPTION",
-          "canary epic annotate EPIC -r verdict text=TEXT",
           "canary epic show EPIC --json",
           "canary epic jobs EPIC --json",
           "canary epic delete EPIC"
+        ]
+      },
+      "annotate": {
+        "purpose": "Add a note, which is text, to a job, a session or an epic, or list its notes. OBJECT is job:ID, a session's name or an epic's ID (e-HEX), each by a unique prefix; a bare job ID or a job's name is an error. TEXT is one argument; - reads it from stdin. Without TEXT it lists the notes, oldest first; those on a job include the ones it left on its runs. Inside a job, without OBJECT, the note is on that run, and a bare canary annotate lists them. The text is stored as written. --author names the person who writes it, never canary, which marks canary's own notes. Notes are never changed or removed.",
+        "typical": [
+          "canary annotate EPIC TEXT",
+          "canary annotate job:ID TEXT --author NAME",
+          "canary annotate SESSION TEXT",
+          "canary annotate EPIC -",
+          "canary annotate EPIC"
+        ]
+      },
+      "measurement": {
+        "purpose": "Store measurements on a job's run. JSON is one argument, an object: each key is the name of a measurement, as written (a dot is not split), and each value is that measurement; - reads it from stdin. Inside a job it is on that run; with job:ID, on the job's latest run, which must be finished. A name already stored is kept, with a warning, unless --replace. One added to a finished run also gets a measurement record with the value it replaced.",
+        "typical": [
+          "canary measurement '{\"max_stress\": 412.5, \"solver.iterations\": 17}'",
+          "canary measurement job:ID '{\"verdict\": \"accepted\"}' --replace",
+          "canary measurement job:ID -"
         ]
       },
       "find": {

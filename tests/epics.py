@@ -12,7 +12,6 @@ import pytest
 
 import canary
 from _canary.app import epic
-from _canary.app.annotate import AnnotationRecord
 from _canary.service.fs.testing import wait_for
 from _canary.testing import CanaryCommand
 from _canary.workspace.workspace import Workspace
@@ -56,6 +55,10 @@ def study(workspace):
     return study.id, solve.id
 
 
+def notes(workspace, id):
+    return [(note["author"], note["text"]) for note in epic.show(workspace, id)["notes"]]
+
+
 def names(workspace, id):
     return [job["name"] for job in epic.jobs(workspace, id)]
 
@@ -68,16 +71,15 @@ def test_the_id_stays_when_the_title_changes(workspace):
     assert (shown["id"], shown["title"]) == (made, "Why does the solver diverge?")
 
 
-def test_a_comment_keeps_the_text_an_edit_replaced(workspace):
+def test_an_edit_notes_what_it_changed(workspace):
     made = epic.create(workspace, "first").id
-    epic.edit(workspace, made, description="why")  # nothing replaced
-    epic.edit(workspace, made, title="second", description="how")
-    epic.edit(workspace, made, title="second")
-    shown = epic.show(workspace, made)
-    assert (shown["title"], shown["description"]) == ("second", "how")
-    (comment,) = shown["comments"]
-    assert comment["kind"] == "edited"
-    assert comment["record"] == {"title": "first", "description": "why"}
+    epic.edit(workspace, made, description="why")
+    epic.edit(workspace, made, title='"second"', description="why")
+    epic.edit(workspace, made, title='"second"')
+    assert notes(workspace, made) == [
+        ("canary", 'changed the description from "" to "why"'),
+        ("canary", 'changed the title from "first" to ""second""'),
+    ]
 
 
 def test_an_epic_is_not_a_job(workspace, study):
@@ -167,49 +169,31 @@ def test_an_epic_cannot_hold_itself(workspace, study):
             epic.add(workspace, study[1], [item])
 
 
-def test_comments_are_kept_in_order_with_what_was_added_and_removed(workspace, study):
-    canary_cmd("epic", "annotate", study[1], "-r", "verdict", "text=ruled out", "--author", "me")
-    epic.annotate(workspace, study[1], [AnnotationRecord("note", {"n": 1})])
-    epic.add(workspace, study[1], ["solve"])  # already a member: no comment
-    epic.remove(workspace, study[1], ["solve"])
-    comments = epic.show(workspace, study[1])["comments"]
-    solve, post = (
-        f"{name} ({workspace.find_jobspec(name).short_id})" for name in ("solve", "post")
-    )
-    assert [(c["kind"], c["record"]) for c in comments] == [
-        ("added", {"text": f"{solve}, {post}"}),
-        ("verdict", {"text": "ruled out"}),
-        ("note", {"n": 1}),
-        ("removed", {"text": solve}),
+def test_notes_are_in_order_and_name_what_was_added_and_removed(workspace, study):
+    study, solve = study
+    canary_cmd("annotate", solve, "ruled out, see job:1", "--author", "me")
+    epic.add(workspace, solve, ["solve"])  # already a member: no note
+    epic.remove(workspace, solve, ["solve"])
+    id = {name: workspace.find_jobspec(name).id for name in ("solve", "post", "base.h=1")}
+    assert notes(workspace, solve) == [
+        ("canary", f"added job:{id['solve']} and job:{id['post']}"),
+        ("me", "ruled out, see job:1"),
+        ("canary", f"removed job:{id['solve']}"),
     ]
-    assert comments[1]["author"] == "me"
+    assert notes(workspace, study) == [("canary", f"added job:{id['base.h=1']} and {solve}")]
 
 
-def test_only_a_list_of_items_is_cut_short_when_printed(workspace, study, tmp_path):
-    (tmp_path / "many.pyt").write_text(BASE.replace("[1, 2]", "list(range(30))"))
-    canary_cmd("add", "many.pyt")
-    epic.add(workspace, study[1], [f"many.h={h}" for h in range(30)])
-    epic.annotate(workspace, study[1], [AnnotationRecord("verdict", {"text": "why " * 100})])
-    added, verdict = canary_cmd("epic", "show", study[1]).stdout.splitlines()[-2:]
-    assert added.endswith(" ...") and len(added) < 300
-    assert verdict.count("why") == 100
-    comments = epic.show(workspace, study[1])["comments"]
-    assert "many.h=29" in comments[-2]["record"]["text"]
-
-
-def test_a_comment_names_the_job_not_the_prefix_typed(workspace, study):
-    job = workspace.find_jobspec("base.h=2")
-    epic.add(workspace, study[0], [job.id[:9]])
-    comment = epic.show(workspace, study[0])["comments"][-1]
-    assert comment["record"] == {"text": f"base.h=2 ({job.short_id})"}
-
-
-def test_records_are_added_all_or_none(workspace, study):
-    before = epic.show(workspace, study[0])["comments"]
-    with pytest.raises(ValueError, match="canary's own"):
-        records = [AnnotationRecord("note", {"n": 1}), AnnotationRecord("dependency")]
-        epic.annotate(workspace, study[0], records)
-    assert epic.show(workspace, study[0])["comments"] == before
+def test_only_a_note_of_canarys_is_cut_when_shown(workspace, study):
+    ids = canary_cmd("epic", "jobs", study[0]).stdout
+    canary_cmd("epic", "add", study[1], "-", input=ids)
+    canary_cmd("epic", "rm", study[1], "-", input=ids)
+    canary_cmd("annotate", study[1], "why " * 100)
+    removed, mine = canary_cmd("epic", "show", study[1]).stdout.splitlines()[-2:]
+    whole = notes(workspace, study[1])[-2][1]
+    assert removed.endswith(f"  canary  {whole[:200]}...") and len(whole) > 200
+    assert mine.count("why") == 100
+    shown = json.loads(canary_cmd("epic", "show", study[1], "--json").stdout)
+    assert shown["notes"][-2]["text"] == whole
 
 
 @pytest.mark.parametrize("title", ["", " ", "a\nb", "a\rb"])

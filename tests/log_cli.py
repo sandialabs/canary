@@ -253,13 +253,14 @@ FAIL = 'import sys\nif __name__ == "__main__":\n    sys.exit(1)\n'
 @pytest.fixture(scope="module")
 def sessions(tmp_path_factory):
     """A workspace of three operations: a run with one failure, a rerun of the failure, and
-    an annotation."""
+    a measurement."""
     root = tmp_path_factory.mktemp("sessions")
     (root / "fail.pyt").write_text(FAIL)
     (root / "quiet.pyt").write_text(QUIET)
     assert canary(root, "run", "-w", ".").returncode != 0
     assert canary(root, "run", "--only", "failed", ".").returncode != 0
-    assert canary(root, "annotate", "--job", "quiet", "-m", "verdict=ok").returncode == 0
+    quiet = json.loads(canary(root, "query", "-j", "quiet", "spec.id").stdout)
+    assert canary(root, "measurement", f"job:{quiet}", '{"verdict": "ok"}').returncode == 0
     return root
 
 
@@ -268,7 +269,7 @@ def test_log_without_a_job_lists_operations_in_the_order_they_started(sessions):
     assert run.returncode == 0, run.stderr
     first, second, third = json.loads(run.stdout)
     assert first["started_on"] < second["started_on"] < third["started_on"]
-    assert [op["command"] for op in (first, second, third)] == ["run", "run", "annotate"]
+    assert [op["command"] for op in (first, second, third)] == ["run", "run", "measurement"]
     assert {op["state"] for op in (first, second, third)} == {"finished"}
     assert first["returncode"] != 0 and first["duration"] >= 0 and third["returncode"] == 0
     (session,) = first["sessions"]
@@ -286,9 +287,9 @@ def test_log_history_text_and_tail(sessions):
     assert lines[1].endswith("canary run -w .")
     assert lines[2].endswith("canary run --only failed .")
     assert "1 FAILED, 1 SUCCESS" in lines[1]
-    assert lines[3].split()[3] == "annotate"  # the date and time are two words
+    assert lines[3].split()[3] == "measurement"  # the date and time are two words
     (last,) = json.loads(canary(sessions, "log", "--tail", "1", "--json").stdout)
-    assert last["command"] == "annotate"
+    assert last["command"] == "measurement"
 
 
 def test_log_session_shows_what_canary_logged_for_it(sessions):

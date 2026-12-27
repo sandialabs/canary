@@ -23,10 +23,6 @@ from pydantic import Field
 from _canary import config
 from _canary.app.add import AddOptions
 from _canary.app.add import add as app_add
-from _canary.app.annotate import AnnotateOptions
-from _canary.app.annotate import AnnotationRecord
-from _canary.app.annotate import RunNotDone
-from _canary.app.annotate import annotate as app_annotate
 from _canary.app.options import description
 from _canary.app.pathspec import ScanPathsRequest
 from _canary.app.pathspec import resolve_pathspec
@@ -50,12 +46,8 @@ from _canary.util import logging
 from .dispatch import Context
 from .dispatch import EndpointRegistry
 from .dispatch import RequestError
-from .models import ScopeRequest
 from .roots import check_paths
 from .roots import scanned_paths
-from .scope import named_jobs
-from .scope import resolve_job_id
-from .scope import session_name
 
 logger = logging.get_logger(__name__)
 
@@ -250,55 +242,7 @@ def rebaseline(request: RebaselineOptions, ctx: Context) -> dict[str, Any]:
     return {"rebaselined": app_rebaseline(request, ctx.workspace)}
 
 
-class AnnotateRequest(ScopeRequest):
-    """Request for /canary/annotate: the options of ``canary annotate``, and the jobs."""
-
-    records: list[AnnotationRecord] = Field(
-        default_factory=list, description=description(AnnotateOptions, "records")
-    )
-    measurements: dict[str, Any] = Field(
-        default_factory=dict, description=description(AnnotateOptions, "measurements")
-    )
-    replace: bool = Field(default=False, description=description(AnnotateOptions, "replace"))
-    author: str | None = Field(default=None, description=description(AnnotateOptions, "author"))
-
-
-def annotate(request: AnnotateRequest, ctx: Context) -> dict[str, Any]:
-    """Add records and measurements to the finished run of each *job* (its latest, or *session*'s).
-
-    Its data is ``{"records": [...], "jobs": {...}}``: the records added (a ``measurement``
-    record for each measurement), all together and as ``jobs``, by job as named.  ``400`` without a job or anything to add, ``404`` for an unknown job or a
-    job without a result there, ``409`` for a run that is not done.  A measurement already
-    recorded is kept, unless *replace*, and is not an error.
-    """
-    if not request.job:
-        raise RequestError(400, "give the jobs whose runs to annotate")
-    session = session_name(request.session, ctx) if request.session is not None else None
-    jobs = named_jobs(request, ctx)
-    ids = {job: resolve_job_id(job, ctx) for job in jobs}
-    added: dict[str, list[dict[str, Any]]] = {}
-    for job, spec_id in ids.items():
-        options = AnnotateOptions(
-            records=request.records,
-            measurements=request.measurements,
-            replace=request.replace,
-            author=request.author,
-            job=spec_id,
-            session=session,
-        )
-        try:
-            added[job] = app_annotate(options, ctx.workspace)
-        except RunNotDone as exc:
-            raise RequestError(409, str(exc)) from None
-        except LookupError as exc:
-            raise RequestError(404, str(exc)) from None
-        except ValueError as exc:  # nothing to add
-            raise RequestError(400, str(exc)) from None
-    return {"records": [r for records in added.values() for r in records], "jobs": added}
-
-
 def register(registry: EndpointRegistry) -> None:
-    registry.register("/canary/annotate", annotate, lane="work")
     registry.register("/canary/run", run, lane="work")
     registry.register("/canary/add", add, lane="work")
     registry.register("/canary/tag", tag, lane="work")

@@ -12,11 +12,11 @@ Epics
    Epics are experimental and may change.
 
 An *epic* collects the jobs that bear on a question.  It has a title, a description and
-comments, and its members are jobs and other epics.  An epic does not run.  It reports how many of its
+notes, and its members are jobs and other epics.  An epic does not run.  It reports how many of its
 jobs ran and with which outcomes.
 
-:Commands: :ref:`canary epic <canary-epic>`
-:See also: :doc:`/running/selecting`, :doc:`/results/measurements`
+:Commands: :ref:`canary epic <canary-epic>`, :ref:`canary annotate <canary-annotate>`
+:See also: :doc:`/running/selecting`, :doc:`/results/notes`
 
 .. code-block:: console
 
@@ -68,17 +68,18 @@ not passed:
 and ``session`` of its latest run, whether it ``ran`` and is ``stale``, and the ``masked_reason`` if
 it cannot run.
 
-Comment
--------
+Notes
+-----
 
-``canary epic annotate`` takes records as :ref:`canary annotate <canary-annotate>` does.  They are
-never changed or removed.
+:ref:`canary annotate <canary-annotate>` adds a note to an epic.  Use it to say what you ran and what
+it showed; ``canary run`` adds none.  A note is never changed or removed.
 
 .. code-block:: console
 
-   $ canary epic annotate e-91c04aa -r verdict text='It diverges at any step'
+   $ canary annotate e-91c04aa 'It diverges at any step'
+   $ canary epic edit e-91c04aa --title 'The time step does not matter'
    $ canary epic show e-91c04aa
-   The time step is too large (e-91c04aa)
+   The time step does not matter (e-91c04aa)
    3/3  2 failed, 1 success
 
    KIND  MEMBER                RUN  STATUS
@@ -86,10 +87,10 @@ never changed or removed.
    job   solve.dt=2 (b80d417)  yes  failed
    job   solve.dt=4 (6ea52c0)  yes  success
 
-   2026-12-26 08:55:02  user  added: text=solve.dt=1 (3f1c9a2), solve.dt=2 (b80d417), solve.dt=4 (6ea52c0)
-   2026-12-26 09:12:40  user  verdict: text=It diverges at any step
+   2026-12-26 08:55:02  canary  added job:3f1c9a2… and job:b80d417… and job:6ea52c0…
+   2026-12-26 09:12:40  ann  It diverges at any step
+   2026-12-26 09:13:05  canary  changed the title from "The time step is too large" to "The time step does not matter"
 
-``canary epic add`` and ``rm`` comment on the epic with what they added or removed, and ``edit`` with
-the title or description it replaced.  ``canary epic show`` cuts a long list of added or removed
-items short; ``--json`` prints all of it.  ``canary run`` does not comment.  Use
-``canary epic annotate`` to record what you ran and what it showed.
+``canary epic add``, ``rm`` and ``edit`` add a note of what they changed, whose author is ``canary``.  It
+names each job by its full ID, shortened here.  ``canary epic show`` dims these notes and cuts them at 200
+characters; ``--json`` prints every note whole.

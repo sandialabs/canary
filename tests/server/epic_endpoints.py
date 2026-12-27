@@ -48,14 +48,15 @@ def test_an_epic_from_create_to_delete(root, do):
     assert listed["outcomes"] == {"FAILED": 1, "SUCCESS": 1}
 
     do("/canary/epic/edit", epic=id, title="Solver")
-    note = {"kind": "verdict", "record": {"text": "the time step"}}
-    do("/canary/epic/annotate", epic=id, records=[note], author="me")
+    do("/canary/annotate", object=id, text="the time step", author="me")
     shown = do("/canary/epic/show", epic=id)
     assert (shown["title"], shown["description"]) == ("Solver", "why")
-    added, edited, verdict = shown["comments"]
-    assert added["kind"] == "added" and "failing" in added["record"]["text"]
-    assert edited["record"] == {"title": "Why does it diverge?"}
-    assert (verdict["author"], verdict["record"]) == ("me", note["record"])
+    added, edited, verdict = shown["notes"]
+    assert added["text"].startswith("added job:") and set(ids) == set(
+        added["text"].removeprefix("added job:").split(" and job:")
+    )
+    assert edited["text"] == 'changed the title from "Why does it diverge?" to "Solver"'
+    assert (verdict["author"], verdict["text"]) == ("me", "the time step")
     cli = [sys.executable, "-m", "canary", "epic", "show", id, "--json"]
     out = subprocess.run(cli, cwd=root.parent, capture_output=True, text=True).stdout
     assert json.loads(out) == shown
@@ -85,4 +86,3 @@ def test_a_request_canary_epic_refuses(do):
     assert "nothing to change" in do("/canary/epic/edit", status=400, epic=id)
     assert "nope" in do("/canary/epic/add", status=400, epic=id, items=["nope"])
     assert "cannot hold" in do("/canary/epic/add", status=400, epic=id, items=[id])
-    do("/canary/epic/annotate", status=400, epic=id, records=[])

@@ -30,6 +30,7 @@ from . import install_skills
 from . import learn
 from . import location
 from . import log
+from . import measurement
 from . import query
 from . import rebaseline
 from . import reindex
@@ -64,6 +65,7 @@ plugins = [
     learn,
     location,
     log,
+    measurement,
     query,
     rebaseline,
     reindex,

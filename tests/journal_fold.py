@@ -12,6 +12,7 @@ import pytest
 
 from _canary.core import jobrecords as J
 from _canary.core.epic import Epic
+from _canary.core.note import make_note
 from _canary.persistence import journal_index
 
 SESSIONS = ("s1", "s2")
@@ -31,7 +32,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             [J.JOB_STATE, J.JOB_STATE, J.JOB_MEASUREMENT, J.JOB_MEASUREMENT, J.JOB_RECORD]
             + [J.JOB_ANNOTATION, J.JOB_CREATED, J.JOB_ALLOCATION, J.DEFINITION]
             + [J.SESSION_CREATED, J.SESSION_STATE, J.SESSION_SEAL, J.SESSION_REMOVE]
-            + [J.OP_BEGIN, J.OP_END, J.SPEC_ALIAS, J.EPIC, J.EPIC_COMMENT]
+            + [J.OP_BEGIN, J.OP_END, J.SPEC_ALIAS, J.EPIC, J.EPIC_COMMENT, J.NOTE]
         )
         if kind == J.DEFINITION:
             spec = {
@@ -63,8 +64,12 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             records.append({**made, "id": rid, "t": t})
             continue
         if kind == J.EPIC_COMMENT:
-            note = {"author": "u", "date": "2026-12-26", "kind": "note", "record": {}, "id": rid}
-            records.append({**J.epic_comment("s1@epic", "e-1", note), "t": t})
+            records.append(old_comment(rng.choice([{"text": "x"}, {"n": 1}]), id=rid, t=t))
+            continue
+        if kind == J.NOTE:
+            run = {"session": session, "attempt": attempt} if rng.random() < 0.5 else {}
+            note = make_note("job", job, rng.choice(["x", "job:y"]), "u", **run)
+            records.append({**J.note_record({**note, "id": rid}, op="s1@annotate"), "t": t})
             continue
         if kind in (J.OP_BEGIN, J.OP_END):
             fields = {"command": rng.choice(["run", "rm"]), "started_on": "2026-12-14T00:00:00"}
@@ -105,6 +110,12 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             payload = {"resources": [{"cpus": rng.randint(1, 4)}]}
         records.append({**envelope, "payload": payload})
     return records
+
+
+def old_comment(record: dict, **fields) -> dict:
+    """An ``epic.comment`` record, which canary no longer writes."""
+    payload = {"epic": "e-1", "author": "u", "date": "2026-12-26", "kind": "k", "record": record}
+    return {"v": 1, "kind": J.EPIC_COMMENT, "op": "s1@epic", "payload": payload, **fields}
 
 
 def random_session_record(rng: random.Random, session: str, rid: str, t: float, kind: str):
@@ -322,3 +333,21 @@ def test_a_seal_counts_records_but_annotations_per_job():
     sealed = seal([created, state, measured])
     assert seal([created, state, measured, annotated]) == sealed
     assert seal([created, state]) != sealed
+
+
+def test_an_epic_comment_folds_into_a_note_if_it_has_text():
+    comments = [{"text": "ruled out", "n": 1}, {"title": "old"}, {"text": 1}, {"text": ""}, None]
+    fold = J.fold(old_comment(body, id=f"c{i}", t=i) for i, body in enumerate(comments))
+    (row,) = fold.rows(J.NOTES)
+    assert row == ("c0", "epic", "e-1", None, None, "u", "2026-12-26", "ruled out", 0.0)
+    assert not fold.invalid and not fold.unknown
+
+
+@pytest.mark.parametrize(
+    "change", [{"on": "tag"}, {"on_id": ""}, {"text": ""}, {"text": None}, {"author": 1}]
+)
+def test_a_malformed_note_is_not_folded(change):
+    record = J.note_record(make_note("epic", "e-1", "x", "u"), op="s1@annotate")
+    record["payload"] |= change
+    fold = J.fold([record])
+    assert len(fold.invalid) == 1 and not fold.rows(J.NOTES)

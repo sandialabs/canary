@@ -9,7 +9,7 @@ Recording measurements and records from hooks
 
 Hooks record measurements and records in the process that owns the job, with the
 job and session objects Canary passes in.  This page is for hook writers.  For the
-user view (``canary annotate``, ``canary query``), see :doc:`/results/measurements`.
+user view (``canary measurement``, ``canary query``), see :doc:`/results/measurements`.
 
 The API
 -------

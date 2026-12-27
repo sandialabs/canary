@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Make, change and annotate epics, and report how their jobs stand."""
+"""Make and change epics, and report how their jobs stand."""
 
 import datetime
 import re
@@ -13,11 +13,11 @@ from typing import Collection
 
 from ..core.epic import Epic
 from ..core.epic import Member
-from ..core.job import default_author
-from ..core.job import make_record
+from ..core.note import CANARY
+from ..core.note import Note
+from ..core.note import make_note
 from ..core.status import Category
 from ..workspace.workspace import Workspace
-from .annotate import AnnotationRecord
 
 
 def create(workspace: Workspace, title: str, description: str = "") -> Epic:
@@ -33,21 +33,21 @@ def create(workspace: Workspace, title: str, description: str = "") -> Epic:
 def edit(
     workspace: Workspace, id: str, *, title: str | None = None, description: str | None = None
 ) -> Epic:
-    """Change the title, the description or both, with a comment that keeps the text replaced."""
+    """Change the title, the description or both, with a note of each change."""
     if title is None and description is None:
         raise ValueError("nothing to change: give a title or a description")
     with workspace.operation("epic"), workspace.db.epics_lock():
         epic = find_epic(workspace.db.epics(), id)
         title = epic.title if title is None else check_title(title)
         description = epic.description if description is None else description
-        replaced = {}
+        notes = []
         if title != epic.title:
-            replaced["title"] = epic.title
-        if epic.description and description != epic.description:
-            replaced["description"] = epic.description
+            notes.append(epic_note(epic, f'changed the title from "{epic.title}" to "{title}"'))
+        if description != epic.description:
+            change = f'changed the description from "{epic.description}" to "{description}"'
+            notes.append(epic_note(epic, change))
         epic.title, epic.description = title, description
-        comments = [make_record("edited", replaced, author=default_author())] if replaced else []
-        workspace.db.put_epic(epic, comments)
+        workspace.db.put_epic(epic, notes)
     return epic
 
 
@@ -60,7 +60,7 @@ def delete(workspace: Workspace, id: str) -> Epic:
 
 
 def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
-    """Add *items* to the epic, with a comment that lists those it did not have."""
+    """Add *items* to the epic, with a note of those it did not have."""
     with workspace.operation("epic"), workspace.db.epics_lock():
         epics = workspace.db.epics()
         epic = find_epic(epics, id)
@@ -73,12 +73,12 @@ def add(workspace: Workspace, id: str, items: list[str]) -> Epic:
                 epic.members.append(member)
                 added.append(member)
         if added:
-            workspace.db.put_epic(epic, [members_comment(workspace, "added", added)])
+            workspace.db.put_epic(epic, [members_note(epic, "added", added)])
     return epic
 
 
 def remove(workspace: Workspace, id: str, items: list[str]) -> Epic:
-    """Remove *items* from the epic, with a comment that lists them."""
+    """Remove *items* from the epic, with a note that names them."""
     with workspace.operation("epic"), workspace.db.epics_lock():
         epics = workspace.db.epics()
         epic = find_epic(epics, id)
@@ -91,28 +91,18 @@ def remove(workspace: Workspace, id: str, items: list[str]) -> Epic:
                 raise ValueError(f"{item} is not in {epic.id}")
             epic.members.remove(member)
             removed.append(member)
-        workspace.db.put_epic(epic, [members_comment(workspace, "removed", removed)])
+        workspace.db.put_epic(epic, [members_note(epic, "removed", removed)])
     return epic
 
 
-def members_comment(workspace: Workspace, kind: str, members: list[Member]) -> dict[str, Any]:
-    """The comment that *members* were *kind* (``added`` or ``removed``)."""
-    jobs = workspace.db.load_specs([id for kind, id in members if kind == "job"])
-    labels = {job.id: f"{job.display_name()} ({job.short_id})" for job in jobs}
-    text = ", ".join(labels.get(id, id) for _, id in members)
-    return make_record(kind, {"text": text}, author=default_author())
+def members_note(epic: Epic, change: str, members: list[Member]) -> Note:
+    """The note that *members* were *change* (``added`` or ``removed``)."""
+    named = [f"job:{id}" if kind == "job" else id for kind, id in members]
+    return epic_note(epic, f"{change} {' and '.join(named)}")
 
 
-def annotate(
-    workspace: Workspace, id: str, records: list[AnnotationRecord], author: str | None = None
-) -> Epic:
-    """Add each of *records* to the epic as a comment."""
-    with workspace.operation("epic"):
-        epic = find_epic(workspace.db.epics(), id)
-        author = author or default_author()
-        comments = [make_record(r.kind, r.record, author=author) for r in records]
-        workspace.db.add_epic_comments(epic.id, comments)
-    return epic
+def epic_note(epic: Epic, text: str) -> Note:
+    return make_note("epic", epic.id, text, CANARY)
 
 
 def jobs(workspace: Workspace, id: str) -> list[dict[str, Any]]:
@@ -134,7 +124,7 @@ def overview(workspace: Workspace) -> list[dict[str, Any]]:
 
 
 def show(workspace: Workspace, id: str) -> dict[str, Any]:
-    """The epic's fields and the :func:`tally` of its jobs, with its ``comments`` and
+    """The epic's fields and the :func:`tally` of its jobs, with its ``notes`` and
     ``members``: a job as in :func:`job_facts`, an epic with its own tally."""
     epics = workspace.db.epics()
     epic = find_epic(epics, id)
@@ -150,7 +140,7 @@ def show(workspace: Workspace, id: str) -> dict[str, Any]:
             member_row(epics, member, [facts[job] for job in found])
             for member, found in zip(epic.members, member_jobs)
         ],
-        "comments": workspace.db.epic_comments(epic.id),
+        "notes": workspace.db.notes("epic", epic.id),
     }
 
 
