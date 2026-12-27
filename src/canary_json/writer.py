@@ -19,8 +19,8 @@ logger = canary.get_logger(__name__)
 class JsonReportRequest:
     jobs: list[canary.Job]
     output: Path
-    #: The notes on each job, by its ID, oldest first.
-    notes: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+    #: The notes on each job, by its ID, oldest first; ``None`` if they could not be read.
+    notes: dict[str, list[dict[str, Any]]] | None = None
 
 
 class JsonReporter:
@@ -38,7 +38,9 @@ class JsonReporter:
         data: dict[str, object] = {}
         for job in request.jobs:
             record = canary.serialize(job, strict=True)
-            data[job.id] = {**record, "notes": request.notes.get(job.id, [])}
+            if request.notes is not None:
+                record["notes"] = request.notes.get(job.id, [])
+            data[job.id] = record
 
         try:
             with open(tmp, "w") as fh:

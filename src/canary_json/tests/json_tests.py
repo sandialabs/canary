@@ -7,6 +7,7 @@ import json
 import pytest
 
 import canary
+import canary_json
 from canary_json.writer import JsonReporter
 from canary_json.writer import JsonReportRequest
 
@@ -72,3 +73,17 @@ def test_a_job_has_its_notes(workspace):
         for job in json.loads((workspace / "notes.json").read_text()).values()
     }
     assert notes["one"] == ["accepted"]
+
+
+def test_a_report_leaves_out_notes_it_cannot_read(workspace, monkeypatch, caplog):
+    def job_notes(self, job_ids):
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(canary.Workspace, "job_notes", job_notes)
+    with canary.filesystem.working_dir(workspace):
+        jobs = canary.Workspace.load().load_jobs()
+        canary_json.write(jobs, workspace / "skipped.json")
+    records = json.loads((workspace / "skipped.json").read_text())
+    assert len(records) == len(jobs)
+    assert not any("notes" in record for record in records.values())
+    assert "leaves out the jobs' notes: unreadable" in caplog.text
