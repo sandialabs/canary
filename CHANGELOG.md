@@ -23,16 +23,16 @@ Breaking changes:
 - **`canary select --move` is removed.**  To rename a tag, use `canary tag NEW OLD`, then `canary
   tag -d OLD`.
 - **`canary annotate` adds and lists notes, and `canary measurement` stores measurements.**  `canary
-  annotate` no longer takes `-r`, `-m`, `-j` or `-s`.
+  annotate` no longer takes `-r`, `-m` or `-j`.
   - `canary annotate -j ID -m x=1` is now `canary measurement JOB '{"x": 1}'`, and `canary annotate
     -m x=1` inside a job is `canary measurement '{"x": 1}'`.
   - `canary annotate -j ID -r note text=TEXT` is now `canary annotate JOB TEXT`, and inside a job
     `canary annotate TEXT`.
-  - `-r software`, `-r file` and the other records have no command.  Add them from Python, with
-    `add_record`.
+  - `-r software`, `-r file` and the other records are gone.  Write the same facts as a note.
   - Both take one job, named as `canary run` names one: its name, a prefix of its ID or its file,
-    with `job:` before it if you like.  A note or measurement on a job goes on its latest run, or with `-s SESSION` on its run in that session; a
-    note goes on the job if it has no finished run.  Both take `--author`.
+    with `job:` before it if you like.  A measurement goes on the job's latest run, and a note
+    on its latest finished run, or on the job if it has none.  With `-s SESSION` either goes on the
+    job's run in that session.  Both take `--author`.
   - Without the text, `canary annotate OBJECT` lists the notes, and without the JSON, `canary
     measurement JOB` lists the run's measurements.
   - The server's `/canary/annotate` takes `object`, `text`, `author` and `session`;
@@ -42,7 +42,8 @@ Breaking changes:
   about itself is a note.
   - A hook adds one with `case.add_note(TEXT)`, and a job's Python with
     `canary.get_instance().open()` and `f.add_note(TEXT)`.
-  - `add_record(KIND, RECORD)` is deprecated.  It adds the note `KIND: {JSON}` and warns.
+  - `add_record(KIND, RECORD)` is deprecated.  It adds the note `KIND: {JSON}` and warns.  It
+    will be removed in January 2028.
   - Records are no longer stored.  `Job.records`, the `records` of `testcase.lock`, of
     `canary query -j ID` and of the server's job documents, and the `records` SQL view are gone;
     `canary query -j ID notes` gives the notes on the run instead.  A record already in a

@@ -88,7 +88,7 @@ def add_note(request: AnnotateRequest, ctx: Context) -> dict[str, Any]:
             )
         else:
             note = annotate.add_note(ctx.workspace, on, on_id, request.text, request.author)
-    except LookupError as exc:  # no finished run in the session
+    except (LookupError, FileNotFoundError) as exc:  # no finished run in the session
         raise RequestError(404, str(exc)) from None
     except ValueError as exc:  # no text, canary's name, or no such session
         raise RequestError(400, str(exc)) from None
@@ -100,7 +100,7 @@ def list_measurements(request: MeasurementsRequest, ctx: Context) -> dict[str, A
     job_id = job_of(request.object, ctx)
     try:
         return measurement.measurements_of(ctx.workspace, job_id, request.session)
-    except LookupError as exc:
+    except (LookupError, FileNotFoundError) as exc:
         raise RequestError(404, str(exc)) from None
     except ValueError as exc:  # no such session
         raise RequestError(400, str(exc)) from None
@@ -125,7 +125,7 @@ def measure(request: MeasurementRequest, ctx: Context) -> dict[str, Any]:
         )
     except measurement.RunNotDone as exc:
         raise RequestError(409, str(exc)) from None
-    except LookupError as exc:
+    except (LookupError, FileNotFoundError) as exc:
         raise RequestError(404, str(exc)) from None
     except ValueError as exc:  # no measurements, or one with no name
         raise RequestError(400, str(exc)) from None

@@ -257,3 +257,17 @@ def notes_on(cwd: Path, job_id: str) -> list[tuple[str, str, str | None]]:
 
     notes = Workspace.load(cwd).db.notes("job", job_id)
     return [(n["text"], n["author"], n["session"]) for n in notes]
+
+
+def test_a_jobs_own_warning_measurement_is_kept(tmp_path):
+    """Canary measures ``warning`` on a pass whose log holds a traceback, unless the job did."""
+    (tmp_path / "case.pyt").write_text(
+        "import subprocess, sys\n"
+        "if __name__ == '__main__':\n"
+        "    print('Traceback (most recent call last):\\nValueError: handled')\n"
+        "    cmd = [sys.executable, '-m', 'canary', 'measurement', '{\"warning\": 3}']\n"
+        "    subprocess.run(cmd, check=True)\n"
+    )
+    cp = canary(tmp_path, "run", ".")
+    assert cp.returncode == 0 and "already" not in cp.stderr, cp.stderr
+    assert json.loads(canary(tmp_path, "measurement", "case").stdout)["warning"] == 3

@@ -121,7 +121,7 @@ Key files and directories:
   ``canary run -w``.  ``canary rm`` removes a workspace of any version.
 
 ``var/lib/journal/``
-  The record of every added spec, tag, job state, measurement and record, one file per
+  The record of every added spec, tag, job state, measurement and note, one file per
   process that wrote them.  It is the workspace's history, and the database is made from it.
   Back it up if you need to keep old results.
 

@@ -4,13 +4,14 @@
 """Notes, and the names of what they are on."""
 
 import datetime
-import json
 import re
 import uuid
-import warnings
 from typing import Any
 from typing import Literal
 from typing import TypedDict
+
+from ..util import json_helper as json
+from ..util.deprecation import deprecated
 
 #: The author of canary's own notes; nothing else tells them from a person's.
 CANARY = "canary"
@@ -34,12 +35,8 @@ class Note(TypedDict):
 
 def record_text(kind: str, record: dict[str, Any]) -> str:
     """The note that the deprecated ``add_record(kind, record)`` adds, with its warning."""
-    warnings.warn(
-        "add_record is deprecated: add a note (add_note) or a measurement (add_measurement)",
-        DeprecationWarning,
-        stacklevel=3,
-    )
-    return f"{kind}: {json.dumps(record, sort_keys=True, default=str)}"
+    deprecated("add_record", "use add_note, or add_measurement for a value")
+    return f"{kind}: {json.dumps(record)}"
 
 
 def person(author: str | None) -> str:

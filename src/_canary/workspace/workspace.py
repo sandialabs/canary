@@ -1162,7 +1162,7 @@ class Workspace:
 
     def job_notes(self, job_ids: list[str]) -> dict[str, list["Note"]]:
         """The notes on each job of *job_ids* (those on its runs too), oldest first, by ID."""
-        return {id: list(self.db.notes("job", id)) for id in job_ids}
+        return self.db.job_notes(job_ids)
 
     def find_jobspec(self, root: str) -> "JobSpec":
         """Locate a JobSpec by ID or pattern (see :meth:`JobReconstructor.find_jobspec`)."""

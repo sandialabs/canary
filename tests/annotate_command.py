@@ -4,11 +4,16 @@
 """``canary annotate``: notes on a job, a session, an epic and the run of a job."""
 
 import getpass
+import subprocess
+import sys
+import time
+from pathlib import Path
 
 import pytest
 
 import canary
 from _canary.core.note import parse_object
+from _canary.core.note import record_text
 from _canary.testing import CanaryCommand
 from _canary.workspace.workspace import Workspace
 
@@ -230,3 +235,70 @@ def test_a_note_goes_on_the_run_in_a_session(tmp_path, monkeypatch):
     epic = canary_cmd("epic", "create", "q").stdout.strip()
     assert "needs a job" in canary_cmd("annotate", epic, "-s", last, "x", returns=1).stderr
     assert "no problem" in canary_cmd("verify").stdout
+
+
+#: Runs until the file ``go`` exists, and says that it has started.
+GATED = """\
+import pathlib, time
+
+if __name__ == "__main__":
+    top = pathlib.Path(r"{top}")
+    (top / "started").touch()
+    while not (top / "go").exists():
+        time.sleep(0.05)
+"""
+
+
+def test_a_note_from_outside_is_never_on_an_unfinished_run(tmp_path, monkeypatch):
+    for name in ("CANARY_JOURNAL", "CANARY_JOB_ID"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "gated.pyt").write_text(GATED.format(top=tmp_path))
+    (tmp_path / "go").touch()
+    monkeypatch.chdir(tmp_path)
+    canary_cmd("run", ".")
+    (tmp_path / "go").unlink()
+    (tmp_path / "started").unlink()
+    run = subprocess.Popen(
+        [sys.executable, "-m", "canary", "run", "--only", "all", "."],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 60
+        while not (tmp_path / "started").exists():
+            assert run.poll() is None and time.monotonic() < deadline
+            time.sleep(0.05)
+        first, running = sorted(p.name for p in Path(".canary/sessions").iterdir() if p.is_dir())
+        cp = canary_cmd("annotate", "gated", "-s", running, "too early", returns=1)
+        assert f"no finished run in session {running}" in cp.stderr
+        canary_cmd("annotate", "gated", "on the finished run")
+    finally:
+        (tmp_path / "go").touch()
+        run.wait(timeout=60)
+    with canary.config.override():
+        workspace = Workspace.load(tmp_path)
+        notes = workspace.db.notes("job", workspace.find_jobspec("gated").id)
+    assert [(n["text"], n["session"]) for n in notes] == [("on the finished run", first)]
+
+
+def test_latest_is_the_latest_session_not_the_jobs_latest_run(tmp_path, monkeypatch):
+    for name in ("CANARY_JOURNAL", "CANARY_JOB_ID"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "one.pyt").write_text("")
+    (tmp_path / "two.pyt").write_text("")
+    monkeypatch.chdir(tmp_path)
+    canary_cmd("add", ".")
+    canary_cmd("annotate", "one", "-s", "LATEST", "x", returns=1)  # no session yet
+    canary_cmd("run", ".")
+    canary_cmd("run", "--only", "all", "one.pyt")
+    canary_cmd("annotate", "one", "-s", "LATEST", "x")
+    assert "no finished run" in canary_cmd("annotate", "two", "-s", "LATEST", "x", returns=1).stderr
+    measure = ("measurement", "two", "-s", "LATEST")
+    assert "no run in session" in canary_cmd(*measure, '{"x": 1}', returns=1).stderr
+    assert "no run in session" in canary_cmd(*measure, returns=1).stderr
+
+
+def test_add_record_is_a_note_with_the_records_json(caplog):
+    text = record_text("software", {"path": Path("/opt/x"), "sizes": (1, 2)})
+    assert text == 'software: {"path": "/opt/x", "sizes": [1, 2]}'
+    assert "add_record is deprecated and will be removed in January 2028" in caplog.text

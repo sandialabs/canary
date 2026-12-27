@@ -30,7 +30,6 @@ from ..util.journal import JournalWriter
 from ..workspace.workspace import Workspace
 from .annotate import resolve_object
 from .annotate import this_run
-from .query_helpers import LATEST
 from .query_helpers import resolve_session_dir
 from .query_helpers import row_exec_dir
 
@@ -115,12 +114,11 @@ def run_row(workspace: Workspace, job_id: str, session: str | None = None) -> di
     Raises:
         LookupError: If it has no run there.
     """
-    if session is None or session in LATEST:
+    if session is None:
         row = workspace.db.get_results([job_id]).get(job_id)
     else:
-        name = resolve_session_dir(workspace, session).name
-        history = workspace.db.get_result_history(job_id)
-        row = next((r for r in history if r["id"] == job_id and r["session"] == name), None)
+        session = resolve_session_dir(workspace, session).name
+        row = workspace.db.get_result(job_id, session)
     if row is None:
         where = f"run in session {session}" if session else "result"
         raise LookupError(f"job {short_id(job_id)} has no {where}")

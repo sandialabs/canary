@@ -1189,6 +1189,19 @@ class WorkspaceDatabase:
         )
         return [note_from_row(row) for row in rows]
 
+    def job_notes(self, ids: list[str]) -> dict[str, list[Note]]:
+        """The notes on each job of *ids* (those on its runs too), by ID, oldest first."""
+        self.catch_up()
+        with self._temp_ids(ids) as conn:
+            rows = conn.execute(
+                "SELECT rid, object, on_id, session, attempt, author, date, text FROM notes "
+                "WHERE object = 'job' AND on_id IN (SELECT id FROM _ids) ORDER BY t, rid"
+            ).fetchall()
+        notes: dict[str, list[Note]] = {id: [] for id in ids}
+        for note in map(note_from_row, rows):
+            notes[note["on_id"]].append(note)
+        return notes
+
     def get_selection_metadata(self, tag: str) -> dict[str, Any]:
         """Return how the tag *tag* was made, with ``created_on`` and ``tag``.
 

@@ -28,8 +28,8 @@ class Annotate(CanarySubcommand):
     epilog = """\
 examples:
 
-  canary annotate rod.n=10 'accepted for review'       add a note to the job's latest run
-  canary annotate 3f1c9a2 -s 2026-12-26T08 'failed: bad mesh'   to its run in that session
+  canary annotate rod.n=10 'accepted for review'        add a note to the job's latest run
+  canary annotate 3f1c9a2 -s 2026-12-26T08 'bad mesh'   add a note to its run in that session
   canary annotate e-91c04aa 'It diverges at any step'   add a note to an epic
   canary annotate 2026-12-26T08-55 'after the rebuild'  add a note to a session
   canary annotate e-91c04aa -                           add the text on stdin
@@ -38,10 +38,10 @@ examples:
   canary annotate                                       inside a job: list its run's notes
 
 An OBJECT is a job, named as canary run names one (its name, a prefix of its ID, or its file), a
-session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which.  Inside a
-job, a lone argument is the note unless it is a session's name, an epic's ID or job: and a job.  A unique prefix of an ID or a
-session's name is enough.  The notes on a job include those
-on its runs.  canary measurement stores a number."""
+session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which.  A unique
+prefix of an ID or a session's name is enough.  Inside a job, a lone argument is the note unless
+it is a session's name, an epic's ID or job: and a job.  The notes on a job include those on its
+runs.  canary measurement stores a value."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(

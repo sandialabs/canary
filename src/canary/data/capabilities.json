@@ -733,7 +733,7 @@
         ]
       },
       "annotate": {
-        "purpose": "Add a note, which is text, to a job, a session or an epic, or list its notes. OBJECT is job:ID, a session's name or an epic's ID (e-HEX), each by a unique prefix; a bare job ID or a job's name is an error. TEXT is one argument; - reads it from stdin. Without TEXT it lists the notes, oldest first; those on a job include the ones it left on its runs. Inside a job, without OBJECT, the note is on that run, and a bare canary annotate lists them. The text is stored as written. --author names the person who writes it, never canary, which marks canary's own notes. Notes are never changed or removed.",
+        "purpose": "Add a note, which is text, to a job, a session or an epic, or list its notes. OBJECT is a job (its name, a prefix of its ID or its file), a session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which. A note on a job goes on its latest finished run, with -s SESSION on its run in that session, and on the job if it has not finished a run. TEXT is one argument; - reads it from stdin. Without TEXT it lists the notes, oldest first; those on a job include the ones on its runs. Inside a job, without OBJECT, the note is on that run, and a bare canary annotate lists them. The text is stored as written. --author names the person who writes it, never canary, which marks canary's own notes. Notes are never changed or removed.",
         "typical": [
           "canary annotate EPIC TEXT",
           "canary annotate JOB TEXT --author NAME",
@@ -743,7 +743,7 @@
         ]
       },
       "measurement": {
-        "purpose": "Store measurements on a job's run. JSON is one argument, an object: each key is the name of a measurement, as written (a dot is not split), and each value is that measurement; - reads it from stdin. Inside a job it is on that run; with job:ID, on the job's latest run, which must be finished. A name already stored is kept, with a warning, unless --replace. One added to a finished run also gets a measurement record, which keeps the previous value if --replace replaced one.",
+        "purpose": "Store measurements on a job's run. JSON is one argument, an object: each key is the name of a measurement, as written (a dot is not split), and each value is that measurement; - reads it from stdin. Inside a job it is on that run; with JOB (its name, a prefix of its ID or its file), on the job's latest run, or with -s SESSION on its run in that session, which must be finished. Without JSON it lists the run's measurements. A name already stored is kept, with a warning, unless --replace. Those added to a finished run also get a note, by the user or --author, that names them and the values --replace replaced.",
         "typical": [
           "canary measurement '{\"max_stress\": 412.5, \"solver.iterations\": 17}'",
           "canary measurement JOB '{\"verdict\": \"accepted\"}' --replace",

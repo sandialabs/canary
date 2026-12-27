@@ -100,8 +100,9 @@ Add to a finished run
 ---------------------
 
 Given a job, named as ``canary run`` names one (its name, a prefix of its ID or its file, with
-``job:`` before it if you like), ``canary measurement`` adds to the job's latest run, or with ``-s SESSION`` (a name, a unique prefix or ``LATEST``) to its run in that session.  Without
-the JSON, it lists the run's measurements:
+``job:`` before it if you like), ``canary measurement`` adds to the job's latest run, or with
+``-s SESSION`` (a name, a unique prefix or ``LATEST``) to its run in that session.  Without the
+JSON, it lists the run's measurements:
 
 .. code-block:: console
 

@@ -29,8 +29,8 @@ class Measurement(CanarySubcommand):
     epilog = """\
 examples:
 
-  canary measurement rod.n=10 '{"verdict": "accepted"}'                on the job's latest run
-  canary measurement 3f1c9a2 -s 2026-12-26T08 '{"verdict": "rejected"}'  its run in that session
+  canary measurement rod.n=10 '{"verdict": "accepted"}'                 on the job's latest run
+  canary measurement 3f1c9a2 -s 2026-12-26T08 '{"accepted": false}'     its run in that session
   canary measurement 3f1c9a2 '{"verdict": "rejected"}' --replace
   canary measurement 3f1c9a2 - < result.json                            the JSON on stdin
   canary measurement 3f1c9a2                                            list the run's measurements
@@ -38,11 +38,12 @@ examples:
   canary measurement                                                    inside a job: list its run's
 
 A JOB is named as canary run names one: its name, a prefix of its ID, or its file; job: may come
-before it, and must inside a job, where a lone argument is the JSON.  JSON is an object: each key is the name of a measurement, as written, and each value
-is that measurement.  A measurement already recorded is kept, with a warning, unless --replace.
-Measurements added to a finished run also get a note, by the user or --author, that lists them
-and any values --replace replaced.  A run that is not finished is refused, except
-from inside the job.  canary annotate adds a note: text, not values."""
+before it, and must inside a job, where a lone argument is the JSON.  JSON is an object: each key
+is the name of a measurement, as written, and each value is that measurement.  A measurement
+already recorded is kept, with a warning, unless --replace.  Measurements added to a finished run
+also get a note, by the user or --author, that lists them and any values --replace replaced.  A
+run that is not finished is refused, except from inside the job.  canary annotate adds a note:
+text, not values."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(

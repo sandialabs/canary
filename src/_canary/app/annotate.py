@@ -24,7 +24,6 @@ from ..util import logging
 from ..util.journal import JournalWriter
 from ..workspace.workspace import Workspace
 from .epic import find_epic
-from .query_helpers import LATEST
 from .query_helpers import resolve_job_id
 from .query_helpers import resolve_session_dir
 
@@ -68,16 +67,17 @@ def add_note_to_job(
 def finished_run(workspace: Workspace, job: str, session: str | None) -> tuple[str, int] | None:
     """The session and attempt of *job*'s finished run in *session* (a name, a prefix or
     ``LATEST``), or of its latest when *session* is ``None`` and it has one."""
-    if session is None or session in LATEST:
-        row = workspace.db.get_results([job]).get(job)
-        name = row["session"] if row and row["state"].phase is JobPhase.DONE else None
-        if name is None and session is None:
-            return None
-    else:
-        name = resolve_session_dir(workspace, session).name
-    if name is None or (attempt := workspace.db.run_attempt(job, name)) is None:
-        raise LookupError(f"job {short_id(job)} has no finished run in session {session}")
-    return name, attempt
+    runs = workspace.db.get_result_history(job)
+    if session is not None:
+        session = resolve_session_dir(workspace, session).name
+        runs = [run for run in runs if run["session"] == session]
+    for run in reversed(runs):
+        attempt = workspace.db.run_attempt(job, run["session"])
+        if attempt is not None and run["state"].phase is JobPhase.DONE:
+            return run["session"], attempt
+    if session is None:
+        return None
+    raise LookupError(f"job {short_id(job)} has no finished run in session {session}")
 
 
 def add_note_to_this_run(text: str, author: str | None = None) -> None:

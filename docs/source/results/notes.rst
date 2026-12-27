@@ -77,8 +77,8 @@ Inside a job, leave out what the note is on, and it is on the run of that job:
    canary annotate
 
 The second command lists the notes on the run.  A single argument that is a session's name, an epic's
-ID or ``job:`` and a job is taken as one, and its notes are listed; any other is the text.  A note from outside never goes on a run
-that is still going: it goes on the job's latest finished run.
+ID or ``job:`` and a job is taken as one, and its notes are listed; any other is the text.  A note
+from outside never goes on a run that is still going: it goes on the job's latest finished run.
 
 From a hook
 -----------

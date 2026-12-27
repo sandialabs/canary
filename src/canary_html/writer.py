@@ -905,8 +905,8 @@ def job_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
     try:
         workspace = canary.Workspace.load(jobs[0].workspace.root)
         return workspace.job_notes([job.id for job in jobs])
-    except Exception:
-        logger.debug("Failed to read the jobs' notes", exc_info=True)
+    except Exception as e:
+        logger.warning(f"The report leaves out the jobs' notes: {e}")
         return {}
 
 
