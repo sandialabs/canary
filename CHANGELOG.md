@@ -33,6 +33,9 @@ Breaking changes:
     with `job:` before it if you like.  A measurement goes on the job's latest run, and a note
     on its latest finished run, or on the job if it has none.  With `-s SESSION` either goes on the
     job's run in that session.  Both take `--author`.
+  - `-s LATEST` finds no run for a job that ran in a batch, as in `canary query`: a batch's jobs run
+    in a session of its own.  Leave out `-s` for the job's latest run, or take the session from
+    `canary info -j JOB`.
   - Without the text, `canary annotate OBJECT` lists the notes, and without the JSON, `canary
     measurement JOB` lists the run's measurements.
   - The server's `/canary/annotate` takes `object`, `text`, `author` and `session`;
