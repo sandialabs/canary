@@ -81,16 +81,16 @@ Methods
 ``logfile()``
    Returns the path of the output file.
 ``open()``
-   Returns a context manager for recording measurements and records on the job:
+   Returns a context manager for recording measurements and notes on the job's run:
 
    .. code-block:: python
 
       with self.open() as f:
           f.add_measurement("max_stress", 412.5)
-          f.add_record("software", {"name": "my_fe_solver", "version": "2026.2"})
+          f.add_note("solved with my_fe_solver 2026.2")
 
-   Canary journals them when the block exits; the job's lock file shows them once the
-   run ends.  See :doc:`/results/measurements`.
+   Canary journals them when the block exits; the job's lock file shows the measurements
+   once the run ends, and ``canary annotate JOB`` the notes.  See :doc:`/results/measurements`.
 
 Aggregate jobs
 --------------

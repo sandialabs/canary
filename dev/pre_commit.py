@@ -346,7 +346,6 @@ class Check(CanarySubcommand):
                 "src/canary_cmake",
                 "src/canary_dist",
                 "src/canary_flux",
-                "src/canary_git",
                 "src/canary_gitlab",
                 "src/canary_hpc",
                 "src/canary_html",
@@ -867,7 +866,7 @@ def update_version_file(root: Path, version: str) -> None:
 
 
 #: In-tree plugins that are not entry points; their tests must be listed explicitly.
-OPT_IN_PLUGINS = ("canary_amd", "canary_git", "canary_nvidia")
+OPT_IN_PLUGINS = ("canary_amd", "canary_nvidia")
 
 
 def discover_test_paths(root: Path) -> tuple[str, ...]:

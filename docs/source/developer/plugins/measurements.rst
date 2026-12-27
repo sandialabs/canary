@@ -4,10 +4,10 @@
 
 .. _developer-measurements-hooks:
 
-Recording measurements and records from hooks
-=============================================
+Recording measurements and notes from hooks
+===========================================
 
-Hooks record measurements and records in the process that owns the job, with the
+Hooks record measurements and notes in the process that owns the job, with the
 job and session objects Canary passes in.  This page is for hook writers.  For the
 user view (``canary measurement``, ``canary query``), see :doc:`/results/measurements`.
 
@@ -18,8 +18,9 @@ The API
    Adds a job-level measurement.
 ``session.add_measurement(name, value)``
    Adds a session-level measurement.
-``case.add_record(kind, record, *, author)``
-   Appends a record to the job.
+``case.add_note(text, *, author=None)``
+   Adds a :doc:`note </results/notes>` to the job's run, by *author* or else the user.
+   A replayed hook adds it again.
 
 Values must be JSON-serializable.  The first value recorded under a name in a run is
 kept: recording the name again logs a warning and leaves the value as it was (the second
@@ -71,15 +72,15 @@ This finish hook reads a ``metrics.json`` the job wrote and records selected val
 
 Prefer reading a file the job wrote for the purpose to parsing its log.
 
-Every job's description and note
---------------------------------
+Every job's note
+----------------
 
 .. code-block:: python
 
    @canary.hookimpl(trylast=True)
    def canary_runtest_finish(case):
        outcome = case.status.outcome.name
-       case.add_record("note", {"text": f"{outcome}: {case.status.reason or 'ok'}"}, author="myproject")
+       case.add_note(f"{outcome}: {case.status.reason or 'ok'}", author="myproject")
 
 Session aggregation
 -------------------
@@ -112,8 +113,9 @@ The commands print JSON, for one session's jobs or for one job:
    canary query -j JOB_ID measurements.loss
    canary query -s LATEST measurements.campaign
 
-The request server serves the same data from ``/canary/query`` with
-``{"job": ["ID"], "path": "records"}`` (:doc:`/automation/server/endpoints`).
+The request server serves the same data from ``/canary/query`` and
+``/canary/measurement/list``, and the notes from ``/canary/annotate/list``
+(:doc:`/automation/server/endpoints`).
 
 If a hook's measurement is missing
 ----------------------------------

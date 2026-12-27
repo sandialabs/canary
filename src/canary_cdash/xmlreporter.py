@@ -232,6 +232,7 @@ class CDashXMLReporter:
 
         status: str
         pm = canary.config.pluginmanager.hook
+        notes = canary_notes(jobs)
         for job in jobs:
             exit_value = job.status.code
             fail_reason = None
@@ -303,6 +304,8 @@ class CDashXMLReporter:
                     add_named_measurement(results, name, value)
                 else:
                     add_named_measurement(results, name, json.dumps(value))
+            if text := notes_text(notes.get(job.id, [])):
+                add_named_measurement(results, "Notes", text, type="cdata")
             # CDash decodes this payload with base64_decode + gzuncompress, which expects a
             # zlib stream (the same format CTest emits), *not* a gzip container.  Every
             # payload -- including fallback text such as "Log not found" -- must be encoded
@@ -438,6 +441,29 @@ def add_measurement(parent: xdom.Element, arg: str, **attrs: str) -> None:
     measurement.ownerDocument = parent.ownerDocument
     add_text_node(measurement, "Value", arg, **attrs)
     parent.appendChild(measurement)
+
+
+def canary_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+    """The notes on each of *jobs*, by ID, from their workspace; none if it cannot be read."""
+    if not jobs:
+        return {}
+    try:
+        workspace = canary.Workspace.load(jobs[0].workspace.root)
+        return workspace.job_notes([job.id for job in jobs])
+    except Exception:
+        logger.debug("Failed to read the jobs' notes", exc_info=True)
+        return {}
+
+
+def notes_text(notes: list[dict[str, Any]]) -> str:
+    """*notes*, oldest first, each under its date, author and run's session."""
+
+    def heading(note: dict[str, Any]) -> str:
+        date = str(note.get("date") or "").replace("T", " ")[:16]
+        session = f"  (session {note['session']})" if note.get("session") else ""
+        return f"{date}  {note.get('author', '')}{session}"
+
+    return "\n\n".join(f"{heading(note)}\n{note['text'].rstrip()}" for note in notes)
 
 
 def add_named_measurement(

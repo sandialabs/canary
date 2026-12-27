@@ -48,7 +48,7 @@ The report directory holds a summary page, one page per result group that has jo
    * - ``Invalid.html``
      - Jobs with an invalid result
    * - ``jobs/<job_id>.html``
-     - Per-test detail page: metadata panel, measurements panel, and raw test output
+     - Per-test detail page: metadata panel, measurements panel, notes, and raw test output
    * - ``files/<job_id>/index.html``
      - File browser for the test's workspace artifacts
    * - ``files/<job_id>/text/<name>.html``

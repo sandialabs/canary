@@ -7,7 +7,8 @@
 .. code-block:: text
 
    canary query -j JOB [PATH]       The job's record: its latest run's testcase.lock, with
-                                    measurements by name and, under "env", its env.json
+                                    measurements by name, the run's notes and, under "env",
+                                    its env.json
    canary query -j JOB -s S [PATH]  The record of the job's run in session S
    canary query -s SESSION [PATH]   The session's record
 
@@ -182,6 +183,10 @@ def job_value(
     # By name, also from an older lock (which stored them under "data").
     if isinstance(measurements := data.get("measurements"), dict):
         data["measurements"] = unnest_measurements(measurements)
+    data.pop("records", None)  # an earlier canary's; notes replace them
+    run_session = (data.get("workspace") or {}).get("session")
+    notes = workspace.db.notes("job", qh.resolve_job_id(workspace, job))
+    data["notes"] = [note for note in notes if note["session"] == run_session]
     # env.json is read only for a PATH under "env".
     path = args.path.lstrip(".")
     if path == "env" or path.startswith(("env.", "env[")):

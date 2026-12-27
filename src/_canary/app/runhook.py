@@ -177,7 +177,6 @@ def _resolve_hook_jobs(
             copy.deepcopy(job.timekeeper),
             copy.deepcopy(job.measurements),
             copy.deepcopy(job.state),
-            copy.deepcopy(job.records),
         )
         for job in jobs
     }
@@ -185,7 +184,7 @@ def _resolve_hook_jobs(
     selector.add_rule(rerun.rerun_rule(workspace.db, options.only or "all"))
     selector.run()
     for job in jobs:
-        job.status, job.timekeeper, job.measurements, job.state, job.records = saved[job.id]
+        job.status, job.timekeeper, job.measurements, job.state = saved[job.id]
     selected = [job for job in jobs if not job.mask]
     return filter_jobs_by_keywords(selected, options.keywords or None)
 

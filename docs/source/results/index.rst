@@ -7,7 +7,7 @@
 Results
 =======
 
-Canary keeps every job's status, output, measurements, and records in the workspace.  These pages cover reading them after a run: the status of a session, a job's logs and files, queries across jobs and sessions, measurements, records and notes, and finding out why a job failed.
+Canary keeps every job's status, output, measurements, and notes in the workspace.  These pages cover reading them after a run: the status of a session, a job's logs and files, queries across jobs and sessions, measurements and notes, and finding out why a job failed.
 
 .. toctree::
    :maxdepth: 1

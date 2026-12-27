@@ -25,11 +25,12 @@ from .job import LOCKFILE_ENV
 from .job import SESSION_ENV
 from .job import SESSIONS_DIR_ENV
 from .job import JobState
-from .job import default_author
 from .job import find_dependency
-from .job import make_record
 from .jobjournal import JOURNAL_ENV
 from .jobspec import BaselineAction
+from .note import make_note
+from .note import person
+from .note import record_text
 from .status import Status
 
 logger = logging.get_logger(__name__)
@@ -109,14 +110,14 @@ class TestInstance:
 
     @contextmanager
     def open(self) -> Generator["LockWriter", None, None]:
-        """Add measurements and records to this job's run.
+        """Add measurements and notes to this job's run.
 
         What is added inside the block is journaled when it exits, even if it raises; a job
         killed inside the block loses it.  The job's lock file shows it once the run ends::
 
             with canary.get_instance().open() as f:
                 f.add_measurement("max_stress", 412.5)
-                f.add_record("software", {"name": "my_solver", "version": "2026.2"})
+                f.add_note("solved with my_solver 2026.2")
         """
         writer = LockWriter(self)
         try:
@@ -131,12 +132,12 @@ class TestInstance:
 
 
 class LockWriter:
-    """Buffers a job's measurements and records for :meth:`TestInstance.open`."""
+    """Buffers a job's measurements and notes for :meth:`TestInstance.open`."""
 
     def __init__(self, instance: TestInstance) -> None:
         self.instance = instance
         self.measurements: list[tuple[str, Any, bool]] = []
-        self.records: list[dict[str, Any]] = []
+        self.notes: list[tuple[str, str]] = []
 
     def add_measurement(self, name: str, value: Any, *, replace: bool = False) -> None:
         """Record *value* as the job's measurement *name* on exit, as ``Job.add_measurement``
@@ -144,16 +145,18 @@ class LockWriter:
         unless *replace*."""
         self.measurements.append((name, value, replace))
 
-    def add_record(
-        self, kind: str, record: dict[str, Any], *, author: str | None = None
-    ) -> dict[str, Any]:
-        """Append a record, as ``Job.add_record`` does; *author* defaults to the user."""
-        entry = make_record(kind, record, author=author or default_author())
-        self.records.append(entry)
-        return entry
+    def add_note(self, text: str, *, author: str | None = None) -> None:
+        """Add a note to the job's run on exit, by *author*, by default the user."""
+        if not text.strip():
+            raise ValueError("a note needs text")
+        self.notes.append((text, person(author)))
+
+    def add_record(self, kind: str, record: dict[str, Any], *, author: str | None = None) -> None:
+        """Deprecated: add a note, ``KIND: {JSON}``, with :meth:`add_note`."""
+        self.add_note(record_text(kind, record), author=author)
 
     def flush(self) -> None:
-        if not self.measurements and not self.records:
+        if not self.measurements and not self.notes:
             return
         try:
             self._journal()
@@ -161,7 +164,7 @@ class LockWriter:
             logger.warning("Failed to journal what %s added", self.instance.name, exc_info=True)
         finally:
             self.measurements.clear()
-            self.records.clear()
+            self.notes.clear()
 
     def _journal(self) -> None:
         env = [os.getenv(k) for k in (JOURNAL_ENV, JOB_ID_ENV, SESSION_ENV, ATTEMPT_ENV)]
@@ -186,8 +189,14 @@ class LockWriter:
             action = jobjournal.measurement_action(display, name, taken, replace=replace)
             taken.add(name)
             added.append((name, value, action))
+        notes = [
+            make_note("job", job_id, text, author, session=session, attempt=int(attempt))
+            for text, author in self.notes
+        ]
         out = jobjournal.writer(directory)
-        jobjournal.record_additions(out, job_id, session, int(attempt), added, self.records)
+        jobjournal.record_additions(out, job_id, session, int(attempt), added)
+        if notes and out is not None:
+            jobjournal.extend(out, [jobrecords.note_record(note) for note in notes])
 
 
 class TestMultiInstance(TestInstance):

@@ -333,19 +333,24 @@ def test_measurements_on_a_finished_run(root, serving):
 
     result = _do(root, "m1", route, object=name, measurements={"verdict": "accepted"})
     assert result["state"] == "done", result
-    (record,) = result["data"]["records"]
-    assert record["record"] == {"name": "verdict", "value": "accepted"}
+    assert result["data"]["added"] == {"verdict": "accepted"}
     stored = _do(root, "q1", "/canary/query", job=[job["id"]])["data"]
-    assert stored["measurements"]["verdict"] == "accepted" and stored["records"][-1] == record
+    assert stored["measurements"]["verdict"] == "accepted"
+    listed = _do(root, "l1", "/canary/measurement/list", object=name)["data"]
+    assert listed["verdict"] == "accepted"
 
     again = _do(root, "m2", route, object=name, measurements={"verdict": "no"})
-    assert again["data"]["records"] == []  # the recorded value is kept, with a warning
+    assert again["data"]["added"] == {}  # the recorded value is kept, with a warning
     again = _do(root, "m3", route, object=name, measurements={"verdict": "no"}, replace=True)
-    assert again["data"]["records"][0]["record"]["previous"] == "accepted"
+    assert again["data"]["added"] == {"verdict": "no"}
+    notes = _do(root, "n", "/canary/annotate/list", object=name)["data"]
+    assert notes[-1]["text"] == 'added measurements: verdict = "no" (was "accepted")'
+    by_id = _do(root, "m4", route, object=job["id"], measurements={"x": 1})
+    assert by_id["data"]["added"] == {"x": 1}  # a job is named as canary run names one
     for i, (code, object, measurements) in enumerate(
         [
             (404, "job:nope", {"x": 1}),
-            (400, job["id"], {"x": 1}),
+            (404, "nope", {"x": 1}),
             (400, "e-5ec2e08", {"x": 1}),
             (400, name, {}),
         ]
@@ -368,7 +373,7 @@ def test_notes_are_listed_while_work_runs(root, serving):
     for i, (code, body) in enumerate(
         [
             (404, {"object": "e-0000000", "text": "x"}),
-            (400, {"object": "study", "text": "x"}),
+            (404, {"object": "study", "text": "x"}),
             (400, {"object": id, "text": " "}),
             (400, {"object": id, "text": "x", "author": "canary"}),
             (400, {"object": id}),

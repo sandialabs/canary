@@ -129,7 +129,7 @@ def test_a_database_with_other_tables_is_rebuilt_from_the_journal(saved):
 def test_a_rebuild_that_fails_leaves_the_database_as_it_was(saved, monkeypatch):
     before = database_file(saved).read_bytes()
     monkeypatch.setattr(database, "SCHEMA_VERSION", database.SCHEMA_VERSION + 1)
-    monkeypatch.setattr(database, "RECORDS_VIEW_DDL", "not SQL")
+    monkeypatch.setattr(database, "RESULTS_VIEW_DDL", "not SQL")
     with pytest.raises(sqlite3.OperationalError):
         Workspace.load(saved).db.connect()
     assert database_file(saved).read_bytes() == before

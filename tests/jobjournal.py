@@ -25,7 +25,7 @@ import canary
 if __name__ == "__main__":
     with canary.get_instance().open() as f:
         f.add_measurement("answer", 42)
-        f.add_record("note", {"text": "from the test"})
+        f.add_note("from the test")
     sys.exit(1)
 """
 
@@ -67,8 +67,7 @@ def test_each_process_journals_a_change_once(tmp_path):
     assert column(J.LATEST, row, "status") == "FAILED"
     names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
     assert {"answer", "inputs", "command_line"} <= names
-    kinds = {column(J.RECORDS, r, "kind") for r in ix.rows(J.RECORDS)}
-    assert "note" in kinds
+    assert [column(J.NOTES, n, "text") for n in ix.rows(J.NOTES)] == ["from the test"]
     (definition,) = ix.rows(J.DEFINITIONS)
     (run,) = ix.rows(J.RUNS)
     assert column(J.RUNS, run, "def_sha") == column(J.DEFINITIONS, definition, "sha")
@@ -93,8 +92,8 @@ def test_measuring_a_finished_run_journals_an_annotation(tmp_path):
     run = canary(tmp_path, "measurement", job, '{"verdict": "ok"}')
     assert run.returncode == 0, run.stderr
     ix.catch_up()
-    sources = collections.Counter(column(J.RECORDS, r, "source") for r in ix.rows(J.RECORDS))
-    assert sources["annotation"] == 1  # the record of the measurement
+    texts = [column(J.NOTES, n, "text") for n in ix.rows(J.NOTES)]
+    assert 'added measurements: verdict = "ok"' in texts  # added after the run, by whom
     names = {column(J.MEASUREMENTS, m, "name") for m in ix.rows(J.MEASUREMENTS)}
     assert "verdict" in names
     (session,) = sessions(root / "var/lib/journal", "completed")

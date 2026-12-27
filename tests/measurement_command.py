@@ -67,11 +67,8 @@ def query_jobs(cwd: Path, *args: str) -> list[dict]:
 
 
 def results(cwd: Path) -> list[dict]:
-    sql = "SELECT session, measurements, records FROM results ORDER BY session"
-    return [
-        {**r, "measurements": json.loads(r["measurements"]), "records": json.loads(r["records"])}
-        for r in select(cwd, sql)
-    ]
+    sql = "SELECT session, measurements FROM results ORDER BY session"
+    return [{**r, "measurements": json.loads(r["measurements"])} for r in select(cwd, sql)]
 
 
 def test_measurements_from_inside_a_job(tmp_path):
@@ -81,9 +78,8 @@ def test_measurements_from_inside_a_job(tmp_path):
     assert job["status"]["outcome"] == "SUCCESS", canary(tmp_path, "log", "-j", job["id"]).stdout
     measured = {"max_stress": 412.5, "solver.iterations": 17, "mesh": {"h": [1, 2]}, "tried": 2}
     assert job["measurements"].items() >= measured.items()
-    lock = json.loads((Path(job["exec_dir"]) / "testcase.lock").read_text())
-    # A measurement of the job's own gets no record
-    assert "measurement" not in {r["kind"] for r in lock["records"]}
+    # A measurement of the job's own gets no note
+    assert not any(t.startswith("added measurements") for t, _, _ in notes_on(tmp_path, job["id"]))
 
 
 def test_measurements_on_the_latest_finished_run(tmp_path):
@@ -98,11 +94,12 @@ def test_measurements_on_the_latest_finished_run(tmp_path):
     earlier, latest = results(tmp_path)
     assert earlier == first
     assert latest["measurements"]["verdict"] == "accepted"
-    record = latest["records"][-1]
-    assert (record["kind"], record["author"]) == ("measurement", getpass.getuser())
-    assert record["record"] == {"name": "verdict", "value": "accepted"}
     lock = json.loads((Path(job["exec_dir"]) / "testcase.lock").read_text())
-    assert lock["records"] == latest["records"]
+    assert lock["measurements"]["verdict"] == "accepted"
+    assert notes_on(tmp_path, job["id"])[-1][:2] == (
+        'added measurements: verdict = "accepted"',
+        getpass.getuser(),
+    )
 
     cp = canary(tmp_path, "measurement", name, '{"verdict": "rejected", "n": 1}')
     assert cp.returncode == 0 and "already recorded" in cp.stderr
@@ -112,9 +109,11 @@ def test_measurements_on_the_latest_finished_run(tmp_path):
     assert cp.returncode == 0, cp.stderr
     latest = results(tmp_path)[1]
     assert latest["measurements"]["verdict"] == "rejected"
-    assert latest["records"][-1]["record"] == {
-        "name": "verdict", "value": "rejected", "previous": "accepted"
-    }  # fmt: skip
+    texts = [text for text, _, _ in notes_on(tmp_path, job["id"])]
+    assert texts[-2:] == [
+        "added measurements: n = 1",
+        'added measurements: verdict = "rejected" (was "accepted")',
+    ]
 
 
 @pytest.mark.skipif(os.getenv("CI") is not None, reason="Skip in CI")
@@ -196,13 +195,13 @@ def test_measurements_outside_a_job_need_a_job(tmp_path, monkeypatch):
     "args,error",
     [
         (("[1]",), "must be a JSON object"),
-        (("5",), "must be a JSON object"),
+        (("5",), "no such job"),
         (("{}",), "no measurements"),
         (('{"": 1}',), "needs a name"),
-        (("n=1",), "not JSON"),
+        (("{n=1}",), "not JSON"),
         (("e-5ec2e08", '{"n": 1}'), "is on a job"),
         (("2026-12-26", '{"n": 1}'), "is on a job"),
-        (("case", '{"n": 1}'), "is on a job"),
+        (("case", '{"n": 1}'), "no such job"),
         (("job:0", '{"n": 1}'), "no such job"),
     ],
 )
@@ -218,3 +217,43 @@ def test_a_job_that_has_not_run_has_no_run_to_measure(tmp_path):
     spec = json.loads(canary(tmp_path, "info", "-j", "case", "--json").stdout)
     cp = canary(tmp_path, "measurement", f"job:{spec['id']}", '{"n": 1}')
     assert cp.returncode == 1 and "has no result" in cp.stderr, cp.stderr
+
+
+def test_a_measurement_goes_on_the_run_in_a_session(tmp_path):
+    (tmp_path / "case.pyt").write_text(PASS)
+    canary(tmp_path, "run", ".")
+    canary(tmp_path, "run", "--only", "all", ".")
+    first, last = sorted(
+        p.name for p in (tmp_path / ".canary" / "sessions").iterdir() if p.is_dir()
+    )
+    job = "case"
+    cp = canary(tmp_path, "measurement", job, "-s", first, '{"v": "rejected"}', "--author", "ann")
+    assert cp.returncode == 0, cp.stderr
+    assert canary(tmp_path, "measurement", job, '{"v": "accepted"}').returncode == 0
+    listed = {
+        s: json.loads(canary(tmp_path, "measurement", job, "-s", s).stdout) for s in (first, last)
+    }
+    assert (listed[first]["v"], listed[last]["v"]) == ("rejected", "accepted")
+    authors = [(session, author) for _, author, session in notes_on(tmp_path, job_id(tmp_path))]
+    assert authors == [(first, "ann"), (last, getpass.getuser())]
+    for args, error in [
+        (("-s", "1999"), "no matching session"),
+        (("--author", "me"), "--author needs JSON"),
+        (("--replace",), "--replace needs JSON"),
+    ]:
+        cp = canary(tmp_path, "measurement", job, *args)
+        assert cp.returncode == 1 and error in cp.stderr, (args, cp.stderr)
+    cp = canary(tmp_path, "measurement", "--session", first, '{"v": 1}')
+    assert cp.returncode == 1 and "--session needs a JOB" in cp.stderr, cp.stderr
+
+
+def job_id(cwd: Path, name: str = "case") -> str:
+    return json.loads(canary(cwd, "info", "-j", name, "--json").stdout)["id"]
+
+
+def notes_on(cwd: Path, job_id: str) -> list[tuple[str, str, str | None]]:
+    """The text, author and session of each note on the job, oldest first."""
+    from _canary.workspace.workspace import Workspace
+
+    notes = Workspace.load(cwd).db.notes("job", job_id)
+    return [(n["text"], n["author"], n["session"]) for n in notes]

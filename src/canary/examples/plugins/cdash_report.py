@@ -20,8 +20,7 @@ def canary_cdash_subproject_label(case: canary.Job) -> str | None:
 
 @canary.hookimpl
 def canary_cdash_named_measurements(case: canary.Job) -> dict[str, str] | None:
-    # Measurements are posted already; post the verdict of the latest note as well.
-    notes = [entry["record"] for entry in case.records if entry["kind"] == "note"]
-    if notes and "verdict" in notes[-1]:
-        return {"verdict": notes[-1]["verdict"]}
+    # Measurements are posted already; post the analysis verdict under a name of its own too.
+    if (verdict := case.measurements.data.get("analysis.verdict")) is not None:
+        return {"verdict": str(verdict)}
     return None

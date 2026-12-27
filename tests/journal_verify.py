@@ -61,7 +61,7 @@ def test_annotations_after_the_run_leave_its_seal_whole(ran):
     assert canary(root, "annotate", f"job:{job}", "accepted").returncode == 0
     report = verify(root)
     assert report["problems"] == []
-    assert report["notes"] == [f"session {session}: 2 annotation(s) made after its seal"]
+    assert report["notes"] == [f"session {session}: 1 annotation(s) made after its seal"]
 
 
 def test_a_lost_record_breaks_the_seal_and_the_pack(ran):

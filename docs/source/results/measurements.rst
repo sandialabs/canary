@@ -4,22 +4,20 @@
 
 .. _extending-measurements:
 
-Measurements and records
-========================
+Measurements
+============
 
-A job can save structured results with its run: the numbers it computed (measurements)
-and facts about how the run came to be (records).  Both are stored with the run in the
-workspace, so you read them back with ``canary query`` instead of searching logs, and
-reports and later jobs can use them.
+A job can save structured results with its run: the values it computed.  They are stored with
+the run in the workspace, so you read them back with ``canary query`` instead of searching logs,
+and reports and later jobs can use them.  What a result means, and how it was made, goes in a
+:doc:`note </results/notes>`: text, beside the values.
 
 :Commands: :ref:`canary measurement <canary-measurement>`, :ref:`canary query <canary-query>`
 :API: :func:`canary.get_instance`
 :See also: :doc:`/writing/canaryconf`, :doc:`/results/query`, :doc:`/results/provenance`, :doc:`/results/notes`, :doc:`/running/rerun`
 
-A measurement has a name and a JSON value: a number, a string, a list, or a mapping.  A
-record has a ``kind`` (``software``, ``note``, ...) and a dictionary of fields.  Measurements
-describe what the job produced; records describe the run: the code versions it used, what it
-was meant to check, what a person concluded.
+A measurement has a name and a JSON value: a number, a string, a list, or a mapping.  Put in a
+measurement what you will query, compare or plot; put in a note what a reader needs to know.
 
 Record from a ``.pyt`` file
 ---------------------------
@@ -48,22 +46,23 @@ Most of what a study records does not need the job's code at all: what the job i
 the software it ran, the numbers read from its output files.  Record those from hooks
 in a ``canaryconf.py`` beside the jobs, so the test file stays thin and every job in
 the study is described and measured the same way.  Hooks receive the
-:class:`canary.Job` and call its ``add_record`` and ``add_measurement`` directly:
+:class:`canary.Job` and call its ``add_note`` and ``add_measurement`` directly:
 
 .. literalinclude:: /examples/analysis/canaryconf.py
    :language: python
    :pyobject: canary_runtest_finish
 
-* ``canary_runtest_start`` runs before the job: record the ``description``,
-  ``requirement``, ``software``, and ``configuration`` there.
+* ``canary_runtest_start`` runs before the job: note what it checks, the criterion it is
+  judged against, and the software and modules it runs with (:doc:`/results/provenance`).
 * ``canary_runtest_finish`` runs after the job, whether or not it passed, in the job's
-  directory: read its output, record measurements, and add a ``note`` with the verdict.
+  directory: read its output, record measurements, and note the verdict.
   Check that the output exists first; a job that failed early may not have written it.
 * ``canary_session_finish`` runs once after every job.  ``session.add_measurement``
   records a value that combines several jobs, such as an observed convergence order.
 
 Pass ``replace=True`` to ``add_measurement`` in a hook, so that ``canary runhook``
-(:doc:`/running/runhook`) can replay the hook on saved results and update the value.
+(:doc:`/running/runhook`) can replay the hook on saved results and update the value.  A replayed
+hook adds its notes again.
 :doc:`/start/tutorial/analysis` walks through a complete study.
 
 Record from a shell script
@@ -97,69 +96,30 @@ A ``.pyt`` file runs it as a job.  After the run, the values are saved with the 
 
 A name that the run already has keeps its value, with a warning.  ``--replace`` replaces it.
 
-A shell script cannot add a record.  Record its software, inputs and settings from a hook, as above.
-
 Add to a finished run
 ---------------------
 
-With ``job:`` and a job's ID, or a unique prefix of it, ``canary measurement`` adds to the job's latest
-run:
+Given a job, named as ``canary run`` names one (its name, a prefix of its ID or its file, with
+``job:`` before it if you like), ``canary measurement`` adds to the job's latest run, or with ``-s SESSION`` (a name, a unique prefix or ``LATEST``) to its run in that session.  Without
+the JSON, it lists the run's measurements:
 
 .. code-block:: console
 
-   canary measurement job:3f1c9a2 '{"verdict": "accepted"}'
-   canary measurement job:3f1c9a2 '{"verdict": "rejected"}' --replace
+   canary measurement rod.n=10 '{"verdict": "accepted"}'
+   canary measurement 3f1c9a2 '{"verdict": "rejected"}' --replace
+   canary measurement 3f1c9a2 -s 2026-12-26T08 '{"verdict": "rejected"}' --author ann
+   canary measurement 3f1c9a2
 
 Canary updates the run's lock file and its row in the workspace database.  If the lock file is
-gone, only the database is updated, with a warning.  Canary refuses if the latest run is not done.
+gone, only the database is updated, with a warning.  Canary refuses if the run is not done.
 
-Each measurement added after the fact also gets a ``measurement`` record, with the
-``name``, the ``value``, and the ``previous`` value if ``--replace`` replaced one, so a value that
-someone added later is told apart from one the job produced.
+Measurements added after the fact also get a note, by the user or ``--author``, that names them,
+with the value each replaced, so a value that someone added later is told apart from one the job
+produced: ``added measurements: verdict = "rejected" (was "accepted")``.
 
-Records
--------
-
-Canary stamps each record with an ``id``, the ``date``, and the ``author``:
-
-.. code-block:: json
-
-   {
-     "id": "5d0c0c3e9f8b4a51a0f6c1d2e3b4a5f6",
-     "author": "Claude",
-     "date": "2026-11-28T12:37:00-07:00",
-     "kind": "note",
-     "record": {"text": "refined mesh at the fillet"}
-   }
-
-The ``author`` is a person, an agent, a Canary feature such as the git provenance
-record (:doc:`/results/provenance`), or the job itself.  ``kind`` groups records.  The
-common kinds are ``description``, ``note``, ``software``, ``file``, ``dependency``,
-``run``, and ``measurement``, and a study adds ``requirement`` (the criterion a job is
-judged against) and ``configuration`` (its inputs and settings); you can use others.  A
-job's records are only ever appended to.
-
-Give each job a ``description`` record that says what it checks and why, and a ``note``
-with its result in words, with a verdict or headline numbers, so the results explain
-themselves to whoever reads them later.  To write these for every job in a study
-without repeating the code in each file, record them from a ``canaryconf.py`` (see
-:doc:`/writing/canaryconf`).
-
-Record what a result depends on, too, so a run can be traced and repeated: a
-``software`` record for each code that matters, with its version and where it came from
-(the module that provided it, its path, the commit and dirty state of a source build),
-and the loaded modules, compilers, and machine in a ``configuration`` record.  A run of
-``alegra`` 18 with three modules loaded should say so in its records, not leave it to
-be rebuilt from logs.  ``-p canary_git`` adds the commit of each job's file
-(:doc:`/results/provenance`), and every job also keeps a raw snapshot of its
-environment, ``canary query -j JOB_ID env``, but neither replaces records that name
-what the result depends on.
-
-Canary adds a ``dependency`` record for each upstream job when a job starts.  It says
-which run of the upstream the job used, as the session that produced that result, which
-is an earlier session when only the downstream job is rerun.  The kind is Canary's own: a
-job or a person adding a record of kind ``dependency`` gets an error, so name your own
-record of a job's inputs ``inputs``.
+Canary records the run of each upstream job a job used, as the session that produced its result
+(an earlier session when only the downstream job is rerun), with the run itself; the job's lock
+shows it under ``upstream``.
 
 What Canary records for every job
 ---------------------------------
@@ -177,18 +137,21 @@ Every job has these measurements:
 ``samples``
    The resource-use samples these were taken from.
 
-Query measurements and records
-------------------------------
+A job that failed also has ``failure``, and one that passed though its log holds a traceback or
+error line has ``warning``: what Canary found in the log, which ``canary status --group`` and run
+comparisons use.
 
-A job's measurements and records are under ``measurements`` and ``records``:
+Query measurements
+------------------
+
+A job's measurements are under ``measurements``:
 
 .. code-block:: console
 
    $ canary query -j JOB_ID measurements
    $ canary query -j JOB_ID measurements.max_stress
    412.5
-   $ canary query -j JOB_ID records
-   $ canary query -j JOB_ID -s SESSION records
+   $ canary query -j JOB_ID -s SESSION measurements
 
 ``-s SESSION`` shows the job's run in that session; ``canary info -j JOB_ID`` lists the
 runs.  A session has measurements
@@ -208,18 +171,13 @@ is a job's latest result.  ``-s SESSION`` limits it to one session:
    $ canary status --json --outcome all | jq '.[] | select(.measurements.max_stress != null) | [.name, .session, .measurements.max_stress]'
 
 To compare across sessions, ``canary info -j JOB_ID`` lists every run of one job, and
-``canary query -j JOB_ID -s SESSION`` shows the measurements and records of one of them.  Records across jobs come in one call, an object
-keyed by job ID:
+``canary query -j JOB_ID -s SESSION`` shows the measurements of one of them.
 
-.. code-block:: console
-
-   $ canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - records
-
-Records and measurements stay in the database after a session's lock files are removed.
+Measurements stay in the database after a session's lock files are removed.
 
 .. note::
 
-   A job run :ref:`in place <rerun-in-place>` keeps the measurements and records of its last
+   A job run :ref:`in place <rerun-in-place>` keeps the measurements of its last
    run.  A measurement it records again takes the new value.
 
 If a measurement is missing

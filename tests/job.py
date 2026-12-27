@@ -560,12 +560,12 @@ def test_a_done_jobs_lock_shows_what_its_processes_journaled(spec: JobSpec, spac
     import getpass
 
     from _canary.core import jobjournal
+    from _canary.core import jobrecords
     from _canary.core.testinst import from_job
 
     job = Job(spec=spec, workspace=space)
     job.add_measurement("canary.mine", 1)
     job.add_measurement("shared", "parent")
-    job.add_record("file", {"path": "x"}, author="a_plugin")
     job.save()
 
     # The test, a process of the job, writes to the journal only.
@@ -573,60 +573,26 @@ def test_a_done_jobs_lock_shows_what_its_processes_journaled(spec: JobSpec, spac
     monkeypatch.setenv(JOB_ID_ENV, job.id)
     with from_job(job).open() as f:
         f.add_measurement("job.value", 2)
-        f.add_record("software", {"name": "solver"})
+        f.add_note("solved with solver")
         f.add_measurement("job.value", 3)  # a second value in the block loses
     with from_job(job).open() as f:
         f.add_measurement("shared", "job")  # recorded already, so it loses
-        f.add_record("note", {"text": "kept anyway"})
+        f.add_note("kept anyway")
     jobjournal.close()
     monkeypatch.delenv(JOB_ID_ENV)
     assert json.loads(Path(job.lockfile).read_text()).measurements.data.get("job.value") is None
 
-    job.add_record("note", {"text": "after the run"}, author="a_plugin")
     job.state.phase = JobPhase.DONE
     job.save()
 
     stored = json.loads(Path(job.lockfile).read_text())
     assert stored.measurements.data == {"canary.mine": 1, "shared": "parent", "job.value": 2}
-    kinds = sorted((r["kind"], r["author"]) for r in stored.records)
-    assert kinds == sorted(
-        [
-            ("file", "a_plugin"),
-            ("software", getpass.getuser()),
-            ("note", getpass.getuser()),
-            ("note", "a_plugin"),
-        ]
-    )
-
-
-def test_records_roundtrip(spec: JobSpec, space):
-    job = Job(spec=spec, workspace=space)
-    job.add_record("note", {"text": "hi"}, author="Tim Fuller")
-    out = json.loads(json.dumps(job))
-    assert out.records == job.records
-    assert out.records[0]["author"] == "Tim Fuller"
-
-
-def test_make_record_checks_its_author_and_payload():
-    from _canary.core.job import make_record
-
-    with pytest.raises(ValueError, match="needs an author"):
-        make_record("note", {}, author="")
-    with pytest.raises(TypeError, match="must be a dict"):
-        make_record("note", "text", author="me")  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="'dependency' is canary's own"):
-        make_record("dependency", {"how": "by name"}, author="me")
-    assert make_record("dependency", {"id": "x", "session": "s"}, author="canary")["record"]
-
-
-def test_only_canarys_dependency_records_name_an_upstream_run():
-    from _canary.core.jobjournal import upstream_runs
-
-    ours = {"kind": "dependency", "author": "canary", "record": {"id": "a", "session": "s"}}
-    theirs = {"kind": "dependency", "author": "dey.report", "record": {"how": "by name"}}
-    forged = {"kind": "dependency", "author": "canary", "record": {"how": "by name"}}
-    note = {"kind": "note", "author": "canary", "record": {"id": "b", "session": "s"}}
-    assert upstream_runs([ours, theirs, forged, note]) == {"a": ours["record"]}
+    folded = jobjournal.run_fold(jobjournal.journal_dir(job), space.session, job.id, None)
+    notes = [(row[-2], row[-4]) for row in folded.rows(jobrecords.NOTES)]
+    assert sorted(notes) == [
+        ("kept anyway", getpass.getuser()),
+        ("solved with solver", getpass.getuser()),
+    ]
 
 
 def test_a_job_loaded_without_its_submission_takes_its_latest_run_in_the_session(

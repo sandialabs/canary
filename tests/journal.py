@@ -437,7 +437,7 @@ def test_index_tables_sit_beside_the_workspace_tables(tmp_path):
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     conn.close()
-    assert {"results", "records", "job_latest", "journal_watermarks"} <= names
+    assert {"results", "job_latest", "journal_watermarks"} <= names
     from _canary.persistence.database import SCHEMA_VERSION
 
     assert version == SCHEMA_VERSION

@@ -19,8 +19,7 @@ def test():
     with instance.open() as f:
         f.add_measurement("max_stress", max_stress)
         f.add_measurement("solver.iterations", iterations)
-        f.add_record("software", {"name": "my_fe_solver", "version": "2026.2"})
-        f.add_record("note", {"text": "refined mesh at the fillet"})
+        f.add_note("solved with my_fe_solver 2026.2; refined mesh at the fillet")
 
 
 if __name__ == "__main__":

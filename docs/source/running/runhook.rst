@@ -26,7 +26,7 @@ With no other arguments this replays the hook for every job in the latest sessio
 
 ``runhook`` does not run the job's script.  The hook runs in the job's execution
 directory, as it does during a run, so a hook that reads the job's output files finds
-them.  Measurements and records the hook adds are saved with the job.  A hook that
+them.  Measurements and notes the hook adds are saved with the job's run.  A hook that
 raises does not change the job's status, but ``canary runhook`` then exits with a nonzero
 code.
 

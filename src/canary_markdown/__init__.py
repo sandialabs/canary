@@ -12,6 +12,7 @@ import canary
 
 from .writer import MarkdownReporter
 from .writer import MarkdownReportRequest
+from .writer import job_notes
 
 logger = canary.get_logger(__name__)
 
@@ -42,7 +43,8 @@ def canary_session_finish(session: canary.Session) -> None:
 
 
 def write(jobs: list[canary.Job], output_dir: Path) -> None:
-    entrypoint = MarkdownReporter().write(MarkdownReportRequest(jobs=jobs, output_dir=output_dir))
+    request = MarkdownReportRequest(jobs=jobs, output_dir=output_dir, notes=job_notes(jobs))
+    entrypoint = MarkdownReporter().write(request)
     logger.info(
         f"Markdown report written to {os.path.relpath(entrypoint, canary.config.invocation_dir)}"
     )

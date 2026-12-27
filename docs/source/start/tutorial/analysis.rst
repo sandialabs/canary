@@ -9,9 +9,9 @@
 
 A test passes or fails.  A study asks more: what was run, with which software, what
 it produced, and whether that meets a requirement.  Canary keeps those answers with
-each job, as *records* (facts about the run) and *measurements* (the numbers it
-produced), so you read them back with ``canary query`` instead of rerunning scripts
-over output files.  This chapter keeps the job itself thin and puts the bookkeeping in
+each job, as *notes* (text: what was run and what it means) and *measurements* (the values
+it produced), so you read them back with ``canary annotate`` and ``canary query`` instead of
+rerunning scripts over output files.  This chapter keeps the job itself thin and puts the bookkeeping in
 hooks in a ``canaryconf.py`` beside it.
 
 The job
@@ -37,19 +37,16 @@ The hooks
 Each hook has one job:
 
 ``canary_runtest_start``
-   Runs before the job, in its directory.  It records what the job is for
-   (``description``), what it is judged against (``requirement``), the software it runs
-   (``software``), and its inputs and environment (``configuration``).  Record whatever
-   the result depends on: the application and its version, the modules loaded
-   (``LOADEDMODULES``), the commit of a code you are developing.  Add ``-p canary_git``
-   to the run to record the commit of each job's file as well; see
-   :doc:`/results/provenance`.
+   Runs before the job, in its directory.  It notes what the job is for, what it is judged
+   against, and the software and modules it runs with.  Note whatever the result depends on:
+   the application and its version, the modules loaded (``LOADEDMODULES``), the commit of a code
+   you are developing; see :doc:`/results/provenance`.
 
 ``canary_runtest_finish``
    Runs after the job, in the same directory, whether or not it passed.  It reads
-   ``result.json``, records the error as a measurement, and adds a ``note`` record with
-   the verdict.  The job's status says whether the code ran; the note says whether the
-   result meets the requirement.
+   ``result.json``, records the error and the verdict as measurements, and notes the
+   verdict in words.  The job's status says whether the code ran; the verdict says whether
+   the result meets the requirement.
 
 ``canary_session_finish``
    Runs once, after every job, and sees every job of the session.  It computes the
@@ -66,11 +63,11 @@ Every job passed, because the code ran.  The verdicts say more:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}]
-   :script: [{"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 records | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, rs in json.load(sys.stdin).items() for r in rs if r['kind'] == 'note']\"", "cwd": "examples"}, {"args": "canary query -j rod.n=40 'measurements.\"analysis.error\"'", "cwd": "examples"}, {"args": "canary query -s LATEST 'measurements.\"analysis.order\"'", "cwd": "examples"}]
+   :script: [{"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 'measurements.\"analysis.verdict\"'", "cwd": "examples"}, {"args": "canary query -j rod.n=40 'measurements.\"analysis.error\"'", "cwd": "examples"}, {"args": "canary query -s LATEST 'measurements.\"analysis.order\"'", "cwd": "examples"}, {"args": "canary annotate rod.n=10", "cwd": "examples"}]
 
 The coarsest job misses the requirement, and the observed order is 2, as expected for
-the midpoint rule.  ``canary query -j rod.n=10 records`` lists all of a job's records,
-including the software and configuration it ran with.
+the midpoint rule.  ``canary annotate JOB`` lists a job's notes: what it checks, the
+software it ran with, and its verdict.
 
 Change the analysis, not the run
 --------------------------------
@@ -82,12 +79,11 @@ hook is replayed:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}, {"args": "python3 -c \"import pathlib; p = pathlib.Path('analysis/canaryconf.py'); p.write_text(p.read_text().replace('TOLERANCE = 1e-3', 'TOLERANCE = 5e-4'))\"", "cwd": "examples"}]
-   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 records | python3 -c \"import json, sys; [print(j, r['record']['verdict'], r['record']['text']) for j, recs in json.load(sys.stdin).items() for r in recs if r['kind'] == 'note']\"", "cwd": "examples"}]
+   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 'measurements.\"analysis.verdict\"'", "cwd": "examples"}, {"args": "canary annotate rod.n=20", "cwd": "examples"}]
 
-The measurement is replaced, because the hook passes ``replace=True``.  Records are
-never replaced, so each job now has a second ``note`` (``canary query -j JOB records`` shows
-all of them), and the latest one is the current verdict: the 20-element job no
-longer passes.
+The measurements are replaced, because the hook passes ``replace=True``: the 20-element job
+no longer passes.  Notes are never replaced, so the job now has a second verdict note, and its
+notes tell the story of the analysis.
 
 This is how a study grows.  The first look at a result can be a script you run by
 hand.  As soon as you run it a second time, or cite its number, move it into a

@@ -11,20 +11,24 @@ from ..core import jobrecords
 from ..core.job import ATTEMPT_ENV
 from ..core.job import JOB_ID_ENV
 from ..core.job import SESSION_ENV
-from ..core.job import default_author
-from ..core.note import CANARY
+from ..core.job import JobPhase
+from ..core.jobspec import short_id
 from ..core.note import Note
 from ..core.note import On
 from ..core.note import make_note
 from ..core.note import note_from_row
 from ..core.note import parse_object
+from ..core.note import person
+from ..persistence.journal_index import JournalIndex
+from ..util import logging
+from ..util.journal import JournalWriter
 from ..workspace.workspace import Workspace
 from .epic import find_epic
+from .query_helpers import LATEST
+from .query_helpers import resolve_job_id
 from .query_helpers import resolve_session_dir
 
-
-class InvalidObject(ValueError):
-    """The text given for an object has none of its forms."""
+logger = logging.get_logger(__name__)
 
 
 def add_note(
@@ -35,6 +39,45 @@ def add_note(
     with workspace.operation("annotate"):
         workspace.db.put_note(note)
     return note
+
+
+def add_note_to_job(
+    workspace: Workspace, job: str, text: str, session: str | None = None, author: str | None = None
+) -> Note:
+    """Add a note to *job*'s finished run in *session*, by default its latest; to the job if it has
+    no finished run and no *session* is given.
+
+    Raises:
+        LookupError: If *session* is given and the job has no finished run there.
+    """
+    run = finished_run(workspace, job, session)
+    if run is None:
+        return add_note(workspace, "job", job, text, author)
+    session, attempt = run
+    note = make_note("job", job, text, person(author), session=session, attempt=attempt)
+    with workspace.operation("annotate"):
+        with JournalWriter(workspace.journal_dir) as out:
+            jobjournal.extend(out, [jobrecords.note_record(note)])
+        try:
+            JournalIndex(workspace.db.path, workspace.journal_dir).finish_session(session)
+        except Exception:
+            logger.warning("Failed to pack the journal of session %s", session, exc_info=True)
+    return note
+
+
+def finished_run(workspace: Workspace, job: str, session: str | None) -> tuple[str, int] | None:
+    """The session and attempt of *job*'s finished run in *session* (a name, a prefix or
+    ``LATEST``), or of its latest when *session* is ``None`` and it has one."""
+    if session is None or session in LATEST:
+        row = workspace.db.get_results([job]).get(job)
+        name = row["session"] if row and row["state"].phase is JobPhase.DONE else None
+        if name is None and session is None:
+            return None
+    else:
+        name = resolve_session_dir(workspace, session).name
+    if name is None or (attempt := workspace.db.run_attempt(job, name)) is None:
+        raise LookupError(f"job {short_id(job)} has no finished run in session {session}")
+    return name, attempt
 
 
 def add_note_to_this_run(text: str, author: str | None = None) -> None:
@@ -69,27 +112,26 @@ def this_run() -> tuple[Path, str, str, int]:
 def resolve_object(workspace: Workspace, object: str) -> tuple[On, str]:
     """Whether *object* names a job, a session or an epic, and its full ID.
 
+    ``job:``, ``session:`` and ``epic:`` say which; without one, ``e-HEX`` is an epic, a session's
+    name is a session, and anything else is a job, named as ``canary run`` names one: by its name,
+    a prefix of its ID, or its file.
+
     Raises:
-        InvalidObject: If *object* has none of the forms.
-        ValueError: If it names nothing, or more than one thing.
+        ValueError: If *object* names nothing, or more than one thing.
     """
-    if (parsed := parse_object(object)) is None:
-        raise InvalidObject(
-            f"{object!r} names no job (job:ID), session (YYYY-MM-DDTHH-MM-SS.ffffff) or epic (e-HEX)"
-        )
-    on, prefix = parsed
+    on, prefix = parse_object(object) or ("job", object)
     if on == "epic":
         return on, find_epic(workspace.db.epics(), prefix).id
     if on == "session":
         return on, resolve_session_dir(workspace, prefix).name
-    if (id := workspace.db.resolve_spec_id(prefix)) is None:
-        raise ValueError(f"{object}: no such job")
-    return on, id
+    return on, resolve_job(workspace, prefix)
 
 
-def person(author: str | None) -> str:
-    """*author*, or the user if it is not given; an error if that is canary's own name."""
-    author = author or default_author()
-    if author == CANARY:
-        raise ValueError(f"only canary's own notes have the author {CANARY!r}: name another")
-    return author
+def resolve_job(workspace: Workspace, name: str) -> str:
+    """The full ID of the job *name* names: its name, a prefix of its ID, or its file."""
+    try:
+        return resolve_job_id(workspace, name)
+    except ValueError as exc:
+        if "no matching spec found" in str(exc):
+            raise ValueError(f"{name}: no such job") from None
+        raise

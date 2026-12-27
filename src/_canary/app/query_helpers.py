@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 
+from ..core.logscan import WARNING_MEASUREMENT
 from ..core.status import Outcome
 from ..util.query_data import parse_query
 from ..workspace.workspace import Workspace
@@ -673,10 +674,11 @@ def build_compare_row(
 
 
 def log_warning_signature(workspace: Workspace, row: dict[str, Any]) -> str | None:
-    """The normalized signature of the ``warning`` record canary added to *row*'s run, if any."""
-    for record in row.get("records") or []:
-        if record.get("kind") == "warning" and record.get("author") == "canary":
-            return normalize_signature(record["record"]["signature"], workspace)
+    """The normalized signature of the warning canary measured on *row*'s run, if any."""
+    measurements = row.get("measurements")
+    data = getattr(measurements, "data", measurements) or {}
+    if isinstance(warning := data.get(WARNING_MEASUREMENT), dict) and "signature" in warning:
+        return normalize_signature(warning["signature"], workspace)
     return None
 
 

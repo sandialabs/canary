@@ -21,6 +21,7 @@ from typing import Any
 from typing import TypedDict
 
 from ..core.jobspec import short_id
+from ..core.note import Note
 from ..workspace.session import lock_from_index
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
@@ -60,7 +61,7 @@ anchor when under it), ``session``, ``phase``, ``exit_code``, ``status`` (``cate
 
 
 def job_history(spec_id: str, start: Path | str | None = None) -> list[JobRecord]:
-    """Every result recorded for *spec_id*, oldest first, each with its run's ``records``.
+    """Every result recorded for *spec_id*, oldest first, each with its run's ``notes``.
 
     Args:
         spec_id: The spec ID (a unique prefix, or a name) to get history for
@@ -72,14 +73,20 @@ def job_history(spec_id: str, start: Path | str | None = None) -> list[JobRecord
     ws = Workspace.load(start) if start else Workspace.load()
     spec_id = resolve_job_id(ws, spec_id)
     cache: dict = {}
+    notes = ws.db.notes("job", spec_id)
     return [
-        row_to_job_entry(ws, r, cache) | {"records": r["records"]}
+        row_to_job_entry(ws, r, cache) | {"notes": run_notes(notes, r["session"])}
         for r in ws.db.get_result_history(spec_id)
     ]
 
 
+def run_notes(notes: list[Note], session: str) -> list[Note]:
+    """The *notes* on a job that are on its run in *session*."""
+    return [note for note in notes if note.get("session") == session]
+
+
 #: The sections of a job's ``testcase.lock`` its document adds to its record.
-JOB_LOCK_SECTIONS = ("spec", "dependencies", "variables", "allocation", "rparameters", "records")
+JOB_LOCK_SECTIONS = ("spec", "dependencies", "variables", "allocation", "rparameters")
 
 
 def job_document(
@@ -90,9 +97,8 @@ def job_document(
     The run is the job's latest, or its run in *session* (a name, a unique prefix, or
     ``LATEST``).  To the :data:`JobRecord` it adds
     :data:`JOB_LOCK_SECTIONS` from the run's ``testcase.lock``, without ``__type__``
-    wrappers, and with *env* the run's environment (``env.json``) as ``env``.  ``records``
-    come from the database until the run ends: the lock is rendered at setup and again at
-    the end only.
+    wrappers, the run's ``notes``, and with *env* the run's environment (``env.json``) as
+    ``env``.
 
     Raises:
         ValueError: If *spec_id* matches no spec or is an ambiguous prefix.
@@ -112,10 +118,8 @@ def job_document(
     document: dict[str, Any] = dict(record)
     if (lockfile := exec_dir / "testcase.lock").exists():
         lock = clean(json.loads(lockfile.read_text()))
-        done = lock.get("state", {}).get("phase") == "DONE"
-        sections = [k for k in JOB_LOCK_SECTIONS if done or k != "records"]
-        document.update({k: lock[k] for k in sections if k in lock})
-    document.setdefault("records", rows[-1]["records"])
+        document.update({k: lock[k] for k in JOB_LOCK_SECTIONS if k in lock})
+    document["notes"] = run_notes(ws.db.notes("job", spec_id), rows[-1]["session"])
     if env and (env_file := exec_dir / "env.json").exists():
         document["env"] = json.loads(env_file.read_text())
     return document

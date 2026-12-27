@@ -14,6 +14,7 @@ from _canary.core import jobrecords as J
 from _canary.core.epic import Epic
 from _canary.core.note import make_note
 from _canary.persistence import journal_index
+from _canary.util import journal
 
 SESSIONS = ("s1", "s2")
 PHASE = J.LATEST.columns.index("phase")
@@ -99,7 +100,7 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
                 payload["annotation"] = True
         elif kind in (J.JOB_RECORD, J.JOB_ANNOTATION):
             payload = {"kind": "note", "author": "u", "date": "2026-12-12", "record": {"n": t}}
-            payload["action"] = J.APPEND
+            payload["action"] = "append"
         elif kind == J.JOB_CREATED:
             payload = {"def": rng.choice(["d1", "d2"]), "exec_path": f"{job}/{attempt}"}
             if rng.random() < 0.3:
@@ -251,20 +252,20 @@ def test_an_overruled_value_never_wins():
 
 
 def test_an_unknown_action_is_reported_and_not_folded():
-    record = J.job_record(
-        "j", "s", 0, {"id": "r", "kind": "k", "author": "a", "date": "d", "record": {}}
-    )
     later = {
         **J.job_measurement("j", "s", 0, "m", 1),
         "payload": {"name": "m", "value": 1, "action": "add"},
     }
-    record["payload"]["action"] = "prepend"
-    folded = J.fold([later, record])
-    assert folded.rows(J.MEASUREMENTS) == [] and folded.rows(J.RECORDS) == []
-    assert folded.unknown == {
-        "job.measurement action 'add' (v1)": 1,
-        "job.record action 'prepend' (v1)": 1,
-    }
+    folded = J.fold([later])
+    assert folded.rows(J.MEASUREMENTS) == []
+    assert folded.unknown == {"job.measurement action 'add' (v1)": 1}
+
+
+def test_a_record_an_earlier_canary_wrote_is_kept_as_an_event_only():
+    payload = {"kind": "software", "author": "a", "date": "d", "record": {}, "action": "append"}
+    old = journal.make_record(J.JOB_RECORD, payload, job="j", session="s", attempt=0)
+    folded = J.fold([old])
+    assert folded.unknown == {} and len(folded.rows(J.EVENTS)) == 1
 
 
 def test_invalid_and_unknown_records_are_counted_not_folded():

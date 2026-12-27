@@ -1,7 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""A job records which run of each upstream job it used."""
+"""A run records which run of each upstream job it used."""
 
 import json
 import subprocess
@@ -46,18 +46,13 @@ def test_a_rerun_records_the_earlier_session_its_upstream_ran_in(tmp_path):
     (tmp_path / "b.pyt").write_text(B.format(body="pass"))
     canary(tmp_path, "run", ".")  # reruns b only; a's result comes from the first session
 
+    (a,) = select(tmp_path, "SELECT spec_id AS id, session FROM results WHERE spec_name = 'a'")
     sql = (
-        "SELECT r.session, r.author, r.record, a.session AS a_session FROM records AS r "
-        "JOIN results AS a ON a.spec_name = 'a' "
-        "WHERE r.spec_name = 'b' AND r.kind = 'dependency' ORDER BY r.session"
+        "SELECT session, payload FROM job_runs WHERE spec_id = "
+        "(SELECT spec_id FROM results WHERE spec_name = 'b' LIMIT 1) ORDER BY session"
     )
-    first, second = select(tmp_path, sql)  # one per session: none carried over
-    assert first["session"] != second["session"]
-    assert first["a_session"] == second["a_session"] == first["session"]
+    first, second = select(tmp_path, sql)  # one per session
+    assert first["session"] == a["session"] != second["session"]
     for row in (first, second):
-        record = json.loads(row["record"])
-        assert row["author"] == "canary"
-        assert record["name"] == "a"
-        assert record["session"] == first["session"]
-        assert record["outcome"] == "SUCCESS"
-        assert record["exec_path"] == "a"
+        upstreams = json.loads(row["payload"])["upstreams"]
+        assert upstreams == [{"id": a["id"], "session": a["session"], "when": "on_success"}]

@@ -56,6 +56,7 @@ from typing import Generator
 from .. import config
 from ..core.job import Job
 from ..core.logscan import FAILURE_MEASUREMENT
+from ..core.logscan import WARNING_MEASUREMENT
 from ..core.logscan import log_warning
 from ..core.logscan import scan_job_log_files
 from ..events import get_event_bus
@@ -420,8 +421,8 @@ class JobExecutor:
 def _record_log_scan(job: "Job") -> None:
     """Record what the logs of a finished *job* say went wrong, read once, here.
 
-    A SUCCESS job whose log holds a traceback or error line gets a ``warning`` record
-    (XFAIL and XDIFF jobs are expected to log errors).  A job that failed, or passed with
+    A SUCCESS job whose log holds a traceback or error line gets the :data:`WARNING_MEASUREMENT`
+    measurement (XFAIL and XDIFF jobs are expected to log errors).  A job that failed, or passed with
     errors, gets the :data:`FAILURE_MEASUREMENT` measurement, by which failures are grouped
     later; its status already gives the reason.  A ``failure`` measurement a hook recorded
     is kept.
@@ -430,7 +431,7 @@ def _record_log_scan(job: "Job") -> None:
     try:
         if status.outcome.name == "SUCCESS":
             if warning := log_warning(job):
-                job.add_record("warning", warning, author="canary")
+                job.add_measurement(WARNING_MEASUREMENT, warning)
         elif status.category.value == "FAIL" or status.outcome.name == "PASS_WITH_ERRORS":
             if FAILURE_MEASUREMENT in job.measurements.data:
                 return

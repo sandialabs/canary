@@ -42,8 +42,8 @@ check a request before sending it.
      - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NAME", "message": "TEXT"}``
    * - ``canary annotate OBJECT TEXT``, ``annotate OBJECT``
      - ``/canary/annotate`` ``{"object": "OBJECT", "text": "TEXT"}``, ``/canary/annotate/list`` ``{"object": "OBJECT"}``
-   * - ``canary measurement job:ID '{"x": 1}'``
-     - ``/canary/measurement`` ``{"object": "job:ID", "measurements": {"x": 1}}``
+   * - ``canary measurement JOB '{"x": 1}'``
+     - ``/canary/measurement`` ``{"object": "JOB", "measurements": {"x": 1}}``
    * - ``canary epic``, ``epic show EPIC``, ``epic jobs EPIC``
      - ``/canary/epic`` ``{}``, ``/canary/epic/show`` ``{"epic": "EPIC"}``, ``/canary/epic/jobs`` ``{"epic": "EPIC"}``
    * - ``canary epic create TITLE -m TEXT``, ``epic add EPIC ITEM``
@@ -219,11 +219,16 @@ request then fails with ``500``, and its ``error`` names the jobs that were not 
 Adds a :doc:`note </results/notes>`, as ``canary annotate`` does.
 
 ``object``
-   What the note is on: ``job:ID``, a session's name or an epic's ID.  A unique prefix is enough.
+   What the note is on, as ``canary annotate`` reads it: a job (its name, a prefix of its ID or its
+   file), a session's name or an epic's ID, with ``job:``, ``session:`` or ``epic:`` before it if
+   you like.  A unique prefix is enough.
 ``text``
    The note.
 ``author``
    By default, the server's user.
+``session``
+   Only with a job: the session of the run the note is on, a name, a unique prefix or
+   ``LATEST``.  By default the job's latest finished run, or the job if it has none.
 
 The answer is ``{"note": {...}}``, with the note's ``id``, ``on`` (``job``, ``session`` or ``epic``),
 ``on_id``, ``session``, ``attempt``, ``author``, ``date`` and ``text``.  To list notes, see
@@ -236,25 +241,31 @@ The answer is ``{"note": {...}}``, with the note's ``id``, ``on`` (``job``, ``se
    * - Status
      - Cause
    * - ``400``
-     - ``object`` is written as none of the three or is ambiguous, ``text`` is blank, or ``author`` is
-       ``canary``
+     - ``object`` is ambiguous, ``text`` is blank, ``author`` is
+       ``canary``, ``session`` is given with an object that is not a job, or names no session
    * - ``404``
-     - The job, session or epic does not exist
+     - The job, session or epic does not exist, or the job has no finished run in ``session``
 
 ``/canary/measurement``
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-Adds measurements to a job's latest run, as ``canary measurement`` does.
+Adds measurements to a job's run, as ``canary measurement`` does.
 
 ``object``
-   The job, as ``job:ID``.  A unique prefix is enough.
+   The job, as ``canary measurement`` reads it: its name, a prefix of its ID or its file, with
+   ``job:`` before it if you like.
 ``measurements``
    An object of names and values.
 ``replace``
    Replace measurements that the run already has.  Without it they are kept, and are not in the
    answer.
+``session``
+   The session of the run, a name, a unique prefix or ``LATEST``.  By default the job's latest run.
+``author``
+   Who adds the measurements, in the note that says so.  By default, the server's user.
 
-The answer is ``{"records": [...]}``, a ``measurement`` record for each one added.
+The answer is ``{"added": {...}}``, the measurements added, by name.  A note by ``author`` says
+which were added after the run, and the values they replaced.
 
 .. list-table::
    :header-rows: 1
@@ -263,9 +274,10 @@ The answer is ``{"records": [...]}``, a ``measurement`` record for each one adde
    * - Status
      - Cause
    * - ``400``
-     - ``object`` is not written ``job:ID`` or is ambiguous, or there are no measurements
+     - ``object`` names a session or an epic, or is ambiguous, ``session`` names no session, or there
+       are no measurements
    * - ``404``
-     - The job does not exist or has no result
+     - The job does not exist or has no run in ``session``
    * - ``409``
      - The run is not done
 
@@ -444,6 +456,13 @@ the workspace.  Other values, such as ``variables`` and command lines, are as re
 
 Returns a list of the notes on ``object`` (as in ``/canary/annotate``), oldest first.  The notes on a job
 include those on its runs, which have a ``session`` and an ``attempt``.
+
+``/canary/measurement/list``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Returns the measurements of a job's run, by name, as ``canary measurement JOB`` prints them.  It
+takes ``object`` and ``session`` as ``/canary/measurement`` does.  ``404`` for a job that does not exist
+or has no run in ``session``.
 
 ``/canary/epic``, ``/canary/epic/show``, ``/canary/epic/jobs``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -358,7 +358,8 @@ pre {
   font-weight: 700;
 }
 
-.measurement-value {
+.measurement-value,
+.note-text {
   white-space: pre-wrap;
 }
 

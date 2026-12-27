@@ -156,7 +156,7 @@ the absolute path of such a file into its job's ID (see :ref:`spec-id-anchor`). 
 the job an ID of its own, and ran again what the other had run.
 
 ``canary reindex --ids`` gives every job the ID this canary computes.  The jobs that the hosts added
-for one file *merge* into one, which keeps the runs, records and notes of both.
+for one file *merge* into one, which keeps the runs, measurements and notes of both.
 
 First look at what it would do:
 

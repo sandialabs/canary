@@ -13,7 +13,6 @@ import numbers
 import os
 import re
 import traceback
-import uuid
 from abc import ABC
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -45,6 +44,7 @@ from .jobspec import BaselineCopyAction
 from .jobspec import BaselineScriptAction
 from .jobspec import short_id
 from .logscan import FAILURE_MEASUREMENT
+from .logscan import WARNING_MEASUREMENT
 from .logscan import error_reason
 from .logscan import raised_reason
 from .logscan import read_log_tail
@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from .execspace import ExecutionSpace
     from .jobspec import JobSpec
     from .jobspec import Mask
+    from .note import Note
 
 logger = logging.get_logger(__name__)
 
@@ -239,15 +240,11 @@ def default_author() -> str:
         return "unknown"
 
 
-#: The record kinds only canary adds: it reads them back (``dependency``: which run of each
-#: upstream a job used).
-CANARY_KINDS = frozenset({"dependency"})
-
-
 #: What canary measures of a run, and so does not carry into the next one in place.
 CANARY_MEASUREMENTS = frozenset(
     [
         FAILURE_MEASUREMENT,
+        WARNING_MEASUREMENT,
         "duration",
         "samples",
         "cpu_percent",
@@ -256,45 +253,6 @@ CANARY_MEASUREMENTS = frozenset(
         "memory_vms_mb",
     ]
 )
-
-
-def make_record(kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
-    """A record of how a run came to be, stamped with an id, the date and its author.
-
-    Raises:
-        ValueError: If *kind* is one of :data:`CANARY_KINDS` and *author* is not canary.
-    """
-    if not kind:
-        raise ValueError("a record needs a kind")
-    if kind in CANARY_KINDS and author != "canary":
-        raise ValueError(
-            f"record kind {kind!r} is canary's own (which run of each upstream job a job "
-            "used); give yours another kind, such as 'inputs'"
-        )
-    if not author:
-        raise ValueError("a record needs an author")
-    if not isinstance(record, dict):
-        raise TypeError(f"a record must be a dict, not {type(record).__name__}")
-    return {
-        "id": uuid.uuid4().hex,
-        "author": author,
-        "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "kind": kind,
-        "record": dict(record),
-    }
-
-
-def dependency_record(dep: Dependency) -> dict[str, Any]:
-    """Which run of an upstream job a job used: the session that produced it, and its outcome."""
-    upstream = dep.job
-    return {
-        "id": upstream.id,
-        "name": upstream.spec.fullname,
-        "session": upstream.workspace.session,
-        "exec_path": str(upstream.workspace.path),
-        "outcome": upstream.status.outcome.name,
-        "when": dep.when,
-    }
 
 
 class BaseJob(ABC):
@@ -566,13 +524,11 @@ class Job(BaseJob):
         self.variables: dict[str, str | None] = self.get_environ_from_spec()
 
         self.dependencies: list[Dependency] = dependencies or []
-        self.records: list[dict[str, Any]] = []
         #: Arguments the run adds to the job's command line (``canary run ... -- ARGS``).
         self.script_args: list[str] = []
         #: Whether this run continues the last one, in its directory, and what it keeps of it.
         self.in_place = False
         self.last_measurements: dict[str, Any] = {}
-        self.last_records: list[dict[str, Any]] = []
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -601,7 +557,6 @@ class Job(BaseJob):
             else {**self._allocation, "state": "inactive"},
             "rparameters": self.rparameters,
             "mask": self._mask,
-            "records": self.records,
             "script_args": self.script_args,
         }
 
@@ -623,23 +578,39 @@ class Job(BaseJob):
             obj._allocation.setdefault("state", "inactive")
         if mask := d.get("mask"):
             obj._mask = mask
-        obj.records = list(d.get("records") or [])
         obj.script_args = list(d.get("script_args") or [])
         if table := d.get("upstream"):
             for job in (*table.values(), obj):
                 job.dependencies = [_resolve(dep, table) for dep in job.dependencies]
         return obj
 
-    def add_record(self, kind: str, record: dict[str, Any], *, author: str) -> dict[str, Any]:
-        """Append a record of how this run came to be; records are never replaced.
+    def add_record(self, kind: str, record: dict[str, Any], *, author: str) -> "Note":
+        """Deprecated: add a note, ``KIND: {JSON}``, with :meth:`add_note`."""
+        from .note import record_text
 
-        *kind* is ``run``, ``description``, ``note``, ``software``, ``file`` or a plugin's
-        own (``myplugin.kind``); ``dependency`` is canary's own (:data:`CANARY_KINDS`).
-        *author* names who added it: a plugin, a person or an agent.
+        return self.add_note(record_text(kind, record), author=author)
+
+    def add_note(self, text: str, *, author: str | None = None) -> "Note":
+        """Add a note to this run, as ``canary annotate TEXT`` does from inside the job: how a
+        hook (``canary_runtest_finish``) leaves one.  *author* defaults to the user.  The note is
+        journaled at once, and a replayed hook adds it again.
+
+        Raises:
+            ValueError: If *text* is blank, or the job is not in a session.
         """
-        entry = make_record(kind, record, author=author)
-        self.records.append(entry)
-        return entry
+        from . import jobjournal
+        from . import jobrecords
+        from .note import make_note
+        from .note import person
+
+        session = self.workspace.session
+        out = jobjournal.writer(jobjournal.journal_dir(self)) if session else None
+        if out is None:
+            raise ValueError(f"{self.display_name()} is not in a session: it cannot add a note")
+        attempt = attempt_of(self.timekeeper._submitted)
+        note = make_note("job", self.id, text, person(author), session=session, attempt=attempt)
+        jobjournal.extend(out, [jobrecords.note_record(note)])
+        return note
 
     @property
     def id(self) -> str:
@@ -967,9 +938,6 @@ class Job(BaseJob):
         missing from it."""
         self.timekeeper.stage()
         self.measurements.reset()  # a run starts with none
-        self.records.clear()
-        for dep in self.dependencies:
-            self.add_record("dependency", dependency_record(dep), author="canary")
         if self.in_place:
             self.set_logs_aside()
         else:
@@ -1037,19 +1005,11 @@ class Job(BaseJob):
         self.last_measurements = {
             k: v for k, v in self.measurements.items() if k not in CANARY_MEASUREMENTS
         }
-        # A record's id is unique in the journal
-        self.last_records = [
-            {**record, "id": uuid.uuid4().hex}
-            for record in self.records
-            if record["author"] != "canary"
-        ]
 
     def keep_last_run(self) -> None:
         """Add what the last run recorded and this one did not.  Once the run is over: the
         first measurement under a name is kept."""
         self.measurements.data = {**self.last_measurements, **self.measurements.data}
-        self.records.extend(self.last_records)
-        self.last_records = []
 
     def set_logs_aside(self) -> None:
         """Rename the last run's logs ``NAME.1``, ``NAME.2``, ..."""
@@ -1119,7 +1079,6 @@ class Job(BaseJob):
             "status": self.status,
             "timekeeper": self.timekeeper,
             "measurements": self.measurements,
-            "records": self.records,
             "variables": self.variables,
             "rparameters": self.rparameters,
             "mask": self._mask,
@@ -1140,8 +1099,6 @@ class Job(BaseJob):
             self.timekeeper.sync(timekeeper)
         if measurements := data.get("measurements"):
             self.measurements.update(measurements.data)
-        if "records" in data:  # the child's, after its setup cleared any from an earlier run
-            self.records = list(data["records"])
         if variables := data.get("variables"):
             self.variables = dict(variables)
         if "rparameters" in data:
@@ -1265,7 +1222,6 @@ class Job(BaseJob):
         except (json.JSONDecodeError, FileNotFoundError, json.FailedToLoadError):
             return
         self.measurements.update(obj.measurements)
-        self.records = obj.records
         self.variables = obj.variables
         self.status = Status(
             category=obj.status.category,

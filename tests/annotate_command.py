@@ -76,14 +76,25 @@ def test_notes_from_inside_a_job_are_on_its_run(workspace, names):
 
 def test_a_note_on_each_object_by_a_prefix_of_its_id(workspace, names):
     job, session, epic = names
-    objects = [f"job:{job[:9]}", session[:-3], f"session:{session[:7]}", epic[:7], f"epic:{epic}"]
+    objects = [
+        f"job:{job[:9]}",
+        job[:7],
+        "case",
+        "job:case",
+        session[:-3],
+        f"session:{session[:7]}",
+        epic[:7],
+        f"epic:{epic}",
+    ]
     for i, object in enumerate(objects):
         canary_cmd("annotate", object, f"note {i}", "--author", "me")
         last = canary_cmd("annotate", object).stdout.splitlines()[-1]
-        assert last.endswith(f"  me  note {i}")
-    assert [note["text"] for note in workspace.db.notes("session", session)] == ["note 1", "note 2"]
+        assert last.endswith(f"note {i}") and "  me  " in last
+    texts = [f"note {i}" for i in range(len(objects))]
+    assert [note["text"] for note in workspace.db.notes("job", job)][-4:] == texts[:4]
+    assert [note["text"] for note in workspace.db.notes("session", session)] == texts[4:6]
     workspace.db.reindex()
-    assert [note["text"] for note in workspace.db.notes("epic", epic)] == ["note 3", "note 4"]
+    assert [note["text"] for note in workspace.db.notes("epic", epic)] == texts[6:]
 
 
 def test_the_text_on_stdin_is_stored_as_written(workspace, names):
@@ -98,11 +109,9 @@ def test_what_annotate_refuses(workspace, names):
     job, _, epic = names
     for args, error in [
         ((), "must run inside a canary job"),
-        ((job,), "job:ID"),
-        (("hello", "--author", "me"), "names no job"),
-        (("case", "text"), "names no job (job:ID), session (YYYY-MM-DDTHH-MM-SS.ffffff) or epic"),
-        (("tag:x", "text"), "names no job"),
-        (("job:case", "text"), "no such job"),
+        (("hello", "--author", "me"), "no such job"),
+        (("tag:x", "text"), "no such job"),
+        (("job:nope", "text"), "no such job"),
         (("e-00000000", "text"), "no such epic"),  # longer than an ID
         (("2020-01", "text"), "no matching session"),
         ((epic, " "), "needs text"),
@@ -120,7 +129,7 @@ def test_the_user_canary_must_name_an_author(workspace, names, monkeypatch):
 
 
 def test_the_options_that_went_are_errors():
-    for option in ("-r", "-m", "-j", "-s", "-e"):
+    for option in ("-r", "-m", "-j", "-e"):
         canary_cmd("annotate", option, "x", returns=5)
     canary_cmd("epic", "annotate", "e-1", "x", returns=5)
 
@@ -152,3 +161,72 @@ def test_the_options_that_went_are_errors():
 )
 def test_the_forms_of_an_object(token, parsed):
     assert parse_object(token) == parsed
+
+
+HOOK = """\
+import canary
+
+
+@canary.hookimpl
+def canary_runtest_finish(case):
+    case.add_note(f"checked in {case.workspace.session}")
+    case.add_note("by the hook", author="post")
+    case.add_measurement("checked", True, replace=True)
+"""
+
+
+def test_a_finish_hook_adds_notes_and_measurements(tmp_path, monkeypatch):
+    for name in ("CANARY_JOURNAL", "CANARY_JOB_ID"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "plain.pyt").write_text("")
+    (tmp_path / "canaryconf.py").write_text(HOOK)
+    monkeypatch.chdir(tmp_path)
+    canary_cmd("run", ".")
+    with canary.config.override():
+        workspace = Workspace.load(tmp_path)
+        job = workspace.find_jobspec("plain").id
+        (session,) = (p.name for p in workspace.sessions_dir.iterdir() if p.is_dir())
+        notes = workspace.db.notes("job", job)
+        assert [(n["author"], n["text"], n["session"]) for n in notes] == [
+            (getpass.getuser(), f"checked in {session}", session),
+            ("post", "by the hook", session),
+        ]
+        assert workspace.db.get_results([job])[job]["measurements"].data["checked"] is True
+    canary_cmd("runhook", "canary_runtest_finish")
+    with canary.config.override():
+        assert len(Workspace.load(tmp_path).db.notes("job", job)) == 4
+    assert "no problem" in canary_cmd("verify").stdout
+
+
+def test_a_note_goes_on_the_run_in_a_session(tmp_path, monkeypatch):
+    """The story of a job, told by notes on its runs: one on an earlier run, one on the latest."""
+    for name in ("CANARY_JOURNAL", "CANARY_JOB_ID"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "plain.pyt").write_text("")
+    monkeypatch.chdir(tmp_path)
+    canary_cmd("add", ".")
+    with canary.config.override():
+        job = Workspace.load(tmp_path).find_jobspec("plain").id
+    canary_cmd("annotate", "plain", "before any run")
+    canary_cmd("run", ".")
+    canary_cmd("run", "--only", "all", ".")
+    with canary.config.override():
+        sessions = Workspace.load(tmp_path).sessions_dir.iterdir()
+        first, last = sorted(p.name for p in sessions if p.is_dir())
+    canary_cmd("annotate", "plain", "-s", first, "did not work", "--author", "ann")
+    canary_cmd("annotate", job[:7], "works now")
+    with canary.config.override():
+        notes = Workspace.load(tmp_path).db.notes("job", job)
+    assert [(n["text"], n["session"], n["author"]) for n in notes] == [
+        ("before any run", None, getpass.getuser()),
+        ("did not work", first, "ann"),
+        ("works now", last, getpass.getuser()),
+    ]
+    for args, error in [
+        (("-s", "1999", "x"), "no matching session"),
+        (("-s", last), "--session needs a TEXT"),
+    ]:
+        assert error in canary_cmd("annotate", f"job:{job}", *args, returns=1).stderr, args
+    epic = canary_cmd("epic", "create", "q").stdout.strip()
+    assert "needs a job" in canary_cmd("annotate", epic, "-s", last, "x", returns=1).stderr
+    assert "no problem" in canary_cmd("verify").stdout
