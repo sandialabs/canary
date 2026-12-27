@@ -45,7 +45,7 @@ The site and global files are YAML; the workspace file is JSON.  All three hold 
      timeout:
        default: 10m
 
-The workspace file is the one you commit to version control to share settings with your team.  A workspace created before 26.12.3 has ``.canary/config.yaml`` instead; Canary converts it to ``config.json`` the first time it opens the workspace.
+The workspace file is the one you commit to version control to share settings with your team.  The ``.canary/config.yaml`` of a workspace made by a 26.x release is not read; see :ref:`migration-workspaces`.
 
 .. _configuration-cli:
 

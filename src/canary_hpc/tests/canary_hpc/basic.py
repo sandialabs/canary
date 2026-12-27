@@ -992,3 +992,30 @@ def test_an_hpc_dry_run_lists_the_jobs_and_submits_nothing(tmpdir):
             f"test_{i}" for i in range(4)
         ]
         assert sorted(os.listdir(".canary/sessions")) == sessions
+
+
+def test_canaryconf_beside_the_workspace_applies_to_jobs_and_not_to_batches(tmpdir):
+    """Regression: a batch's submit.sh is under the workspace, so its hooks ran for the batch."""
+    from _canary.workspace.workspace import Workspace
+
+    with working_dir(tmpdir.strpath, create=True):
+        with open("solve.pyt", "w") as fh:
+            fh.write(
+                "import canary_pyt\n"
+                "canary_pyt.directives.parameterize('n', [1, 2])\n"
+                "if __name__ == '__main__':\n    pass\n"
+            )
+        with open("canaryconf.py", "w") as fh:
+            fh.write(
+                "import canary\n\n"
+                "@canary.hookimpl\n"
+                "def canary_runtest_start(case):\n"
+                "    case.add_measurement('n', case.spec.parameters['n'])\n"
+            )
+        hpc = CanaryCommand("hpc")
+        assert_success(hpc("run", "-w", "--batch-spec=count=1", "--scheduler=shell", "."))
+        jobs = Workspace.load().load_jobs()
+        assert {job.name: job.measurements.data["n"] for job in jobs} == {
+            "solve.n=1": 1,
+            "solve.n=2": 2,
+        }

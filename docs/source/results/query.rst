@@ -64,6 +64,8 @@ the job looked then:
 
    canary query -j JOB_ID -s SESSION status
 
+For a job that ran in a batch, ``-s LATEST`` is not that session: see :ref:`hpc-latest`.
+
 Sessions and runs
 -----------------
 

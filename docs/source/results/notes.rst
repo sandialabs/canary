@@ -51,8 +51,9 @@ story of the job's runs:
    $ canary run job:3f1c9a2
    $ canary annotate 3f1c9a2 "converges with dt halved"
 
-The jobs of a batch run in a session of the batch's own, which ``LATEST`` does not name.  Leave out
-``-s`` for such a job's latest run, or take the session from ``canary info -j JOB``.
+The jobs of a batch run in a session of the batch's own, which ``LATEST`` does not name
+(:ref:`hpc-latest`).  Leave out ``-s`` for such a job's latest run, or take the session from
+``canary info -j JOB``.
 
 Canary stores the text as you wrote it and never changes or removes a note.
 
@@ -103,4 +104,5 @@ In reports
 The HTML and Markdown reports (``canary html``, ``canary markdown``, or ``--html`` and
 ``--markdown`` on ``canary run``) show a job's notes on its page, oldest first, each with its date,
 author and the session of its run.  A CDash report adds them to the test as its ``Notes``
-measurement.  ``canary query -j JOB notes`` prints the notes on one run.
+measurement.  ``canary json`` has them under each job's ``notes``.  ``canary query -j JOB notes`` prints the
+notes on one run.

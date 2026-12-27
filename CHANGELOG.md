@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-Breaking changes:
+Breaking changes.  [Moving from 26.x to 27.1](docs/source/release/migration-26.12-to-27.1.rst) says what to
+change, and covers the breaking changes since 26.12.2:
 
 - **A job wins over a file or directory of the same name in a pathspec**, as a tag
   does: once `base` is a job, `canary run base` runs the job, and `canary run ./base` scans the
@@ -17,9 +18,10 @@ Breaking changes:
 - **The `scratch` configuration section is removed.**  Canary never read it.  A
   configuration file that has one still loads; the section is ignored, as any unknown
   section is.
-- **`canary json` writes the timekeeper's times as `submitted`, `staged`, `started`,
-  `stopped` and `finished`.**  It wrote them with a leading underscore (`_submitted`, ...).
-  Read the new names.
+- **A job's `timekeeper` has the keys `submitted`, `staged`, `started`, `stopped` and `finished`**, in
+  `testcase.lock`, `canary query` and `canary json`.  They had a leading underscore (`_submitted`,
+  ...).  Read the new names, as in `canary query -j JOB timekeeper.started`.  Locks with the old ones
+  still load.
 - **`canary select --move` is removed.**  To rename a tag, use `canary tag NEW OLD`, then `canary
   tag -d OLD`.
 - **`canary annotate` adds and lists notes, and `canary measurement` stores measurements.**  `canary
@@ -64,6 +66,18 @@ Breaking changes:
 
 Other changes:
 
+- **The hooks of a `canaryconf.py` in the workspace's own directory no longer run for the batches of an
+  HPC or distributed run.**  One that read a parameter (`case.spec.parameters["n"]`) raised `KeyError`,
+  and every batch, with all its jobs, was `BROKEN`.
+- **`canary run PATH --only all` says that options go before the paths.**  It said `Spec IDs require an
+  active workspace`, or that `--only` is not a test.
+- **The manual says what will not change in 2027, how to move from 26.x, and what replaces each `ctest`
+  and `vvtest` option.**  The new example `refinement` is a pipeline of meshes, solves and a convergence
+  check, with a tutorial chapter.
+- **`canary json` has each job's notes, and the Markdown report its measurements**, as a JSON block.
+- **`canary run --report FORMAT` warns that it goes in January 2028.**  Use `--FORMAT`, as in `--junit`.
+- **The help of `--repeat-until-pass N` and `--repeat-after-timeout N` says that N counts the reruns**, not
+  the first run too.
 - **`canary run -` runs the jobs whose IDs are on stdin**, one per line, as `-j -` does in other
   commands.  With none it is an error and nothing runs.
 - **`canary epic` collects the jobs that bear on a question.**  An epic has an ID that never

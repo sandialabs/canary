@@ -10,7 +10,8 @@ User guide
 The user guide explains how to write, run, and inspect Canary jobs.  Each section
 covers one part of the work, and each page links to the commands, directives, and
 configuration it uses in the :doc:`/reference/index`.  If you are new to Canary, work
-through the :doc:`/start/tutorial/index` first.
+through the :doc:`/start/tutorial/index` first.  If you are moving from a 26.x release, read
+:doc:`/release/migration-26.12-to-27.1`.
 
 .. list-table::
    :header-rows: 1
@@ -32,6 +33,8 @@ through the :doc:`/start/tutorial/index` first.
      - :doc:`/results/debugging`
    * - Record solver metrics and query them later
      - :doc:`/results/measurements`
+   * - Run a mesh, solve and post-process pipeline
+     - :doc:`/start/tutorial/refinement`
    * - Run an existing CTest or VVTest suite
      - :doc:`/integrations/cmake/index`, :doc:`/integrations/vvtest/index`
    * - Send results to CDash or a GitLab merge request

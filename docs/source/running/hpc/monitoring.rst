@@ -32,6 +32,23 @@ batch; ``canary info -s SESSION`` shows each batch of a session with the jobs it
 every batch of that backend in the workspace.  ``canary info -j local-3f2a91c`` shows each run
 of one batch, with the jobs that run started beneath it.
 
+.. _hpc-latest:
+
+``LATEST`` and the jobs of a batch
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each batch runs its jobs in a session of its own.  ``LATEST`` names the session you started, which
+ran the batches, not the jobs.  ``canary status -s LATEST`` and ``canary info -s LATEST`` look through the
+batches to their jobs, but with ``-j JOB -s LATEST`` every command says that the job has no run in
+that session.  Leave out ``-s`` to read or annotate the job's latest run:
+
+.. code-block:: console
+
+   $ canary query -j rod.n=10 measurements
+   $ canary annotate rod.n=10 "accepted"
+
+To name an earlier run, take its session from ``canary info -j JOB``.
+
 Examining one batch
 -------------------
 

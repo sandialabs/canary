@@ -8,6 +8,7 @@ import dataclasses
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import canary
 
@@ -18,6 +19,8 @@ logger = canary.get_logger(__name__)
 class JsonReportRequest:
     jobs: list[canary.Job]
     output: Path
+    #: The notes on each job, by its ID, oldest first; ``None`` if they could not be read.
+    notes: dict[str, list[dict[str, Any]]] | None = None
 
 
 class JsonReporter:
@@ -35,9 +38,8 @@ class JsonReporter:
         data: dict[str, object] = {}
         for job in request.jobs:
             record = canary.serialize(job, strict=True)
-            record["timekeeper"] = {
-                name.lstrip("_"): at for name, at in record["timekeeper"].items()
-            }
+            if request.notes is not None:
+                record["notes"] = request.notes.get(job.id, [])
             data[job.id] = record
 
         try:

@@ -124,6 +124,7 @@ class MarkdownReporter:
         fh.write(f"# {escape_markdown_text(job.display_name())}\n\n")
         self.render_test_info_table(job, fh)
         self.render_notes(notes or [], fh)
+        self.render_measurements(job, fh)
         fh.write("## Test output\n\n")
 
         output = job.read_output()
@@ -143,6 +144,13 @@ class MarkdownReporter:
             fh.write(f"**{escape_markdown_text(note_heading(note))}**\n\n")
             fence = code_fence_for(note["text"])
             fh.write(f"{fence}text\n{note['text'].rstrip(chr(10))}\n{fence}\n\n")
+
+    def render_measurements(self, job: canary.Job, fh: TextIO) -> None:
+        if not job.measurements.data:
+            return
+        text = json.dumps(canary.serialize(job.measurements.data, strict=True), indent=2)
+        fence = code_fence_for(text)
+        fh.write(f"## Measurements\n\n{fence}json\n{text}\n{fence}\n\n")
 
     def render_test_info_table(self, job: canary.Job, fh: TextIO) -> None:
         info: dict[str, str] = {

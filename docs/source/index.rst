@@ -66,6 +66,35 @@ Install Canary and try the examples:
    /developer/index
    /release/index
 
+What people use it for
+----------------------
+
+.. grid:: 1 1 3 3
+   :gutter: 2
+
+   .. grid-item-card:: Regression testing
+      :link: /integrations/cmake/ctest
+      :link-type: doc
+
+      Run a CTest or vvtest suite as it is, on a laptop or in CI. Rerun what
+      failed, group failures by cause, and post to CDash.
+
+   .. grid-item-card:: Developing a simulation code
+      :link: /start/tutorial/refinement
+      :link-type: doc
+
+      Mesh, solve and post-process at several resolutions, each step a job
+      that waits for the ones it needs, locally or through Slurm, PBS or Flux.
+
+   .. grid-item-card:: Studying results
+      :link: /start/tutorial/analysis
+      :link-type: doc
+
+      Record what each job ran with and what it measured, judge it, and draw
+      a conclusion across jobs, without running them again.
+
+Moving from an earlier release? Read :doc:`/release/migration-26.12-to-27.1`.
+
 Why Canary
 ----------
 

@@ -299,12 +299,12 @@ def test_job_and_session_name_the_jobs_run_there(workspace):
         assert f"/{first}/" in path, path
     stamps = {
         s: json.loads(
-            canary(workspace, "query", "-j", "bad", "-s", s, "timekeeper._submitted").stdout
+            canary(workspace, "query", "-j", "bad", "-s", s, "timekeeper.submitted").stdout
         )
         for s in (first, second)
     }
     assert stamps[first] != stamps[second]
-    latest = json.loads(canary(workspace, "query", "-j", "bad", "timekeeper._submitted").stdout)
+    latest = json.loads(canary(workspace, "query", "-j", "bad", "timekeeper.submitted").stdout)
     assert latest == stamps[second]
     run = canary(workspace, "log", "-j", "bad", "-s", first)
     assert run.returncode == 0, run.stderr

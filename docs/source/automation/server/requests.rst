@@ -137,14 +137,12 @@ Requests left in ``inbox/`` while no server runs are taken, in order, when one s
 Lanes
 -----
 
-Work: ``/canary/run``, ``/canary/hpc/run``, ``/canary/add``, ``/canary/tag``, ``/canary/annotate``, ``/canary/measurement``, ``/canary/rebaseline``,
-``/canary/epic/{create,edit,delete,add,rm}``
+Work: ``/canary/run``, ``/canary/hpc/run``, ``/canary/add``, ``/canary/tag``, ``/canary/annotate``, ``/canary/measurement``, ``/canary/rebaseline``, ``/canary/epic/{create,edit,delete,add,rm}``
    Queued and run **one at a time, in arrival order**, each in its own process.  Each run
    gets the whole machine.  ``hpc run`` holds the lane while its batches wait on the
    scheduler.
 
-Reads: ``/canary/status``, ``/canary/info``, ``/canary/log``, ``/canary/location``, ``/canary/query``, ``/canary/learn/*``, ``/canary/help``, ``/canary/schema``,
-``/canary/annotate/list``, ``/canary/measurement/list``, ``/canary/epic``, ``/canary/epic/{show,jobs}``
+Reads: ``/canary/status``, ``/canary/info``, ``/canary/log``, ``/canary/location``, ``/canary/query``, ``/canary/learn/*``, ``/canary/help``, ``/canary/schema``, ``/canary/annotate/list``, ``/canary/measurement/list``, ``/canary/epic``, ``/canary/epic/{show,jobs}``
    Run at once, beside the work lane, in up to ``server:read_workers`` threads (extras
    wait, ``queued``).  A read that runs longer than ``server:read_timeout`` seconds is
    stopped and ``failed``.  Reads never write to the workspace.

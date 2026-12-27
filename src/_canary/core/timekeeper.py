@@ -45,15 +45,15 @@ class Timekeeper:
     _finished: float = field(default=-1.0, init=False)
 
     def __serialize__(self) -> dict[str, Any]:
-        """Serialize all timestamp fields to a plain dict of floats."""
-        return dict(vars(self))
+        """The timestamps by public name: ``submitted``, ``staged``, ..."""
+        return {name.lstrip("_"): at for name, at in vars(self).items()}
 
     @classmethod
     def __deserialize__(cls, d: dict[str, Any]) -> "Timekeeper":
-        """Reconstruct a ``Timekeeper`` from a serialized dict of floats."""
+        """Reconstruct a ``Timekeeper``.  Canary before 27.1 wrote the names with an underscore."""
         obj = cls()
-        for var, val in d.items():
-            setattr(obj, var, val)
+        for name, at in d.items():
+            setattr(obj, f"_{name.lstrip('_')}", at)
         return obj
 
     def open(self, at: float | None = None) -> None:

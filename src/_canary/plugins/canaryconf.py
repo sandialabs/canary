@@ -297,8 +297,10 @@ def scoped_plugin(module: Any, scope: Path) -> SimpleNamespace:
 def _limit_to_scope(func: Callable[..., Any], index: int, scope: Path) -> Callable[..., Any]:
     # pluggy passes hook arguments positionally, in the order of func's signature.
     def in_scope(args: tuple[Any, ...]) -> bool:
-        file = getattr(args[index], "file", None)
-        if file is None:
+        case = args[index]
+        file = getattr(case, "file", None)
+        # A batch's submit.sh is under the workspace, but no canaryconf.py applies to a batch.
+        if file is None or case.spec.launches:
             return False
         file = Path(file).absolute()
         if file.is_relative_to(scope):

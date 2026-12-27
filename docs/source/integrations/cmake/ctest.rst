@@ -35,6 +35,90 @@ test's ``LABELS``, so ``canary run -k ctest`` and ``-k LABEL`` select CTest test
 A CTest test name may contain ``/`` or ``\``.  Canary uses those characters in
 paths, so it replaces them with ``_`` in the job name and warns.
 
+A suite on one machine
+----------------------
+
+Build the project as usual, then run the build directory.  Here ``solve`` has the property ``DEPENDS
+mesh`` and ``solve_mpi`` has ``PROCESSORS 2``:
+
+.. code-block:: console
+
+   $ cmake -S . -B build && cmake --build build
+   $ canary run build
+   ┌──────────────────┬─────────┬────────────────┬─────────────┬──────────────────┐
+   │ Job              │ ID      │ Status         │       Total │ Details          │
+   ├──────────────────┼─────────┼────────────────┼─────────────┼──────────────────┤
+   │ compare          │ c229c94 │ FAIL (FAILED)  │ 00:00:00.04 │ Test exited with │
+   │                  │         │                │             │ exit code = 1    │
+   │ mesh             │ 2600613 │ PASS (SUCCESS) │ 00:00:00.06 │                  │
+   │ solve_mpi.cpus=2 │ 3afba63 │ PASS (SUCCESS) │    00:00:01 │                  │
+   │ solve            │ 37d3312 │ PASS (SUCCESS) │ 00:00:00.06 │                  │
+   └──────────────────┴─────────┴────────────────┴─────────────┴──────────────────┘
+
+Canary keeps the machine's CPUs and GPUs busy without giving any to two tests at once, so there is no
+``-j`` to choose.  A test with ``PROCESSORS`` has the CPU count in its job name.
+
+Read the output of the failure, fix it, rebuild, and run what failed:
+
+.. code-block:: console
+
+   $ canary log -j compare
+   $ canary run --only failed
+
+When the project calls ``include(CTest)``, its results go to CDash with no options.  They join the
+CDash build that CTest started for the configure and build steps, if it did
+(:doc:`/integrations/cdash/reporting`):
+
+.. code-block:: console
+
+   $ canary cdash create
+   $ canary cdash post
+
+.. _coming-from-ctest:
+
+Equivalents of ctest options
+----------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - ``ctest``, in the build directory
+     - ``canary``
+   * - ``ctest``
+     - ``canary run build``.  The options of ``canary run`` go before the path.
+   * - ``ctest -N``
+     - ``canary find build``
+   * - ``ctest -j 8``
+     - ``canary -r cpus=8 run build``
+   * - ``ctest -L solver``, ``ctest -LE slow``
+     - ``canary run -k solver build``, ``canary run -k 'not slow' build``
+   * - ``ctest -R '^mesh$'``
+     - ``canary run -k mesh build``.  ``-k`` takes whole names and labels, not regular expressions.
+   * - ``ctest --rerun-failed``
+     - ``canary run --only failed``
+   * - ``ctest --output-on-failure``
+     - ``canary run --output-on-failure build``, or ``canary log -j TEST`` afterward
+   * - ``ctest --stop-on-failure``
+     - ``canary run --fail-fast build``
+   * - ``ctest --repeat until-pass:3``
+     - ``canary run --repeat-until-pass 2 build``.  Canary counts the reruns, and ``ctest`` every attempt.
+   * - ``ctest --timeout 60``
+     - ``canary run --timeout ctest=60 build``, for tests without a ``TIMEOUT``
+   * - ``ctest -C Release``
+     - ``canary run --ctest-config Release build``
+   * - ``ctest --resource-spec-file FILE``
+     - ``canary run --ctest-resource-spec-file FILE build``
+   * - ``ctest --output-junit FILE``
+     - ``canary run --junit build``, or ``canary junit -o FILE`` afterward
+   * - ``ctest -D ExperimentalTest``, ``ctest -D ExperimentalSubmit``
+     - ``canary cdash create``, ``canary cdash post``
+
+Two differences matter when you select tests.  ``canary run build`` skips the tests that passed when it
+last ran them; ``--only all`` runs every test.  And a test whose ``DEPENDS`` or fixture is not selected
+does not run: ``-k solver`` leaves out ``solve`` above unless it also selects ``mesh``, as ``-k 'solver or
+mesh'`` does.  ``canary run --dry-run`` lists what would run.
+
 Options
 -------
 

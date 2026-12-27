@@ -106,7 +106,8 @@ Scope
   ``canary runhook`` warns that its hooks do not run.
 * Hooks that take a ``case`` argument (``canary_runtest_start``, ``canary_runtest``,
   ``canary_runtest_finish``, ``canary_runtest_rebaseline``, ``canary_runtest_launcher``,
-  and plugin hooks such as the CDash ones) do nothing for jobs outside the directory.
+  and plugin hooks such as the CDash ones) do nothing for jobs outside the directory, nor for
+  the batches of an HPC run, which are not jobs of any test file.
 * Other hooks (``canary_session_start``, ``canary_session_finish``, ...) apply to the whole
   session once any job under the file is loaded.
 * Hooks that fire before jobs exist (``canary_addoption``, ``canary_addcommand``,

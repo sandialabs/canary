@@ -86,3 +86,10 @@ def test_a_jobs_page_shows_its_notes(workspace):
     page = (workspace / "NOTES" / f"{job_id}.md").read_text()
     assert "## Notes\n\n**" in page and "(session " in page
     assert "````text\naccepted\n```for``` review\n````\n" in page
+
+
+def test_a_jobs_page_shows_its_measurements(workspace):
+    (job_id,) = manifest(workspace / "MARKDOWN")
+    page = (workspace / "MARKDOWN" / f"{job_id}.md").read_text()
+    block = page.split("## Measurements\n\n```json\n")[1].split("\n```\n")[0]
+    assert "duration" in json.loads(block)

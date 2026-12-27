@@ -212,7 +212,7 @@ with its journal.
 ``testcase.lock`` is rendered by ``Job.save()`` when the job has none (it is being set up)
 and when it is done; in between it is not rewritten, so ``canary query -j`` is the live
 answer.  It is a view: ``jobjournal.job_from_journal`` rebuilds a run, with the runs of its
-upstreams that it used (its ``dependency`` records), from the journal alone, and
+upstreams that it used (its ``upstreams``), from the journal alone, and
 ``tests/journal_render.py`` checks that what it renders is the lock.  A done job's lock shows
 its allocation freed, whenever the executor frees it.  An asset put at ``testcase.lock`` or
 ``.canary`` breaks the job at setup.
@@ -554,7 +554,7 @@ are those the main file holds, without what the WAL file has not yet checkpointe
 commands that change the workspace take its in-use lock first, which a read-only
 workspace refuses.
 
-``results`` and ``records`` are views over ``job_results``, kept for scripts that read them.
+``results`` is a view over ``job_results``, kept for scripts that read it.
 
 .. _journal-versions:
 

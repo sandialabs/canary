@@ -48,5 +48,5 @@ The report directory holds an index, one file for each result group that has job
    * - ``Invalid.md``
      - Jobs with an invalid result
    * - ``<job_id>.md``
-     - Per-test detail: status, exit code, ID, location, duration, reason, and console output
+     - Per-test detail: status, exit code, ID, location, duration, reason, notes, measurements, and console output
 

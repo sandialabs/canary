@@ -7,6 +7,7 @@ import json
 import pytest
 
 import canary
+import canary_json
 from canary_json.writer import JsonReporter
 from canary_json.writer import JsonReportRequest
 
@@ -59,3 +60,30 @@ def test_writer_keys_jobs_by_id(workspace, tmp_path):
 def test_the_timekeeper_has_public_names(workspace):
     (record,) = json.loads((workspace / "canary.json").read_text()).values()
     assert set(record["timekeeper"]) == {"submitted", "staged", "started", "stopped", "finished"}
+
+
+def test_a_job_has_its_notes(workspace):
+    with canary.filesystem.working_dir(workspace):
+        cp = canary.CanaryCommand("annotate", in_process=True)("one", "accepted")
+        assert cp.returncode == 0, cp.stderr
+        cp = canary.CanaryCommand("json", in_process=True)("-o", "notes.json")
+        assert cp.returncode == 0, cp.stderr
+    notes = {
+        job["spec"]["family"]: [note["text"] for note in job["notes"]]
+        for job in json.loads((workspace / "notes.json").read_text()).values()
+    }
+    assert notes["one"] == ["accepted"]
+
+
+def test_a_report_leaves_out_notes_it_cannot_read(workspace, monkeypatch, caplog):
+    def job_notes(self, job_ids):
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(canary.Workspace, "job_notes", job_notes)
+    with canary.filesystem.working_dir(workspace):
+        jobs = canary.Workspace.load().load_jobs()
+        canary_json.write(jobs, workspace / "skipped.json")
+    records = json.loads((workspace / "skipped.json").read_text())
+    assert len(records) == len(jobs)
+    assert not any("notes" in record for record in records.values())
+    assert "leaves out the jobs' notes: unreadable" in caplog.text

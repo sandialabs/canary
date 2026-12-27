@@ -314,6 +314,30 @@ def test_run_splits_script_args_from_the_pathspec(tmp_path):
     assert options.keywords == ["fast"]
 
 
+def test_run_options_after_the_paths_are_an_error(capsys):
+    with pytest.raises(SystemExit):
+        make_cli_parser().parse_args(["run", "tests", "--only", "all"])
+    assert "--only: options go before the paths" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv, expected",
+    [
+        (["annotate", "JOB", "-s", "S", "TEXT"], {"object": "JOB", "session": "S", "text": "TEXT"}),
+        (["annotate", "JOB", "TEXT", "--author", "ann"], {"object": "JOB", "text": "TEXT"}),
+        (["measurement", "JOB", "-s", "S", "{}"], {"job": "JOB", "session": "S", "json": "{}"}),
+        (
+            ["tag", "NAME", "-m", "why", "PATH", "PATH2"],
+            {"tag": "NAME", "pathspec": ["PATH", "PATH2"]},
+        ),
+    ],
+)
+def test_an_option_may_come_between_arguments(argv, expected):
+    """argparse before Python 3.13 refused the arguments after the option."""
+    args = vars(make_cli_parser().parse_args(argv))
+    assert {name: args[name] for name in expected} == expected
+
+
 @pytest.mark.parametrize("command", ["add", "collect"])
 def test_add_and_deprecated_collect_parse_to_collect_options(tmp_path, command):
     parser = make_cli_parser()

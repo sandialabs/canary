@@ -7,7 +7,7 @@
 JSON report
 ===========
 
-``canary json`` writes the latest result of every job in the workspace to one JSON file, for scripts and dashboards that need the whole record.  To query results interactively, use :doc:`/results/query`.
+``canary json`` writes the latest result of every job in the workspace to one JSON file, for scripts and dashboards.  To query results interactively, use :doc:`/results/query`.
 
 :Commands: :ref:`canary json <canary-json>`, :ref:`canary run <canary-run>`
 :See also: :doc:`/reports/junit`, :doc:`/results/query`
@@ -30,6 +30,8 @@ The file is one object keyed by job ID.  Each value is the job's serialized reco
        "status": {"category": "PASS", "outcome": "SUCCESS", "reason": "", "code": 0},
        "state": {"phase": "DONE"},
        "measurements": {"duration": 0.64},
+       "notes": [{"author": "ann", "date": "2026-12-26T09:20:11-07:00", "text": "accepted",
+                  "session": "2026-12-12T14-47-37.854909"}],
        "timekeeper": {"submitted": 0.0, "staged": 0.0, "started": 0.0,
                       "stopped": 0.0, "finished": 0.0},
        "spec": {
@@ -51,4 +53,4 @@ The file is one object keyed by job ID.  Each value is the job's serialized reco
      }
    }
 
-``status.category`` and ``status.outcome`` are the names described in :doc:`/concepts/status`.  ``timekeeper`` holds Unix timestamps; ``-1.0`` means the job did not reach that phase.  ``measurements`` also holds the resource samples Canary takes while a job runs (``cpu_percent``, ``memory_rss_mb``, and so on) and any measurements the job recorded.  Besides the keys above, a record has ``mask``, ``records``, ``script_args`` and ``upstream``.  Run ``canary json`` on your own workspace to see them.
+``status.category`` and ``status.outcome`` are the names described in :doc:`/concepts/status`.  ``timekeeper`` holds Unix timestamps; ``-1.0`` means the job did not reach that phase.  ``measurements`` also holds the resource samples Canary takes while a job runs (``cpu_percent``, ``memory_rss_mb``, and so on) and any measurements the job recorded.  ``notes`` are the :doc:`notes </results/notes>` on the job and its runs, oldest first; each also has an ``id``, and says what it is ``on``, with the ``on_id`` and ``attempt``.  If the notes cannot be read, Canary warns and leaves the key out.  Besides the keys above, a record has ``mask``, ``script_args`` and ``upstream``.  Run ``canary json`` on your own workspace to see them.

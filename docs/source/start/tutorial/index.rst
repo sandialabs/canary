@@ -8,7 +8,7 @@ Tutorial
 ========
 
 This tutorial walks through Canary from a first test to running under a batch
-scheduler and analyzing results with hooks. Each chapter builds on the previous one and
+scheduler, analyzing results with hooks, and a mesh refinement pipeline that uses all of it. Each chapter builds on the previous one and
 uses the runnable examples that ship with Canary. The :doc:`/user-guide` covers each
 topic in more depth, and the :doc:`/reference/index` lists every command and
 directive.
@@ -47,6 +47,7 @@ Chapters
    /start/tutorial/resources
    /start/tutorial/hpc
    /start/tutorial/analysis
+   /start/tutorial/refinement
 
 Where to go next
 ----------------
