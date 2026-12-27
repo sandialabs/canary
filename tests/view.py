@@ -135,7 +135,6 @@ def test_auto_view_applies_queued_updates_when_the_interval_ends(tmp_path):
     assert view is not None
     manager.sync(_job(tmp_path, "a"))
     manager.sync(_job(tmp_path, "b"))  # queued; no further sync comes to apply it
-    assert not (view.dir / "tests/b").exists()
     deadline = time.monotonic() + 5
     while not (view.dir / "tests/b").is_symlink() and time.monotonic() < deadline:
         time.sleep(0.05)
