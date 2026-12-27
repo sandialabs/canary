@@ -35,8 +35,8 @@ examples:
 
 JSON is an object: each key is the name of a measurement, as written, and each value is that
 measurement.  A measurement already recorded is kept, with a warning, unless --replace.  One
-added to a finished run also gets a `measurement` record, with the value it replaced.  A run that
-is not finished is refused, except from inside the job."""
+added to a finished run also gets a `measurement` record, which keeps the previous value if
+--replace replaced one.  A run that is not finished is refused, except from inside the job."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(

@@ -114,7 +114,7 @@ Canary updates the run's lock file and its row in the workspace database.  If th
 gone, only the database is updated, with a warning.  Canary refuses if the latest run is not done.
 
 Each measurement added after the fact also gets a ``measurement`` record, with the
-``name``, the ``value``, and the ``previous`` value if it replaced one, so a value that
+``name``, the ``value``, and the ``previous`` value if ``--replace`` replaced one, so a value that
 someone added later is told apart from one the job produced.
 
 Records

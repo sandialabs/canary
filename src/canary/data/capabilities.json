@@ -743,7 +743,7 @@
         ]
       },
       "measurement": {
-        "purpose": "Store measurements on a job's run. JSON is one argument, an object: each key is the name of a measurement, as written (a dot is not split), and each value is that measurement; - reads it from stdin. Inside a job it is on that run; with job:ID, on the job's latest run, which must be finished. A name already stored is kept, with a warning, unless --replace. One added to a finished run also gets a measurement record with the value it replaced.",
+        "purpose": "Store measurements on a job's run. JSON is one argument, an object: each key is the name of a measurement, as written (a dot is not split), and each value is that measurement; - reads it from stdin. Inside a job it is on that run; with job:ID, on the job's latest run, which must be finished. A name already stored is kept, with a warning, unless --replace. One added to a finished run also gets a measurement record, which keeps the previous value if --replace replaced one.",
         "typical": [
           "canary measurement '{\"max_stress\": 412.5, \"solver.iterations\": 17}'",
           "canary measurement job:ID '{\"verdict\": \"accepted\"}' --replace",
