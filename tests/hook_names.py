@@ -94,10 +94,13 @@ def test_a_former_name_in_a_canaryconf_is_scoped_to_its_directory(pm, tmp_path):
     calls = []
     module = plugin(calls, "canary_runteststart")
     module.__file__ = str(tmp_path / "canaryconf.py")
+    spec = types.SimpleNamespace(launches=False)
     pm.register(canaryconf.scoped_plugin(module, tmp_path))
-    pm.hook.canary_runtest_start(case=types.SimpleNamespace(file=tmp_path / "a.pyt"))
+    pm.hook.canary_runtest_start(case=types.SimpleNamespace(spec=spec, file=tmp_path / "a.pyt"))
     assert calls == ["canary_runteststart"]
-    pm.hook.canary_runtest_start(case=types.SimpleNamespace(file=tmp_path.parent / "b.pyt"))
+    pm.hook.canary_runtest_start(
+        case=types.SimpleNamespace(spec=spec, file=tmp_path.parent / "b.pyt")
+    )
     assert calls == ["canary_runteststart"]
 
 
