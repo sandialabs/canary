@@ -38,6 +38,7 @@ from ..util.json_helper import finite
 from .epic import Epic
 from .job import JobPhase
 from .note import Note
+from .note import refs
 
 #: A higher phase always wins over a lower one in the same attempt.
 PHASE_RANK: dict[str, int] = {phase.value: rank for rank, phase in enumerate(JobPhase)}
@@ -313,6 +314,15 @@ NOTES = Table(
     key=("rid",),
     rule="set",
 )
+#: The references in each note's text (``core.note.refs``), as written: derived from the text,
+#: so a change to what is a reference needs only a rebuild of the index.  ``fragment`` is
+#: ``""`` when the reference names no note.
+NOTE_REFS = Table(
+    "note_refs",
+    ("kind", "target", "fragment", "rid"),
+    key=("kind", "target", "fragment", "rid"),
+    rule="set",
+)
 _MEASUREMENT_ORDER = tuple(MEASUREMENTS.columns.index(c) for c in ("replace", "t", "rid"))
 TABLES: tuple[Table, ...] = (
     DEFINITIONS,
@@ -332,6 +342,7 @@ TABLES: tuple[Table, ...] = (
     TAGS,
     EPICS,
     NOTES,
+    NOTE_REFS,
 )
 
 
@@ -650,13 +661,13 @@ def candidate_rows(record: dict[str, Any]) -> list[tuple[Table, tuple]]:
     if kind == EPIC:
         return [(EPICS, _epic_row(record, rid, t, payload))]
     if kind == NOTE:
-        return [(NOTES, _note_row(record, rid, t, payload))]
+        return _note_rows(record, rid, t, payload)
     if kind == EPIC_COMMENT:
         body = payload.get("record")
         if not (isinstance(body, dict) and isinstance(body.get("text"), str) and body["text"]):
             return []
         note = {**payload, "on": "epic", "on_id": payload.get("epic"), "text": body["text"]}
-        return [(NOTES, _note_row(record, rid, t, note))]
+        return _note_rows(record, rid, t, note)
 
     job, session, attempt = record.get("job"), record.get("session"), record.get("attempt")
     if not (isinstance(job, str) and bool(job)):
@@ -806,6 +817,12 @@ def _epic_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
     )
     held = None if members is None else column_json(members)
     return (id, t, rid, title, description, held, created)
+
+
+def _note_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple[Table, tuple]]:
+    """The note's row, and a row of each reference in its text."""
+    row = _note_row(record, rid, t, payload)
+    return [(NOTES, row), *((NOTE_REFS, (*ref, rid)) for ref in refs(row[7]))]
 
 
 def _note_row(record: dict, rid: str, t: float, payload: dict) -> tuple:

@@ -98,11 +98,55 @@ A hook adds a note with ``case.add_note(text)``, on the run, by the user unless 
 
 A replayed hook (``canary runhook``) adds the note again.
 
+.. _note-references:
+
+References
+----------
+
+A note refers to a job, an epic, a session or another note by writing its ID, as GitLab refers to
+an issue by ``#12``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Written
+     - Refers to
+   * - ``3f1c9a2``
+     - The job whose ID begins with it: 7 hex digits at least.  ``job:3f1c9a2`` works too.
+   * - ``e-91c04aa``
+     - The epic.
+   * - ``2026-12-26T08-54``
+     - The session whose name begins with it, written to the minute at least.
+   * - ``3f1c9a2#9f3e2a1``
+     - The note ``9f3e2a1`` on that job; ``e-91c04aa#9f3e2a1`` and ``SESSION#9f3e2a1`` likewise.
+
+.. code-block:: console
+
+   $ canary annotate e-91c04aa "3f1c9a2 plugs at C_delta 2; b80d417#9f3e2a1 explains why"
+
+The text is kept as written; what a reference names is found when it is read, so a short commit
+SHA that begins no job's ID refers to nothing.  Text in backticks refers to nothing, so a commit
+written `` `1cb2f00` `` is never taken for a job.
+
+Listing an object's notes ends with the notes elsewhere that refer to it:
+
+.. code-block:: console
+
+   $ canary annotate 3f1c9a2
+   2026-12-26 08:54:33  solver-wrapper  (session 2026-12-26T08-54-31.250525)  converged in 17 iterations
+   Mentioned in
+     2026-12-27 10:02:11  ann  epic e-91c04aa  3f1c9a2 plugs at C_delta 2; b80d417#9f3e2a1 explains why
+
+A reference that begins the ID of more than one job is marked ``(ambiguous)`` under each.
+
 In reports
 ----------
 
 The HTML and Markdown reports (``canary html``, ``canary markdown``, or ``--html`` and
 ``--markdown`` on ``canary run``) show a job's notes on its page, oldest first, each with its date,
-author and the session of its run.  A CDash report adds them to the test as its ``Notes``
-measurement.  ``canary json`` has them under each job's ``notes``.  ``canary query -j JOB notes`` prints the
+author and the session of its run, and then the notes elsewhere that refer to the job, each
+linked to its job's page.  A CDash report adds a job's notes to the test as its ``Notes``
+measurement.  ``canary json`` has them under each job's ``notes``, and those that refer to it
+under ``mentions``.  ``canary query -j JOB notes`` prints the
 notes on one run.

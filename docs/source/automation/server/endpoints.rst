@@ -41,7 +41,7 @@ check a request before sending it.
    * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag -m TEXT NAME``
      - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NAME", "message": "TEXT"}``
    * - ``canary annotate OBJECT TEXT``, ``annotate OBJECT``
-     - ``/canary/annotate`` ``{"object": "OBJECT", "text": "TEXT"}``, ``/canary/annotate/list`` ``{"object": "OBJECT"}``
+     - ``/canary/annotate`` ``{"object": "OBJECT", "text": "TEXT"}``, ``/canary/annotate/list`` ``{"object": "OBJECT"}``, ``/canary/annotate/mentions`` ``{"object": "OBJECT"}``
    * - ``canary measurement JOB '{"x": 1}'``
      - ``/canary/measurement`` ``{"object": "JOB", "measurements": {"x": 1}}``
    * - ``canary epic``, ``epic show EPIC``, ``epic jobs EPIC``
@@ -453,6 +453,14 @@ the workspace.  Other values, such as ``variables`` and command lines, are as re
 
 Returns a list of the notes on ``object`` (as in ``/canary/annotate``), oldest first.  The notes on a job
 include those on its runs, which have a ``session`` and an ``attempt``.
+
+``/canary/annotate/mentions``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Returns the notes on other objects whose text refers to ``object`` (see :ref:`note references
+<note-references>`), oldest first, as ``canary annotate OBJECT`` lists them under "Mentioned in".
+Each is ``{"note": {...}, "refs": [...], "ambiguous": false}``: the note, its references to the
+object as written, and whether one of them also begins another job's ID.
 
 ``/canary/measurement/list``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

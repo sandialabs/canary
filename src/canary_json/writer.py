@@ -21,6 +21,8 @@ class JsonReportRequest:
     output: Path
     #: The notes on each job, by its ID, oldest first; ``None`` if they could not be read.
     notes: dict[str, list[dict[str, Any]]] | None = None
+    #: The notes elsewhere that refer to each job, by its ID; ``None`` if they could not be read.
+    mentions: dict[str, list[dict[str, Any]]] | None = None
 
 
 class JsonReporter:
@@ -40,6 +42,8 @@ class JsonReporter:
             record = canary.serialize(job, strict=True)
             if request.notes is not None:
                 record["notes"] = request.notes.get(job.id, [])
+            if request.mentions is not None:
+                record["mentions"] = request.mentions.get(job.id, [])
             data[job.id] = record
 
         try:

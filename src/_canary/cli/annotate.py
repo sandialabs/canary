@@ -14,6 +14,7 @@ from ..util.returncode import NOT_FOUND
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
+    from ..core.note import Mention
     from ..core.note import Note
     from .argparsing import Parser
 
@@ -43,7 +44,12 @@ An OBJECT is a job, named as canary run names one (its name, a prefix of its ID,
 session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which.  A unique
 prefix of an ID or a session's name is enough.  Inside a job, a lone argument is the note unless
 it is a session's name, an epic's ID or job: and a job.  The notes on a job include those on its
-runs.  canary measurement stores a value."""
+runs.  canary measurement stores a value.
+
+A note refers to a job by a prefix of its ID (3f1c9a2, 7 hex digits at least), to an epic by its
+ID (e-91c04aa), to a session by its name to the minute (2026-12-26T08-54), and to a note on any of
+them with # and a prefix of the note's ID (3f1c9a2#9f3e2a1).  Text in backticks refers to
+nothing.  The listing of an object ends with the notes elsewhere that refer to it."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(
@@ -78,14 +84,18 @@ runs.  canary measurement stores a value."""
             object, text = None, object
         try:
             if text is None:
+                mentions = []
                 if object is None:
                     notes = annotate.list_notes_on_this_run()
                 else:
                     workspace = Workspace.load()
-                    notes = workspace.db.notes(*annotate.resolve_object(workspace, object))
+                    on, on_id = annotate.resolve_object(workspace, object)
+                    notes = workspace.db.notes(on, on_id)
+                    mentions = workspace.db.mentions(on, on_id)
                 if args.author or args.session:
                     raise UsageError(f"--{'author' if args.author else 'session'} needs a TEXT")
                 print_notes(notes)
+                print_mentions(mentions)
                 return 0
             if text == "-":
                 text = sys.stdin.read()
@@ -112,6 +122,31 @@ runs.  canary measurement stores a value."""
 
 #: Characters printed of a note canary wrote, which can name thousands of jobs.
 CUT = 200
+
+
+def print_mentions(mentions: list["Mention"]) -> None:
+    """Print the notes elsewhere that refer to the object, under ``Mentioned in``."""
+    from rich.console import Console
+    from rich.text import Text
+
+    from ..core.jobspec import short_id
+    from ..core.note import CANARY
+    from .info import when
+
+    if not mentions:
+        return
+    console = Console()
+    console.print(Text("Mentioned in", style="bold"))
+    for mention in mentions:
+        note = mention["note"]
+        text, style = note["text"].rstrip("\n"), "dim" if note["author"] == CANARY else ""
+        if len(text) > CUT:
+            text = text[:CUT] + "..."
+        owner = short_id(note["on_id"]) if note["on"] == "job" else note["on_id"]
+        where = f"{note['on']} {owner}"
+        also = "  (ambiguous: also begins another job's ID)" if mention["ambiguous"] else ""
+        line = f"  {when(note['date'])}  {note['author']}  {where}{also}  {text}"
+        console.print(Text(line, style=style), soft_wrap=True)
 
 
 def print_notes(notes: list["Note"]) -> None:

@@ -63,6 +63,7 @@ from .view import ViewSettings
 
 if TYPE_CHECKING:
     from ..core.jobspec import JobSpec
+    from ..core.note import Mention
     from ..core.note import Note
     from ..persistence.journal_index import CatchUp
 
@@ -1163,6 +1164,11 @@ class Workspace:
     def job_notes(self, job_ids: list[str]) -> dict[str, list["Note"]]:
         """The notes on each job of *job_ids* (those on its runs too), oldest first, by ID."""
         return self.db.job_notes(job_ids)
+
+    def job_mentions(self, job_ids: list[str]) -> dict[str, list["Mention"]]:
+        """The notes elsewhere whose text refers to each job of *job_ids*, oldest first, by ID:
+        each ``{"note": {...}, "refs": [...], "ambiguous": bool}``."""
+        return {id: self.db.mentions("job", id) for id in job_ids}
 
     def find_jobspec(self, root: str) -> "JobSpec":
         """Locate a JobSpec by ID or pattern (see :meth:`JobReconstructor.find_jobspec`)."""

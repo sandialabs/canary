@@ -7,6 +7,7 @@ import re
 import uuid
 from typing import Any
 from typing import Literal
+from typing import NamedTuple
 from typing import TypedDict
 
 from ..stop import UsageError
@@ -113,3 +114,56 @@ def parse_object(token: str) -> tuple[On, str] | None:
     if named and SESSION_FORM.startswith(re.sub("[0-9]", "0", name)):
         return "session", name
     return None
+
+
+class Ref(NamedTuple):
+    """A reference in a note's text, as written: what it names, and the note on it it names."""
+
+    #: ``job``, ``epic`` or ``session``.
+    kind: On
+    #: A prefix of the job's or epic's ID, or of the session's name.
+    target: str
+    #: A prefix of the ID of a note on the target, or ``""``.
+    fragment: str = ""
+
+
+#: The shortest prefix of an ID that a note's text refers by.
+REF_MIN = 7
+_HEX = f"[0-9a-f]{{{REF_MIN},64}}"
+#: A session's name, to the minute at least.
+_SESSION = r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}(?:-\d{2}(?:\.\d{1,6})?)?"
+_REF = re.compile(
+    rf"(?<![\w.#/-])(?:(?P<session>{_SESSION})|(?P<epic>e-{_HEX})|(?P<job>{_HEX}))"
+    rf"(?:#(?P<fragment>[0-9a-f]{{{REF_MIN},32}}))?(?![\w-])"
+)
+#: Code, which refers to nothing: a fenced block, or a span in backticks.
+_CODE = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`", re.DOTALL)
+
+
+class Mention(TypedDict):
+    """A note elsewhere whose text refers to an object."""
+
+    note: Note
+    #: The references to the object, as written.
+    refs: list[str]
+    #: Whether a reference also begins the ID of another job.
+    ambiguous: bool
+
+
+#: The shortest reference to each kind of object.
+REF_LENGTH: dict[str, int] = {"job": REF_MIN, "epic": 2 + REF_MIN, "session": 16}
+
+
+def refs(text: str) -> list[Ref]:
+    """The references in *text*, in order and each once, outside code.
+
+    A job is a prefix of its ID (``3f1c9a2``), an epic its ID (``e-91c04aa``) and a session its
+    name to the minute at least (``2026-12-26T08-54``); ``#`` and a prefix of a note's ID after
+    one names a note on it (``3f1c9a2#9f3e2a1``).  A prefix is at least :data:`REF_MIN` hex
+    digits.  What a reference names is found when it is read: a prefix of no ID names nothing.
+    """
+    found: dict[Ref, None] = {}
+    for match in _REF.finditer(_CODE.sub(" ", text)):
+        kind = next(k for k in ("session", "epic", "job") if match[k])
+        found[Ref(kind, match[kind], match["fragment"] or "")] = None  # ty: ignore[invalid-argument-type]
+    return list(found)

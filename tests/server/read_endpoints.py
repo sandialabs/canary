@@ -306,6 +306,8 @@ def test_the_notes_a_job_wrote_read_back(get):
         ("ran clean: pass", "ok.pyt"),
     ]
     assert all(n["session"] for n in notes)
+    assert _done(get("/canary/annotate/mentions", object="ok")) == []
+    assert get("/canary/annotate/mentions", object="nope").status_code == 404
 
 
 def test_removed_routes_are_unknown(get):

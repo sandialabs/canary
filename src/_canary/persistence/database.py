@@ -49,6 +49,8 @@ from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
+from ..core.note import REF_LENGTH
+from ..core.note import Mention
 from ..core.note import Note
 from ..core.note import note_from_row
 from ..core.status import RESULT_TAGS
@@ -1190,6 +1192,47 @@ class WorkspaceDatabase:
         )
         return [note_from_row(row) for row in rows]
 
+    def mentions(self, on: str, on_id: str) -> list[Mention]:
+        """The notes on other objects whose text refers to the job, session or epic *on_id*
+        (:func:`~_canary.core.note.refs`), oldest first.  A job is referred to by a prefix of
+        its ID, or of an ID it had before ``canary reindex --ids``."""
+        self.catch_up()
+        ids = [on_id]
+        if on == "job":
+            rows = self.connection.execute("SELECT old FROM spec_aliases WHERE new = ?", (on_id,))
+            ids += [row[0] for row in rows]
+        found: dict[str, Mention] = {}
+        order: dict[str, tuple[float, str]] = {}
+        for id in ids:
+            rows = self.connection.execute(
+                "SELECT n.rid, n.object, n.on_id, n.session, n.attempt, n.author, n.date, n.text, "
+                "r.target, r.fragment, n.t FROM note_refs AS r JOIN notes AS n ON n.rid = r.rid "
+                "WHERE r.kind = ? AND r.target >= ? AND r.target <= ? "
+                "AND substr(?, 1, length(r.target)) = r.target "
+                "AND NOT (n.object = ? AND n.on_id = ?) ORDER BY n.t, n.rid",
+                (on, id[: REF_LENGTH[on]], id, id, on, on_id),
+            ).fetchall()
+            for row in rows:
+                note, (target, fragment, t) = note_from_row(row[:8]), row[8:]
+                order[note["id"]] = (t, note["id"])
+                mention = found.setdefault(
+                    note["id"], {"note": note, "refs": [], "ambiguous": False}
+                )
+                ref = f"{target}#{fragment}" if fragment else target
+                if ref not in mention["refs"]:
+                    mention["refs"].append(ref)
+                if on == "job" and not mention["ambiguous"]:
+                    mention["ambiguous"] = self._begins_other_job(target, on_id)
+        return sorted(found.values(), key=lambda m: order[m["note"]["id"]])
+
+    def _begins_other_job(self, prefix: str, id: str) -> bool:
+        """Whether *prefix* begins the ID of a job other than *id*."""
+        row = self.connection.execute(
+            "SELECT 1 FROM specs WHERE spec_id >= ? AND spec_id < ? AND spec_id != ? LIMIT 1",
+            (prefix, prefix_upper_bound(prefix), id),
+        ).fetchone()
+        return row is not None
+
     def job_notes(self, ids: list[str]) -> dict[str, list[Note]]:
         """The notes on each job of *ids* (those on its runs too), by ID, oldest first."""
         self.catch_up()
@@ -1575,7 +1618,7 @@ class NotASelection(Exception):
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (
