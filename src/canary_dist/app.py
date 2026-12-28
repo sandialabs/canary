@@ -18,6 +18,7 @@ from _canary.app.options import field
 from _canary.app.options import install
 from _canary.app.run import RunOptions
 from _canary.app.run import run as run_session
+from _canary.stop import UsageError
 
 from .conductor import DistributedPoolConductor
 
@@ -39,7 +40,7 @@ class DistServerOptions:
 
     def server_url(self) -> str:
         if self.dist_server_url is None:
-            raise ValueError(
+            raise UsageError(
                 "canary dist: missing required argument --server-url or CANARY_DIST_SERVER_URL"
             )
         return self.dist_server_url
@@ -82,13 +83,13 @@ class DistOptions(DistServerOptions):
     def __post_init__(self) -> None:
         count, duration = self.dist_batch_count, self.dist_batch_duration
         if count is not None and duration is not None:
-            raise ValueError(
+            raise UsageError(
                 "canary dist: --batch-count and --batch-duration are mutually exclusive"
             )
         if count is not None and int(count) <= 0:
-            raise ValueError("canary dist: --batch-count must be > 0")
+            raise UsageError("canary dist: --batch-count must be > 0")
         if duration is not None and float(duration) <= 0:
-            raise ValueError("canary dist: --batch-duration must be > 0")
+            raise UsageError("canary dist: --batch-duration must be > 0")
 
 
 @dataclass

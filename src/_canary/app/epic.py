@@ -17,6 +17,7 @@ from ..core.note import CANARY
 from ..core.note import Note
 from ..core.note import make_note
 from ..core.status import Category
+from ..stop import UsageError
 from ..workspace.workspace import Workspace
 
 
@@ -35,7 +36,7 @@ def edit(
 ) -> Epic:
     """Change the title, the description or both, with a note of each change."""
     if title is None and description is None:
-        raise ValueError("nothing to change: give a title or a description")
+        raise UsageError("nothing to change: give a title or a description")
     with workspace.operation("epic"), workspace.db.epics_lock():
         epic = find_epic(workspace.db.epics(), id)
         title = epic.title if title is None else check_title(title)
@@ -179,7 +180,7 @@ def check_title(title: str) -> str:
     """*title* without surrounding blanks; an error if it is empty or more than one line."""
     title = title.strip()
     if len(title.splitlines()) != 1:
-        raise ValueError("an epic's title is one line, and not empty")
+        raise UsageError("an epic's title is one line, and not empty")
     return title
 
 

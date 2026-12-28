@@ -18,6 +18,7 @@ from ..engine import rerun
 from ..engine.rerun import StrategyType
 from ..engine.selector import RuntimeSelector
 from ..plugins import canaryconf
+from ..stop import UsageError
 from ..util import logging
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
@@ -76,7 +77,7 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
 
 def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str, Any]) -> int:
     if options.jobs and options.items:
-        raise ValueError("name the jobs or give paths or a tag, not both")
+        raise UsageError("name the jobs or give paths or a tag, not both")
     ids = [resolve_job_id(workspace, job) for job in options.jobs]
     jobs = _resolve_hook_jobs(workspace, _request(ids or options.items), options)
     op["jobs"] = len(jobs)
@@ -154,7 +155,7 @@ def _request(items: list[str]) -> RequestNode | None:
     if request is None:
         return None
     if isinstance(request, ScanPathsRequest):
-        raise ValueError("runhook does not accept scan path requests")
+        raise UsageError("runhook does not accept scan path requests")
     return request
 
 

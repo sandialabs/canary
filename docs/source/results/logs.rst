@@ -43,7 +43,7 @@ Options:
      - JSON instead of text
 
 ``-j`` can be given more than once, and ``-j -`` reads job IDs from stdin, one per line.
-A job that does not exist is an error on stderr, and ``canary log`` exits 1 after showing
+A job that does not exist is an error on stderr, and ``canary log`` exits 3 after showing
 the others.  To read the logs of many jobs from a script, give their IDs on stdin, for example the
 last 40 lines of every failed job: ``canary status --json --full-ids | jq -r
 '.[].id' | canary log -j - --tail 40``.

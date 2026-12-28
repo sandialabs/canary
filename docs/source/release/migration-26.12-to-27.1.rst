@@ -236,6 +236,9 @@ An odd exit code below 128 is about Canary, and an even one about the jobs:
    * - Usage or configuration error
      - 2
      - 5
+   * - A job, session, tag or file that does not exist
+     - 1 or 3
+     - 3
    * - Ctrl-C
      - 2
      - 130

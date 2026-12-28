@@ -148,7 +148,7 @@ def test_location_session_prints_its_directory(workspace):
 
 def test_location_old_dash_s_names_what_to_use_instead(workspace):
     run = canary(workspace, "location", "-s", "good")
-    assert run.returncode == 1
+    assert run.returncode == 3
     assert "canary location -j good --source" in run.stderr
 
 
@@ -223,12 +223,12 @@ def test_query_job_ids_from_stdin(workspace):
 
 def test_query_a_missing_job_is_named_and_the_others_are_printed(workspace):
     run = query(workspace, "-j", "good", "-j", "nonesuch", "status.outcome")
-    assert run.returncode == 1
+    assert run.returncode == 3
     assert "nonesuch" in run.stderr
     # keyed by job whenever more than one was named, so the value says whose it is
     assert json.loads(run.stdout) == {"good": "SUCCESS"}
     run = query(workspace, "-j", "nonesuch")
-    assert run.returncode == 1 and "nonesuch" in run.stderr and run.stdout == ""
+    assert run.returncode == 3 and "nonesuch" in run.stderr and run.stdout == ""
 
 
 def test_query_a_session(workspace):
@@ -317,7 +317,7 @@ def test_job_and_session_name_the_jobs_run_there(workspace):
 def test_a_job_that_did_not_run_in_the_session_is_an_error(workspace):
     for command in ("query", "location", "log", "info"):
         run = canary(workspace, command, "-j", "good", "-s", "latest")
-        assert run.returncode == 1, (command, run.stderr)
+        assert run.returncode == 3, (command, run.stderr)
         assert "in session" in run.stderr, (command, run.stderr)
 
 
@@ -347,7 +347,7 @@ def test_a_pattern_names_every_job_it_matches(workspace):
 @pytest.mark.parametrize("command", ["status", "log", "query", "info", "location"])
 def test_a_pattern_that_matches_nothing_is_an_error(workspace, command):
     run = canary(workspace, command, "-j", "nonesuch*")
-    assert run.returncode == 1 and "no job matches 'nonesuch*'" in run.stderr, run.stderr
+    assert run.returncode == 3 and "no job matches 'nonesuch*'" in run.stderr, run.stderr
 
 
 def test_a_name_two_jobs_share_names_neither(tmp_path):
@@ -357,7 +357,7 @@ def test_a_name_two_jobs_share_names_neither(tmp_path):
     assert canary(tmp_path, "run", "-w", ".").returncode == 0
     for command in ("status", "log", "query", "info", "location"):
         run = canary(tmp_path, command, "-j", "same")
-        assert run.returncode == 1, (command, run.stderr)
+        assert run.returncode == 3, (command, run.stderr)
         assert "ambiguous, names 2 jobs" in run.stderr, (command, run.stderr)
     run = canary(tmp_path, "query", "-j", "same*", "status.outcome")
     assert run.returncode == 0 and sorted(json.loads(run.stdout).values()) == ["SUCCESS"] * 2
@@ -409,7 +409,7 @@ def test_a_name_of_a_job_that_ran_and_one_that_did_not_names_neither(tmp_path):
     assert canary(tmp_path, "add", ".").returncode == 0
     assert canary(tmp_path, "run", "one/same.pyt").returncode == 0
     run = canary(tmp_path, "info", "-j", "same")
-    assert run.returncode == 1 and "ambiguous, names 2 jobs" in run.stderr, run.stderr
+    assert run.returncode == 3 and "ambiguous, names 2 jobs" in run.stderr, run.stderr
 
 
 def test_a_name_left_behind_by_a_moved_file_names_the_moved_job(tmp_path):
@@ -467,11 +467,11 @@ def test_a_name_with_brackets_is_a_name_not_a_pattern(tmp_path):
 @pytest.mark.parametrize("command", ["status", "log", "query", "info", "location"])
 def test_an_unknown_session_is_an_error(workspace, command):
     run = canary(workspace, command, "-s", "1999-nosuch")
-    assert run.returncode == 1 and "no matching session" in run.stderr, run.stderr
+    assert run.returncode == 3 and "no matching session" in run.stderr, run.stderr
 
 
 @pytest.mark.parametrize("command", ["log", "location", "query", "status"])
 def test_latest_without_a_finished_session_is_an_error(tmp_path, command):
     assert canary(tmp_path, "init", ".").returncode == 0
     run = canary(tmp_path, command, "-s", "latest")
-    assert run.returncode == 1 and "no finished session" in run.stderr, run.stderr
+    assert run.returncode == 3 and "no finished session" in run.stderr, run.stderr

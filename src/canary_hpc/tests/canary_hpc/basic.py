@@ -717,7 +717,7 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
 
         status = CanaryCommand("status")
         cp = status("-j", "local", capture_output=True, text=True)
-        assert cp.returncode == 1 and "ambiguous" in cp.stderr  # a prefix names one job
+        assert cp.returncode == 3 and "ambiguous" in cp.stderr  # a prefix names one job
         cp = status("-j", "local-*", capture_output=True, text=True)
         assert_success(cp)
         names = {f"test_{i}" for i in range(4)}

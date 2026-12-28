@@ -20,7 +20,7 @@ Starting a server
    canary server start --accept-single-user
 
 The option acknowledges that the server is a beta capability for one user (see
-:doc:`/automation/server/security`).  Without it, the command prints a warning and exits with 1.
+:doc:`/automation/server/security`).  Without it, the command prints a warning and exits with 5.
 
 The server serves the workspace found from the current directory, as ``canary run`` does, and
 makes one there if there is none.  A workspace has one server at a time: a second is refused.

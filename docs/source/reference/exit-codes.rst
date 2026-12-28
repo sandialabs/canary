@@ -67,13 +67,15 @@ A session with failed jobs returns ``8``, whatever their number.  One with a fai
 timed-out job returns ``12``.  A session that reaches its own timeout returns the sum for its
 jobs.
 
-An odd code is about Canary, not the jobs, and is not a sum:
+An odd code is about Canary, not the jobs, and is not a sum.  Every command uses these:
 
 ==============  ========================================================================
 Code            Meaning
 ==============  ========================================================================
-``1``, ``3``    Canary failed, or the session crashed; read stderr
-``5``           A usage or configuration error
+``1``           The session crashed, or a command could not finish its work; read stderr
+``3``           A job, session, tag, file or workspace that you named does not exist,
+                or Canary failed; read stderr
+``5``           A usage or configuration error, such as a missing subcommand
 ``7``           No job was selected: nothing matched, or nothing that ``--only`` allows
 ``9``           An operation of Canary's own timed out
 ==============  ========================================================================

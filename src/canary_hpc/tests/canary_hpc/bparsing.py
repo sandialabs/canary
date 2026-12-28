@@ -244,10 +244,10 @@ def test_hpc_resource_setter_queue_timeout_backward_compat() -> None:
 
 
 def test_hpc_resource_setter_rejects_nonpositive_workers() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(exit_on_error=False)
     parser.add_argument("-b", action=CanaryHPCResourceSetter, dest="hpc_resource")
 
-    with pytest.raises(ValueError, match="workers"):
+    with pytest.raises(argparse.ArgumentError, match="workers"):
         parser.parse_args(["-b", "workers=0"])
 
 

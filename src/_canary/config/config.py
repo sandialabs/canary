@@ -833,7 +833,7 @@ def parse_config_assignment(text: str) -> tuple[list[str], Any]:
         keys.append(key)
         rest = tail
     if not keys or not all(keys):
-        raise ValueError(f"Invalid setting {text!r}; expected PATH:VALUE, e.g. debug:true")
+        raise ConfigError(f"Invalid setting {text!r}; expected PATH:VALUE, e.g. debug:true")
     return keys, load_config_value(rest)
 
 

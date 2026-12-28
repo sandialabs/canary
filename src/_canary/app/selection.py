@@ -18,6 +18,7 @@ from ..engine.engine import Engine
 from ..engine.rerun import compute_rerun_closure
 from ..generation.scanpaths import split_case_selector
 from ..persistence.database import NotASelection
+from ..stop import UsageError
 from ..util import logging
 from ..util.string import check_tag_name
 from ..workspace.workspace import Workspace
@@ -87,7 +88,7 @@ def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpe
     if exists and not options.force:
         raise SelectionExists(f"tag {name!r} exists: replace it with --force, or delete it first")
     if not record.keys() - {"tag", "force", "message"}:
-        raise ValueError(
+        raise UsageError(
             f"name the tests to tag, as in 'canary tag {name} .', or give a filter such as -k"
         )
     request = resolve_pathspec(options.pathspec, options.paths_file)
@@ -170,9 +171,9 @@ class SelectOptions(AddOptions):
 
     def __post_init__(self) -> None:
         if not self.tag:
-            raise ValueError("a selection needs a tag")
+            raise UsageError("a selection needs a tag")
         if (self.pathspec or self.paths_file) and (self.from_tag or self.from_root):
-            raise ValueError("select from a pathspec, or with --from/--from-root, not both")
+            raise UsageError("select from a pathspec, or with --from/--from-root, not both")
 
 
 def select(options: SelectOptions, workspace: Workspace | None = None) -> list["JobSpec"]:
@@ -189,7 +190,7 @@ def select(options: SelectOptions, workspace: Workspace | None = None) -> list["
     """
     tag = options.tag
     if not tag:
-        raise ValueError("a selection needs a tag")
+        raise UsageError("a selection needs a tag")
     check_tag_name(tag)
     workspace = workspace or Workspace.load()
     if workspace.is_tag(tag):

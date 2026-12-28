@@ -11,6 +11,7 @@ import canary
 from _canary.cli.run import Run
 from _canary.plugins.user_execspace import add_exec_prefix_option
 from _canary.resource_pool.hooks import add_oversubscribe_option
+from _canary.stop import UsageError
 from _canary.util.rich import bold
 
 from .argparsing import CANARY_HPC_ALLOW_HYPERTHREADING_ENV
@@ -213,7 +214,9 @@ class HPC(canary.CanarySubcommand):
     description = "Manage and run job batches on an HPC scheduler"
 
     def setup_parser(self, parser: canary.Parser):
-        subparsers = parser.add_subparsers(dest="hpc_cmd", title="subcommands", metavar="")
+        subparsers = parser.add_subparsers(
+            dest="hpc_cmd", title="subcommands", metavar="COMMAND", required=True
+        )
 
         p = subparsers.add_parser("run", help="Batch jobs and submit to HPC scheduler")
         Run().setup_parser(p)
@@ -254,13 +257,11 @@ Slurm timeout types:\n\n
         elif args.hpc_cmd == "info":
             name = args.info_backend or args.hpc_backend
             if name is None:
-                raise ValueError("canary hpc info: name a backend with --backend")
+                raise UsageError("canary hpc info: name a backend with --backend")
             print(describe_backend(name))
             return 0
         elif args.hpc_cmd == "help":
             self.extra_help(args)
-        else:
-            raise ValueError(f"canary hpc: unknown subcommand {args.hpc_cmd!r}")
         return 0
 
     def extra_help(self, args: argparse.Namespace) -> None:

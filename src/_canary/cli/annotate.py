@@ -9,6 +9,8 @@ import sys
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
+from ..stop import UsageError
+from ..util.returncode import NOT_FOUND
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -82,14 +84,14 @@ runs.  canary measurement stores a value."""
                     workspace = Workspace.load()
                     notes = workspace.db.notes(*annotate.resolve_object(workspace, object))
                 if args.author or args.session:
-                    raise ValueError(f"--{'author' if args.author else 'session'} needs a TEXT")
+                    raise UsageError(f"--{'author' if args.author else 'session'} needs a TEXT")
                 print_notes(notes)
                 return 0
             if text == "-":
                 text = sys.stdin.read()
             if object is None:
                 if args.session:
-                    raise ValueError("--session needs a job")
+                    raise UsageError("--session needs a job")
                 annotate.add_note_to_this_run(text, args.author)
             else:
                 workspace = Workspace.load()
@@ -97,12 +99,14 @@ runs.  canary measurement stores a value."""
                 if on == "job":
                     annotate.add_note_to_job(workspace, on_id, text, args.session, args.author)
                 elif args.session:
-                    raise ValueError("--session needs a job")
+                    raise UsageError("--session needs a job")
                 else:
                     annotate.add_note(workspace, on, on_id, text, args.author)
+        except UsageError:
+            raise
         except (ValueError, LookupError, FileNotFoundError) as e:
             sys.stderr.write(f"canary annotate: {e}\n")
-            return 1
+            return NOT_FOUND
         return 0
 
 

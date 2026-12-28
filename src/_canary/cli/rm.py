@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import NOT_FOUND
 from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
@@ -99,7 +100,7 @@ class RemoveWorkspace(CanarySubcommand):
         path = Path(args.rm_path)
         if not path.exists():
             logger.error(f"{path}: no such file or directory")
-            return 1
+            return NOT_FOUND
         if p := Workspace.detach(start=path, cleanup_stale=True):
             logger.info(f"[bold]Removed[/] workspace at {p}")
         return 0
@@ -136,7 +137,7 @@ def rm_session(session: str, *, hard: bool, undo: bool, force: bool = False) -> 
         return 1
     except (ValueError, FileNotFoundError) as e:
         logger.error(str(e.args[0] if e.args else e))
-        return 1
+        return NOT_FOUND
     if not changed:
         logger.info(f"Session {name} is {'not' if undo else 'already'} removed")
         return 0

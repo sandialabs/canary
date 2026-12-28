@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from ..plugins.hookspec import hookimpl
+from ..stop import UsageError
+from ..util.returncode import NOT_FOUND
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -88,10 +90,10 @@ text, not values."""
             job, text = None, job
         try:
             if job is None and (args.author or args.session):
-                raise ValueError(f"--{'author' if args.author else 'session'} needs a JOB")
+                raise UsageError(f"--{'author' if args.author else 'session'} needs a JOB")
             if text is None:
                 if args.author or args.replace:
-                    raise ValueError(f"--{'author' if args.author else 'replace'} needs JSON")
+                    raise UsageError(f"--{'author' if args.author else 'replace'} needs JSON")
                 if job is None:
                     found = measurement.measurements_of_this_run()
                 else:
@@ -114,9 +116,11 @@ text, not values."""
                     session=args.session,
                     author=args.author,
                 )
+        except UsageError:
+            raise
         except (ValueError, LookupError, FileNotFoundError) as e:
             sys.stderr.write(f"canary measurement: {e}\n")
-            return 1
+            return NOT_FOUND
         return 0
 
 
@@ -124,7 +128,7 @@ def parse_measurements(text: str) -> dict[str, Any]:
     try:
         data = json.loads(text)
     except ValueError as e:
-        raise ValueError(f"the measurements are not JSON: {e}") from None
+        raise UsageError(f"the measurements are not JSON: {e}") from None
     if not isinstance(data, dict):
-        raise ValueError("the measurements must be a JSON object of names and values")
+        raise UsageError("the measurements must be a JSON object of names and values")
     return data

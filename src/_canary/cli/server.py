@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -31,7 +32,9 @@ class ServerCommand(CanarySubcommand):
     description = "Run and manage this workspace's request server"
 
     def setup_parser(self, parser: "Parser") -> None:
-        sub = parser.add_subparsers(dest="server_cmd", metavar="", title="subcommands")
+        sub = parser.add_subparsers(
+            dest="server_cmd", metavar="COMMAND", required=True, title="subcommands"
+        )
         p = sub.add_parser(
             "start", help="Run the server for this workspace (blocks; background it with the shell)"
         )
@@ -56,24 +59,22 @@ class ServerCommand(CanarySubcommand):
         if args.server_cmd == "start":
             if not args.accept_single_user:
                 logger.warning(SINGLE_USER_WARNING)
-                return 1
+                return USAGE_ERROR
             root = server.workspace_root(os.getcwd(), wipe=args.wipe)
             server.Server(root).run()
             return 0
-        if args.server_cmd == "stop":
-            from ..workspace.workspace import Workspace
+        from ..workspace.workspace import Workspace
 
-            try:
-                stopped = server.stop(Workspace.load().root)
-            except PermissionError as exc:
-                logger.error(f"The server refused to stop: {exc}")
-                return 1
-            if stopped:
-                logger.info("[bold]Stopped[/] canary server")
-            else:
-                logger.info("No canary server is running for this workspace")
-            return 0
-        raise ValueError("canary server: expected start or stop")
+        try:
+            stopped = server.stop(Workspace.load().root)
+        except PermissionError as exc:
+            logger.error(f"The server refused to stop: {exc}")
+            return 1
+        if stopped:
+            logger.info("[bold]Stopped[/] canary server")
+        else:
+            logger.info("No canary server is running for this workspace")
+        return 0
 
 
 SINGLE_USER_WARNING = """\

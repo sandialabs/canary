@@ -122,14 +122,14 @@ def test_log_job_ids_from_stdin(logs):
 
 def test_log_a_missing_job_is_an_error_after_the_others(logs):
     run = canary(logs, "log", "-j", "nowhere", "-j", "quiet")
-    assert run.returncode == 1
+    assert run.returncode == 3
     assert "nowhere: no matching test job" in run.stderr
     assert "quiet:all fine" in run.stdout.splitlines()
 
 
 def test_log_stderr_of_a_job_that_keeps_none_apart(logs):
     run = canary(logs, "log", "-j", "loud", "-e")
-    assert run.returncode == 1 and "no separate stderr" in run.stderr
+    assert run.returncode == 3 and "no separate stderr" in run.stderr
 
 
 def test_log_positional_job_is_deprecated_for_dash_j(logs):
@@ -145,7 +145,7 @@ def test_log_job_and_session_is_the_jobs_output_from_that_run(logs):
     assert run.returncode == 0, run.stderr
     assert run.stdout == canary(logs, "log", "-j", "loud").stdout
     run = canary(logs, "log", "-j", "loud", "-s", "nonesuch")
-    assert run.returncode == 1 and "nonesuch" in run.stderr
+    assert run.returncode == 3 and "nonesuch" in run.stderr
 
 
 @pytest.mark.parametrize(

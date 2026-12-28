@@ -187,28 +187,28 @@ def test_a_job_read_from_the_index_names_its_run(tmp_path, submitted):
 def test_measurements_outside_a_job_need_a_job(tmp_path, monkeypatch):
     monkeypatch.delenv("CANARY_LOCKFILE", raising=False)
     cp = canary(tmp_path, "measurement", '{"n": 1}')
-    assert cp.returncode == 1
+    assert cp.returncode == 5
     assert "must run inside a canary job" in cp.stderr
 
 
 @pytest.mark.parametrize(
-    "args,error",
+    "args,returncode,error",
     [
-        (("[1]",), "must be a JSON object"),
-        (("5",), "no such job"),
-        (("{}",), "no measurements"),
-        (('{"": 1}',), "needs a name"),
-        (("{n=1}",), "not JSON"),
-        (("e-5ec2e08", '{"n": 1}'), "is on a job"),
-        (("2026-12-26", '{"n": 1}'), "is on a job"),
-        (("case", '{"n": 1}'), "no such job"),
-        (("job:0", '{"n": 1}'), "no such job"),
+        (("[1]",), 5, "must be a JSON object"),
+        (("5",), 3, "no such job"),
+        (("{}",), 5, "no measurements"),
+        (('{"": 1}',), 5, "needs a name"),
+        (("{n=1}",), 5, "not JSON"),
+        (("e-5ec2e08", '{"n": 1}'), 5, "is on a job"),
+        (("2026-12-26", '{"n": 1}'), 5, "is on a job"),
+        (("case", '{"n": 1}'), 3, "no such job"),
+        (("job:0", '{"n": 1}'), 3, "no such job"),
     ],
 )
-def test_measurement_rejects_bad_arguments(tmp_path, args, error):
+def test_measurement_rejects_bad_arguments(tmp_path, args, returncode, error):
     canary(tmp_path, "init", ".")
     cp = canary(tmp_path, "measurement", *args)
-    assert cp.returncode == 1 and error in cp.stderr, cp.stderr
+    assert cp.returncode == returncode and error in cp.stderr, cp.stderr
 
 
 def test_a_job_that_has_not_run_has_no_run_to_measure(tmp_path):
@@ -216,7 +216,7 @@ def test_a_job_that_has_not_run_has_no_run_to_measure(tmp_path):
     canary(tmp_path, "add", ".")
     spec = json.loads(canary(tmp_path, "info", "-j", "case", "--json").stdout)
     cp = canary(tmp_path, "measurement", f"job:{spec['id']}", '{"n": 1}')
-    assert cp.returncode == 1 and "has no result" in cp.stderr, cp.stderr
+    assert cp.returncode == 3 and "has no result" in cp.stderr, cp.stderr
 
 
 def test_a_measurement_goes_on_the_run_in_a_session(tmp_path):
@@ -236,15 +236,15 @@ def test_a_measurement_goes_on_the_run_in_a_session(tmp_path):
     assert (listed[first]["v"], listed[last]["v"]) == ("rejected", "accepted")
     authors = [(session, author) for _, author, session in notes_on(tmp_path, job_id(tmp_path))]
     assert authors == [(first, "ann"), (last, getpass.getuser())]
-    for args, error in [
-        (("-s", "1999"), "no matching session"),
-        (("--author", "me"), "--author needs JSON"),
-        (("--replace",), "--replace needs JSON"),
+    for args, returncode, error in [
+        (("-s", "1999"), 3, "no matching session"),
+        (("--author", "me"), 5, "--author needs JSON"),
+        (("--replace",), 5, "--replace needs JSON"),
     ]:
         cp = canary(tmp_path, "measurement", job, *args)
-        assert cp.returncode == 1 and error in cp.stderr, (args, cp.stderr)
+        assert cp.returncode == returncode and error in cp.stderr, (args, cp.stderr)
     cp = canary(tmp_path, "measurement", "--session", first, '{"v": 1}')
-    assert cp.returncode == 1 and "--session needs a JOB" in cp.stderr, cp.stderr
+    assert cp.returncode == 5 and "--session needs a JOB" in cp.stderr, cp.stderr
 
 
 def job_id(cwd: Path, name: str = "case") -> str:

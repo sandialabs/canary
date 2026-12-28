@@ -24,6 +24,7 @@ from ..util import logging
 from ..util.filesystem import other_host
 from ..util.filesystem import tail_start
 from ..util.json_helper import finite
+from ..util.returncode import NOT_FOUND
 from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
@@ -284,7 +285,7 @@ def print_job_output(
     On a terminal each file gets a ``<path>:`` header and the whole is paged.  Otherwise
     the bytes are copied as they are, with each line prefixed ``JOB:`` when more than one
     job is named, as grep does for several files.  A job that cannot be shown is an error
-    on stderr and makes the exit code 1, after the others are shown.
+    on stderr and makes the exit code 3, after the others are shown.
     """
     from ..app.query_helpers import job_row
     from ..app.query_helpers import row_exec_dir
@@ -336,7 +337,7 @@ def print_job_output(
                 path, out, tail=args.tail, prefix=f"{shown}:" if several else None, name=shown
             )
         out.flush()
-    return 1 if failed else 0
+    return NOT_FOUND if failed else 0
 
 
 CHUNK_SIZE = 1 << 16
@@ -394,7 +395,7 @@ def print_session_log(workspace: "Workspace", session: str, args: argparse.Names
         log = session_log(session, workspace)
     except (ValueError, FileNotFoundError) as e:
         logger.error(str(e.args[0] if e.args else e))
-        return 1
+        return NOT_FOUND
     for op in log.overlapping:
         logger.warning(
             f"{log.session}: operation {op} ran at the same time; its records in {log.path.name} "

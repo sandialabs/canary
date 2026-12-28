@@ -28,6 +28,7 @@ from typing import Any
 from ..core.job import unnest_measurements
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import NOT_FOUND
 from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
@@ -108,7 +109,7 @@ class Query(CanarySubcommand):
                 value = session_value(workspace, scope.session, args)
             except (LookupError, ValueError, FileNotFoundError) as e:
                 sys.stderr.write(f"canary query: {message(e)}\n")
-                return 1
+                return NOT_FOUND
             return emit(args, {scope.session: value}, keyed=False)
         values: dict[str, Any] = {}
         rc = 0
@@ -119,7 +120,7 @@ class Query(CanarySubcommand):
             except (LookupError, ValueError, FileNotFoundError) as e:
                 text = message(e)
                 sys.stderr.write(f"canary query: {text if job in text else f'{job}: {text}'}\n")
-                rc = 1
+                rc = NOT_FOUND
         if values:
             # Keyed whenever more than one job was named, so a reader can tell which value is
             # whose even when one of them failed.

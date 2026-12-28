@@ -313,5 +313,5 @@ def test_rm_session_without_sessions_leaves_the_workspace(tmp_path):
         capture_output=True,
         text=True,
     )
-    assert cp.returncode == 1, cp.stderr
+    assert cp.returncode == 3, cp.stderr
     assert (tmp_path / ".canary").exists()

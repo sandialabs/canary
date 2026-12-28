@@ -17,6 +17,7 @@ from typing import Generator
 from typing import Mapping
 
 from ..core.status import RESULT_TAGS
+from ..stop import UsageError
 
 
 def get_tokens(path) -> Generator[tokenize.TokenInfo, None, None]:
@@ -186,13 +187,13 @@ TAG_OPERATORS = ("and", "or", "not")
 
 
 def check_tag_name(text: str) -> str:
-    """*text*, if it can name a tag; else ``ValueError``."""
+    """*text*, if it can name a tag; else :class:`UsageError`."""
     if not TAG_NAME.fullmatch(text) or text in TAG_OPERATORS:
-        raise ValueError(
+        raise UsageError(
             f"{text!r} cannot name a tag: use letters, digits, '_' and '.', starting with a "
             "letter, digit or '_', other than 'and', 'or' and 'not' (which combine tags: "
             "nightly or aria and not long)"
         )
     if text in RESULT_TAGS or text == "LATEST":
-        raise ValueError(f"{text!r} cannot name a tag: canary defines it")
+        raise UsageError(f"{text!r} cannot name a tag: canary defines it")
     return text

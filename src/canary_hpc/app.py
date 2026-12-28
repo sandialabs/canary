@@ -20,6 +20,7 @@ from _canary.app.run import Preview
 from _canary.app.run import RunOptions
 from _canary.app.run import preview as run_preview
 from _canary.app.run import run as run_session
+from _canary.stop import UsageError
 from _canary.util import cpu_count
 
 from .argparsing import CanaryHPCBatchSpec
@@ -100,8 +101,11 @@ def setup(options: HPCRunOptions) -> None:
     """Check *options* and install the backend's pool and conductor, as a run needs."""
     backend = options.hpc_backend
     if backend is None:
-        raise ValueError("canary hpc run requires --backend")
-    CanaryHPCBatchSpec.validate_and_set_defaults(options.hpc_batchspec)
+        raise UsageError("canary hpc run requires --backend")
+    try:
+        CanaryHPCBatchSpec.validate_and_set_defaults(options.hpc_batchspec)
+    except ValueError as e:
+        raise UsageError(f"batch spec: {e}") from None
     if (n := options.hpc_batch_workers) is not None and n > cpu_count():
         logger.warning(f"--batch-workers={n} > cpu_count={cpu_count()}")
     if not canary.config.get("console_style:live_columns"):

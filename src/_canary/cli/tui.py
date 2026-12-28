@@ -51,9 +51,10 @@ class Tui(CanarySubcommand):
     def execute(self, args: "argparse.Namespace") -> int:
         from .. import tui
         from ..stop import StopExecution
+        from ..util.returncode import NOT_FOUND
         from ..workspace.workspace import NotAWorkspaceError
 
         try:
             return tui.run(refresh_interval=args.refresh, once=args.once, load=args.paths)
         except NotAWorkspaceError:
-            raise StopExecution("canary tui must be run inside a workspace", 1) from None
+            raise StopExecution("canary tui must be run inside a workspace", NOT_FOUND) from None

@@ -23,6 +23,7 @@ from ..core.note import parse_object
 from ..core.note import person
 from ..core.testinst import load_instance
 from ..persistence.journal_index import JournalIndex
+from ..stop import UsageError
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import file_lock
@@ -49,7 +50,7 @@ def measure_this_run(measurements: dict[str, Any], *, replace: bool = False) -> 
     check_names(measurements)
     lockfile = os.getenv(LOCKFILE_ENV)
     if not lockfile:
-        raise ValueError(
+        raise UsageError(
             f"without job:ID, measurement must run inside a canary job ({LOCKFILE_ENV} is not set)"
         )
     instance = load_instance(Path(lockfile))
@@ -60,7 +61,7 @@ def measure_this_run(measurements: dict[str, Any], *, replace: bool = False) -> 
             f.add_measurement(name, value, replace=replace)
 
 
-class NotAJob(ValueError):
+class NotAJob(UsageError):
     """A measurement was given a session or an epic."""
 
 
@@ -140,9 +141,9 @@ def measurements_of_this_run() -> dict[str, Any]:
 
 def check_names(measurements: dict[str, Any]) -> None:
     if not measurements:
-        raise ValueError("no measurements to add")
+        raise UsageError("no measurements to add")
     if "" in measurements:
-        raise ValueError("a measurement needs a name")
+        raise UsageError("a measurement needs a name")
 
 
 def measure_run(

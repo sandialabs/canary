@@ -21,6 +21,7 @@ from .cli.argparsing import make_argument_parser
 from .config import ConfigError
 from .stop import SessionTerminated
 from .stop import StopExecution
+from .stop import UsageError
 from .util import logging
 from .util.banner import banner
 from .util.collections import contains_any
@@ -270,7 +271,7 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
         else:
             logger.error(e.message)
         return e.exit_code
-    except ConfigError as e:
+    except (ConfigError, UsageError) as e:
         if reraise and config.safe_get("debug"):
             raise
         logger.error(str(e))

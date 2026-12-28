@@ -161,7 +161,7 @@ def test_hard_and_undo_exclude_each_other(broken):
 def test_an_unknown_session_is_an_error(broken):
     root, _ = broken
     run = canary(root, "rm", "-s", "1999-01-01")
-    assert run.returncode == 1, run.stderr
+    assert run.returncode == 3, run.stderr
     assert (root / ".canary").is_dir()
 
 

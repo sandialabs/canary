@@ -188,7 +188,7 @@ def test_no_jobs_to_move(tmp_path: Path):
 def test_a_name_of_two_jobs_lists_each_by_id_and_file(two_mounts):
     root = two_mounts["root"]
     run = canary(root, "info", "-j", "build")
-    assert run.returncode == 1, run.stderr
+    assert run.returncode == 3, run.stderr
     builds = [id for id, (name, _) in jobs(root).items() if name == "build"]
     assert "build: ambiguous, names 2 jobs: " in run.stderr, run.stderr
     for id in builds:

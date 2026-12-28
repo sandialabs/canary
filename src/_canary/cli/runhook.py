@@ -39,7 +39,7 @@ class RunHook(CanarySubcommand):
         from ..core.when import check_keyword_expression
         from .options import argument_type
 
-        sub = parser.add_subparsers(dest="runhook_command", metavar="HOOK")
+        sub = parser.add_subparsers(dest="runhook_command", metavar="HOOK", required=True)
 
         finish = sub.add_parser("canary_runtest_finish", help="Replay the per-job finish hook")
         finish.add_argument(

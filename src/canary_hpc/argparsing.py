@@ -265,11 +265,15 @@ class DeprecatedArg(argparse.Action):
 
 
 class CanaryHPCResourceSetter(argparse.Action):
-    """Set all options from -b option. This is kept for backward compatibility."""
+    """Set one batching option from ``-b KEY=VALUE``."""
 
     def __call__(self, parser, namespace, values, option_string=None):
-        del parser, option_string
-        assert isinstance(values, str)
+        try:
+            self.set(namespace, values)
+        except ValueError as e:
+            raise argparse.ArgumentError(self, str(e)) from None
+
+    def set(self, namespace: argparse.Namespace, values: str) -> None:
         if match := re.search(r"^spec=(.*)$", values):
             dest = "hpc_batchspec"
             raw = strip_quotes(match.group(1))

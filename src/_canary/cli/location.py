@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import NOT_FOUND
 from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
@@ -99,10 +100,10 @@ examples:
                     f"{exc} (-s names a session; a job's source directory is "
                     f"canary location -j {scope.session} --source)"
                 )
-                return 1
+                return NOT_FOUND
             except FileNotFoundError as exc:
                 logger.error(str(exc))
-                return 1
+                return NOT_FOUND
         else:
             try:
                 items = locate(
@@ -115,7 +116,7 @@ examples:
                 )
             except ValueError as exc:
                 logger.error(str(exc))
-                return 1
+                return NOT_FOUND
         if getattr(args, "json", False):
             json.dump(items, fp=sys.stdout, indent=2)
             sys.stdout.write("\n")

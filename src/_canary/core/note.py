@@ -10,6 +10,7 @@ from typing import Any
 from typing import Literal
 from typing import TypedDict
 
+from ..stop import UsageError
 from ..util import json_helper as json
 from ..util.deprecation import deprecated
 
@@ -45,7 +46,7 @@ def person(author: str | None) -> str:
 
     author = author or default_author()
     if author == CANARY:
-        raise ValueError(f"only canary's own notes have the author {CANARY!r}: name another")
+        raise UsageError(f"only canary's own notes have the author {CANARY!r}: name another")
     return author
 
 
@@ -64,7 +65,7 @@ def make_note(
         ValueError: If *text* is blank.
     """
     if not text.strip():
-        raise ValueError("a note needs text")
+        raise UsageError("a note needs text")
     return {
         "id": uuid.uuid4().hex,
         "on": on,

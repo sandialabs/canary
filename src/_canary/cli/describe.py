@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from .. import config
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import NOT_FOUND
 from ..util.rich import colorize
 from .base import CanarySubcommand
 
@@ -45,7 +46,7 @@ class Describe(CanarySubcommand):
         parser.add_argument("file", help="The test file (a job: canary info -j JOB)")
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Describe the job file ``args.file`` and return 0, or 1 if no generator reads it."""
+        """Describe the job file ``args.file`` and return 0, or 3 if no generator reads it."""
         from ..generation.collect import Collector
 
         collector = Collector()
@@ -55,7 +56,7 @@ class Describe(CanarySubcommand):
                 describe_generator(gen, on_options=args.on_options)
                 return 0
         logger.error(f"canary describe: {args.file}: not a job file (a job: canary info -j JOB)")
-        return 1
+        return NOT_FOUND
 
 
 def describe_generator(file: "AbstractTestGenerator", on_options: list[str] | None = None) -> None:
