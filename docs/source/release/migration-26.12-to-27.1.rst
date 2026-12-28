@@ -49,7 +49,7 @@ For results that scripts will read, run ``canary json`` with the old canary befo
 Settings do not carry over either.  A 26.x workspace kept them in ``.canary/config.yaml``; they are
 now in ``.canary/etc/config.json``.  Set them again with ``canary config set --local``.
 
-Some jobs get new IDs, so scripts should not keep IDs from 26.x.
+Some jobs get new IDs, so scripts should not keep IDs from 26.x.  IDs from 27.1 are kept through 2027.
 
 Workspaces made by a development version
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

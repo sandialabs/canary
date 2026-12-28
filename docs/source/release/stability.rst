@@ -22,6 +22,8 @@ The promise covers:
 - the settings in :doc:`/reference/configuration` and the variables in
   :doc:`/reference/environment-variables`;
 - notes and measurements, and how they are added and read;
+- the IDs of jobs, so scripts may store them.  A job keeps its ID while its name, its parameters, its
+  file's path below :ref:`the anchor <spec-id-anchor>` and the ``-o`` options that shape it stay the same;
 - how a job states the CPUs, GPUs and nodes it needs, and the options that choose a scheduler and
   form batches; and
 - the workspace.  A later release opens the workspace of any earlier 2027 release, and brings it up

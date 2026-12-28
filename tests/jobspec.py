@@ -154,6 +154,20 @@ def test_build_spec_id_is_lowercase_hex(repo: Path):
     assert validate_spec_id(id) == id
 
 
+def test_spec_ids_do_not_change_in_2027(tmp_path):
+    """The stability promise: if this fails, stored IDs and workspaces no longer match."""
+    from _canary.core.jobspec import build_spec_id
+
+    (tmp_path / ".git").mkdir()
+    file = tmp_path / "suite" / "test_x.py"
+    file.parent.mkdir()
+    file.touch()
+    plain = build_spec_id("fam", file)
+    parameterized = build_spec_id("fam", file, a=1, b=2.5, c="x", d=True, e=(1, 0.1))
+    assert plain == "0c7110d235104ac45dc1ed81ed18de59117d67bd60805f26926ebacbbe15c9f8"
+    assert parameterized == "4b64b751bccf822d8b112a6248f0b6b094105a9e8ab90c287c7378337436f5bc"
+
+
 def test_build_spec_id_stable_across_file_content_changes(tmp_path):
     from _canary.core.jobspec import _GlobalSpecCache
     from _canary.core.jobspec import build_spec_id
