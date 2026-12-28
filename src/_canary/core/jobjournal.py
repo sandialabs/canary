@@ -70,6 +70,10 @@ _authority: int | None = None
 _runner_of: str | None = None
 _writer: JournalWriter | None = None
 _written: dict[tuple[Path, str, int], dict[str, Any]] = {}
+#: For each job run this process merged without its state: the files of the run that other
+#: processes write, as they were (:func:`_other_files`), and what the merge returned.  While
+#: they are unchanged, merging again changes nothing: this process's records are the job's.
+_merged: dict[tuple[str, int], tuple[frozenset[tuple[str, int]], bool]] = {}
 #: Guards the writer and the memo, which every thread of a process shares.
 _lock = threading.RLock()
 
@@ -150,6 +154,7 @@ def close(session: str | None = None, *, keep: str | None = None) -> None:
     with _lock:
         if keep is not None and session is None and _writer is not None:
             _written.clear()
+            _merged.clear()
             try:
                 _writer.close(keep=keep)
             except Exception:
@@ -164,6 +169,7 @@ def close(session: str | None = None, *, keep: str | None = None) -> None:
             return
         out, _writer = _writer, None
         _written.clear()
+        _merged.clear()
         if out is not None:
             try:
                 out.close()
@@ -247,10 +253,16 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         return
     attempt = attempt_of(job.timekeeper._submitted)
     sent = _sent(job, attempt, out.directory)
-    if not sent["def_sha"]:
+    # Written with one write() at the end, each a round trip on a network filesystem, and
+    # marked sent only once written.
+    records: list[dict[str, Any]] = []
+    sent_now: dict[str, Any] = {}
+    measured: dict[str, bytes] = {}
+    def_sha = sent["def_sha"]
+    if not def_sha:
         spec = plain(job.spec)
-        out.append(jobrecords.definition(spec, session=session))
-        sent["def_sha"] = jobrecords.definition_sha(spec)
+        records.append(jobrecords.definition(spec, session=session))
+        def_sha = sent_now["def_sha"] = jobrecords.definition_sha(spec)
     # What the lock holds beyond the spec, set as the job is set up: written again when it
     # changes, the run's latest kept.
     created = {
@@ -268,14 +280,12 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         **({"upstreams": upstreams} if (upstreams := upstreams_of(job)) else {}),
     }
     if (digest := _digest(created)) != sent["run"]:
-        out.append(
-            jobrecords.job_created(job.id, session, attempt, def_sha=sent["def_sha"], **created)
-        )
-        sent["run"] = digest
+        records.append(jobrecords.job_created(job.id, session, attempt, def_sha=def_sha, **created))
+        sent_now["run"] = digest
     allocation = plain(allocation_of(job))
     if (digest := _digest(allocation)) != sent["allocation"]:
-        out.append(jobrecords.job_allocation(job.id, session, attempt, allocation))
-        sent["allocation"] = digest
+        records.append(jobrecords.job_allocation(job.id, session, attempt, allocation))
+        sent_now["allocation"] = digest
     for name, value in job.measurements.data.items():
         value = plain(value)
         digest = _digest(value)
@@ -286,14 +296,24 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         measurement = jobrecords.job_measurement(
             job.id, session, attempt, name, value, action=action
         )
-        out.append(measurement)
-        sent["measurements"][name] = digest
+        records.append(measurement)
+        measured[name] = digest
     current = state_of(job)
     key = tuple(current.values())
+    sync = False
     if key != sent["state"]:
-        record = jobrecords.job_state(job.id, session, attempt, authority=authority(), **current)
-        out.append(record, sync=job.state.is_done())
-        sent["state"] = key
+        records.append(
+            jobrecords.job_state(job.id, session, attempt, authority=authority(), **current)
+        )
+        sent_now["state"] = key
+        # A job's runner syncs its files once, when it closes them at the end of the run
+        # (``running``), before it reports the job finished; any other process syncs each
+        # done state, since its file may stay open for the rest of the session.
+        sync = job.state.is_done() and _runner_of is None
+    if records:
+        out.extend(records, sync=sync)
+        sent.update(sent_now)
+        sent["measurements"].update(measured)
 
 
 def record_additions(
@@ -493,16 +513,42 @@ def merge_job(job: "Job", *, state: bool = False) -> bool:
     replaced it); a warning says when that is not the value *job* held.
     """
     try:
+        key = (job.id, attempt_of(job.timekeeper._submitted))
+        others = None if state else _other_files(job)
+        if others is not None and key in _merged and _merged[key][0] == others:
+            return _merged[key][1]
         folded = job_fold(job)
         if folded is None or not folded.tables[jobrecords.EVENTS.name]:
-            return False
-        with _lock:
-            _merge(job, folded, state=state)
-            _mark_sent(job, folded)
-        return True
+            merged = False
+        else:
+            with _lock:
+                _merge(job, folded, state=state)
+                _mark_sent(job, folded)
+            merged = True
+        if others is not None:
+            _merged[key] = (others, merged)
+        return merged
     except Exception:
         logger.warning("Failed to read %s from the journal", job.display_name(), exc_info=True)
         return False
+
+
+def _other_files(job: "Job") -> frozenset[tuple[str, int]] | None:
+    """The names and sizes of the files of *job*'s run in ``inflight/`` that other processes
+    write, or ``None`` if they cannot be told."""
+    directory, session = journal_dir(job), job.workspace.session
+    if directory is None or not session:
+        return None
+    own = _writer.path(session) if _writer is not None else None
+    files = set()
+    for path in journal.job_files(directory, session, job_tag(job.id)):
+        if own is not None and path.name == own.name:
+            continue
+        try:
+            files.add((path.name, path.stat().st_size))
+        except FileNotFoundError:
+            return None
+    return frozenset(files)
 
 
 def _merge(job: "Job", folded: jobrecords.Fold, *, state: bool) -> None:

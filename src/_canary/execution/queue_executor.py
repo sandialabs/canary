@@ -28,6 +28,7 @@ from ..core.jobspec import short_id
 from ..events import Event
 from ..events import EventBus
 from ..events import project_job_event
+from ..plugins import canaryconf
 from ..stop import SessionTerminated
 from ..stop import StopExecution
 from ..util import logging
@@ -140,6 +141,16 @@ _LOADED_SNAPSHOT: dict[str, Any] | None = None
 _FORK_INHERITED_CONNS: list[Connection] = []
 #: PID of the worker that forked the inner job process (set just before fork).
 _FORK_PARENT_PID: int | None = None
+
+
+def _import_what_jobs_use() -> None:
+    """Import, once in the worker, the modules each job's process imports otherwise:
+    every job is a fresh fork of the worker, and psutil alone takes ~10 ms to import."""
+    import resource  # noqa: F401
+
+    import psutil  # noqa: F401
+
+    from ..util import envtransport  # noqa: F401
 
 
 def _raise_interrupt(signum: int, frame: Any) -> None:
@@ -297,6 +308,8 @@ class _MainWorker:
         config.load_snapshot(self.config_snapshot)
         global _LOADED_SNAPSHOT
         _LOADED_SNAPSHOT = self.config_snapshot
+        _import_what_jobs_use()
+        canaryconf.remember_finds()
         try:
             if os.getppid() != self.parent_pid:
                 return
@@ -324,6 +337,10 @@ class _MainWorker:
 
     def run_one_job(self, job: BaseJob, per_job_kwargs: dict[str, Any]) -> None:
         global _FORK_INHERITED_CONNS, _FORK_PARENT_PID
+        if isinstance(job, Job):
+            # Found here, the job's process inherits the answer (canaryconf.remember_finds).
+            with contextlib.suppress(Exception):  # the job's process looks again, and reports
+                canaryconf.find_canaryconf_files(*canaryconf.where_now(job.spec))
         # IMPORTANT: use mp.Queue (not SimpleQueue) so we can do get(timeout=...)
         self.local_q = mp.Queue()
         proc: BaseProcess = self.ctx.Process(

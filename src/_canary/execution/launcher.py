@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Defines launchers for individual test jobs"""
 
-import contextlib
 import os
 import shlex
 import signal
 import subprocess
+import threading
 import time
 from abc import ABC
 from abc import abstractmethod
@@ -110,8 +110,7 @@ class SubprocessLauncher(Launcher):
                         self.stop(mp)
                         raise TestTimedOut(f"Test exceeded timeout of {wall_limit:.1f} s")
 
-                    with contextlib.suppress(subprocess.TimeoutExpired):
-                        mp.wait(timeout=0.1)
+                    mp.wait_for_exit(timeout=0.1)
             finally:
                 # Whatever got us here (normal return, timeout, KeyboardInterrupt,
                 # SIGTERM converted to an exception, or an unexpected error), the
@@ -162,6 +161,7 @@ class MeasuredProcess:
         self._ps: "psutil.Process | None" = None
         self._start_time: float | None = None
         self.samples: list[dict[str, Any]] = []
+        self._exited: threading.Event | None = None
 
     # --- lifecycle ---------------------------------------------------------
 
@@ -195,6 +195,32 @@ class MeasuredProcess:
         if self.popen is None:
             raise RuntimeError("MeasuredProcess.wait() called before start()")
         return self.popen.wait(timeout=timeout)
+
+    def wait_for_exit(self, timeout: float) -> None:
+        """Return when the process exits or after *timeout* seconds, whichever is first.
+
+        ``Popen.wait(timeout=...)`` polls with sleeps that double up to 50 ms, so a short
+        test was seen to exit tens of milliseconds late; a thread blocked in ``waitpid``
+        wakes as soon as it exits.
+        """
+        if self.popen is None:
+            raise RuntimeError("MeasuredProcess.wait_for_exit() called before start()")
+        if self._exited is None:
+            popen, exited = self.popen, threading.Event()
+
+            def reap() -> None:
+                try:
+                    popen.wait()
+                except Exception:  # pragma: no cover - the polling loop still sees the exit
+                    logger.debug(
+                        "MeasuredProcess: wait for pid=%s failed", popen.pid, exc_info=True
+                    )
+                finally:
+                    exited.set()
+
+            threading.Thread(target=reap, name=f"reap-{self.name}", daemon=True).start()
+            self._exited = exited
+        self._exited.wait(timeout)
 
     # --- termination -------------------------------------------------------
 

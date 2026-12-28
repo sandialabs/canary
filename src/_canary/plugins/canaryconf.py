@@ -199,6 +199,21 @@ def _placer(*, fresh: bool = False) -> Callable[[Path], Path] | None:
     return place
 
 
+#: The files found for each directory and root, when :func:`remember_finds` is on.
+_found: dict[tuple[Path, Path], list[Path]] | None = None
+
+
+def remember_finds() -> None:
+    """Remember what :func:`find_canaryconf_files` finds, for the life of this process.
+
+    For a session's workers: each looks up a job's files before it forks the job's process,
+    which inherits the answer, so the jobs of one directory walk the tree once per worker
+    rather than once each.  A long-lived process must not: it would miss a file added later.
+    """
+    global _found
+    _found = {}
+
+
 def find_canaryconf_files(directory: Path, root: Path) -> list[Path]:
     """``canaryconf.py`` files above and in *directory*, outermost first.
 
@@ -208,6 +223,14 @@ def find_canaryconf_files(directory: Path, root: Path) -> list[Path]:
     holds ``study``, and nothing above the workspace is ever loaded.
     """
     directory, root = Path(directory).absolute(), Path(root).absolute()
+    if _found is None:
+        return _find_canaryconf_files(directory, root)
+    if (directory, root) not in _found:
+        _found[(directory, root)] = _find_canaryconf_files(directory, root)
+    return list(_found[(directory, root)])
+
+
+def _find_canaryconf_files(directory: Path, root: Path) -> list[Path]:
     if not directory.is_relative_to(root):
         return []
     anchor = locator.find_anchor(start=directory)

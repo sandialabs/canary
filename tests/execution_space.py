@@ -55,3 +55,15 @@ def test_round_trip_and_legacy_type_tag(tmp_path):
         loaded = json.loads(blob)
         assert isinstance(loaded, ExecutionSpace)
         assert (loaded.root, loaded.path) == (space.root, space.path)
+
+
+def test_is_empty_for_a_missing_or_empty_directory_only(tmp_path):
+    space = ExecutionSpace(root=tmp_path, path=Path("work"))
+    assert space.is_empty()  # missing
+    space.create()
+    assert space.is_empty()
+    (space.dir / "left.txt").write_text("from an earlier run")
+    assert not space.is_empty()
+    other = ExecutionSpace(root=tmp_path, path=Path("a-file"))
+    (tmp_path / "a-file").write_text("not a directory")
+    assert not other.is_empty()  # so setup removes it

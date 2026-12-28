@@ -166,6 +166,11 @@ def safesave(file: str | os.PathLike[str], state: Any, *, indent: int | None = 2
         state: JSON-serializable object to write.
         indent: Indentation level passed to :func:`dump`; default 2.
     """
+    safewrite(file, dumps(state, indent=indent))
+
+
+def safewrite(file: str | os.PathLike[str], text: str) -> None:
+    """Atomically write *text* to ``file``, as :func:`safesave` does."""
     path = os.fspath(file)
     dirname, basename = os.path.split(path)
     mkdirp(dirname)
@@ -176,7 +181,7 @@ def safesave(file: str | os.PathLike[str], state: Any, *, indent: int | None = 2
 
     try:
         with open(tmp, "x") as fh:
-            dump(state, fh, indent=indent)
+            fh.write(text)
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):

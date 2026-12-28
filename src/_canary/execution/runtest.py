@@ -511,7 +511,12 @@ def run_once(case: "Job") -> None:
 @hookimpl(tryfirst=True)
 def canary_runtest_finish(case: "Job") -> None:
     case.finish()
-    case.save()
+    if isinstance(case, Job):
+        # Journaled only: JobExecutor renders the lock once every finish hook has run,
+        # and the lock rendered when the job ran already shows its status to them.
+        jobjournal.record_job(case)
+    else:
+        case.save()
 
 
 @hookimpl(trylast=True)

@@ -103,3 +103,42 @@ def test_a_job_with_dependencies_writes_its_lock(tmp_path):
     (down,) = [j for j in json.loads(cp.stdout) if j["name"] == "down"]
     cp = canary(tmp_path, "query", "-j", down["id"])
     assert json.loads(cp.stdout)["measurements"]["combined"] == 7
+
+
+FINISH_HOOKS = """\
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import canary
+
+
+@canary.hookimpl
+def canary_runtest_finish(case):
+    lock = json.loads(Path(case.lockfile).read_text())
+    case.add_measurement("seen.outcome", lock["status"]["outcome"])
+    env = dict(os.environ)
+    case.set_runtime_env(env)
+    argv = [sys.executable, "-m", "canary", "measurement", '{"late": 5}']
+    subprocess.run(argv, env=env, check=True, capture_output=True)
+"""
+
+
+def test_finish_hooks_see_the_final_status_and_what_they_add_reaches_the_lock(tmp_path):
+    # The lock is rendered as the job ends and again after every finish hook ran, not at
+    # each save in between: a hook still reads the job's status from it, and both what it
+    # adds itself and what a process it starts journals are in the last lock.
+    (tmp_path / "case.pyt").write_text(BODY.format(after="pass"))
+    (tmp_path / "canaryconf.py").write_text(FINISH_HOOKS)
+    cp = canary(tmp_path, "run", ".")
+    assert cp.returncode == 0, cp.stdout + cp.stderr
+    cp = canary(tmp_path, "status", "--json", "--outcome", "all")
+    (job,) = json.loads(cp.stdout)
+    lock = json.loads(Path(job["exec_dir"], "testcase.lock").read_text())
+    measurements = lock["measurements"]
+    assert measurements["seen.outcome"] == "SUCCESS"
+    assert measurements["late"] == 5
+    assert measurements["job.answer"] == 42
+    assert lock["timekeeper"].get("finished") or lock["timekeeper"].get("_finished")
