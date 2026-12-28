@@ -385,7 +385,7 @@ more help:
 
   canary help --all        list all commands and options
   canary help --pathspec   help on the path specification syntax
-  canary docs              open https://canary-wm.readthedocs.io/en/production in a browser
+  canary docs              open https://canary-wm.readthedocs.io/en/latest in a browser
 """
         parser.epilog = epilog
 
