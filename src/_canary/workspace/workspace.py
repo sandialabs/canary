@@ -1168,7 +1168,7 @@ class Workspace:
     def job_mentions(self, job_ids: list[str]) -> dict[str, list["Mention"]]:
         """The notes elsewhere whose text refers to each job of *job_ids*, oldest first, by ID:
         each ``{"note": {...}, "refs": [...], "ambiguous": bool}``."""
-        return {id: self.db.mentions("job", id) for id in job_ids}
+        return self.db.job_mentions(job_ids)
 
     def find_jobspec(self, root: str) -> "JobSpec":
         """Locate a JobSpec by ID or pattern (see :meth:`JobReconstructor.find_jobspec`)."""

@@ -1201,6 +1201,14 @@ class WorkspaceDatabase:
         Canary's own notes are left out: ``canary epic add`` writes one that names every job
         it added, which would be listed under each."""
         self.catch_up()
+        return self._mentions(on, on_id)
+
+    def job_mentions(self, ids: list[str]) -> dict[str, list[Mention]]:
+        """The :meth:`mentions` of each job of *ids*, by ID."""
+        self.catch_up()
+        return {id: self._mentions("job", id) for id in ids}
+
+    def _mentions(self, on: str, on_id: str) -> list[Mention]:
         ids = [on_id]
         if on == "job":
             rows = self.connection.execute("SELECT old FROM spec_aliases WHERE new = ?", (on_id,))
