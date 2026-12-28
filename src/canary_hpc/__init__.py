@@ -84,21 +84,20 @@ def canary_addconfig(config: "canary.Config") -> None:
 
 @canary.hookimpl
 def canary_addoption(parser: "canary.Parser") -> None:
-    from .conductor import LegacyParserAdapter
+    from _canary.cli.options import deprecated_action
+
+    from .conductor import RunBatchArguments
 
     parser.add_argument(
         "--hpc-batch-name",
         dest="hpc_batch_name",
-        metavar="TEMPLATE",
-        group="canary hpc",
-        default="canary.{batch_short_id}",
-        help=(
-            "Template for the scheduler-visible HPC batch job name. "
-            "Expanded with batch fields such as {batch_short_id}. "
-            "[alias: -b name=TEMPLATE]"
+        action=deprecated_action(
+            argparse._StoreAction,
+            "use -b name=TEMPLATE with canary run, or --batch-name with canary hpc run",
         ),
+        help=argparse.SUPPRESS,
     )
-    add_hpc_arguments(LegacyParserAdapter(parser))
+    add_hpc_arguments(RunBatchArguments(parser))
     # ``canary hpc run`` builds its own parser, so core run options added by
     # plugins are not inherited; offer the execution prefix explicitly.  The batch's
     # configuration keeps it for the jobs, which run in the batch (canary_hpc.exec).
@@ -129,7 +128,7 @@ HPC timeout types:\n\n
 
 def add_hpc_arguments(parser: Any) -> None:
     """Add the arguments of :class:`~canary_hpc.app.HPCOptions`' fields to *parser* (a
-    parser, an argument group, or the ``canary run`` adapter)."""
+    parser, an argument group, or :class:`.conductor.RunBatchArguments`)."""
     from _canary.app.options import description
     from _canary.cli.options import Merge
     from _canary.cli.options import argument_type
@@ -164,6 +163,13 @@ def add_hpc_arguments(parser: Any) -> None:
         type=argument_type(CanaryHPCBatchSpec.parse),
         metavar="SPEC",
         help=description(HPCOptions, "hpc_batchspec"),
+    )
+    parser.add_argument(
+        "--batch-name",
+        dest="hpc_batch_name",
+        metavar="TEMPLATE",
+        default=argparse.SUPPRESS,
+        help=description(HPCOptions, "hpc_batch_name"),
     )
     parser.add_argument(
         "--batch-workers",

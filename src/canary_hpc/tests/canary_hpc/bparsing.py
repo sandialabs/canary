@@ -6,6 +6,7 @@ import argparse
 
 import pytest
 
+import canary
 from canary_hpc.argparsing import CanaryHPCBatchExec
 from canary_hpc.argparsing import CanaryHPCBatchSpec
 from canary_hpc.argparsing import CanaryHPCResourceSetter
@@ -347,3 +348,32 @@ def test_allow_hyperthreading_from_env(monkeypatch) -> None:
     with config.override():
         config.options.hpc_allow_hyperthreading = False
         assert allow_hyperthreading() is True
+
+
+@pytest.fixture
+def run_parser() -> argparse.ArgumentParser:
+    import _canary.cli.argparsing as argparsing
+
+    parser = argparsing.make_argument_parser()
+    canary.config.pluginmanager.hook.canary_addcommand(parser=parser)
+    canary.config.pluginmanager.hook.canary_addoption(parser=parser)
+    return parser
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        (["--hpc-backend", "shell"], ["backend=shell"]),
+        (["--hpc-submit-arg", "-q debug"], ["options=-q debug"]),
+        (["--hpc-batch-spec", "count=2"], ["spec=count:2"]),
+        (["--hpc-batch-workers", "2"], ["workers=2"]),
+        (["--hpc-allow-hyperthreading"], ["allow_hyperthreading"]),
+        (["--hpc-batch-exact-estimate"], ["exact_estimate"]),
+    ],
+)
+def test_each_hpc_option_of_run_warns_and_names_its_b_key(run_parser, caplog, old, new) -> None:
+    before = run_parser.parse_args(["run", *old, "."])
+    (warning,) = [r.getMessage() for r in caplog.records if "deprecated" in r.getMessage()]
+    assert warning.startswith(old[0]) and f"use -b {new[0].partition('=')[0]}" in warning
+    after = run_parser.parse_args(["run", "-b", *new, "."])
+    assert vars(before) == vars(after)

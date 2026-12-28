@@ -41,14 +41,14 @@ On a real scheduler
   How to group jobs. ``count=N`` makes ``N`` batches, ``count=max`` one batch
   per job, and ``duration=T`` (the default, ``30m``) batches of about ``T``
   each. ``atomic`` keeps dependent jobs in the same batch.
-  ``canary batch help --spec`` explains every key.
+  ``canary hpc help --spec`` explains every key.
 
 ``--submit-arg``
   Options passed straight to the scheduler's submit command. Separate several
   with commas.
 
-``canary run --hpc-backend ... --hpc-batch-spec ...`` does the same as
-``canary hpc run`` from the ordinary run command.
+``canary run -b backend=... -b spec=...`` does the same as ``canary hpc run`` from the ordinary run
+command (:ref:`hpc-run-b`).
 
 See also
 --------

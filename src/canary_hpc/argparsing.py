@@ -342,6 +342,9 @@ class CanaryHPCResourceSetter(argparse.Action):
             enabled = value_str in (None, "true", "1", "yes")
             setattr(namespace, "hpc_allow_hyperthreading", enabled)
 
+        elif values in ("exact_estimate", "exact-estimate"):
+            setattr(namespace, "hpc_batch_exact_estimate", True)
+
         elif match := re.search(r"^(option|args|options|with)[:=](.*)$", values):
             dest = "hpc_submit_args"
             opts = getattr(namespace, dest, None) or CanaryHPCSchedulerArgs.defaults()

@@ -72,6 +72,9 @@ change, and covers the breaking changes since 26.12.2:
 
 Other changes:
 
+- **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm
+  -b spec=count=4`.  `canary run -h` lists the keys.  `canary hpc run` keeps `--backend`, `--batch-spec` and
+  the others, and has a new `--batch-name`, for which `canary --hpc-batch-name` is deprecated.
 - **`canary run -s` is deprecated: use `--style`.**  `-s` names a session in other commands.
 - **`canary find FILE::JOB` lists the job named**, and what it depends on, as `canary run` runs it.  It listed
   every job in the file, even if none had that name.

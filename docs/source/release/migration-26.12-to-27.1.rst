@@ -156,6 +156,9 @@ Deprecated forms warn, name their replacement, and work until January 2028:
      - ``canary run --style KEY=VALUE``
    * - ``canary run --snapshot-inputs MODE``
      - Nothing.  It has no effect.
+   * - ``canary run --hpc-backend S``, ``--hpc-batch-spec SPEC`` and the other ``--hpc-*`` options
+     - ``canary run -b backend=S``, ``-b spec=SPEC`` and so on (:ref:`hpc-run-b`), or ``canary hpc
+       run --backend S --batch-spec SPEC``
    * - ``-b timeout=...`` and ``-b queue_timeout=T`` of ``canary run``
      - Nothing for the first, which has no effect; ``--timeout queue=T`` for the second
    * - ``canary --cache-dir DIR``

@@ -20,9 +20,14 @@ scheduler:
 :See also: :doc:`/running/hpc/batching`, :doc:`/running/hpc/resources`, :doc:`/running/hpc/monitoring`
 
 ``canary hpc run`` takes every :ref:`canary run <canary-run>` option except the
-resource-pool options (see :doc:`/running/hpc/resources`).  ``canary run`` accepts the
-same batching options as ``--hpc-backend``, ``--hpc-batch-spec``, ``--hpc-submit-arg``
-and ``--hpc-batch-workers``.
+resource-pool options (see :doc:`/running/hpc/resources`).
+
+``canary run -b backend=SCHEDULER`` does the same, and ``-b`` takes the other batching options too
+(:ref:`hpc-run-b`):
+
+.. code-block:: console
+
+  canary run -b backend=SCHEDULER [-b spec=SPEC] [-b options=ARGS] [-b workers=N] [run options] PATHSPEC
 
 How a run proceeds
 ------------------
@@ -46,7 +51,7 @@ Batch spec
 list of ``key=value`` pairs.  For example, ``count=4`` makes at most four batches and
 ``duration=2h,nodes=any`` targets batches of about two hours.  The default is
 ``duration=30m,nodes=same``.  :doc:`/running/hpc/batching` describes the keys, and
-``canary batch help --spec`` prints the same help.
+``canary hpc help --spec`` prints the same help.
 
 Scheduler
 .........
@@ -102,20 +107,34 @@ Batch concurrency
   Run the jobs inside each batch with at most ``N`` workers.  The default is the same
   as for ``canary run --workers``.
 
+Other options
+.............
+
+``--batch-name TEMPLATE``
+  Name the batches in the scheduler.  ``TEMPLATE`` may hold ``{batch_id}``, ``{batch_short_id}``,
+  ``{session}``, ``{backend}``, ``{job_count}`` and ``{node_count}``.  The default is
+  ``canary.{batch_short_id}``.
+
 ``--allow-hyperthreading``
   Count hardware threads as schedulable CPUs on the backend.
 
-The ``-b`` shorthand
-....................
+``--batch-exact-estimate``
+  Refine each batch's runtime estimate by simulating its schedule, which is slow for very large suites.
 
-``-b KEY=VALUE`` is an older shorthand for these options, kept for existing scripts:
+.. _hpc-run-b:
+
+Batching with ``canary run``
+----------------------------
+
+``canary run`` takes each batching option as ``-b KEY=VALUE``.  Repeat ``-b`` to give several.
+It submits batches only if ``-b backend=S`` or ``$CANARY_HPC_BACKEND`` names a scheduler:
 
 .. list-table::
    :header-rows: 1
-   :widths: 40 60
+   :widths: 50 50
 
-   * - Shorthand
-     - Option
+   * - ``canary run``
+     - ``canary hpc run``
    * - ``-b backend=S`` (or ``scheduler=S``)
      - ``--backend S``
    * - ``-b spec=SPEC``
@@ -124,6 +143,19 @@ The ``-b`` shorthand
      - ``--submit-arg ARGS``
    * - ``-b workers=N``
      - ``--batch-workers N``
+   * - ``-b name=TEMPLATE``
+     - ``--batch-name TEMPLATE``
+   * - ``-b allow_hyperthreading``
+     - ``--allow-hyperthreading``
+   * - ``-b exact_estimate``
+     - ``--batch-exact-estimate``
+
+These two are the same run:
+
+.. code-block:: console
+
+   canary run -b backend=slurm -b spec=count=4 -b options="-A ABC123,-q debug" ./tests
+   canary hpc run --backend slurm --batch-spec count=4 --submit-arg="-A ABC123,-q debug" ./tests
 
 Examples
 --------

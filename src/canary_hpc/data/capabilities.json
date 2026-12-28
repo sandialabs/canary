@@ -48,8 +48,8 @@
     },
     "commands": {
       "run_with_backend": "canary hpc run --backend BACKEND PATH",
-      "legacy_run_options": "canary run --hpc-backend BACKEND PATH",
-      "batch_spec": "Use --batch-spec or legacy -b spec=...",
+      "run_with_b": "canary run -b backend=BACKEND -b spec=SPEC PATH   (canary run -h lists the -b keys)",
+      "batch_spec": "--batch-spec SPEC with canary hpc run; -b spec=SPEC with canary run",
       "batch_status": "canary status -j 'BACKEND-*'  -- the latest run of every batch of that backend (a batch's ID begins with its backend's name: local, slurm, flux, ...)",
       "one_batch_status": "canary info -j slurm-3f2a91c  -- one batch's runs, each with the jobs it ran",
       "all_batches_status": "canary info -s SESSION  -- a session's batches, each with the jobs it ran",
