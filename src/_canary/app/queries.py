@@ -15,13 +15,13 @@ TUI, GUI, and REST all sit on the same ``_canary.app`` surface).
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 from typing import TypedDict
 
 from ..core.jobspec import short_id
 from ..core.note import Note
+from ..util.time import parse_isotime
 from ..workspace.session import lock_from_index
 from ..workspace.workspace import Workspace
 from .failure_analysis import collect_failure_groups
@@ -189,7 +189,7 @@ def operation_history(ws: Workspace) -> list[dict[str, Any]]:
     for entry in [*history, *summaries.values()]:
         started, finished = entry.get("started_on"), entry.get("finished_on")
         entry["duration"] = (
-            (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
+            (parse_isotime(finished) - parse_isotime(started)).total_seconds()
             if started and finished
             else None
         )

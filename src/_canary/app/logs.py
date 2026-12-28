@@ -29,6 +29,7 @@ from typing import Any
 
 from ..core.job import EVENTS_FILE
 from ..util.filesystem import tail_start
+from ..util.time import parse_isotime
 from ..workspace.session import LOG_FILE
 from ..workspace.workspace import Workspace
 from .scope import resolve_session
@@ -137,20 +138,22 @@ def session_log(session: str, workspace: Workspace | None = None) -> SessionLog:
 
 def format_record(record: dict[str, Any]) -> str:
     """*record* as one line of text: ``[time] LEVEL: message``."""
-    return f"[{record.get('time', '?')}] {record.get('level', '?')}: {record.get('message', '')}"
+    at = record_time(record)
+    shown = at.replace(tzinfo=None).isoformat(" ", "milliseconds") if at else "?"
+    return f"[{shown}] {record.get('level', '?')}: {record.get('message', '')}"
 
 
 def record_time(record: dict[str, Any]) -> datetime.datetime | None:
-    """When *record* was written (``logging.Formatter.formatTime``'s local time)."""
+    """When *record* was written.  Logs from before 27.1 have a comma before the milliseconds."""
     try:
-        return datetime.datetime.strptime(record["time"], "%Y-%m-%d %H:%M:%S,%f")
+        return parse_isotime(record["time"].replace(",", "."))
     except (KeyError, TypeError, ValueError):
         return None
 
 
 def parse_time(value: str | None) -> datetime.datetime | None:
     try:
-        return datetime.datetime.fromisoformat(value) if value else None
+        return parse_isotime(value) if value else None
     except ValueError:
         return None
 

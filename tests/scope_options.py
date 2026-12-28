@@ -212,9 +212,7 @@ def test_run_job_ids_from_stdin(workspace):
 
 
 def test_query_job_ids_from_stdin(workspace):
-    rows = json.loads(
-        canary(workspace, "status", "--json", "--outcome", "all").stdout
-    )
+    rows = json.loads(canary(workspace, "status", "--json", "--outcome", "all").stdout)
     ids = {row["name"]: row["id"] for row in rows}
     run = query(workspace, "-j", "-", "status.outcome", input=f"{ids['good']}\n{ids['bad']}\n")
     assert run.returncode == 0, run.stderr
@@ -330,9 +328,7 @@ def test_info_with_a_tag_and_a_scope_is_a_usage_error(workspace):
 
 
 def test_a_pattern_names_every_job_it_matches(workspace):
-    rows = json.loads(
-        canary(workspace, "status", "--json", "--outcome", "all").stdout
-    )
+    rows = json.loads(canary(workspace, "status", "--json", "--outcome", "all").stdout)
     ids = {row["name"]: row["id"] for row in rows}
     run = canary(workspace, "query", "-j", "*", "status.outcome", "--terse")
     assert run.returncode == 0, run.stderr

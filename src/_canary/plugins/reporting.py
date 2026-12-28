@@ -7,7 +7,6 @@ slowest jobs.  The hooks that print them are in :mod:`_canary.plugins.hooks`."""
 
 import io
 import sys
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 import rich
@@ -35,7 +34,7 @@ def print_session_summary(session: "Session") -> None:
     from ..execution.console import build_final_table
 
     duration = -1.0
-    if session.started_on > datetime.min and session.finished_on > datetime.min:
+    if session.started_on and session.finished_on:
         duration = (session.finished_on - session.started_on).total_seconds()
     jobs = session.ran or session.jobs
     footer = _build_footer_text(jobs, duration=duration, returncode=session.returncode)

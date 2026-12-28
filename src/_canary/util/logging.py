@@ -26,6 +26,7 @@ from typing import Generator
 from typing import Literal
 from typing import cast
 
+from ..util.time import isotime
 from .rich import colorize
 
 NOTSET = builtin_logging.NOTSET
@@ -150,7 +151,7 @@ class JsonFormatter(builtin_logging.Formatter):
             "level": record.levelname,
             "process": record.process,
             "thread": record.thread,
-            "time": self.formatTime(record),
+            "time": isotime(record.created),
             "message": colorize(record.message, color=False),
         }
         if record.exc_info:

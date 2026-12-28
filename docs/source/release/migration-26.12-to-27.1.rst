@@ -292,6 +292,9 @@ Test files
 Files that scripts read
 -----------------------
 
+- Times are in ISO 8601 with a UTC offset (:ref:`json-times`).  ``started_at`` and ``stopped_at`` of
+  ``canary status --json``, and the times of ``timekeeper``, were Unix times.  In Python, read one
+  with ``datetime.fromisoformat``.
 - ``canary status --json`` has whole job IDs without ``--full-ids``.
 - ``session.lock`` has a new key, ``parent``: for a batch's session, the session and ID of the batch.
 - The keys of a job's ``timekeeper`` have no underscore: ``started``, not ``_started``.  This holds in

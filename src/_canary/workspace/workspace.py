@@ -24,7 +24,6 @@ Example:
 """
 
 import contextlib
-import datetime
 import fnmatch
 import functools
 import os
@@ -50,6 +49,7 @@ from ..util.filesystem import async_rmtree
 from ..util.filesystem import atomic_write
 from ..util.filesystem import force_remove
 from ..util.filesystem import write_directory_tag
+from ..util.time import now
 from . import inuse
 from . import locator
 from . import migration
@@ -510,7 +510,7 @@ class Workspace:
         op = f"{new_session_name()}{journal.OP_SEP}{command}"
         begin = {
             "command": command,
-            "started_on": datetime.datetime.now().isoformat(),
+            "started_on": now().isoformat(),
             "argv": command_line(),
             "environment": host_environment(),
         }
@@ -533,7 +533,7 @@ class Workspace:
             raise
         finally:
             _operation.reset(token)
-            end = {**begin, **outcome, "finished_on": datetime.datetime.now().isoformat()}
+            end = {**begin, **outcome, "finished_on": now().isoformat()}
             record = jobrecords.op_record(jobrecords.OP_END, op, **end)
             jobjournal.append(jobjournal.writer(self.journal_dir), [record])
             jobjournal.close(op)
@@ -798,7 +798,7 @@ class Workspace:
             op = found[0] if found else {"command": name.partition(journal.OP_SEP)[2]}
             fields = {key: op.get(key) for key in ("command", "started_on", "argv", "environment")}
             fields.update(returncode=None, error=reason)
-            fields["finished_on"] = datetime.datetime.now().isoformat()
+            fields["finished_on"] = now().isoformat()
             record = jobrecords.op_record(jobrecords.OP_END, name, **fields)
             jobjournal.append(jobjournal.writer(self.journal_dir), [record])
             jobjournal.close(name)

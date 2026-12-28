@@ -327,7 +327,7 @@ def test_serialize_roundtrip() -> None:
 def test_deserialize_current_schema() -> None:
     stamps = {"submitted": 10.0, "staged": 20.0, "started": 30.0, "stopped": 40.0, "finished": 50.0}
     tk = Timekeeper.__deserialize__(stamps)
-    assert tk.__serialize__() == stamps
+    assert Timekeeper.__deserialize__(tk.__serialize__()) == tk
 
     assert tk._submitted == 10.0
     assert tk._staged == 20.0

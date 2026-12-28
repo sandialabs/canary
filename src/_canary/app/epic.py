@@ -4,7 +4,6 @@
 
 """Make and change epics, and report how their jobs stand."""
 
-import datetime
 import re
 import uuid
 from collections import Counter
@@ -18,6 +17,7 @@ from ..core.note import Note
 from ..core.note import make_note
 from ..core.status import Category
 from ..stop import UsageError
+from ..util.time import now
 from ..workspace.workspace import Workspace
 
 
@@ -26,7 +26,7 @@ def create(workspace: Workspace, title: str, description: str = "") -> Epic:
     with workspace.operation("epic"), workspace.db.epics_lock():
         while workspace.db.epic_id_used(id := f"e-{uuid.uuid4().hex[:7]}"):
             pass
-        epic = Epic(id, check_title(title), description, [], created=now())
+        epic = Epic(id, check_title(title), description, [], created=now().isoformat())
         workspace.db.put_epic(epic)
     return epic
 
@@ -182,10 +182,6 @@ def check_title(title: str) -> str:
     if len(title.splitlines()) != 1:
         raise UsageError("an epic's title is one line, and not empty")
     return title
-
-
-def now() -> str:
-    return datetime.datetime.now().astimezone().isoformat()
 
 
 def resolve_member(workspace: Workspace, epics: dict[str, Epic], item: str) -> Member:

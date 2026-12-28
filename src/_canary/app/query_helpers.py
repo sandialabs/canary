@@ -12,6 +12,7 @@ from typing import Callable
 from ..core.logscan import WARNING_MEASUREMENT
 from ..core.status import Outcome
 from ..util.query_data import parse_query
+from ..util.time import isotime
 from ..workspace.workspace import Workspace
 from .failure_analysis import failure_signature_for_row
 from .failure_analysis import job_from_result_row
@@ -347,23 +348,10 @@ def batch_timings_for_job(
 
 def batch_last_activity_for_job(
     workspace: Workspace, job_id: str, session: str, cache: dict | None = None
-) -> float | None:
-    """Return the ``last_activity`` unix timestamp of the job that launched *session*.
-
-    Returns the ``last_activity`` measurement of the job that launched *session* (an HPC
-    batch), if present.  Returns ``None`` when no match is found or the field is absent
-    (e.g. the batch has not started or was written by an older canary version).
-    """
-    data = _launcher_record(workspace, job_id, session, cache)
-    if data is None:
-        return None
-    val = data.get("last_activity")
-    if val is not None:
-        try:
-            return float(val)
-        except (TypeError, ValueError):
-            pass
-    return None
+) -> str | None:
+    """The ``last_activity`` measurement of the job that launched *session* (an HPC batch), or
+    ``None`` if no job did or it has none yet."""
+    return (_launcher_record(workspace, job_id, session, cache) or {}).get("last_activity")
 
 
 def _launcher_record(
@@ -456,10 +444,9 @@ def row_to_job_entry(
     standard timing keys (``pending`` = queue wait, ``running`` = compute
     wall-clock, ``total`` = submission-to-completion).
 
-    ``started_at`` and ``stopped_at`` are absolute unix epoch floats marking
-    when the job's actual execution began and ended.  For local-worker jobs
-    these come from ``timekeeper.started`` / ``timekeeper.stopped``.  For
-    HPC batch jobs they fall back to the batch-level Slurm start/stop times.
+    ``started_at`` and ``stopped_at`` are when the job's actual execution began and ended, in
+    ISO 8601 with a UTC offset.  For local-worker jobs these come from
+    ``timekeeper.started`` / ``timekeeper.stopped``.  For HPC batch jobs they fall back to the batch-level Slurm start/stop times.
     Both are ``null`` when no timestamp is available.  These fields enable
     overlap/concurrency analysis without reading raw lock files.
 
@@ -469,7 +456,7 @@ def row_to_job_entry(
     (``canary status``-like views, the TUI) use that.  *cache* (a dict kept for one
     listing) saves reading a session's launching job again for every job.
 
-    The ``last_activity`` field is a unix epoch float recording the most recent
+    The ``last_activity`` field, in ISO 8601 with a UTC offset, is the most recent
     time the owning batch's output file was written to.  It is populated from
     the ``last_activity`` measurement of the job that launched the job's session (written
     by the ``batchexec`` polling loop) and is ``null`` for local-worker jobs or when
@@ -502,8 +489,7 @@ def row_to_job_entry(
     }
 
     # started_at / stopped_at from the job's own timekeeper (local workers).
-    started_at: float | None = float(started) if started > 0 else None
-    stopped_at: float | None = float(stopped) if stopped > 0 else None
+    started_at, stopped_at = float(started), float(stopped)
 
     # Fall back to batch-level timings for HPC child jobs whose own timekeeper
     # has no meaningful phase data (all -1.0).  This is the common case for
@@ -512,12 +498,10 @@ def row_to_job_entry(
     if details and all(v < 0 for v in timings.values()):
         batch_timings = batch_timings_for_job(workspace, row["id"], row["session"], cache)
         timings = {k: v for k, v in batch_timings.items() if not k.startswith("_")}
-        if started_at is None:
-            b_started = batch_timings.get("_started_at", -1.0)
-            started_at = float(b_started) if b_started > 0 else None
-        if stopped_at is None:
-            b_stopped = batch_timings.get("_stopped_at", -1.0)
-            stopped_at = float(b_stopped) if b_stopped > 0 else None
+        if started_at < 0:
+            started_at = batch_timings["_started_at"]
+        if stopped_at < 0:
+            stopped_at = batch_timings["_stopped_at"]
 
     # last_activity: HPC batch I/O liveness signal from the job that launched the session.
     # None for local-worker jobs (no batch) or when the batch has not started.
@@ -546,8 +530,8 @@ def row_to_job_entry(
         },
         "timings": timings,
         "duration": entry_duration(timings),
-        "started_at": started_at,
-        "stopped_at": stopped_at,
+        "started_at": isotime(started_at),
+        "stopped_at": isotime(stopped_at),
         "last_activity": last_activity,
         "measurements": _measurements(row.get("measurements")),
     }

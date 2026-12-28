@@ -297,7 +297,7 @@ def test_log_session_shows_what_canary_logged_for_it(sessions):
     run = canary(sessions, "log", "-s", second)
     assert run.returncode == 0, run.stderr
     lines = run.stdout.splitlines()
-    assert lines and all(re.match(r"\[\d{4}-\d\d-\d\d [\d:,]+\] [A-Z]+: ", line) for line in lines)
+    assert lines and all(re.match(r"\[\d{4}-\d\d-\d\d [\d:.]+\] [A-Z]+: ", line) for line in lines)
     assert "Begin executing" not in run.stdout  # the jobs' own output is canary log -j's
     records = json.loads(canary(sessions, "log", "-s", second, "--json").stdout)
     assert len(records) == len(lines) and all("message" in r for r in records)
@@ -452,8 +452,8 @@ def test_a_shared_log_is_tailed_after_it_is_filtered(tmp_path):
     log = SessionLog(
         session="s",
         path=path,
-        start=datetime.datetime(2026, 12, 12, 9, 30),
-        end=datetime.datetime(2026, 12, 12, 10, 30),
+        start=datetime.datetime(2026, 12, 12, 9, 30).astimezone(),
+        end=datetime.datetime(2026, 12, 12, 10, 30).astimezone(),
     )
     records, omitted = log.tail(1)
     assert [r["msg"] for r in records] == [stamps[1]] and not omitted

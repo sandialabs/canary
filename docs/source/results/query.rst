@@ -85,6 +85,15 @@ the same as JSON.
    canary info -j JOB_ID
    canary info -j JOB_ID --json | jq '.runs[] | [.session, .outcome]'
 
+.. _json-times:
+
+Times
+-----
+
+Times in the JSON that commands print, and in ``testcase.lock`` and ``session.lock``, are local, in
+ISO 8601 with the UTC offset, such as ``2026-12-12T14:47:37.861204-07:00``.  A time that is not known
+is ``null``.  Durations are in seconds, and a phase of ``timings`` that is not known is ``-1.0``.
+
 Lists and filters
 -----------------
 

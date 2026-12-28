@@ -4,7 +4,6 @@
 
 """Tags: name a set of the workspace's specs, and delete the name."""
 
-import datetime
 import os
 from collections import defaultdict
 from dataclasses import dataclass
@@ -21,6 +20,7 @@ from ..persistence.database import NotASelection
 from ..stop import UsageError
 from ..util import logging
 from ..util.string import check_tag_name
+from ..util.time import now
 from ..workspace.workspace import Workspace
 from .add import AddOptions
 from .add import SelectionFilters
@@ -78,7 +78,7 @@ def tag(options: TagOptions, workspace: Workspace | None = None) -> list["JobSpe
     record = request_record(options)
     message = None
     if options.message:
-        date = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        date = now().isoformat(timespec="seconds")
         message = {"author": default_author(), "date": date, "text": options.message}
     exists = workspace.is_tag(name)
     if exists and record.keys() == {"tag", "message"}:

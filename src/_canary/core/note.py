@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 """Notes, and the names of what they are on."""
 
-import datetime
 import re
 import uuid
 from typing import Any
@@ -13,6 +12,7 @@ from typing import TypedDict
 from ..stop import UsageError
 from ..util import json_helper as json
 from ..util.deprecation import deprecated
+from ..util.time import now
 
 #: The author of canary's own notes; nothing else tells them from a person's.
 CANARY = "canary"
@@ -73,7 +73,7 @@ def make_note(
         "session": session,
         "attempt": attempt,
         "author": author,
-        "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "date": now().isoformat(timespec="seconds"),
         "text": text,
     }
 

@@ -373,15 +373,15 @@
             "status (category, outcome, reason)",
             "timings (pending, setup, running, teardown, total)",
             "duration (seconds, float; running time, else total, null if unavailable; matches testcase.lock timekeeper duration)",
-            "started_at (unix epoch float, null if unavailable; absolute start of job execution)",
-            "stopped_at (unix epoch float, null if unavailable; absolute end of job execution)",
-            "last_activity (unix epoch float, null for local-worker jobs; HPC batch I/O liveness signal)",
+            "started_at (ISO 8601 with UTC offset, null if unavailable; absolute start of job execution)",
+            "stopped_at (ISO 8601 with UTC offset, null if unavailable; absolute end of job execution)",
+            "last_activity (ISO 8601 with UTC offset, null for local-worker jobs; HPC batch I/O liveness signal)",
             "options",
             "stale (true if a job it depends on ran again after it)"
           ],
           "timings_note": "For local worker jobs, timings reflect the fine-grained per-phase lifecycle. For HPC one-job-per-batch Slurm jobs (where the child job's own timekeeper has no phase data), timings fall back to the batch job's batch measurement: pending=queue_wait, running=batch_compute_wall, total=batch_total_wall. setup and teardown are -1.0 in this case.",
-          "started_stopped_note": "started_at and stopped_at are absolute unix epoch floats. For local workers they come from timekeeper.started/stopped. For HPC batch jobs they fall back to the batch Slurm start/stop times. Use these for overlap and concurrency analysis \u2014 e.g. to find jobs that were running simultaneously, filter where started_at <= T <= stopped_at for a given epoch T.",
-          "last_activity_note": "last_activity is a unix epoch float, the last_activity measurement of the batch job that launched the job's session, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
+          "started_stopped_note": "started_at and stopped_at are ISO 8601 times with a UTC offset, as every time in Canary's JSON is. For local workers they come from timekeeper.started/stopped. For HPC batch jobs they fall back to the batch Slurm start/stop times. Use these for overlap and concurrency analysis \u2014 e.g. to find jobs that were running simultaneously, filter where started_at <= T <= stopped_at for a given time T.",
+          "last_activity_note": "last_activity is an ISO 8601 time, the last_activity measurement of the batch job that launched the job's session, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
           "notes": [
             "Paths are canary's own: file_root is the generator's absolute root, file_path the generator's path relative to it (the session directory and the view use the same relative layout), exec_path the job's directory relative to the session directory (default: file_path's directory plus the job name), exec_dir that directory, absolute. A CMake test's process runs in the build's binary directory (its ctest_exec_dir attribute); exec_dir still holds its canary logs."
           ],

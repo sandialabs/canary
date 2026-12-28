@@ -57,9 +57,9 @@ waits, runs, and after it finishes.  This example is abbreviated:
      "state": "finished",
      "scheduler": {"backend": "slurm", "jobid": "260496", "termination": null},
      "times": {
-       "submitted_on": "2026-12-01T08:03:35.991644",
-       "started_on": "2026-12-01T08:03:36.001135",
-       "finished_on": "2026-12-01T08:03:37.001758",
+       "submitted_on": "2026-12-01T08:03:35.991644-07:00",
+       "started_on": "2026-12-01T08:03:36.001135-07:00",
+       "finished_on": "2026-12-01T08:03:37.001758-07:00",
        "queued": 0.01, "running": 0.12, "total": 1.01
      },
      "summary": {

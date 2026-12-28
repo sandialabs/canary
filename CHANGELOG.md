@@ -72,6 +72,10 @@ change, and covers the breaking changes since 26.12.2:
 - **`canary status --json` has whole job IDs**, as every other JSON output does.  They were cut to 7
   characters without `--full-ids`, which now affects only the table.  The server's `/canary/status` no longer
   takes `full_ids`.
+- **Times in the lock files and in the JSON that commands print are ISO 8601 with a UTC offset**, such as
+  `2026-12-12T14:47:37.861204-07:00`, and `null` when it is not known.  `started_at`, `stopped_at` and `last_activity` of `canary status --json`, and
+  the times of `timekeeper`, were Unix times, with -1 for one not known.  Those of a session, a tag and an
+  operation had no offset.  `canary log --json` had a comma before the milliseconds.
 
 Other changes:
 

@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 import argparse
 import dataclasses
-import datetime
 import json
 import sys
 import threading
@@ -19,6 +18,7 @@ import canary
 from _canary.cli.options import deprecated_action
 from _canary.core.execspace import ExecutionSpace
 from _canary.history import HistoryStore
+from _canary.util.time import now
 
 from .argparsing import CanaryHPCResourceSetter
 from .batching import BatchingSpec
@@ -94,7 +94,7 @@ def write_meta(
         count = "max"
     meta = {
         "session": session,
-        "created_on": datetime.datetime.now().isoformat(timespec="seconds"),
+        "created_on": now().isoformat(timespec="seconds"),
         "backend": backend,
         "batching": {
             "layout": batchspec.layout,

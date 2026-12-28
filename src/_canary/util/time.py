@@ -30,6 +30,27 @@ def strftimestamp(timestamp: float, fmt: str = "%b %d %H:%M") -> str:
     return datetime.fromtimestamp(timestamp).astimezone().strftime(f"{fmt} %Z")
 
 
+def now() -> datetime:
+    """The current local time, with its UTC offset."""
+    return datetime.now().astimezone()
+
+
+def isotime(at: float) -> str | None:
+    """The Unix time *at* as Canary writes times: local, in ISO 8601, with the UTC offset.
+    ``None`` for a negative one, which stands for a time not known."""
+    if at < 0:
+        return None
+    # Rounded as attempt_of() rounds a job's submission, which identifies its run.
+    seconds, microseconds = divmod(round(at * 1e6), 1_000_000)
+    when = datetime.fromtimestamp(seconds).astimezone().replace(microsecond=microseconds)
+    return when.isoformat(timespec="microseconds")
+
+
+def parse_isotime(text: str) -> datetime:
+    """Parse an ISO 8601 time.  One without an offset, as written before 27.1, is taken as local."""
+    return datetime.fromisoformat(text).astimezone()
+
+
 def timestamp(local: bool = True) -> float:
     """Return the current time as a UNIX timestamp.
 

@@ -16,7 +16,6 @@ Session preparation and execution.
 """
 
 import dataclasses
-import datetime
 import functools
 import os
 import shutil
@@ -42,6 +41,7 @@ from ..util import logging
 from ..util.misc import paused_gc
 from ..util.returncode import compute_returncode
 from ..util.string import pluralize
+from ..util.time import now
 from ..workspace import inuse
 from ..workspace.session import LOG_FILE as SESSION_LOG
 from ..workspace.session import Session
@@ -553,7 +553,7 @@ class Engine:
         starting_dir = os.getcwd()
         crashed = False
         try:
-            session.started_on = datetime.datetime.now()
+            session.started_on = now()
             session.save()
             os.chdir(str(session.prefix))
             canary_runtests(runner=runner)
@@ -565,7 +565,7 @@ class Engine:
             session.error = f"{type(exc).__name__}: {exc}"
             crashed = not isinstance(exc, TimeoutError)  # the session's timeout
         finally:
-            session.finished_on = datetime.datetime.now()
+            session.finished_on = now()
             os.chdir(starting_dir)
             # After a crash the jobs' outcomes are incomplete: leave their bits out.
             jobs_code = runner.returncode or (1 if session.error else 0)

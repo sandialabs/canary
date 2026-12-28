@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import copy
-import datetime
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,6 +21,7 @@ from ..stop import UsageError
 from ..util import logging
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
+from .logs import parse_time
 from .options import field
 from .pathspec import RequestNode
 from .pathspec import ScanPathsRequest
@@ -232,13 +232,7 @@ def _load_stored_session(workspace: Workspace, session: str) -> Session:
     if state.get("returncode") is not None:
         stored.returncode = state["returncode"]
     stored.error = state.get("error")
-    stored.started_on = _parse_datetime(state.get("started_on"))
-    stored.finished_on = _parse_datetime(state.get("finished_on"))
+    stored.started_on = parse_time(state.get("started_on"))
+    stored.finished_on = parse_time(state.get("finished_on"))
     stored.created_journaled = True  # what it was asked is the run's, not this replay's
     return stored
-
-
-def _parse_datetime(value: Any) -> datetime.datetime:
-    if isinstance(value, str) and value:
-        return datetime.datetime.fromisoformat(value)
-    return datetime.datetime.min
