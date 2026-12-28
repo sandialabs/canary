@@ -12,6 +12,27 @@ env:
   CANARY_TESTING_GPUS: "4"
 
 jobs:
+  changes:
+    # Only the version check and the docs job run when nothing but the manual changed.  Every
+    # change updates version.py, so it does not count.
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          # A pull request is checked out as its merge into main.
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          changed=$(git diff --name-only --no-renames "$BASE" HEAD)
+          echo "$changed"
+          docs='^(docs/.*\.(rst|md|css|png|svg|dot)|[^/]*\.md|src/_canary/version\.py)$'
+          if grep -qvE "$docs" <<< "$changed"; then code=true; else code=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   version-check:
     # The version is the date of the last change.  Merge commits do not count, so a pull
     # request is checked at its own last commit, not at GitHub's merge commit.
@@ -51,7 +72,8 @@ jobs:
           PY
 
   unit-tests:
-
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -85,6 +107,8 @@ jobs:
           pytest /tmp/canary-yaml/src/canary_yaml/tests
 
   slurm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,6 +128,8 @@ jobs:
             /bin/bash -c "./test.sh $BRANCH_NAME"
 
   flux:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -117,6 +143,8 @@ jobs:
           docker run --rm --user root -v /home/runner/work/canary/canary/.ci/flux/test.sh:/home/fluxuser/test.sh -v /home/runner/work/canary/canary/.ci/assert_example_results.py:/home/fluxuser/assert_example_results.py -e BRANCH_NAME=$BRANCH_NAME -e ASSERT_EXAMPLES=/home/fluxuser/assert_example_results.py fluxrm/flux-sched:latest env flux start --test-size=3 "./test.sh $BRANCH_NAME"
 
   pbs:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -130,6 +158,8 @@ jobs:
           docker run --rm --user root -h pbs -v /home/runner/work/canary/canary/.ci/pbs/test.sh:/tmp/testing/test.sh -v /home/runner/work/canary/canary/.ci/assert_example_results.py:/tmp/testing/assert_example_results.py -e BRANCH_NAME=$BRANCH_NAME -e ASSERT_EXAMPLES=/tmp/testing/assert_example_results.py -e PBS_START_MOM=1 pbspro/pbspro:latest /tmp/testing/test.sh
 
   lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -177,6 +207,12 @@ jobs:
         run: |
           bin/check-docs
 
+      - name: Test that the manual matches the code
+        run: |
+          pytest tests/public_api/all_surface.py \
+            tests/scan_fixes.py::test_every_variable_is_documented \
+            tests/measurement_command.py::test_the_published_names_are_those_canary_records
+
       - name: Upload docs artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -186,6 +222,8 @@ jobs:
           retention-days: 14
 
   security:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
