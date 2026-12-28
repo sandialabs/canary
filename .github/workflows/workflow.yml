@@ -13,26 +13,23 @@ env:
 
 jobs:
   version-check:
-    # The date-based version only has to be correct in what actually lands on
-    # main (and in what gets published from a release tag).  On pull_request
-    # runs, actions/checkout builds an ephemeral merge commit dated "now", so a
-    # branch stamped on an earlier day would spuriously fail.  Enforce only on
-    # push to main, where HEAD is the real commit with a stable date.  If this
-    # fails after main moved ahead, just merge main, re-run `canary check`, and
-    # push again.
-    if: github.event_name == 'push'
+    # The version is the date of the last change.  Merge commits do not count, so a pull
+    # request is checked at its own last commit, not at GitHub's merge commit.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Verify the version in src/_canary/version.py matches the commit date
+      - name: Verify the version in src/_canary/version.py is the date of the last change
         run: |
           set -euo pipefail
-          COMMIT_DATE=$(git log -1 --date=short --pretty=format:%ad)
-          echo "HEAD commit date: $COMMIT_DATE"
+          COMMIT_DATE=$(git log -1 --no-merges --date=short --pretty=format:%cd)
+          echo "Last change: $COMMIT_DATE"
           python - "$COMMIT_DATE" <<'PY'
           import ast, sys
           y, m, d = sys.argv[1].split("-")
@@ -47,8 +44,8 @@ jobs:
           )
           if version != expected:
               raise SystemExit(
-                  f"src/_canary/version.py version {version!r} does not match the commit "
-                  f"date {expected!r}. Run `canary check --update-version` to update it."
+                  f"src/_canary/version.py version {version!r} is not the date of the "
+                  f"last change, {expected!r}. Run `canary check --update-version` to update it."
               )
           print(f"version is current: {version}")
           PY
