@@ -1229,10 +1229,12 @@ class WorkspaceDatabase:
         return sorted(found.values(), key=lambda m: order[m["note"]["id"]])
 
     def _begins_other_job(self, prefix: str, id: str) -> bool:
-        """Whether *prefix* begins the ID of a job other than *id*."""
+        """Whether *prefix* begins a current or former ID of a job other than *id*."""
+        args = (prefix, prefix_upper_bound(prefix), id)
         row = self.connection.execute(
-            "SELECT 1 FROM specs WHERE spec_id >= ? AND spec_id < ? AND spec_id != ? LIMIT 1",
-            (prefix, prefix_upper_bound(prefix), id),
+            "SELECT 1 FROM specs WHERE spec_id >= ? AND spec_id < ? AND spec_id != ? "
+            "UNION ALL SELECT 1 FROM spec_aliases WHERE old >= ? AND old < ? AND new != ? LIMIT 1",
+            args + args,
         ).fetchone()
         return row is not None
 

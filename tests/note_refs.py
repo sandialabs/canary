@@ -114,6 +114,18 @@ def test_the_references_of_notes_already_written_are_found_on_a_rebuild(study):
         assert [m["refs"] for m in db.mentions("job", solve)] == [[solve[:7]]]
 
 
+def test_a_prefix_of_two_jobs_old_ids_is_ambiguous(study):
+    solve, post = study["solve"], study["post"]
+    with canary.config.override():
+        db = Workspace.load().db
+        db._journal(lambda op: [J.spec_alias("abcdef1" + d * 57, solve, op=op) for d in "01"])
+        db.put_note(make_note("epic", study["epic"], "abcdef1 plugs", "u"))
+        assert [m["ambiguous"] for m in db.mentions("job", solve)] == [False]  # both old IDs are solve's
+        db._journal(lambda op: [J.spec_alias("abcdef1" + "2" * 57, post, op=op)])
+        for job in (solve, post):
+            assert [m["ambiguous"] for m in db.mentions("job", job)] == [True]
+
+
 def test_canarys_own_notes_are_not_mentions(study):
     """The note ``epic add`` leaves names every job added, so it is not listed under each."""
     canary_cmd("epic", "add", study["epic"], "solve")
