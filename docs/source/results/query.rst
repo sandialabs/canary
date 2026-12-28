@@ -28,10 +28,9 @@ the job's record: its ``testcase.lock``, with measurements by name and, under ``
    canary query -j JOB_ID measurements
    canary query -j JOB_ID env.CUDA_VISIBLE_DEVICES
 
-``--list`` shows which keys exist at ``PATH`` instead of printing it, ``--terse`` prints
-compact single-line JSON, and ``--clean`` strips the ``__type__`` wrappers.  A missing job
-is an error on stderr with exit status 3; running ``canary query`` with neither ``-j`` nor
-``-s`` exits with status 5.
+``--list`` shows which keys exist at ``PATH`` instead of printing it, and ``--terse`` prints
+compact single-line JSON.  A missing job is an error on stderr with exit status 3; running
+``canary query`` with neither ``-j`` nor ``-s`` exits with status 5.
 
 ``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line.  With more than
 one job the output is an object keyed by each job as you named it:

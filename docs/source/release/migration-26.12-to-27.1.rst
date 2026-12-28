@@ -152,6 +152,8 @@ Deprecated forms warn, name their replacement, and work until January 2028:
      - The same command with ``-j JOB``
    * - ``canary status -rCHARS``
      - ``canary status --outcome NAME[,NAME...]``; ``-rA`` is ``--outcome all``
+   * - ``canary query --clean``
+     - ``canary query``, which leaves out the ``__type__`` keys
    * - ``canary run -s KEY=VALUE``
      - ``canary run --style KEY=VALUE``
    * - ``canary run --snapshot-inputs MODE``

@@ -30,9 +30,8 @@ def query(request: QueryRequest, ctx: Context) -> Any:
     name and, under ``env``, its ``env.json``); with ``session``, of its run there.
     ``session`` alone: the session's record.  ``path`` selects part of it
     (``status.outcome``, ``measurements.flux``, ``env.HOME``), ``list`` lists the keys under
-    ``path`` instead, ``clean`` strips the ``__type__`` wrappers.  An object keyed by job
-    as named when more than one is named.  The paths a record holds (``spec.file_root``,
-    ``root_at_creation``, ...) are relative to the workspace.
+    ``path`` instead.  An object keyed by job as named when more than one is named.  The paths
+    a record holds (``spec.file_root``, ``root_at_creation``, ...) are relative to the workspace.
     """
     if not request.job:
         if request.session is None:
@@ -45,7 +44,7 @@ def query(request: QueryRequest, ctx: Context) -> Any:
 
 def select(data: Any, request: QueryRequest, ctx: Context) -> Any:
     """The part of *data* at ``request.path`` (its keys with ``list``); ``404`` if there is none."""
-    data = publish_paths(clean(data) if request.clean else data, ctx)
+    data = publish_paths(clean(data), ctx)
     try:
         if request.list:
             return list_json_object_paths(data, request.path)

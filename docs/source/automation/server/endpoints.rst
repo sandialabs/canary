@@ -441,8 +441,6 @@ Returns the record of jobs or of a session, or part of it, as ``canary query`` d
    the whole record.  A key that is not there is ``404``, and the error lists those that are.
 ``list``
    Returns the names below ``path``, not their values.
-``clean``
-   Leaves out the ``__type__`` entries.
 
 Paths under ``file_root``, ``source``, ``root_at_creation`` and similar keys are shown relative to
 the workspace.  Other values, such as ``variables`` and command lines, are as recorded.

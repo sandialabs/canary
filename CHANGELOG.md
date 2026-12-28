@@ -79,6 +79,8 @@ change, and covers the breaking changes since 26.12.2:
 - **A job's `status` has `exit_code`, not `code`**, in `testcase.lock`, `canary query` and `canary json`, as in
   `canary status --json`.  Locks with `code` still load.
 - **A status without a reason has `"reason": null` in every JSON output.**  Some had `""`.
+- **`canary query` leaves out the `__type__` keys**, which only Canary reads.  `--clean`, which did so, is
+  deprecated.  The server's `/canary/query` no longer takes `clean`.
 
 Other changes:
 

@@ -232,8 +232,7 @@ def test_query_of_a_job_is_its_record_or_a_part_of_it(root, get):
     record = _done(get("/canary/query", job=["ok"]))
     assert record["spec"]["file_root"] == "ok" and "env" not in record
     assert record["spec"]["id"] == _done(get("/canary/info", job=["ok"]))["id"]
-    assert "__type__" in record["status"]
-    assert "__type__" not in _done(get("/canary/query", job=["ok"], clean=True))["status"]
+    assert "__type__" not in record["status"]
     assert isinstance(_done(get("/canary/query", job=["ok"], path="env")), dict)  # env.json
     assert "state" in _done(get("/canary/query", job=["ok"], list=True))
     assert _done(get("/canary/query", job=["ok"], session="latest", path="status.outcome")) == (

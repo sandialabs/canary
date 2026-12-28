@@ -51,7 +51,7 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
     cp = canary(tmp_path, "status", "--json", "--outcome", "all")
     assert cp.returncode == 0, cp.stderr
     (job,) = json.loads(cp.stdout)
-    cp = canary(tmp_path, "query", "-j", job["id"], "--clean")
+    cp = canary(tmp_path, "query", "-j", job["id"])
     assert cp.returncode == 0, cp.stderr
     doc = json.loads(cp.stdout)
 
@@ -101,5 +101,5 @@ def test_a_job_with_dependencies_writes_its_lock(tmp_path):
     assert cp.returncode == 0, cp.stdout + cp.stderr
     cp = canary(tmp_path, "status", "--json", "--outcome", "all")
     (down,) = [j for j in json.loads(cp.stdout) if j["name"] == "down"]
-    cp = canary(tmp_path, "query", "-j", down["id"], "--clean")
+    cp = canary(tmp_path, "query", "-j", down["id"])
     assert json.loads(cp.stdout)["measurements"]["combined"] == 7

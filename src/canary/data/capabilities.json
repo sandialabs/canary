@@ -311,7 +311,7 @@
     },
     "query": {
       "summary": "canary query prints the record of a job (-j) or a session (-s), or the part of it at PATH, as JSON. It has no subcommands and no filters: lists come from canary status --json (jobs) and canary info --json (its sessions), and are filtered with jq or a short script.",
-      "usage": "canary query -j JOB ... [-s SESSION] [PATH] | canary query -s SESSION [PATH]  (with --list, --clean, --terse)",
+      "usage": "canary query -j JOB ... [-s SESSION] [PATH] | canary query -s SESSION [PATH]  (with --list, --terse)",
       "targets": {
         "-j JOB": "A job ID prefix or a name.  Repeatable; -j - reads IDs from stdin, one per line.  With one job the output is its value; with more, an object keyed by each job as it was named.  A job that does not exist is an error on stderr, and the exit code is 3 after the others are printed.",
         "-s SESSION": "A session name, a unique prefix, or \"LATEST\".  With -j, the jobs' runs in that session (an error for a job that did not run there); alone, the session itself."
@@ -321,7 +321,6 @@
         "flags": {
           "PATH": "Dot-notation path into the record (default: the whole record).  'env' or 'env.KEY' reads the job's env.json.",
           "--list": "List the keys under PATH.",
-          "--clean": "Strip __type__ wrappers.",
           "--terse": "Compact single-line JSON."
         },
         "env_query": {
@@ -345,7 +344,6 @@
         "flags": {
           "PATH": "Dot-notation path into the record.",
           "--list": "List the keys under PATH.",
-          "--clean": "Strip __type__ wrappers.",
           "--terse": "Compact single-line JSON."
         },
         "examples": [

@@ -176,7 +176,6 @@ def query_args(*, jobid=None, session=None, query=".", **options) -> argparse.Na
         scope_positional=[],
         path=query,
         list_keys=False,
-        clean=False,
         terse=False,
         history=False,
         blockers=False,
