@@ -476,7 +476,6 @@ def _add_post_run_failure(job: "Job", what: str) -> None:
 
 @hookimpl(tryfirst=True)
 def canary_runtest_start(case: "Job") -> None:
-    case.workspace.create(exist_ok=True)
     case.setup()
     case.save()
     # Enter the workspace so that all subsequent (user) hookimpls run with
@@ -505,17 +504,13 @@ def run_once(case: "Job") -> None:
     ``--repeat-*`` implementations (which call it in a loop).
     """
     case.run()
-    case.save()
 
 
 @hookimpl(tryfirst=True)
 def canary_runtest_finish(case: "Job") -> None:
     case.finish()
-    if isinstance(case, Job):
-        # Journaled only: JobExecutor renders the lock once every finish hook has run,
-        # and the lock rendered when the job ran already shows its status to them.
-        jobjournal.record_job(case)
-    else:
+    # Job.run() saves a done job; one whose setup or runner failed is not saved yet.
+    if not case.state.is_done():
         case.save()
 
 

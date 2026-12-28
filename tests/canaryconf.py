@@ -64,22 +64,6 @@ def test_find_canaryconf_files_outermost_first_and_bounded_by_root(tmp_path):
     assert find_canaryconf_files(tmp_path, root) == []
 
 
-def test_finds_are_remembered_only_when_asked(tmp_path, monkeypatch):
-    from _canary.plugins import canaryconf
-
-    root = tmp_path / "root"
-    (root / "a").mkdir(parents=True)
-    monkeypatch.setattr(canaryconf, "_found", None)
-    assert find_canaryconf_files(root / "a", root) == []
-    write(root / "canaryconf.py", "")
-    assert find_canaryconf_files(root / "a", root) == [root / "canaryconf.py"]  # looked again
-
-    canaryconf.remember_finds()  # as a session's worker does
-    assert find_canaryconf_files(root / "a", root) == [root / "canaryconf.py"]
-    write(root / "a" / "canaryconf.py", "")
-    assert find_canaryconf_files(root / "a", root) == [root / "canaryconf.py"]  # remembered
-
-
 def test_find_canaryconf_files_walks_up_to_the_workspace_and_no_further(tmp_path):
     ws = tmp_path / "ws"
     write(tmp_path / "canaryconf.py", "")

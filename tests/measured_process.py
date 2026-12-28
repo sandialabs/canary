@@ -1,7 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""``MeasuredProcess.wait_for_exit`` wakes when the process exits, not at a polling tick."""
+"""Tests of ``MeasuredProcess.wait_for_exit``."""
 
 import subprocess
 import sys
@@ -16,14 +16,13 @@ def measured(*args: str) -> MeasuredProcess:
     return mp
 
 
-def test_wait_for_exit_returns_as_the_process_exits():
+def test_wait_for_exit_does_not_poll(monkeypatch):
     mp = measured("import time; time.sleep(0.2)")
-    start = time.monotonic()
-    while mp.poll() is None:
-        mp.wait_for_exit(timeout=5.0)
-    # Popen.wait(timeout=...) slept up to 50 ms at a time; here the exit wakes the wait.
-    assert time.monotonic() - start < 2.0
-    assert mp.returncode == 0
+    sleeps = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)  # Popen.wait(timeout=...) polls with it
+    mp.wait_for_exit(timeout=30.0)
+    assert sleeps == []
+    assert mp.poll() == 0
 
 
 def test_wait_for_exit_gives_up_after_its_timeout():

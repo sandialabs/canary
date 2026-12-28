@@ -61,19 +61,6 @@ if TYPE_CHECKING:
 
 logger = logging.get_logger(__name__)
 
-#: The lock files this process rendered: its pid, the digest of what it wrote and the
-#: file's identity then.  ``Job.save`` skips a rewrite that would change nothing.
-_rendered: dict[str, tuple[int, str, tuple[int, int, int] | None]] = {}
-
-
-def _identity(path: Path) -> tuple[int, int, int] | None:
-    """The inode, modification time and size of *path*: changed if anything replaced it."""
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    return (st.st_ino, st.st_mtime_ns, st.st_size)
-
 
 class BaselineError(Exception):
     """A job's baseline was not updated: its baseline script failed."""
@@ -959,9 +946,7 @@ class Job(BaseJob):
         self.measurements.reset()  # a run starts with none
         if self.in_place:
             self.set_logs_aside()
-        elif not self.workspace.is_empty():
-            # canary_runtest_start has just made the directory: an empty one is kept
-            # rather than removed and made again (round trips on a network filesystem).
+        else:
             self.workspace.remove(missing_ok=True)
         self.create_workspace()
         copy_all_resources = bool(config.get("copy_all_resources"))
@@ -1316,19 +1301,10 @@ class Job(BaseJob):
             jobjournal.merge_job(self)
         elif path.exists():
             return
-        # A done job is saved several times as it finishes (Job.run, run_once, the finish
-        # hooks, JobExecutor), mostly with nothing changed: each rewrite of the lock is
-        # a temporary file and a rename, round trips on a network filesystem.
-        text = json.dumps(self, indent=2)
-        digest = hashlib.sha256(text.encode()).hexdigest()
-        if _rendered.get(str(path)) == (os.getpid(), digest, _identity(path)):
-            return
         try:
-            json.safewrite(path, text)
+            json.safesave(path, self)
         except FileNotFoundError:
             logger.debug(f"{self.display_name()}: no directory for its lock file")
-        else:
-            _rendered[str(path)] = (os.getpid(), digest, _identity(path))
 
     def read_output(self) -> str:
         if self.status.is_skipped():

@@ -161,7 +161,7 @@ class MeasuredProcess:
         self._ps: "psutil.Process | None" = None
         self._start_time: float | None = None
         self.samples: list[dict[str, Any]] = []
-        self._exited: threading.Event | None = None
+        self._waiter: threading.Thread | None = None
 
     # --- lifecycle ---------------------------------------------------------
 
@@ -199,28 +199,15 @@ class MeasuredProcess:
     def wait_for_exit(self, timeout: float) -> None:
         """Return when the process exits or after *timeout* seconds, whichever is first.
 
-        ``Popen.wait(timeout=...)`` polls with sleeps that double up to 50 ms, so a short
-        test was seen to exit tens of milliseconds late; a thread blocked in ``waitpid``
-        wakes as soon as it exits.
+        Unlike ``Popen.wait(timeout=...)``, which polls with sleeps of up to 50 ms, this wakes
+        as soon as the process exits.
         """
         if self.popen is None:
             raise RuntimeError("MeasuredProcess.wait_for_exit() called before start()")
-        if self._exited is None:
-            popen, exited = self.popen, threading.Event()
-
-            def reap() -> None:
-                try:
-                    popen.wait()
-                except Exception:  # pragma: no cover - the polling loop still sees the exit
-                    logger.debug(
-                        "MeasuredProcess: wait for pid=%s failed", popen.pid, exc_info=True
-                    )
-                finally:
-                    exited.set()
-
-            threading.Thread(target=reap, name=f"reap-{self.name}", daemon=True).start()
-            self._exited = exited
-        self._exited.wait(timeout)
+        if self._waiter is None:
+            self._waiter = threading.Thread(target=self.popen.wait, daemon=True)
+            self._waiter.start()
+        self._waiter.join(timeout)
 
     # --- termination -------------------------------------------------------
 

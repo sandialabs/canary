@@ -105,16 +105,6 @@ class ExecutionSpace:
     def exists(self) -> bool:
         return self.dir.exists()
 
-    def is_empty(self) -> bool:
-        """Whether the directory is missing or has nothing in it."""
-        try:
-            with os.scandir(self.dir) as entries:
-                return next(entries, None) is None
-        except FileNotFoundError:
-            return True
-        except NotADirectoryError:
-            return False
-
     def touch(self, name: Path | str, exist_ok: bool = False) -> None:
         (self.dir / name).touch(exist_ok=exist_ok)
 

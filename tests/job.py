@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 
 import json as rawjson
-import shutil
 import types
 from pathlib import Path
 
@@ -598,7 +597,7 @@ def test_a_done_jobs_lock_shows_what_its_processes_journaled(spec: JobSpec, spac
     ]
 
 
-def test_setup_empties_a_directory_left_with_files_and_keeps_an_empty_one(spec: JobSpec, tmp_path):
+def test_setup_empties_a_directory_left_with_files(spec: JobSpec, tmp_path):
     from _canary.core.execspace import ExecutionSpace
 
     root = tmp_path / "sessions" / "s1"
@@ -609,31 +608,6 @@ def test_setup_empties_a_directory_left_with_files_and_keeps_an_empty_one(spec: 
     job.setup()
     assert not (space.dir / "left-by-the-last-run.txt").exists()
     assert (space.dir / spec.file.name).is_file()
-
-    shutil.rmtree(space.dir)
-    space.create()
-    made = space.dir.stat().st_ino
-    job.setup()  # just made, as canary_runtest_start makes it: kept
-    assert space.dir.stat().st_ino == made
-    assert (space.dir / spec.file.name).is_file()
-
-
-def test_a_done_job_is_rendered_again_only_when_its_lock_would_change(spec: JobSpec, space):
-    job = Job(spec=spec, workspace=space)
-    job.save()
-    job.state.phase = JobPhase.DONE
-    job.save()
-    lock = Path(job.lockfile)
-    written = lock.stat().st_ino
-    job.save()  # nothing changed: the lock is not written again
-    assert lock.stat().st_ino == written
-    job.add_measurement("job.late", 1)
-    job.save()
-    assert lock.stat().st_ino != written
-    assert json.loads(lock.read_text()).measurements.data["job.late"] == 1
-    lock.unlink()
-    job.save()  # removed since: rendered again
-    assert json.loads(lock.read_text()).measurements.data["job.late"] == 1
 
 
 def test_a_job_loaded_without_its_submission_takes_its_latest_run_in_the_session(
