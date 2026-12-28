@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 import argparse
 import dataclasses
-import datetime
 import json
 import sys
 import threading
@@ -11,14 +10,15 @@ from collections.abc import Mapping
 from graphlib import TopologicalSorter
 from pathlib import Path
 from typing import Any
-from typing import Sequence
 from typing import TypedDict
 
 import hpc_connect
 
 import canary
+from _canary.cli.options import deprecated_action
 from _canary.core.execspace import ExecutionSpace
 from _canary.history import HistoryStore
+from _canary.util.time import now
 
 from .argparsing import CanaryHPCResourceSetter
 from .batching import BatchingSpec
@@ -94,7 +94,7 @@ def write_meta(
         count = "max"
     meta = {
         "session": session,
-        "created_on": datetime.datetime.now().isoformat(timespec="seconds"),
+        "created_on": now().isoformat(timespec="seconds"),
         "backend": backend,
         "batching": {
             "layout": batchspec.layout,
@@ -513,8 +513,39 @@ def batch_runners(
     return list(runners.values())
 
 
-class LegacyParserAdapter:
-    """Adds ``canary hpc run``'s options to ``canary run``, as ``--hpc-*`` and ``-b``."""
+#: The help of ``canary run -b``.
+BATCH_OPTIONS = """\
+Run the jobs in batches submitted to an HPC scheduler, as canary hpc run
+does.  Repeat -b for each setting:
+
+• backend=NAME: the scheduler: slurm, flux, pbs or shell
+
+• spec=SPEC: how to group the jobs, e.g. count=4 or duration=30m,nodes=any (all keys: canary hpc help --spec)
+
+• options=ARGS: options for the scheduler, separated by commas
+
+• workers=N: run the jobs of a batch with N workers
+
+• name=TEMPLATE: the batch's name in the scheduler, e.g. canary.{batch_short_id}
+
+• allow_hyperthreading: count hardware threads as CPUs
+
+• exact_estimate: refine each batch's runtime estimate by simulating its schedule
+"""
+
+
+class RunBatchArguments:
+    """Adds ``canary hpc run``'s options to ``canary run``: as ``-b``, and hidden, as ``--hpc-*``."""
+
+    #: What replaces each deprecated ``--hpc-*`` option.
+    REPLACEMENTS = {
+        "--backend": "backend=BACKEND",
+        "--submit-arg": "options=ARGS",
+        "--batch-spec": "spec=SPEC",
+        "--batch-workers": "workers=N",
+        "--allow-hyperthreading": "allow_hyperthreading",
+        "--batch-exact-estimate": "exact_estimate",
+    }
 
     def __init__(self, parser: "canary.Parser") -> None:
         self.parser = parser
@@ -522,14 +553,17 @@ class LegacyParserAdapter:
             "-b",
             command="run",
             group="canary hpc",
-            metavar="option=value",
+            metavar="KEY=VALUE",
             action=CanaryHPCResourceSetter,
-            help="Short cut for setting batch options.",
+            help=BATCH_OPTIONS,
         )
 
     def add_argument(self, flag: str, *args, **kwargs):
-        flag = "--hpc-" + flag[2:]
-        self.parser.add_argument(flag, *args, command="run", group="canary hpc", **kwargs)
-
-    def parse_args(self, args: Sequence[str] | None = None) -> argparse.Namespace:
-        return self.parser.parse_args(args)
+        if flag not in self.REPLACEMENTS:
+            return  # canary run never had it as --hpc-*, only as -b
+        action = kwargs.pop("action", argparse._StoreAction)
+        if action == "store_true":
+            action = argparse._StoreTrueAction
+        kwargs["action"] = deprecated_action(action, f"use -b {self.REPLACEMENTS[flag]}")
+        kwargs["help"] = argparse.SUPPRESS
+        self.parser.add_argument(f"--hpc-{flag[2:]}", *args, command="run", **kwargs)

@@ -116,7 +116,7 @@
           "category": "Broad category such as PASS, FAIL, SKIP, CANCEL, or NONE.",
           "outcome": "Specific outcome such as SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, BLOCKED, ERROR, BROKEN, XFAIL, XDIFF, PASS_WITH_ERRORS (passed, but a canary_runtest_finish hook raised: see the reason), CANCELLED, or INTERRUPTED.",
           "reason": "Human-readable reason, usually populated for non-success outcomes.",
-          "code": "Exit code or framework-assigned code."
+          "exit_code": "Exit code or framework-assigned code."
         },
         "timekeeper": {
           "timestamps": [
@@ -180,7 +180,8 @@
         "storage": "Serialized into testcase.lock and the workspace database.",
         "query_example": "canary query -j JOBID measurements.<name>",
         "where_to_call": "Call it from a hook such as canary_runtest_finish(case), which runs in the process that owns the job. Calling it inside the test process is lost: the parent writes the job's final record.",
-        "first_value_wins": "Canary, its plugins and hooks all record through add_measurement, into one flat namespace per job. The default plugins record duration, samples, inputs, command_line, cpu_percent, memory_rss_mb, memory_vms_mb and num_threads without a prefix; prefix yours (myplugin.name, queried as measurements.\"myplugin.name\": quote a dotted key, as in jq). The first value recorded under a name in a run is kept; recording it again logs a warning and leaves it, unless replace=True (to update your own)."
+        "reserved_names": ["command_line", "cpu_percent", "duration", "failure", "inputs", "memory_rss_mb", "memory_vms_mb", "num_threads", "samples", "warning"],
+        "first_value_wins": "Plugins and hooks record through add_measurement, into one flat namespace per job. A value given under one of reserved_names, which canary records itself, is ignored with a warning, and a note on the run by canary; rename it, and canary runhook canary_runtest_finish replays the hook that adds it. Prefix yours (myplugin.name, queried as measurements.myplugin.name). The first value recorded under a name in a run is kept; recording it again logs a warning and leaves it, unless replace=True (to update your own)."
       },
       "readiness": {
         "is_ready": "True when all dependencies are done and satisfied.",
@@ -311,9 +312,9 @@
     },
     "query": {
       "summary": "canary query prints the record of a job (-j) or a session (-s), or the part of it at PATH, as JSON. It has no subcommands and no filters: lists come from canary status --json (jobs) and canary info --json (its sessions), and are filtered with jq or a short script.",
-      "usage": "canary query -j JOB ... [-s SESSION] [PATH] | canary query -s SESSION [PATH]  (with --list, --clean, --terse)",
+      "usage": "canary query -j JOB ... [-s SESSION] [PATH] | canary query -s SESSION [PATH]  (with --list, --terse)",
       "targets": {
-        "-j JOB": "A job ID prefix or a name.  Repeatable; -j - reads IDs from stdin, one per line.  With one job the output is its value; with more, an object keyed by each job as it was named.  A job that does not exist is an error on stderr, and the exit code is 1 after the others are printed.",
+        "-j JOB": "A job ID prefix or a name.  Repeatable; -j - reads IDs from stdin, one per line.  With one job the output is its value; with more, an object keyed by each job as it was named.  A job that does not exist is an error on stderr, and the exit code is 3 after the others are printed.",
         "-s SESSION": "A session name, a unique prefix, or \"LATEST\".  With -j, the jobs' runs in that session (an error for a job that did not run there); alone, the session itself."
       },
       "job": {
@@ -321,7 +322,6 @@
         "flags": {
           "PATH": "Dot-notation path into the record (default: the whole record).  'env' or 'env.KEY' reads the job's env.json.",
           "--list": "List the keys under PATH.",
-          "--clean": "Strip __type__ wrappers.",
           "--terse": "Compact single-line JSON."
         },
         "env_query": {
@@ -345,7 +345,6 @@
         "flags": {
           "PATH": "Dot-notation path into the record.",
           "--list": "List the keys under PATH.",
-          "--clean": "Strip __type__ wrappers.",
           "--terse": "Compact single-line JSON."
         },
         "examples": [
@@ -357,8 +356,8 @@
       },
       "lists": {
         "jobs": {
-          "command": "canary status --json --outcome all [--full-ids] [-s SESSION]",
-          "summary": "One row per job: the latest run of each, or with -s that session's.  --outcome selects outcomes (all for every job; the default is the jobs that did not pass); ids are 7 characters unless --full-ids.  A session's batches, with the jobs each ran: canary info -s SESSION.",
+          "command": "canary status --json --outcome all [-s SESSION]",
+          "summary": "One row per job: the latest run of each, or with -s that session's.  --outcome selects outcomes (all for every job; the default is the jobs that did not pass); ids are whole (64 characters).  A session's batches, with the jobs each ran: canary info -s SESSION.",
           "output_fields": [
             "id",
             "name",
@@ -373,21 +372,20 @@
             "status (category, outcome, reason)",
             "timings (pending, setup, running, teardown, total)",
             "duration (seconds, float; running time, else total, null if unavailable; matches testcase.lock timekeeper duration)",
-            "started_at (unix epoch float, null if unavailable; absolute start of job execution)",
-            "stopped_at (unix epoch float, null if unavailable; absolute end of job execution)",
-            "last_activity (unix epoch float, null for local-worker jobs; HPC batch I/O liveness signal)",
+            "started_at (ISO 8601 with UTC offset, null if unavailable; absolute start of job execution)",
+            "stopped_at (ISO 8601 with UTC offset, null if unavailable; absolute end of job execution)",
+            "last_activity (ISO 8601 with UTC offset, null for local-worker jobs; HPC batch I/O liveness signal)",
             "options",
             "stale (true if a job it depends on ran again after it)"
           ],
           "timings_note": "For local worker jobs, timings reflect the fine-grained per-phase lifecycle. For HPC one-job-per-batch Slurm jobs (where the child job's own timekeeper has no phase data), timings fall back to the batch job's batch measurement: pending=queue_wait, running=batch_compute_wall, total=batch_total_wall. setup and teardown are -1.0 in this case.",
-          "started_stopped_note": "started_at and stopped_at are absolute unix epoch floats. For local workers they come from timekeeper.started/stopped. For HPC batch jobs they fall back to the batch Slurm start/stop times. Use these for overlap and concurrency analysis \u2014 e.g. to find jobs that were running simultaneously, filter where started_at <= T <= stopped_at for a given epoch T.",
-          "last_activity_note": "last_activity is a unix epoch float, the last_activity measurement of the batch job that launched the job's session, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
+          "started_stopped_note": "started_at and stopped_at are ISO 8601 times with a UTC offset, as every time in Canary's JSON is. For local workers they come from timekeeper.started/stopped. For HPC batch jobs they fall back to the batch Slurm start/stop times. Use these for overlap and concurrency analysis \u2014 e.g. to find jobs that were running simultaneously, filter where started_at <= T <= stopped_at for a given time T.",
+          "last_activity_note": "last_activity is an ISO 8601 time, the last_activity measurement of the batch job that launched the job's session, updated by the HPC polling loop each check_interval (30-300 s) from the mtime of the batch stdout file. It advances as long as the job is writing output and stops advancing if the job hangs. null for local-worker jobs (no owning batch) or when the batch has not yet started writing. NON-GOAL: this is I/O liveness, NOT simulation progress \u2014 canary does not parse application output.",
           "notes": [
             "Paths are canary's own: file_root is the generator's absolute root, file_path the generator's path relative to it (the session directory and the view use the same relative layout), exec_path the job's directory relative to the session directory (default: file_path's directory plus the job name), exec_dir that directory, absolute. A CMake test's process runs in the build's binary directory (its ctest_exec_dir attribute); exec_dir still holds its canary logs."
           ],
           "examples": [
             "canary status --json --outcome all",
-            "canary status --json --full-ids",
             "canary status -s LATEST --json --outcome all",
             "canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'"
           ]
@@ -815,7 +813,6 @@
           "canary status --group",
           "canary status --json",
           "canary status --json --outcome all",
-          "canary status --json --full-ids",
           "canary status -o ID,Name,FilePath,Status,Details",
           "canary status --durations 20",
           "canary status -s SESSION",
@@ -826,7 +823,7 @@
           "--outcome NAME[,NAME...]": "Show the jobs of these outcomes (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...) or categories (PASS, FAIL, ABORTED, NOTRUN), RUNNING, or all; any case.  Default: the first 10 jobs that passed and every one that did not; with -j, every job named; with --json, the jobs that did not pass.",
           "--group": "Group the jobs that did not pass by the failure in their logs (normalized signature: exception and frame) after the table; with --json, print the groups instead of the rows.",
           "--json": "Emit results as a JSON array instead of a terminal table.",
-          "--full-ids": "Show full 64-character spec IDs instead of 7-character prefixes.",
+          "--full-ids": "Show whole job IDs in the table, not 7-character prefixes; --json always has whole IDs.",
           "--durations N": "Append N slowest test durations to output."
         },
         "behavior": {

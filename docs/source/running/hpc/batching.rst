@@ -8,7 +8,7 @@ Grouping jobs into batches
 ==========================
 
 The batch spec decides how many batches a run makes and which jobs share one.  Pass it
-with ``--batch-spec`` to ``canary hpc run``.  ``canary batch help --spec`` prints the
+with ``--batch-spec`` to ``canary hpc run``.  ``canary hpc help --spec`` prints the
 syntax Canary accepts; this page follows it.
 
 :Commands: :ref:`canary hpc run <canary-hpc-run>`

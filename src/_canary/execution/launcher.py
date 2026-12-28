@@ -82,7 +82,7 @@ class SubprocessLauncher(Launcher):
         logger.debug(f"Starting {job.display_name()} on pid {os.getpid()}")
         with self.context(job):
             args = self.command(job)
-            job.add_measurement("command_line", shlex.join(args), replace=True)
+            job.measurements.add_measurement("command_line", shlex.join(args))
             stdout: TextIO = open(job.stdout, "a")
             stderr: StdErrorT = subprocess.STDOUT if job.stderr is None else open(job.stderr, "a")
             mp = MeasuredProcess(

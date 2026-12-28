@@ -28,6 +28,8 @@ from _canary.execution.launcher import Launcher
 from _canary.history import estimate_runtime
 from _canary.util.multiprocessing import SimpleQueue
 from _canary.util.serialize import serialize
+from _canary.util.time import isotime
+from _canary.util.time import now
 
 from .status import BatchStatus
 from .walltime import pinned_wall_seconds
@@ -332,7 +334,7 @@ def close_sessions(batches: "Sequence[BatchJob]") -> None:
     from _canary.workspace.workspace import Workspace
 
     workspace = None
-    now = datetime.datetime.now()
+    ended = now()
     try:
         for batch in batches:
             if not batch.child_session or not batch.jobs:
@@ -350,7 +352,7 @@ def close_sessions(batches: "Sequence[BatchJob]") -> None:
                         prefix=prefix,
                         parent={"session": batch.session, "job": batch.id},
                     )
-                    session.started_on = session.finished_on = now
+                    session.started_on = session.finished_on = ended
                     session.error = "its batch did not start it"
                     session.returncode = 1
                     session.save()
@@ -893,9 +895,6 @@ class BatchJob(BaseJob):
         """How the batch is doing, recomputed on every save."""
         tk = self.timekeeper
 
-        def iso(t: float) -> str | None:
-            return None if t < 0 else datetime.datetime.fromtimestamp(t).isoformat()
-
         if tk._finished >= 0:
             state = "finished"
         elif tk._started >= 0:
@@ -913,9 +912,9 @@ class BatchJob(BaseJob):
                 "termination": self.scheduler_termination,
             },
             "times": {
-                "submitted_on": iso(tk._submitted),
-                "started_on": iso(tk._started),
-                "finished_on": iso(tk._finished),
+                "submitted_on": isotime(tk._submitted),
+                "started_on": isotime(tk._started),
+                "finished_on": isotime(tk._finished),
                 "queued": queued,
                 "running": running,
                 "total": total,
@@ -959,7 +958,7 @@ class BatchJob(BaseJob):
         # is a measurement of its own.
         self.job.add_measurement("batch", self.progress(), replace=True)
         if self.last_activity is not None:
-            self.job.add_measurement("last_activity", self.last_activity, replace=True)
+            self.job.add_measurement("last_activity", isotime(self.last_activity), replace=True)
         try:
             self.job.save()
         except Exception:

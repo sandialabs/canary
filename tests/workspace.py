@@ -894,7 +894,7 @@ def test_rm_command_rejects_missing_path(chdir_tmp):
             rm_path=str(chdir_tmp / "nope"), rm_session=None, hard=False, undo=False, force=False
         )
     )
-    assert rc == 1
+    assert rc == 3
     assert ws.root.exists()
 
 

@@ -75,6 +75,7 @@ def add_run_arguments(parser: "Parser") -> None:
     from .options import Merge
     from .options import add_removed_option
     from .options import argument_type
+    from .options import deprecated_action
 
     add_generation_arguments(parser)
     add_selection_arguments(parser)
@@ -135,15 +136,18 @@ def add_run_arguments(parser: "Parser") -> None:
         metavar="type=T",
         help=description(RunOptions, "timeout"),
     )
+    style: dict[str, Any] = dict(
+        dest="console_style", start=dict, type=argument_type(parse_style), metavar="key=value"
+    )
+    parser.add_argument(
+        "--style", action=Merge, help=description(RunOptions, "console_style"), **style
+    )
     parser.add_argument(
         "-s",
-        "--style",
-        dest="console_style",
-        action=Merge,
-        start=dict,
-        type=argument_type(parse_style),
-        metavar="key=value",
-        help=description(RunOptions, "console_style"),
+        action=deprecated_action(Merge, "use --style"),
+        help=argparse.SUPPRESS,
+        default=argparse.SUPPRESS,
+        **style,
     )
     parser.add_argument(
         "-w", dest="wipe", action="store_true", default=False, help=description(RunOptions, "wipe")

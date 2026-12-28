@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from typing import TypedDict
 
+from ..core.jobspec import short_id
 from ..core.status import Status
 
 
@@ -78,7 +79,7 @@ def job_view(record: dict[str, Any], anchor: Path | str) -> JobView:
     duration = record["duration"]
     return JobView(
         id=record["id"],
-        short_id=record["id"][:8],
+        short_id=short_id(record["id"]),
         name=record["name"],
         fullname=record["fullname"],
         file_path=file_path,

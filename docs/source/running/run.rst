@@ -106,7 +106,8 @@ except ``-w``, and needs a workspace.  ``canary find PATH`` lists jobs without o
 Allow a run of nothing
 ----------------------
 
-``canary run`` exits with code 7 if it has no job to run.  With ``--empty-ok`` it exits with 0:
+``canary run`` exits with code 7 if no job is selected, and with 0 if every job selected passed in an
+earlier run.  With ``--empty-ok`` it exits with 0 in both cases:
 
 .. code-block:: console
 

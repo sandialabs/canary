@@ -23,7 +23,7 @@ class View(CanarySubcommand):
     description = "Manage a workspace's view"
 
     def setup_parser(self, parser: "Parser") -> None:
-        sp = parser.add_subparsers(dest="view_subcommand")
+        sp = parser.add_subparsers(dest="view_subcommand", metavar="COMMAND", required=True)
         p = sp.add_parser("refresh", help="Refresh the view", aliases=["create"])
         p.add_argument(
             "--mode",

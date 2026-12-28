@@ -20,6 +20,7 @@ from ..core.note import note_from_row
 from ..core.note import parse_object
 from ..core.note import person
 from ..persistence.journal_index import JournalIndex
+from ..stop import UsageError
 from ..util import logging
 from ..util.journal import JournalWriter
 from ..workspace.workspace import Workspace
@@ -104,7 +105,7 @@ def this_run() -> tuple[Path, str, str, int]:
         directory, attempt = Path(env[jobjournal.JOURNAL_ENV]), int(env[ATTEMPT_ENV])
         return directory, env[SESSION_ENV], env[JOB_ID_ENV], attempt
     except KeyError as e:
-        raise ValueError(
+        raise UsageError(
             f"without an OBJECT, annotate must run inside a canary job ({e.args[0]} is not set)"
         ) from None
 

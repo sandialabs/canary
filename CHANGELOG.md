@@ -63,9 +63,40 @@ change, and covers the breaking changes since 26.12.2:
 - **`canary_git` is removed.**  The commit of a job's file says little: the file is copied into
   the job's directory.  Note the version of the code under study from a hook instead
   (`case.add_note("results generated using baz 1.0.0, git sha 1a2b3c4")`).
+- **`canary run` exits 0, not 7, when every job selected passed in an earlier run.**  A second `canary run .`
+  of a suite that passed is a success.  7 still means that no job was selected.
+- **A command exits 3 when what you name does not exist, and 5 when it is misused.**  `canary log`, `status`,
+  `info`, `location`, `query`, `annotate`, `measurement`, `describe`, `edit`, `tag` and `rm -s` exited 1 for a
+  job or session that does not exist, where others exited 3.  A missing subcommand, as in `canary hpc`, exited
+  0, 1 or 3.
+- **`canary status --json` has whole job IDs**, as every other JSON output does.  They were cut to 7
+  characters without `--full-ids`, which now affects only the table.  The server's `/canary/status` no longer
+  takes `full_ids`.
+- **Times in the lock files and in the JSON that commands print are ISO 8601 with a UTC offset**, such as
+  `2026-12-12T14:47:37.861204-07:00`, and `null` when it is not known.  `started_at`, `stopped_at` and `last_activity` of `canary status --json`, and
+  the times of `timekeeper`, were Unix times, with -1 for one not known.  Those of a session, a tag and an
+  operation had no offset.  `canary log --json` had a comma before the milliseconds.
+- **A job's `status` has `exit_code`, not `code`**, in `testcase.lock`, `canary query` and `canary json`, as in
+  `canary status --json`.  Locks with `code` still load.
+- **A status without a reason has `"reason": null` in every JSON output.**  Some had `""`.
+- **`canary query` leaves out the `__type__` keys**, which only Canary reads.  `--clean`, which did so, is
+  deprecated.  The server's `/canary/query` no longer takes `clean`.
+- **A value given under the name of a measurement that Canary records itself is ignored, with a warning**:
+  `command_line`, `cpu_percent`, `duration`, `failure`, `inputs`, `memory_rss_mb`, `memory_vms_mb`,
+  `num_threads`, `samples` and `warning`.  A job's own `duration` used to replace Canary's.  The warning
+  is on the console even when a job's script added the value; it was in the job's log alone.  A note by
+  `canary` on the run says what was ignored.
 
 Other changes:
 
+- **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
+  which still work.
+- **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm
+  -b spec=count=4`.  `canary run -h` lists the keys.  `canary hpc run` keeps `--backend`, `--batch-spec` and
+  the others, and has a new `--batch-name`, for which `canary --hpc-batch-name` is deprecated.
+- **`canary run -s` is deprecated: use `--style`.**  `-s` names a session in other commands.
+- **`canary find FILE::JOB` lists the job named**, and what it depends on, as `canary run` runs it.  It listed
+  every job in the file, even if none had that name.
 - **The hooks of a `canaryconf.py` in the workspace's own directory no longer run for the batches of an
   HPC or distributed run.**  One that read a parameter (`case.spec.parameters["n"]`) raised `KeyError`,
   and every batch, with all its jobs, was `BROKEN`.

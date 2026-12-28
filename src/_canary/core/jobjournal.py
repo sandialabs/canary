@@ -391,17 +391,23 @@ def job_fold(job: "Job") -> jobrecords.Fold | None:
     return run_fold(directory, session, job.id, attempt or None)
 
 
-def run_fold(
-    directory: str | os.PathLike, session: str, job_id: str, attempt: int | None
-) -> jobrecords.Fold:
-    """The fold of the records of *job_id*'s run *attempt* (``None``: its latest) in the
-    files of *session* tagged with the job."""
+def job_records(directory: str | os.PathLike, session: str, job_id: str) -> list[dict[str, Any]]:
+    """The records of *job_id* in the files of *session* tagged with the job."""
     records = []
     for path in journal.job_files(directory, session, job_tag(job_id)):
         try:
             records.extend(r for r in journal.read_segment(path).records if r.get("job") == job_id)
         except FileNotFoundError:
             continue  # moved by the job's runner since it was listed; it has it
+    return records
+
+
+def run_fold(
+    directory: str | os.PathLike, session: str, job_id: str, attempt: int | None
+) -> jobrecords.Fold:
+    """The fold of the records of *job_id*'s run *attempt* (``None``: its latest) in the
+    files of *session* tagged with the job."""
+    records = job_records(directory, session, job_id)
     if attempt is None:
         attempt = max((r.get("attempt") or 0 for r in records), default=0)
     result = jobrecords.Fold()
@@ -413,7 +419,13 @@ def run_fold(
 
 def measurement_action(display: str, name: str, taken: Container[str], *, replace: bool) -> str:
     """How a measurement *name* added to a run merges: a name *taken* already this run is
-    warned of and journaled as overruled, unless *replace*."""
+    warned of and journaled as overruled, unless *replace*.  One of canary's
+    names is always overruled."""
+    from .job import CANARY_MEASUREMENTS
+
+    if name in CANARY_MEASUREMENTS:
+        warn_ignored(display, name)
+        return jobrecords.OVERRULED
     if replace:
         return jobrecords.REPLACE
     if name in taken:
@@ -423,6 +435,54 @@ def measurement_action(display: str, name: str, taken: Container[str], *, replac
         )
         return jobrecords.OVERRULED
     return jobrecords.SET
+
+
+def warn_ignored(display: str, name: str) -> None:
+    """Warn that a value given to canary's own measurement *name* is ignored."""
+    from .job import CANARY_MEASUREMENTS
+
+    logger.warning(
+        f"{display}: IGNORED a value for the measurement {name!r}: canary records {name!r} itself.  "
+        "Rename yours; if a canary_runtest_finish hook adds it, 'canary runhook "
+        "canary_runtest_finish' then adds it to the runs you have.  Names canary records: "
+        f"{', '.join(sorted(CANARY_MEASUREMENTS))}"
+    )
+
+
+def ignore_measurement(job: "Job", name: str, value: Any) -> None:
+    """Warn that *value*, given to canary's own measurement *name*, is ignored, and note it on
+    *job*'s run: a batch's console is a log that few read."""
+    from .note import CANARY
+    from .note import make_note
+
+    warn_ignored(job.display_name(), name)
+    if session := job.workspace.session:
+        text = f"ignored the measurement {name} = {value!r:.80}: canary records {name} itself; rename it"
+        attempt = attempt_of(job.timekeeper._submitted)
+        note = make_note("job", job.id, text, CANARY, session=session, attempt=attempt)
+        append(writer(journal_dir(job)), [jobrecords.note_record(note)])
+
+
+def ignore_script_measurements(job: "Job") -> None:
+    """Ignore aloud the values that *job*'s command gave canary's own measurements: its processes
+    warned only in the job's log."""
+    from .job import CANARY_MEASUREMENTS
+
+    try:
+        directory, session = journal_dir(job), job.workspace.session
+        if directory is None or not session:
+            return
+        added = [
+            record["payload"]
+            for record in job_records(directory, session, job.id)
+            if record.get("kind") == jobrecords.JOB_MEASUREMENT
+            and record.get("attempt") == attempt_of(job.timekeeper._submitted)
+        ]
+        ignored = {m["name"]: m["value"] for m in added if m.get("action") == jobrecords.OVERRULED}
+        for name in sorted(ignored.keys() & CANARY_MEASUREMENTS):
+            ignore_measurement(job, name, ignored[name])
+    except Exception:
+        logger.warning("Failed to read %s from the journal", job.display_name(), exc_info=True)
 
 
 def merge_job(job: "Job", *, state: bool = False) -> bool:

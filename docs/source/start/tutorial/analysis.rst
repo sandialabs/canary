@@ -67,7 +67,7 @@ Every job passed, because the code ran.  The verdicts say more:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}]
-   :script: [{"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 'measurements.\"analysis.verdict\"'", "cwd": "examples"}, {"args": "canary query -j rod.n=40 'measurements.\"analysis.error\"'", "cwd": "examples"}, {"args": "canary query -s LATEST 'measurements.\"analysis.order\"'", "cwd": "examples"}, {"args": "canary annotate rod.n=10", "cwd": "examples"}]
+   :script: [{"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 measurements.analysis.verdict", "cwd": "examples"}, {"args": "canary query -j rod.n=40 measurements.analysis.error", "cwd": "examples"}, {"args": "canary query -s LATEST measurements.analysis.order", "cwd": "examples"}, {"args": "canary annotate rod.n=10", "cwd": "examples"}]
 
 The coarsest job misses the requirement, and the observed order is 2, as expected for
 the midpoint rule.  ``canary annotate JOB`` lists a job's notes: what it checks, the
@@ -83,7 +83,7 @@ hook is replayed:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./analysis", "cwd": "examples"}, {"args": "python3 -c \"import pathlib; p = pathlib.Path('analysis/canaryconf.py'); p.write_text(p.read_text().replace('TOLERANCE = 1e-3', 'TOLERANCE = 5e-4'))\"", "cwd": "examples"}]
-   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 'measurements.\"analysis.verdict\"'", "cwd": "examples"}, {"args": "canary annotate rod.n=20", "cwd": "examples"}]
+   :script: [{"args": "canary runhook canary_runtest_finish", "cwd": "examples"}, {"args": "canary query -j rod.n=10 -j rod.n=20 -j rod.n=40 measurements.analysis.verdict", "cwd": "examples"}, {"args": "canary annotate rod.n=20", "cwd": "examples"}]
 
 The measurements are replaced, because the hook passes ``replace=True``: the 20-element job
 no longer passes.  Notes are never replaced, so the job now has a second verdict note, and its

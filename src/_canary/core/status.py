@@ -258,13 +258,13 @@ class Status:
             # encoder's default(), so Outcome.__serialize__ must be called here.
             "outcome": self.outcome.__serialize__(),
             "reason": self.reason,
-            "code": self.code,
+            "exit_code": self.code,
         }
 
     @classmethod
     def __deserialize__(cls, d: dict) -> "Status":
         """Reconstruct a ``Status`` from a serialized dict."""
-        return cls(**d)
+        return cls.from_dict(d)
 
     def reset(self) -> None:
         """Reset all fields to their unset defaults."""
@@ -395,7 +395,7 @@ class Status:
 
         self.category = category2
         self.outcome = outcome2
-        self.reason = reason2
+        self.reason = reason2 or None
         self.code = outcome2.value if code < 0 else code
 
     @classmethod
@@ -403,13 +403,14 @@ class Status:
         """Construct a ``Status`` from a raw mapping (e.g. deserialized JSON).
 
         Accepts keys ``category``, ``outcome`` (or legacy ``status``), ``reason``,
-        and ``code``.  Extra keys raise ``TypeError``.
+        and ``exit_code`` (``code`` before 27.1).  Extra keys raise ``TypeError``.
         """
         d = dict(data)
         category = d.pop("category", "NONE")
         outcome = d.pop("outcome", None) or d.pop("status", None) or "NONE"
         reason = d.pop("reason", None)
         code = d.pop("code", -1)
+        code = d.pop("exit_code", code)
         if d:
             raise TypeError(f"Unknown kwargs: {', '.join(d.keys())}")
         self = cls()

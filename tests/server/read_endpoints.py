@@ -77,11 +77,8 @@ def test_status_lists_the_jobs_that_did_not_pass_with_paths_relative_to_the_anch
     assert {v["name"]: v["status"]["category"] for v in views} == {"ok": "PASS", "failing": "FAIL"}
 
 
-def test_status_ids_are_prefixes_unless_full_ids(get):
-    ids = {v["id"] for v in _done(get("/canary/status", outcome="all"))}
-    assert {len(i) for i in ids} == {7}
-    full = {v["id"] for v in _done(get("/canary/status", outcome="all", full_ids=True))}
-    assert {len(i) for i in full} == {64} and {i[:7] for i in full} == ids
+def test_status_ids_are_whole(get):
+    assert {len(v["id"]) for v in _done(get("/canary/status", outcome="all"))} == {64}
 
 
 def test_status_outcome_chooses_the_jobs(get):
@@ -235,8 +232,7 @@ def test_query_of_a_job_is_its_record_or_a_part_of_it(root, get):
     record = _done(get("/canary/query", job=["ok"]))
     assert record["spec"]["file_root"] == "ok" and "env" not in record
     assert record["spec"]["id"] == _done(get("/canary/info", job=["ok"]))["id"]
-    assert "__type__" in record["status"]
-    assert "__type__" not in _done(get("/canary/query", job=["ok"], clean=True))["status"]
+    assert "__type__" not in record["status"]
     assert isinstance(_done(get("/canary/query", job=["ok"], path="env")), dict)  # env.json
     assert "state" in _done(get("/canary/query", job=["ok"], list=True))
     assert _done(get("/canary/query", job=["ok"], session="latest", path="status.outcome")) == (

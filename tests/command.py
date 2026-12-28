@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import argparse
+import datetime
 import json
 import os
 import shutil
@@ -175,7 +176,6 @@ def query_args(*, jobid=None, session=None, query=".", **options) -> argparse.Na
         scope_positional=[],
         path=query,
         list_keys=False,
-        clean=False,
         terse=False,
         history=False,
         blockers=False,
@@ -206,8 +206,8 @@ def canary_cli(*argv: str, cwd, input: str | None = None) -> subprocess.Complete
 
 
 def status_rows(ns, *, session: str | None = None) -> list[dict]:
-    """The jobs' records, as ``canary status --json --outcome all --full-ids`` prints them."""
-    argv = ["status", "--json", "--outcome", "all", "--full-ids"]
+    """The jobs' records, as ``canary status --json --outcome all`` prints them."""
+    argv = ["status", "--json", "--outcome", "all"]
     if session:
         argv += ["-s", session]
     cp = canary_cli(*argv, cwd=ns.tmp_path)
@@ -1948,18 +1948,16 @@ def test_status_json_has_started_at_stopped_at_fields(setup, capsys):
         assert "stopped_at" in row, f"Missing stopped_at in {row['name']!r}"
 
 
-def test_status_json_started_at_is_epoch_float_for_completed_jobs(setup, capsys):
-    """started_at and stopped_at are positive floats for jobs that ran successfully."""
+def test_status_json_started_at_is_a_time_with_an_offset(setup, capsys):
+    """started_at and stopped_at are ISO 8601 times for jobs that ran successfully."""
     rows = status_rows(setup)
     # At least the passing jobs (a=1) should have real timestamps
     passing = [r for r in rows if r["status"]["category"] == "PASS"]
     assert len(passing) > 0
     for row in passing:
-        assert isinstance(row["started_at"], float), f"started_at not float in {row['name']!r}"
-        assert isinstance(row["stopped_at"], float), f"stopped_at not float in {row['name']!r}"
-        assert row["started_at"] > 0, f"started_at not positive in {row['name']!r}"
-        assert row["stopped_at"] > 0, f"stopped_at not positive in {row['name']!r}"
-        assert row["stopped_at"] >= row["started_at"]
+        started = datetime.datetime.fromisoformat(row["started_at"])
+        stopped = datetime.datetime.fromisoformat(row["stopped_at"])
+        assert started.tzinfo and stopped >= started
 
 
 def test_job_entry_last_activity_from_the_launching_job(setup, tmp_path, capsys):
@@ -1981,8 +1979,8 @@ def test_job_entry_last_activity_from_the_launching_job(setup, tmp_path, capsys)
         job_id = first_row["id"]
 
         _launched_by_a_batch(workspace, session_name, "testbatch1" * 7)
-        expected_mtime = 1_700_010_000.0
-        _journal_batch(workspace, "testbatch1" * 7, {}, {"last_activity": expected_mtime})
+        written = "2026-12-27T10:00:00.000000-07:00"
+        _journal_batch(workspace, "testbatch1" * 7, {}, {"last_activity": written})
 
         from _canary.app.query_helpers import row_to_job_entry
 
@@ -1998,7 +1996,7 @@ def test_job_entry_last_activity_from_the_launching_job(setup, tmp_path, capsys)
 
     matching = [r for r in rows_out if r["id"] == job_id]
     assert matching, "Expected at least one row matching the job id"
-    assert matching[0]["last_activity"] == pytest.approx(expected_mtime)
+    assert matching[0]["last_activity"] == written
 
 
 def test_batch_last_activity_no_batch_dir(setup):

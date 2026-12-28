@@ -50,8 +50,8 @@ session starts and ends.  Like ``testcase.lock`` for a job, it can be read on it
      "state": "finished",
      "returncode": 8,
      "error": null,
-     "started_on": "2026-12-01T07:51:55.123275",
-     "finished_on": "2026-12-01T07:51:55.815927",
+     "started_on": "2026-12-01T07:51:55.123275-07:00",
+     "finished_on": "2026-12-01T07:51:55.815927-07:00",
      "duration": 0.69,
      "summary": {
        "total": 1,

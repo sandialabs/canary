@@ -80,6 +80,6 @@ see :doc:`/results/query`.
 Other output
 ------------
 
-``--json`` prints job records as a JSON array.  ``-o`` chooses the columns, for example
-``-o ID,Name,Status``; ``--full-ids`` prints the full 64-character IDs instead of the
+``--json`` prints job records as a JSON array, with whole job IDs.  ``-o`` chooses the columns, for example
+``-o ID,Name,Status``; ``--full-ids`` prints the 64-character IDs instead of the
 7-character prefixes.

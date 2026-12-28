@@ -28,6 +28,8 @@ from ..core.job import Measurements
 from ..util import json_helper as json
 from ..util import layout
 from ..util import logging
+from ..util.time import now
+from ..util.time import parse_isotime
 
 if TYPE_CHECKING:
     from ..core.status import Status
@@ -52,8 +54,8 @@ class Session:
     returncode: int = dataclasses.field(init=False, default=-1)
     #: Why the session stopped before its jobs finished (an exception canary raised), if it did.
     error: str | None = dataclasses.field(init=False, default=None)
-    started_on: datetime.datetime = dataclasses.field(init=False, default=datetime.datetime.min)
-    finished_on: datetime.datetime = dataclasses.field(init=False, default=datetime.datetime.min)
+    started_on: datetime.datetime | None = dataclasses.field(init=False, default=None)
+    finished_on: datetime.datetime | None = dataclasses.field(init=False, default=None)
     #: The jobs handed to the runner, a subset of ``jobs``.  Not persisted.
     ran: list[Job] = dataclasses.field(init=False, default_factory=list, repr=False)
     #: Jobs selected but not run, counted by the reason they were excluded.
@@ -105,7 +107,7 @@ class Session:
         raised an exception that stopped it."""
         if self.error:
             return "crashed"
-        return "running" if self.finished_on == datetime.datetime.min else "finished"
+        return "running" if self.finished_on is None else "finished"
 
     def created(self) -> dict[str, Any]:
         """The payload of the session's ``session.created`` record: what does not change."""
@@ -191,8 +193,7 @@ def render_lock(
     ended = phase != "running"
     duration = None
     if ended and started and finished:
-        then = datetime.datetime.fromisoformat(started)
-        duration = (datetime.datetime.fromisoformat(finished) - then).total_seconds()
+        duration = (parse_isotime(finished) - parse_isotime(started)).total_seconds()
     return {
         "name": name,
         "parent": created.get("parent"),
@@ -246,9 +247,8 @@ def crash(db: "WorkspaceDatabase", prefix: Path, reason: str) -> bool:
             _write_lock(db, prefix)
         return False
     times: dict[str, Any] = {"started_on": None, "finished_on": None, "returncode": None}
-    now = datetime.datetime.now().isoformat()
     state: dict[str, Any] = {**times, **found["state"], "phase": "crashed"}
-    state.update(error=reason, finished_on=now)
+    state.update(error=reason, finished_on=now().isoformat())
     record = jobrecords.session_state(prefix.name, authority=jobrecords.RECONCILER, **state)
     jobjournal.append(jobjournal.writer(db.journal_dir), [record])
     _write_lock(db, prefix)
@@ -291,12 +291,11 @@ LOG_FILE = "canary-events.log"
 
 def new_session_name() -> str:
     """A filesystem-safe name for a new session: the time, to the microsecond."""
-    now = datetime.datetime.now()
-    return now.isoformat(timespec="microseconds").replace(":", "-")
+    return datetime.datetime.now().isoformat(timespec="microseconds").replace(":", "-")
 
 
-def _iso(when: datetime.datetime) -> str | None:
-    return None if when == datetime.datetime.min else when.isoformat()
+def _iso(when: datetime.datetime | None) -> str | None:
+    return None if when is None else when.isoformat()
 
 
 def host_environment() -> dict[str, Any]:

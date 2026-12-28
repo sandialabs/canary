@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from .. import config
 from ..plugins.hookspec import hookimpl
 from ..util.editor import editor
+from ..util.returncode import NOT_FOUND
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -34,11 +35,11 @@ class Edit(CanarySubcommand):
         parser.add_argument("testspec", help="Job file or job spec")
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Resolve the test spec to a file and open it in ``$EDITOR``, returning 1 if not found."""
+        """Resolve the test spec to a file and open it in ``$EDITOR``, returning 3 if not found."""
         file = find_file(args.testspec)
         if file is None:
             print(f"{args.testspec}: no matching generator or job found in {os.getcwd()}")
-            return 1
+            return NOT_FOUND
         editor(file, debug=bool(config.get("debug")))
         return 0
 

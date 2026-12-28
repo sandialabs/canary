@@ -57,7 +57,6 @@ extensibility.
 """
 
 import dataclasses
-import datetime
 import hashlib
 from collections import deque
 from pathlib import Path
@@ -76,6 +75,7 @@ from ..core.rules import RuntimeRule
 from ..util import json_helper as json
 from ..util import logging
 from ..util.schema import validate
+from ..util.time import now
 
 if TYPE_CHECKING:
     from ..core.job import Job
@@ -208,7 +208,7 @@ class Selector:
             spec_set_id=spec_set_id,
             masked={spec.id: spec.mask.reason for spec in self.specs if spec.mask.reason},
             rules=[r.serialize() for r in self.rules],
-            created_on=datetime.datetime.now().isoformat(),
+            created_on=now().isoformat(),
         )
 
     @classmethod

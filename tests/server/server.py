@@ -271,7 +271,7 @@ def test_start_without_accept_single_user_warns_and_touches_nothing(tmp_path):
         capture_output=True,
         text=True,
     )
-    assert cp.returncode == 1
+    assert cp.returncode == 5
     assert "single-user use only" in cp.stderr + cp.stdout
     assert "--accept-single-user" in cp.stderr + cp.stdout
     assert (tmp_path / ".canary" / "marker").exists()

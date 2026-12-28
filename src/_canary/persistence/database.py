@@ -57,6 +57,7 @@ from ..util import json_helper as json
 from ..util import layout
 from ..util import logging
 from ..util.filesystem import file_lock
+from ..util.time import isotime
 
 if TYPE_CHECKING:
     from ..core.job import Job
@@ -1214,7 +1215,7 @@ class WorkspaceDatabase:
         if row is None:
             raise NotASelection(tag)
         meta = json.loads(row[0])
-        meta.setdefault("created_on", datetime.datetime.fromtimestamp(row[1]).isoformat())
+        meta.setdefault("created_on", isotime(row[1]))
         meta["tag"] = tag
         return meta
 

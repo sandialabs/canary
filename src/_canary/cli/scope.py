@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..util import logging
 from ..util.deprecation import deprecated
+from ..util.returncode import NOT_FOUND
 from ..util.returncode import USAGE_ERROR
 
 if TYPE_CHECKING:
@@ -58,7 +59,7 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
 
     Raises:
         StopExecution: ``-j -`` with nothing on stdin (exit code 5), or a pattern that
-            matches no job (exit code 1).
+            matches no job (exit code 3).
     """
     from ..app.scope import GLOB_CHARS
     from ..app.scope import JobScope
@@ -87,7 +88,7 @@ def scope_from_namespace(args: argparse.Namespace, command: str) -> "Scope":
         try:
             jobs = expand_job_patterns(Workspace.load(), jobs)
         except ValueError as e:
-            raise StopExecution(f"canary {command} -j: {e}", 1) from None
+            raise StopExecution(f"canary {command} -j: {e}", NOT_FOUND) from None
     return JobScope(tuple(jobs), session)
 
 

@@ -61,7 +61,7 @@ def select(cwd: Path, sql: str) -> list[dict]:
 
 
 def query_jobs(cwd: Path, *args: str) -> list[dict]:
-    cp = canary(cwd, "status", "--json", "--outcome", "all", "--full-ids", *args)
+    cp = canary(cwd, "status", "--json", "--outcome", "all", *args)
     assert cp.returncode == 0, cp.stderr
     return json.loads(cp.stdout)
 
@@ -187,28 +187,28 @@ def test_a_job_read_from_the_index_names_its_run(tmp_path, submitted):
 def test_measurements_outside_a_job_need_a_job(tmp_path, monkeypatch):
     monkeypatch.delenv("CANARY_LOCKFILE", raising=False)
     cp = canary(tmp_path, "measurement", '{"n": 1}')
-    assert cp.returncode == 1
+    assert cp.returncode == 5
     assert "must run inside a canary job" in cp.stderr
 
 
 @pytest.mark.parametrize(
-    "args,error",
+    "args,returncode,error",
     [
-        (("[1]",), "must be a JSON object"),
-        (("5",), "no such job"),
-        (("{}",), "no measurements"),
-        (('{"": 1}',), "needs a name"),
-        (("{n=1}",), "not JSON"),
-        (("e-5ec2e08", '{"n": 1}'), "is on a job"),
-        (("2026-12-26", '{"n": 1}'), "is on a job"),
-        (("case", '{"n": 1}'), "no such job"),
-        (("job:0", '{"n": 1}'), "no such job"),
+        (("[1]",), 5, "must be a JSON object"),
+        (("5",), 3, "no such job"),
+        (("{}",), 5, "no measurements"),
+        (('{"": 1}',), 5, "needs a name"),
+        (("{n=1}",), 5, "not JSON"),
+        (("e-5ec2e08", '{"n": 1}'), 5, "is on a job"),
+        (("2026-12-26", '{"n": 1}'), 5, "is on a job"),
+        (("case", '{"n": 1}'), 3, "no such job"),
+        (("job:0", '{"n": 1}'), 3, "no such job"),
     ],
 )
-def test_measurement_rejects_bad_arguments(tmp_path, args, error):
+def test_measurement_rejects_bad_arguments(tmp_path, args, returncode, error):
     canary(tmp_path, "init", ".")
     cp = canary(tmp_path, "measurement", *args)
-    assert cp.returncode == 1 and error in cp.stderr, cp.stderr
+    assert cp.returncode == returncode and error in cp.stderr, cp.stderr
 
 
 def test_a_job_that_has_not_run_has_no_run_to_measure(tmp_path):
@@ -216,7 +216,7 @@ def test_a_job_that_has_not_run_has_no_run_to_measure(tmp_path):
     canary(tmp_path, "add", ".")
     spec = json.loads(canary(tmp_path, "info", "-j", "case", "--json").stdout)
     cp = canary(tmp_path, "measurement", f"job:{spec['id']}", '{"n": 1}')
-    assert cp.returncode == 1 and "has no result" in cp.stderr, cp.stderr
+    assert cp.returncode == 3 and "has no result" in cp.stderr, cp.stderr
 
 
 def test_a_measurement_goes_on_the_run_in_a_session(tmp_path):
@@ -236,15 +236,15 @@ def test_a_measurement_goes_on_the_run_in_a_session(tmp_path):
     assert (listed[first]["v"], listed[last]["v"]) == ("rejected", "accepted")
     authors = [(session, author) for _, author, session in notes_on(tmp_path, job_id(tmp_path))]
     assert authors == [(first, "ann"), (last, getpass.getuser())]
-    for args, error in [
-        (("-s", "1999"), "no matching session"),
-        (("--author", "me"), "--author needs JSON"),
-        (("--replace",), "--replace needs JSON"),
+    for args, returncode, error in [
+        (("-s", "1999"), 3, "no matching session"),
+        (("--author", "me"), 5, "--author needs JSON"),
+        (("--replace",), 5, "--replace needs JSON"),
     ]:
         cp = canary(tmp_path, "measurement", job, *args)
-        assert cp.returncode == 1 and error in cp.stderr, (args, cp.stderr)
+        assert cp.returncode == returncode and error in cp.stderr, (args, cp.stderr)
     cp = canary(tmp_path, "measurement", "--session", first, '{"v": 1}')
-    assert cp.returncode == 1 and "--session needs a JOB" in cp.stderr, cp.stderr
+    assert cp.returncode == 5 and "--session needs a JOB" in cp.stderr, cp.stderr
 
 
 def job_id(cwd: Path, name: str = "case") -> str:
@@ -259,15 +259,48 @@ def notes_on(cwd: Path, job_id: str) -> list[tuple[str, str, str | None]]:
     return [(n["text"], n["author"], n["session"]) for n in notes]
 
 
-def test_a_jobs_own_warning_measurement_is_kept(tmp_path):
-    """Canary measures ``warning`` on a pass whose log holds a traceback, unless the job did."""
+def test_a_value_under_a_name_canary_records_is_ignored(tmp_path):
+    """Whatever adds it, the console says so, and nothing fails."""
     (tmp_path / "case.pyt").write_text(
-        "import subprocess, sys\n"
+        "import canary\n"
         "if __name__ == '__main__':\n"
         "    print('Traceback (most recent call last):\\nValueError: handled')\n"
-        "    cmd = [sys.executable, '-m', 'canary', 'measurement', '{\"warning\": 3}']\n"
-        "    subprocess.run(cmd, check=True)\n"
+        "    with canary.get_instance().open() as f:\n"
+        "        f.add_measurement('duration', list(range(9999)), replace=True)\n"
+        "        f.add_measurement('warning', 98)\n"
+        "        f.add_measurement('mine', 1)\n"
+    )
+    (tmp_path / "canaryconf.py").write_text(
+        "import canary\n"
+        "@canary.hookimpl\n"
+        "def canary_runtest_finish(case):\n"
+        "    case.add_measurement('samples', 97, replace=True)\n"
+        "    case.add_measurement('failure', object())\n"
     )
     cp = canary(tmp_path, "run", ".")
-    assert cp.returncode == 0 and "already" not in cp.stderr, cp.stderr
-    assert json.loads(canary(tmp_path, "measurement", "case").stdout)["warning"] == 3
+    assert cp.returncode == 0, cp.stderr
+    for name in ("duration", "samples", "warning"):
+        assert cp.stderr.count(f"IGNORED a value for the measurement {name!r}") == 1, cp.stderr
+    notes = [text for text, author, _ in notes_on(tmp_path, job_id(tmp_path)) if author == "canary"]
+    assert len(notes) == 4 and all(len(text) < 200 for text in notes), notes
+    assert any("samples = 97: canary records samples itself" in text for text in notes), notes
+    cp = canary(tmp_path, "measurement", "case", '{"inputs": 96, "late": 2}', "--replace")
+    assert cp.returncode == 0 and "IGNORED a value for the measurement 'inputs'" in cp.stderr
+    assert canary(tmp_path, "measurement", "case", '{"inputs": 96}').returncode == 0
+    listed = json.loads(canary(tmp_path, "measurement", "case").stdout)
+    assert (listed["mine"], listed["late"]) == (1, 2)
+    assert isinstance(listed["duration"], float)
+    assert not {96, 97, 98} & {v for v in listed.values() if isinstance(v, int | float)}
+    assert listed["warning"]["signature"] == "ValueError: handled"
+
+
+def test_the_published_names_are_those_canary_records(tmp_path):
+    from _canary.core.job import CANARY_MEASUREMENTS
+    from _canary.util.query_data import load_query_data
+
+    published = json.dumps(load_query_data("canary.data", "capabilities.json"))
+    assert f'"reserved_names": {json.dumps(sorted(CANARY_MEASUREMENTS))}' in published
+    root = Path(__file__).parents[1]
+    manual = root / "docs/source/results/measurements.rst"
+    if manual.exists():
+        assert all(f"``{name}``" in manual.read_text() for name in CANARY_MEASUREMENTS)

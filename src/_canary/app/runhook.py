@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import copy
-import datetime
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,9 +17,11 @@ from ..engine import rerun
 from ..engine.rerun import StrategyType
 from ..engine.selector import RuntimeSelector
 from ..plugins import canaryconf
+from ..stop import UsageError
 from ..util import logging
 from ..workspace.session import Session
 from ..workspace.workspace import Workspace
+from .logs import parse_time
 from .options import field
 from .pathspec import RequestNode
 from .pathspec import ScanPathsRequest
@@ -76,7 +77,7 @@ def run_finish_hook(options: RunHookOptions, workspace: Workspace | None = None)
 
 def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str, Any]) -> int:
     if options.jobs and options.items:
-        raise ValueError("name the jobs or give paths or a tag, not both")
+        raise UsageError("name the jobs or give paths or a tag, not both")
     ids = [resolve_job_id(workspace, job) for job in options.jobs]
     jobs = _resolve_hook_jobs(workspace, _request(ids or options.items), options)
     op["jobs"] = len(jobs)
@@ -154,7 +155,7 @@ def _request(items: list[str]) -> RequestNode | None:
     if request is None:
         return None
     if isinstance(request, ScanPathsRequest):
-        raise ValueError("runhook does not accept scan path requests")
+        raise UsageError("runhook does not accept scan path requests")
     return request
 
 
@@ -231,13 +232,7 @@ def _load_stored_session(workspace: Workspace, session: str) -> Session:
     if state.get("returncode") is not None:
         stored.returncode = state["returncode"]
     stored.error = state.get("error")
-    stored.started_on = _parse_datetime(state.get("started_on"))
-    stored.finished_on = _parse_datetime(state.get("finished_on"))
+    stored.started_on = parse_time(state.get("started_on"))
+    stored.finished_on = parse_time(state.get("finished_on"))
     stored.created_journaled = True  # what it was asked is the run's, not this replay's
     return stored
-
-
-def _parse_datetime(value: Any) -> datetime.datetime:
-    if isinstance(value, str) and value:
-        return datetime.datetime.fromisoformat(value)
-    return datetime.datetime.min

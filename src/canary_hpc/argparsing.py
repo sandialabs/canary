@@ -265,11 +265,15 @@ class DeprecatedArg(argparse.Action):
 
 
 class CanaryHPCResourceSetter(argparse.Action):
-    """Set all options from -b option. This is kept for backward compatibility."""
+    """Set one batching option from ``-b KEY=VALUE``."""
 
     def __call__(self, parser, namespace, values, option_string=None):
-        del parser, option_string
-        assert isinstance(values, str)
+        try:
+            self.set(namespace, values)
+        except ValueError as e:
+            raise argparse.ArgumentError(self, str(e)) from None
+
+    def set(self, namespace: argparse.Namespace, values: str) -> None:
         if match := re.search(r"^spec=(.*)$", values):
             dest = "hpc_batchspec"
             raw = strip_quotes(match.group(1))
@@ -337,6 +341,9 @@ class CanaryHPCResourceSetter(argparse.Action):
             value_str = match.group(1)
             enabled = value_str in (None, "true", "1", "yes")
             setattr(namespace, "hpc_allow_hyperthreading", enabled)
+
+        elif values in ("exact_estimate", "exact-estimate"):
+            setattr(namespace, "hpc_batch_exact_estimate", True)
 
         elif match := re.search(r"^(option|args|options|with)[:=](.*)$", values):
             dest = "hpc_submit_args"

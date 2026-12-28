@@ -43,9 +43,9 @@ Options:
      - JSON instead of text
 
 ``-j`` can be given more than once, and ``-j -`` reads job IDs from stdin, one per line.
-A job that does not exist is an error on stderr, and ``canary log`` exits 1 after showing
+A job that does not exist is an error on stderr, and ``canary log`` exits 3 after showing
 the others.  To read the logs of many jobs from a script, give their IDs on stdin, for example the
-last 40 lines of every failed job: ``canary status --json --full-ids | jq -r
+last 40 lines of every failed job: ``canary status --json | jq -r
 '.[].id' | canary log -j - --tail 40``.
 
 Any other file of the job is in its directory: ``cat "$(canary location -j ID)/PATH"``.
@@ -76,7 +76,7 @@ With more than one job, each line starts with the job as it was named, ``JOB:``,
    $ canary log -j solver.np=4 -j solver.np=8 | grep 'converged in'
    solver.np=4:converged in 12 iterations
    solver.np=8:converged in 15 iterations
-   $ canary status --json --full-ids | jq -r '.[].id' | canary log -j - | grep Traceback
+   $ canary status --json | jq -r '.[].id' | canary log -j - | grep Traceback
 
 The file is read a chunk at a time, ``--tail`` reads back from its end, and ``canary
 log`` stops quietly when the reader closes the pipe (``| head``).
@@ -125,8 +125,8 @@ a line (``--tail N`` for the last ``N``, ``--json`` for the records as JSON):
 .. code-block:: console
 
    $ canary log -s LATEST --tail 2
-   [2026-12-12 09:20:42,118] INFO: 09:20:42.11  job   3f2a91c  finished   rank=1/1 ...
-   [2026-12-12 09:20:42,130] INFO: 09:20:42.13  progress       unit=job done=1/1 ...
+   [2026-12-12 09:20:42.118] INFO: 09:20:42.11  job   3f2a91c  finished   rank=1/1 ...
+   [2026-12-12 09:20:42.130] INFO: 09:20:42.13  progress       unit=job done=1/1 ...
 
 While canary runs a session it writes every record, its job processes' too, to
 ``canary-events.log`` in the session's directory (``canary location -s SESSION``), as

@@ -114,10 +114,10 @@ def test_tag_refuses_paths_with_no_added_tests(suite):
 
 def test_tag_needs_a_pathspec_or_a_filter(suite):
     canary_cmd("add", "t")
-    assert "canary tag x ." in canary_cmd("tag", "x", returns=3).stderr
-    canary_cmd("tag", "-f", "paths.json", returns=3)
+    assert "canary tag x ." in canary_cmd("tag", "x", returns=5).stderr
+    canary_cmd("tag", "-f", "paths.json", returns=5)
     canary_cmd("tag", "x", ".")
-    canary_cmd("tag", "-d", "x", "t", returns=3)
+    canary_cmd("tag", "-d", "x", "t", returns=5)
     assert tag_counts(suite) == {"x": 6}
 
 
@@ -132,7 +132,7 @@ def test_tag_keeps_what_the_tests_in_a_path_depend_on(suite):
     canary_cmd("tag", "stage2", "t2")
     canary_cmd("tag", "-k", "post", "filtered", "t2")
     assert tagged(suite, "stage2") == tagged(suite, "filtered") == ["fast.n=1", "next"]
-    canary_cmd("tag", "-k", "fast", "none", "t2", returns=1)  # only the dependency matches
+    canary_cmd("tag", "-k", "fast", "none", "t2", returns=3)  # only the dependency matches
     canary_cmd("tag", "job", "next")  # a job's name is that job
     canary_cmd("tag", "cut", "stage2", "and", "not", "file")
     assert tagged(suite, "job") == tagged(suite, "cut") == ["next"]
@@ -181,11 +181,11 @@ def test_tag_names_lists_renames_and_deletes(suite):
 
 def test_tag_only_chooses_among_the_workspace_s_tests(suite):
     canary_cmd("add", "-k", "slow", "t")
-    cp = canary_cmd("tag", "-k", "fast", "none", returns=1)
+    cp = canary_cmd("tag", "-k", "fast", "none", returns=3)
     assert "'none' was not created" in cp.stderr + cp.stdout
     assert tag_counts(suite) == {}
     canary_cmd("tag", "slow", "t")
-    cp = canary_cmd("tag", "--force", "-k", "fast", "slow", returns=1)
+    cp = canary_cmd("tag", "--force", "-k", "fast", "slow", returns=3)
     assert (
         "'slow' was left unchanged (remove it with 'canary tag -d slow')" in cp.stderr + cp.stdout
     )
@@ -269,8 +269,8 @@ def test_a_tag_has_one_message(suite):
 
 def test_a_message_needs_a_tag(suite):
     canary_cmd("add", "t")
-    canary_cmd("tag", "-m", "x", returns=3)
-    canary_cmd("tag", "-m", "x", "new", returns=3)
+    canary_cmd("tag", "-m", "x", returns=5)
+    canary_cmd("tag", "-m", "x", "new", returns=5)
     assert tag_counts(suite) == {}
 
 

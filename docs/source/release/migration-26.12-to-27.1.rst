@@ -49,7 +49,7 @@ For results that scripts will read, run ``canary json`` with the old canary befo
 Settings do not carry over either.  A 26.x workspace kept them in ``.canary/config.yaml``; they are
 now in ``.canary/etc/config.json``.  Set them again with ``canary config set --local``.
 
-Some jobs get new IDs, so scripts should not keep IDs from 26.x.
+Some jobs get new IDs, so scripts should not keep IDs from 26.x.  IDs from 27.1 are kept through 2027.
 
 Workspaces made by a development version
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -62,6 +62,8 @@ canary`` and rebuilds the database from the journal.  ``canary reindex`` does th
 Records in such a workspace stay in its journal, but no command shows them.  They do not become
 notes.  If its jobs were run from hosts that mount it at different paths, see
 :ref:`canary-reindex-ids`.
+
+The locks of the runs already in it keep the former keys and times (`Files that scripts read`_).
 
 Workspaces from earlier development versions are refused, as those of the releases are.
 
@@ -152,8 +154,15 @@ Deprecated forms warn, name their replacement, and work until January 2028:
      - The same command with ``-j JOB``
    * - ``canary status -rCHARS``
      - ``canary status --outcome NAME[,NAME...]``; ``-rA`` is ``--outcome all``
+   * - ``canary query --clean``
+     - ``canary query``, which leaves out the ``__type__`` keys
+   * - ``canary run -s KEY=VALUE``
+     - ``canary run --style KEY=VALUE``
    * - ``canary run --snapshot-inputs MODE``
      - Nothing.  It has no effect.
+   * - ``canary run --hpc-backend S``, ``--hpc-batch-spec SPEC`` and the other ``--hpc-*`` options
+     - ``canary run -b backend=S``, ``-b spec=SPEC`` and so on (:ref:`hpc-run-b`), or ``canary hpc
+       run --backend S --batch-spec SPEC``
    * - ``-b timeout=...`` and ``-b queue_timeout=T`` of ``canary run``
      - Nothing for the first, which has no effect; ``--timeout queue=T`` for the second
    * - ``canary --cache-dir DIR``
@@ -236,6 +245,9 @@ An odd exit code below 128 is about Canary, and an even one about the jobs:
    * - Usage or configuration error
      - 2
      - 5
+   * - A job, session, tag or file that does not exist
+     - 1 or 3
+     - 3
    * - Ctrl-C
      - 2
      - 130
@@ -245,6 +257,9 @@ An odd exit code below 128 is about Canary, and an even one about the jobs:
    * - ``canary runhook canary_runtest_finish``, when the hook failed
      - number of jobs
      - 1
+   * - ``canary run`` of jobs that all passed in an earlier run
+     - 7
+     - 0
 
 The codes for jobs that did not pass are the same.  See :doc:`/reference/exit-codes`.
 
@@ -281,6 +296,14 @@ Test files
 Files that scripts read
 -----------------------
 
+- Times are in ISO 8601 with a UTC offset (:ref:`json-times`).  ``started_at`` and ``stopped_at`` of
+  ``canary status --json``, and the times of ``timekeeper``, were Unix times.  In Python, read one
+  with ``datetime.fromisoformat``.
+- A job's ``status`` has ``exit_code``, not ``code``, and its ``reason`` is ``null``, never ``""``, if there is
+  none.
+- A measurement of yours named as one that Canary records (:ref:`the list <canary-measurements>`), such as
+  ``duration`` or ``warning``, is ignored, with a warning.  It used to replace Canary's.  Rename it.
+- ``canary status --json`` has whole job IDs without ``--full-ids``.
 - ``session.lock`` has a new key, ``parent``: for a batch's session, the session and ID of the batch.
 - The keys of a job's ``timekeeper`` have no underscore: ``started``, not ``_started``.  This holds in
   ``testcase.lock``, ``canary query`` and ``canary json``.

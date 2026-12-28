@@ -18,6 +18,9 @@ from dataclasses import dataclass
 from dataclasses import field
 from typing import Any
 
+from ..util.time import isotime
+from ..util.time import parse_isotime
+
 
 @dataclass
 class Timekeeper:
@@ -45,14 +48,19 @@ class Timekeeper:
     _finished: float = field(default=-1.0, init=False)
 
     def __serialize__(self) -> dict[str, Any]:
-        """The timestamps by public name: ``submitted``, ``staged``, ..."""
-        return {name.lstrip("_"): at for name, at in vars(self).items()}
+        """The times by public name, ``submitted``, ``staged``, ..., ``None`` if not reached."""
+        return {name.lstrip("_"): isotime(at) for name, at in vars(self).items()}
 
     @classmethod
     def __deserialize__(cls, d: dict[str, Any]) -> "Timekeeper":
-        """Reconstruct a ``Timekeeper``.  Canary before 27.1 wrote the names with an underscore."""
+        """Reconstruct a ``Timekeeper`` from ISO 8601 or Unix times.  The index holds Unix times, and
+        so do locks from before 27.1, whose names have a leading underscore."""
         obj = cls()
         for name, at in d.items():
+            if at is None:
+                at = -1.0
+            elif isinstance(at, str):
+                at = parse_isotime(at).timestamp()
             setattr(obj, f"_{name.lstrip('_')}", at)
         return obj
 

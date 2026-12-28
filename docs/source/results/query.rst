@@ -28,10 +28,9 @@ the job's record: its ``testcase.lock``, with measurements by name and, under ``
    canary query -j JOB_ID measurements
    canary query -j JOB_ID env.CUDA_VISIBLE_DEVICES
 
-``--list`` shows which keys exist at ``PATH`` instead of printing it, ``--terse`` prints
-compact single-line JSON, and ``--clean`` strips the ``__type__`` wrappers.  A missing job
-is an error on stderr with exit status 1; running ``canary query`` with neither ``-j`` nor
-``-s`` exits with status 5.
+``--list`` shows which keys exist at ``PATH`` instead of printing it, and ``--terse`` prints
+compact single-line JSON.  A missing job is an error on stderr with exit status 3; running
+``canary query`` with neither ``-j`` nor ``-s`` exits with status 5.
 
 ``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line.  With more than
 one job the output is an object keyed by each job as you named it:
@@ -85,6 +84,15 @@ the same as JSON.
    canary info -j JOB_ID
    canary info -j JOB_ID --json | jq '.runs[] | [.session, .outcome]'
 
+.. _json-times:
+
+Times
+-----
+
+Times in the JSON that commands print, and in ``testcase.lock`` and ``session.lock``, are local, in
+ISO 8601 with the UTC offset, such as ``2026-12-12T14:47:37.861204-07:00``.  A time that is not known
+is ``null``.  Durations are in seconds, and a phase of ``timings`` that is not known is ``-1.0``.
+
 Lists and filters
 -----------------
 
@@ -93,8 +101,8 @@ and filter their JSON with ``jq`` or a short script.
 
 A row per job comes from ``canary status --json --outcome all`` (every result; ``-s SESSION``
 limits it to one session, and without ``--outcome all`` it lists the jobs that did not
-pass).  Job IDs
-are shortened to seven characters unless you add ``--full-ids``.
+pass).  JSON has whole job IDs; tables print the first seven characters, and commands accept
+either.
 
 .. code-block:: console
 
@@ -119,7 +127,7 @@ every job in the latest results as one object keyed by ID:
 
 .. code-block:: console
 
-   canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - measurements
+   canary status --json --outcome all | jq -r '.[].id' | canary query -j - measurements
 
 Measurements of many jobs are already in the ``measurements`` field of the
 ``canary status --json`` rows.  The runs of one job across sessions are ``canary info -j JOB_ID``; one run's

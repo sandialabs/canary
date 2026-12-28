@@ -99,7 +99,9 @@ class Distributed(canary.CanarySubcommand):
     description = "Manage testing across a distributed pool of machines"
 
     def setup_parser(self, parser: "canary.Parser") -> None:
-        subparsers = parser.add_subparsers(metavar="", dest="dist_cmd", title="subcommands")
+        subparsers = parser.add_subparsers(
+            metavar="COMMAND", dest="dist_cmd", required=True, title="subcommands"
+        )
 
         p = subparsers.add_parser("status", help="Show the status of machines in pool")
         add_server_argument(p)

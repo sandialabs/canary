@@ -137,8 +137,8 @@ if __name__ == "__main__":
         assert _sessions(workspace) == before  # no session left running
 
 
-def test_only_not_pass_after_all_pass_raises_notests(tmp_path):
-    """only='not_pass' raises StopExecution when all prior results are PASS.
+def test_rerunning_a_suite_that_passed_is_success(tmp_path):
+    """A second run of a suite that passed runs nothing, and exits 0.
 
     We seed the database with a SUCCESS result so the RerunRule masks the
     job.  No subprocess is needed.
@@ -169,5 +169,5 @@ if __name__ == "__main__":
             Engine(workspace).run(specs, only="not_pass")
 
         assert str(exc.value) == "no jobs to run: 1 passed already; --only all runs them again"
-        assert exc.value.exit_code == 7
+        assert exc.value.exit_code == 0
         assert _sessions(workspace) == before  # no session left running

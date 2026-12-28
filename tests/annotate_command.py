@@ -37,7 +37,7 @@ if __name__ == "__main__":
     assert "on the job" not in listed, listed
     blank = subprocess.run([sys.executable, "-m", "canary", "annotate", ""],
                            capture_output=True, text=True)
-    assert blank.returncode == 1 and "needs text" in blank.stderr, blank.stderr
+    assert blank.returncode == 5 and "needs text" in blank.stderr, blank.stderr
 """
 
 
@@ -112,24 +112,24 @@ def test_the_text_on_stdin_is_stored_as_written(workspace, names):
 
 def test_what_annotate_refuses(workspace, names):
     job, _, epic = names
-    for args, error in [
-        ((), "must run inside a canary job"),
-        (("hello", "--author", "me"), "no such job"),
-        (("tag:x", "text"), "no such job"),
-        (("job:nope", "text"), "no such job"),
-        (("e-00000000", "text"), "no such epic"),  # longer than an ID
-        (("2020-01", "text"), "no matching session"),
-        ((epic, " "), "needs text"),
-        ((epic, "text", "--author", "canary"), "'canary'"),
-        ((epic, "--author", "me"), "needs a TEXT"),
+    for args, returns, error in [
+        ((), 5, "must run inside a canary job"),
+        (("hello", "--author", "me"), 3, "no such job"),
+        (("tag:x", "text"), 3, "no such job"),
+        (("job:nope", "text"), 3, "no such job"),
+        (("e-00000000", "text"), 3, "no such epic"),  # longer than an ID
+        (("2020-01", "text"), 3, "no matching session"),
+        ((epic, " "), 5, "needs text"),
+        ((epic, "text", "--author", "canary"), 5, "'canary'"),
+        ((epic, "--author", "me"), 5, "needs a TEXT"),
     ]:
-        assert error in canary_cmd("annotate", *args, returns=1).stderr, args
+        assert error in canary_cmd("annotate", *args, returns=returns).stderr, args
     assert workspace.db.notes("epic", epic) == []
 
 
 def test_the_user_canary_must_name_an_author(workspace, names, monkeypatch):
     monkeypatch.setenv("LOGNAME", "canary")
-    assert "name another" in canary_cmd("annotate", names[-1], "text", returns=1).stderr
+    assert "name another" in canary_cmd("annotate", names[-1], "text", returns=5).stderr
     canary_cmd("annotate", names[-1], "text", "--author", "me")
 
 
@@ -227,13 +227,13 @@ def test_a_note_goes_on_the_run_in_a_session(tmp_path, monkeypatch):
         ("did not work", first, "ann"),
         ("works now", last, getpass.getuser()),
     ]
-    for args, error in [
-        (("-s", "1999", "x"), "no matching session"),
-        (("-s", last), "--session needs a TEXT"),
+    for args, returns, error in [
+        (("-s", "1999", "x"), 3, "no matching session"),
+        (("-s", last), 5, "--session needs a TEXT"),
     ]:
-        assert error in canary_cmd("annotate", f"job:{job}", *args, returns=1).stderr, args
+        assert error in canary_cmd("annotate", f"job:{job}", *args, returns=returns).stderr, args
     epic = canary_cmd("epic", "create", "q").stdout.strip()
-    assert "needs a job" in canary_cmd("annotate", epic, "-s", last, "x", returns=1).stderr
+    assert "needs a job" in canary_cmd("annotate", epic, "-s", last, "x", returns=5).stderr
     assert "no problem" in canary_cmd("verify").stdout
 
 
@@ -269,7 +269,7 @@ def test_a_note_from_outside_is_never_on_an_unfinished_run(tmp_path, monkeypatch
             assert run.poll() is None and time.monotonic() < deadline
             time.sleep(0.05)
         first, running = sorted(p.name for p in Path(".canary/sessions").iterdir() if p.is_dir())
-        cp = canary_cmd("annotate", "gated", "-s", running, "too early", returns=1)
+        cp = canary_cmd("annotate", "gated", "-s", running, "too early", returns=3)
         assert f"no finished run in session {running}" in cp.stderr
         canary_cmd("annotate", "gated", "on the finished run")
     finally:
@@ -288,14 +288,14 @@ def test_latest_is_the_latest_session_not_the_jobs_latest_run(tmp_path, monkeypa
     (tmp_path / "two.pyt").write_text("")
     monkeypatch.chdir(tmp_path)
     canary_cmd("add", ".")
-    canary_cmd("annotate", "one", "-s", "LATEST", "x", returns=1)  # no session yet
+    canary_cmd("annotate", "one", "-s", "LATEST", "x", returns=3)  # no session yet
     canary_cmd("run", ".")
     canary_cmd("run", "--only", "all", "one.pyt")
     canary_cmd("annotate", "one", "-s", "LATEST", "x")
-    assert "no finished run" in canary_cmd("annotate", "two", "-s", "LATEST", "x", returns=1).stderr
+    assert "no finished run" in canary_cmd("annotate", "two", "-s", "LATEST", "x", returns=3).stderr
     measure = ("measurement", "two", "-s", "LATEST")
-    assert "no run in session" in canary_cmd(*measure, '{"x": 1}', returns=1).stderr
-    assert "no run in session" in canary_cmd(*measure, returns=1).stderr
+    assert "no run in session" in canary_cmd(*measure, '{"x": 1}', returns=3).stderr
+    assert "no run in session" in canary_cmd(*measure, returns=3).stderr
 
 
 def test_add_record_is_a_note_with_the_records_json(caplog):

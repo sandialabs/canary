@@ -67,7 +67,7 @@ def select(cwd: Path, sql: str) -> list[dict]:
 
 def jobs(cwd: Path) -> dict[str, tuple[str, str]]:
     """Each job's name and latest outcome by full ID; one name may have two IDs."""
-    run = canary(cwd, "status", "--json", "--outcome", "all", "--full-ids")
+    run = canary(cwd, "status", "--json", "--outcome", "all")
     assert run.returncode == 0, run.stderr
     return {row["id"]: (row["name"], row["status"]["outcome"]) for row in json.loads(run.stdout)}
 
@@ -188,7 +188,7 @@ def test_no_jobs_to_move(tmp_path: Path):
 def test_a_name_of_two_jobs_lists_each_by_id_and_file(two_mounts):
     root = two_mounts["root"]
     run = canary(root, "info", "-j", "build")
-    assert run.returncode == 1, run.stderr
+    assert run.returncode == 3, run.stderr
     builds = [id for id, (name, _) in jobs(root).items() if name == "build"]
     assert "build: ambiguous, names 2 jobs: " in run.stderr, run.stderr
     for id in builds:

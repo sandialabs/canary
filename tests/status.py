@@ -349,7 +349,7 @@ class TestStatusSerialize:
 
     def test_serialize_keys(self):
         d = Status.SUCCESS().__serialize__()
-        assert set(d.keys()) == {"category", "outcome", "reason", "code"}
+        assert set(d.keys()) == {"category", "outcome", "reason", "exit_code"}
 
 
 class TestStatusFromDict:
@@ -529,3 +529,11 @@ def test_status_json_names_the_outcome_and_round_trips():
     raw = json.loads(json_helper.dumps(s))
     assert raw["outcome"] == "FAILED"
     assert raw["category"] == "FAIL"
+
+
+def test_an_empty_reason_is_null():
+    assert Status.from_dict({"outcome": "SUCCESS", "reason": ""}).__serialize__()["reason"] is None
+
+
+def test_a_status_with_the_former_name_of_exit_code_loads():
+    assert Status.__deserialize__({"category": "FAIL", "outcome": "FAILED", "code": 3}).code == 3

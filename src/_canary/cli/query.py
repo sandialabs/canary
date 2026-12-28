@@ -28,6 +28,7 @@ from typing import Any
 from ..core.job import unnest_measurements
 from ..plugins.hookspec import hookimpl
 from ..util import logging
+from ..util.returncode import NOT_FOUND
 from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
@@ -64,6 +65,7 @@ class Query(CanarySubcommand):
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``PATH`` and the options."""
+        from .options import deprecated_action
         from .scope import add_scope_arguments
 
         add_scope_arguments(
@@ -88,7 +90,11 @@ class Query(CanarySubcommand):
             action="store_true",
             help="List the keys under PATH instead of printing it",
         )
-        parser.add_argument("--clean", action="store_true", help="Strip __type__ wrappers")
+        parser.add_argument(
+            "--clean",
+            action=deprecated_action(argparse._StoreTrueAction, "it is the default; remove it"),
+            help=argparse.SUPPRESS,
+        )
         parser.add_argument("--terse", action="store_true", help="Compact single-line JSON")
 
     def execute(self, args: argparse.Namespace) -> int:
@@ -108,7 +114,7 @@ class Query(CanarySubcommand):
                 value = session_value(workspace, scope.session, args)
             except (LookupError, ValueError, FileNotFoundError) as e:
                 sys.stderr.write(f"canary query: {message(e)}\n")
-                return 1
+                return NOT_FOUND
             return emit(args, {scope.session: value}, keyed=False)
         values: dict[str, Any] = {}
         rc = 0
@@ -119,7 +125,7 @@ class Query(CanarySubcommand):
             except (LookupError, ValueError, FileNotFoundError) as e:
                 text = message(e)
                 sys.stderr.write(f"canary query: {text if job in text else f'{job}: {text}'}\n")
-                rc = 1
+                rc = NOT_FOUND
         if values:
             # Keyed whenever more than one job was named, so a reader can tell which value is
             # whose even when one of them failed.
@@ -141,12 +147,9 @@ def message(e: Exception) -> str:
 
 def emit(args: argparse.Namespace, values: dict[str, Any], *, keyed: bool) -> int:
     """Print the value of each target, keyed by target with *keyed*, else the one alone."""
-    from ..app.query_helpers import clean
     from ..util.query_data import print_json
     from ..util.query_data import print_query_paths
 
-    if args.clean:
-        values = {key: clean(value) for key, value in values.items()}
     if not keyed:
         (value,) = values.values()
         if args.list_keys:
@@ -159,10 +162,12 @@ def emit(args: argparse.Namespace, values: dict[str, Any], *, keyed: bool) -> in
 
 
 def select(data: Any, args: argparse.Namespace) -> Any:
-    """The part of *data* at ``args.path``, or with ``--list`` the keys under it."""
+    """The part of *data* at ``args.path``, or the keys under it with ``--list``; no ``__type__``."""
+    from ..app.query_helpers import clean
     from ..util.query_data import list_json_object_paths
     from ..util.query_data import query_json
 
+    data = clean(data)
     if args.list_keys:
         return list_json_object_paths(data, args.path)
     return query_json(data, args.path)

@@ -64,9 +64,6 @@ class StatusRequest(ScopeRequest):
         description="Group the jobs that did not pass by the failure in their logs, instead "
         "of listing them",
     )
-    full_ids: bool = Field(
-        default=False, description="Full 64-character job IDs instead of 7-character prefixes"
-    )
 
 
 class InfoRequest(ScopeRequest):
@@ -114,7 +111,6 @@ class QueryRequest(ScopeRequest):
         description="The part of the record to return, e.g. status.outcome, measurements.flux, "
         "or for a job env.KEY (its env.json) [default: the whole record]",
     )
-    clean: bool = Field(default=False, description="Strip __type__ wrappers")
     # Last: the name shadows the builtin for the annotations that follow it.
     list: bool = Field(default=False, description="List the keys under path instead of its value")
 

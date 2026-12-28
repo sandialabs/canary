@@ -14,6 +14,7 @@ from typing import Callable
 from typing import Generator
 
 import canary
+from _canary.stop import UsageError
 from _canary.util.query_data import load_query_data
 from _canary.util.string import csvsplit
 
@@ -258,7 +259,7 @@ class CDash(canary.CanarySubcommand):
             opts = {"buildstamp": args.buildstamp, "track": args.track, "buildname": args.buildname}
             if any(opts.values()):
                 s = ", ".join(opts.keys())
-                raise ValueError(f"-f {args.f!r} incompatible with {s}")
+                raise UsageError(f"-f {args.f!r} incompatible with {s}")
 
             ns = reporter.read_site_info(args.f)
 
@@ -347,7 +348,7 @@ class CDash(canary.CanarySubcommand):
                 name for name, value in (("--url", url), ("--project", project)) if not value
             )
             where = f" (looked in {ctest_settings.describe(found)})" if found else ""
-            raise ValueError(f"canary cdash post: give {missing}{where}")
+            raise UsageError(f"canary cdash post: give {missing}{where}")
         logger.info(f"Read CDash server from {ctest_settings.describe(found)}")
         return url, project
 

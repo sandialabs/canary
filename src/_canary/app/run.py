@@ -28,6 +28,7 @@ from ..engine.collection import mask_missing
 from ..engine.engine import Engine
 from ..engine.engine import RunRequest
 from ..engine.rerun import StrategyType
+from ..stop import UsageError
 from ..util import json_helper as json
 from ..util import logging
 from ..util.misc import paused_gc
@@ -140,7 +141,7 @@ def preview(options: RunOptions) -> Preview:
             no workspace here.
     """
     if options.wipe:
-        raise ValueError(
+        raise UsageError(
             "--dry-run: -w would remove the workspace; `canary find PATH` lists the jobs under PATH"
         )
     apply_settings(options)
@@ -288,7 +289,7 @@ def _resolve_specs(workspace: Workspace, request: RequestNode | None, options: R
     filters = options.engine_filters()
     kind = None if request is None else request.kind
     if options.include_downstream and kind not in ("specids", "viewpaths", "tag"):
-        raise ValueError("--include-downstream: name jobs by ID, name, tag or results directory")
+        raise UsageError("--include-downstream: name jobs by ID, name, tag or results directory")
     if request is None:
         logger.info("[bold]Running[/] tests in the workspace")
         specs = rerun.get_specs(workspace.db)
@@ -344,7 +345,7 @@ def run(options: RunOptions, *, command: str = "run") -> int:
     work_tree = os.getcwd()
     if options.wipe:
         if kind != "scanpaths":
-            raise ValueError("-w: the workspace is wiped only for a pathspec of paths to scan")
+            raise UsageError("-w: the workspace is wiped only for a pathspec of paths to scan")
         workspace = wipe_workspace(work_tree)
     else:
         workspace = open_workspace(work_tree)

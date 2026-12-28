@@ -11,6 +11,7 @@ from typing import Any
 
 from ..core import jobjournal
 from ..core import jobrecords
+from ..core.job import CANARY_MEASUREMENTS
 from ..core.job import JOB_ID_ENV
 from ..core.job import LOCKFILE_ENV
 from ..core.job import JobPhase
@@ -23,6 +24,7 @@ from ..core.note import parse_object
 from ..core.note import person
 from ..core.testinst import load_instance
 from ..persistence.journal_index import JournalIndex
+from ..stop import UsageError
 from ..util import json_helper as json
 from ..util import logging
 from ..util.filesystem import file_lock
@@ -49,7 +51,7 @@ def measure_this_run(measurements: dict[str, Any], *, replace: bool = False) -> 
     check_names(measurements)
     lockfile = os.getenv(LOCKFILE_ENV)
     if not lockfile:
-        raise ValueError(
+        raise UsageError(
             f"without job:ID, measurement must run inside a canary job ({LOCKFILE_ENV} is not set)"
         )
     instance = load_instance(Path(lockfile))
@@ -60,7 +62,7 @@ def measure_this_run(measurements: dict[str, Any], *, replace: bool = False) -> 
             f.add_measurement(name, value, replace=replace)
 
 
-class NotAJob(ValueError):
+class NotAJob(UsageError):
     """A measurement was given a session or an epic."""
 
 
@@ -91,7 +93,8 @@ def measure_finished_run(
     The run's lock file is updated and the measurements journaled into its session, so which run is
     the job's latest does not change.  A note by the user, or *author*, says which were added, so a
     value added after the fact is told apart from one the job produced.  A measurement already
-    recorded is kept, with a warning, unless *replace*.
+    recorded is kept, with a warning, unless *replace*.  One under a name of canary's is
+    ignored, with a warning.
 
     Raises:
         ValueError: If there are no measurements, or one has no name.
@@ -100,6 +103,11 @@ def measure_finished_run(
     """
     check_names(measurements)
     row = run_row(workspace, job_id, session)
+    for name in CANARY_MEASUREMENTS.intersection(measurements):
+        jobjournal.warn_ignored(row["spec_name"], name)
+    measurements = {k: v for k, v in measurements.items() if k not in CANARY_MEASUREMENTS}
+    if not measurements:
+        return {}
     if row["state"].phase is not JobPhase.DONE:
         raise RunNotDone(f"job {short_id(job_id)} in session {row['session']} is not done")
     with workspace.operation("measurement") as op:
@@ -140,9 +148,9 @@ def measurements_of_this_run() -> dict[str, Any]:
 
 def check_names(measurements: dict[str, Any]) -> None:
     if not measurements:
-        raise ValueError("no measurements to add")
+        raise UsageError("no measurements to add")
     if "" in measurements:
-        raise ValueError("a measurement needs a name")
+        raise UsageError("a measurement needs a name")
 
 
 def measure_run(

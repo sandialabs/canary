@@ -4,7 +4,7 @@
   "capabilities": {
     "overview": {
       "summary": "canary server runs a request server for a workspace. The operator starts it once on the machine that should do the work; callers need nothing installed (a POSIX shell is enough): they drop typed requests into .canary/var/server/inbox/ and read requests/<id>/result.json. Routes are HTTP-style (/canary/run, /canary/status, ...); an HTTP binding is planned with the same routes and documents.",
-      "start": "canary server start --accept-single-user   (blocks; e.g. `nohup canary server start --accept-single-user > server.log 2>&1 &`). Without --accept-single-user it warns that the server is a beta for single-user use and exits 1.",
+      "start": "canary server start --accept-single-user   (blocks; e.g. `nohup canary server start --accept-single-user > server.log 2>&1 &`). Without --accept-single-user it warns that the server is a beta for single-user use and exits 5.",
       "submit": "write inbox/<id>.json.tmp, then mv it to inbox/<id>.json; body {\"path\": ROUTE, \"request\": {...}, \"cwd\": \".\", \"env\": {}}",
       "result": "requests/<id>/result.json (written once, last): state done|rejected|cancelled|failed, status_code 200|400/403/404/409|499|500, data, error",
       "carl": "<workspace>/.canary/share/carl (installed at server start; POSIX sh): carl POST file://<workspace>/canary/<endpoint> -d JSON submits, waits and prints result.json; GET .../requests/ID, GET .../server, POST .../requests/ID/cancel, POST .../server/stop; -H 'Idempotency-Key: ID', -f, -m SECONDS, --cwd, --env; exit 7 = no server."

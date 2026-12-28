@@ -13,6 +13,7 @@ from typing import IO
 from typing import Any
 
 import canary
+from _canary.stop import UsageError
 from _canary.util import xmlsafe
 from _canary.util.compression import compress_str
 from _canary.util.compression import targz_compress
@@ -64,7 +65,7 @@ class CDashXMLReporter:
         self.site = site or os.uname().nodename
         self.generator = generator or f"canary version {canary.version}"
         if buildstamp is not None and track is not None:
-            raise ValueError("mutually exclusive inputs: track, buildstamp")
+            raise UsageError("mutually exclusive inputs: track, buildstamp")
         if buildstamp is None:
             self.buildstamp = self.generate_buildstamp(track or "Experimental")
         else:
@@ -88,7 +89,7 @@ class CDashXMLReporter:
         elif chunk_size < 0:  # type: ignore
             self.write_test_xml(self.data.jobs, subproject_labels=subproject_labels)
         else:
-            raise ValueError("chunk_size must be a positive integer or -1")
+            raise UsageError("chunk_size must be a positive integer or -1")
         self.write_notes_xml()
 
     @staticmethod
@@ -127,7 +128,7 @@ class CDashXMLReporter:
             time.strptime(f"{date}-{clock}", fmt)
         except ValueError as exc:
             fmt += "-<track>"
-            raise ValueError(
+            raise UsageError(
                 f"expected build stamp should formatted as {fmt!r}, got {buildstamp}"
             ) from exc
         return buildstamp

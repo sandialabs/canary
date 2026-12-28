@@ -8,6 +8,7 @@ These are *not* test outcomes; they steer the executor and the CLI:
 
 * :class:`StopExecution` -- halt cleanly with a specific exit code and message,
   no traceback (used by subcommands and the executor).
+* :class:`UsageError` -- a misuse of the command line; canary exits 5.
 * :class:`FailFast` -- abort the run after one or more jobs fail, carrying the
   failed jobs for reporting.
 * :class:`SessionTerminated` -- the process received SIGTERM or SIGHUP.
@@ -34,6 +35,10 @@ class FailFast(Exception):
         except TypeError:
             self.failed = [failed]
         super().__init__(",".join(_.name for _ in self.failed))
+
+
+class UsageError(ValueError):
+    """A misuse of the command line, or of the options behind it: canary exits 5."""
 
 
 class StopExecution(Exception):

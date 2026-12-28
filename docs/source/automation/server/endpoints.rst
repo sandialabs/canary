@@ -8,8 +8,8 @@ Endpoints
 :See also: :doc:`/automation/server/requests`, :doc:`/reference/commands/index`
 
 There is one route for each command, and its fields are the command's long options.
-``canary status --outcome all --full-ids`` is ``/canary/status`` with
-``{"outcome": "all", "full_ids": true}``.
+``canary status --outcome all -s LATEST`` is ``/canary/status`` with
+``{"outcome": "all", "session": "LATEST"}``.
 
 The body of a request is the ``request`` of its envelope.  A field the route does not have is
 refused with ``400``.  ``/canary/schema`` returns the JSON schema of every body, so a caller can
@@ -97,7 +97,7 @@ Runs jobs, as ``canary run`` does, always in the server's workspace.
    ``all``, ``not_pass``, ``failed``, ``not_run``, ``changed`` or ``stale``.  The default is
    ``all`` for jobs named by name or ID, results directories or a result such as ``FAILED``,
    and ``not_pass`` otherwise.  With ``not_pass``, a request for only jobs that passed runs
-   nothing and ends with exit code 7.
+   nothing and ends with exit code 0.
 ``keywords``, ``owners``
    Lists.
 ``parameter``, ``regex``
@@ -265,7 +265,8 @@ Adds measurements to a job's run, as ``canary measurement`` does.
    Who adds the measurements, in the note that says so.  By default, the server's user.
 
 The answer is ``{"added": {...}}``, the measurements added, by name.  A note by ``author`` says
-which were added after the run, and the values they replaced.
+which were added after the run, and the values they replaced.  A value under a :ref:`name that Canary
+records itself <canary-measurements>` is ignored, and is not in the answer.
 
 .. list-table::
    :header-rows: 1
@@ -351,8 +352,6 @@ did not pass.
 ``group``
    Returns the failures grouped by cause instead: each failure, its frame, and its jobs with
    their outcomes.
-``full_ids``
-   Returns whole IDs, not 7-character prefixes.
 
 Each record also has the ``options`` the job was made with.  A job that was added but never ran
 is not listed.
@@ -438,13 +437,11 @@ Returns the record of jobs or of a session, or part of it, as ``canary query`` d
    Alone, returns the session's ``session.lock``.
 ``path``
    Selects part of the record, such as ``status.outcome``, ``measurements.flux`` or
-   ``spec.parameters``.  Quote a key that has a dot, as in jq: ``measurements."a.b"``.  A list
+   ``spec.parameters``.  A key may have a dot, as in ``measurements.solver.iterations``.  A list
    takes an index.  ``env.KEY`` reads the environment the job ran in.  The default, ``"."``, is
    the whole record.  A key that is not there is ``404``, and the error lists those that are.
 ``list``
    Returns the names below ``path``, not their values.
-``clean``
-   Leaves out the ``__type__`` entries.
 
 Paths under ``file_root``, ``source``, ``root_at_creation`` and similar keys are shown relative to
 the workspace.  Other values, such as ``variables`` and command lines, are as recorded.

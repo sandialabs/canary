@@ -6,6 +6,8 @@
 
 import json
 import os
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import canary
@@ -113,3 +115,19 @@ def test_find_testpaths_takes_a_file_name(tmp_path, monkeypatch):
     document = json.loads((root / "mine.json").read_text())
     paths = ["foo.pyt::foo.a=1.x=0.5", "foo.pyt::foo.a=3.x=1.5", "foo.pyt::foo.a=5.x=2.5"]
     assert document["testpaths"] == [{"root": "t", "paths": paths}]
+
+
+def test_find_lists_only_the_case_named(tmp_path):
+    suite(tmp_path)
+
+    def find(case):
+        return subprocess.run(
+            [sys.executable, "-m", "canary", "find", f"t/foo.pyt::{case}"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+
+    assert find("foo.a=3").stdout.split() == ["#", str(tmp_path / "t"), "foo.a=3.x=1.5"]
+    unknown = find("nope")
+    assert unknown.returncode == 3 and "no matching test case" in unknown.stderr

@@ -97,7 +97,7 @@ def test_log_job_json_is_the_output_keyed_when_several(logs):
 
 
 def test_log_job_ids_from_stdin(logs):
-    rows = json.loads(canary(logs, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    rows = json.loads(canary(logs, "status", "--json", "--outcome", "all").stdout)
     ids = [row["id"] for row in rows]
     run = subprocess.run(
         [sys.executable, "-m", "canary", "log", "-j", "-"],
@@ -122,14 +122,14 @@ def test_log_job_ids_from_stdin(logs):
 
 def test_log_a_missing_job_is_an_error_after_the_others(logs):
     run = canary(logs, "log", "-j", "nowhere", "-j", "quiet")
-    assert run.returncode == 1
+    assert run.returncode == 3
     assert "nowhere: no matching test job" in run.stderr
     assert "quiet:all fine" in run.stdout.splitlines()
 
 
 def test_log_stderr_of_a_job_that_keeps_none_apart(logs):
     run = canary(logs, "log", "-j", "loud", "-e")
-    assert run.returncode == 1 and "no separate stderr" in run.stderr
+    assert run.returncode == 3 and "no separate stderr" in run.stderr
 
 
 def test_log_positional_job_is_deprecated_for_dash_j(logs):
@@ -145,7 +145,7 @@ def test_log_job_and_session_is_the_jobs_output_from_that_run(logs):
     assert run.returncode == 0, run.stderr
     assert run.stdout == canary(logs, "log", "-j", "loud").stdout
     run = canary(logs, "log", "-j", "loud", "-s", "nonesuch")
-    assert run.returncode == 1 and "nonesuch" in run.stderr
+    assert run.returncode == 3 and "nonesuch" in run.stderr
 
 
 @pytest.mark.parametrize(
@@ -297,7 +297,7 @@ def test_log_session_shows_what_canary_logged_for_it(sessions):
     run = canary(sessions, "log", "-s", second)
     assert run.returncode == 0, run.stderr
     lines = run.stdout.splitlines()
-    assert lines and all(re.match(r"\[\d{4}-\d\d-\d\d [\d:,]+\] [A-Z]+: ", line) for line in lines)
+    assert lines and all(re.match(r"\[\d{4}-\d\d-\d\d [\d:.]+\] [A-Z]+: ", line) for line in lines)
     assert "Begin executing" not in run.stdout  # the jobs' own output is canary log -j's
     records = json.loads(canary(sessions, "log", "-s", second, "--json").stdout)
     assert len(records) == len(lines) and all("message" in r for r in records)
@@ -452,8 +452,8 @@ def test_a_shared_log_is_tailed_after_it_is_filtered(tmp_path):
     log = SessionLog(
         session="s",
         path=path,
-        start=datetime.datetime(2026, 12, 12, 9, 30),
-        end=datetime.datetime(2026, 12, 12, 10, 30),
+        start=datetime.datetime(2026, 12, 12, 9, 30).astimezone(),
+        end=datetime.datetime(2026, 12, 12, 10, 30).astimezone(),
     )
     records, omitted = log.tail(1)
     assert [r["msg"] for r in records] == [stamps[1]] and not omitted

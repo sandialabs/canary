@@ -54,6 +54,7 @@ from typing import Callable
 from typing import Generator
 
 from .. import config
+from ..core import jobjournal
 from ..core.job import Job
 from ..core.logscan import FAILURE_MEASUREMENT
 from ..core.logscan import WARNING_MEASUREMENT
@@ -395,6 +396,7 @@ class JobExecutor:
                 # still passes (PASS_WITH_ERRORS), and any other keeps its outcome.
                 # Either way the reason says what failed (see _record_finish_failure).
                 _record_finish_failure(job, e)
+            jobjournal.ignore_script_measurements(job)
 
         finally:
             now = time.time()
@@ -424,21 +426,16 @@ def _record_log_scan(job: "Job") -> None:
     A SUCCESS job whose log holds a traceback or error line gets the
     :data:`WARNING_MEASUREMENT` measurement (XFAIL and XDIFF jobs are expected to log errors).
     A job that failed, or passed with errors, gets the :data:`FAILURE_MEASUREMENT` measurement,
-    by which failures are grouped later; its status already gives the reason.  One that the job
-    or a hook recorded under the same name is kept.
+    by which failures are grouped later; its status already gives the reason.
     """
     status = job.status
     try:
         if status.outcome.name == "SUCCESS":
-            if WARNING_MEASUREMENT in job.measurements.data:
-                return
             if warning := log_warning(job):
-                job.add_measurement(WARNING_MEASUREMENT, warning)
+                job.measurements.add_measurement(WARNING_MEASUREMENT, warning)
         elif status.category.value == "FAIL" or status.outcome.name == "PASS_WITH_ERRORS":
-            if FAILURE_MEASUREMENT in job.measurements.data:
-                return
             if failure := scan_job_log_files(job):
-                job.add_measurement(FAILURE_MEASUREMENT, failure)
+                job.measurements.add_measurement(FAILURE_MEASUREMENT, failure)
     except Exception:
         logger.exception("Failed to scan the logs of job %s", job.short_id)
 

@@ -4,7 +4,6 @@
 
 """Make and change epics, and report how their jobs stand."""
 
-import datetime
 import re
 import uuid
 from collections import Counter
@@ -17,6 +16,8 @@ from ..core.note import CANARY
 from ..core.note import Note
 from ..core.note import make_note
 from ..core.status import Category
+from ..stop import UsageError
+from ..util.time import now
 from ..workspace.workspace import Workspace
 
 
@@ -25,7 +26,7 @@ def create(workspace: Workspace, title: str, description: str = "") -> Epic:
     with workspace.operation("epic"), workspace.db.epics_lock():
         while workspace.db.epic_id_used(id := f"e-{uuid.uuid4().hex[:7]}"):
             pass
-        epic = Epic(id, check_title(title), description, [], created=now())
+        epic = Epic(id, check_title(title), description, [], created=now().isoformat())
         workspace.db.put_epic(epic)
     return epic
 
@@ -35,7 +36,7 @@ def edit(
 ) -> Epic:
     """Change the title, the description or both, with a note of each change."""
     if title is None and description is None:
-        raise ValueError("nothing to change: give a title or a description")
+        raise UsageError("nothing to change: give a title or a description")
     with workspace.operation("epic"), workspace.db.epics_lock():
         epic = find_epic(workspace.db.epics(), id)
         title = epic.title if title is None else check_title(title)
@@ -179,12 +180,8 @@ def check_title(title: str) -> str:
     """*title* without surrounding blanks; an error if it is empty or more than one line."""
     title = title.strip()
     if len(title.splitlines()) != 1:
-        raise ValueError("an epic's title is one line, and not empty")
+        raise UsageError("an epic's title is one line, and not empty")
     return title
-
-
-def now() -> str:
-    return datetime.datetime.now().astimezone().isoformat()
 
 
 def resolve_member(workspace: Workspace, epics: dict[str, Epic], item: str) -> Member:

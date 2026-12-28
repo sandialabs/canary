@@ -20,6 +20,7 @@ from _canary.app.run import Preview
 from _canary.app.run import RunOptions
 from _canary.app.run import preview as run_preview
 from _canary.app.run import run as run_session
+from _canary.stop import UsageError
 from _canary.util import cpu_count
 
 from .argparsing import CanaryHPCBatchSpec
@@ -45,28 +46,28 @@ class HPCOptions:
 
     hpc_backend: str | None = field(
         default_factory=lambda: os.getenv("CANARY_HPC_BACKEND"),
-        description="Submit batches to this HPC scheduler [alias: -b backend=BACKEND] "
-        "[default: $CANARY_HPC_BACKEND]",
+        description="Submit batches to this HPC scheduler [default: $CANARY_HPC_BACKEND]",
     )
     hpc_submit_args: list[str] = field(
         default_factory=CanaryHPCSchedulerArgs.defaults,
-        description="Comma separated list of options to pass directly "
-        "to the scheduler [alias: -b options=ARGS]",
+        description="Comma separated list of options to pass directly to the scheduler",
     )
     hpc_batchspec: dict[str, Any] = field(
         default_factory=CanaryHPCBatchSpec.defaults,
         description="Comma separated list of options to partition jobs into batches. "
-        "See canary batch help --spec for help on batch specification syntax "
-        "[alias: -b spec=SPEC]",
+        "See canary hpc help --spec for help on batch specification syntax",
+    )
+    hpc_batch_name: str | None = field(
+        default=None,
+        description="Template for the batch's name in the scheduler, expanded with batch fields "
+        "such as {batch_short_id} [default: canary.{batch_short_id}]",
     )
     hpc_batch_workers: int | None = field(
-        default=None,
-        description="Run jobs in batches using WORKERS workers [alias: -b workers=WORKERS]",
+        default=None, description="Run jobs in batches using WORKERS workers"
     )
     hpc_allow_hyperthreading: bool = field(
         default_factory=_allow_hyperthreading_default,
-        description="Count hardware threads as schedulable CPUs on the HPC backend "
-        "[alias: -b allow_hyperthreading]",
+        description="Count hardware threads as schedulable CPUs on the HPC backend",
     )
     hpc_batch_exact_estimate: bool = field(
         default=False,
@@ -100,8 +101,11 @@ def setup(options: HPCRunOptions) -> None:
     """Check *options* and install the backend's pool and conductor, as a run needs."""
     backend = options.hpc_backend
     if backend is None:
-        raise ValueError("canary hpc run requires --backend")
-    CanaryHPCBatchSpec.validate_and_set_defaults(options.hpc_batchspec)
+        raise UsageError("canary hpc run requires --backend")
+    try:
+        CanaryHPCBatchSpec.validate_and_set_defaults(options.hpc_batchspec)
+    except ValueError as e:
+        raise UsageError(f"batch spec: {e}") from None
     if (n := options.hpc_batch_workers) is not None and n > cpu_count():
         logger.warning(f"--batch-workers={n} > cpu_count={cpu_count()}")
     if not canary.config.get("console_style:live_columns"):

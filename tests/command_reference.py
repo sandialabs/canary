@@ -11,7 +11,7 @@ def test_the_run_page_lists_the_options_plugins_add(tmp_path):
     make_commands_docs(str(tmp_path))
     run = (tmp_path / "commands" / "run.rst").read_text()
     assert "--only" in run
-    assert "--hpc-batch-spec" in run and "--repeat-until-pass" in run
+    assert "-b KEY=VALUE" in run and "--hpc-" not in run and "--repeat-until-pass" in run
 
 
 def test_examples_are_a_literal_block_without_the_pad_marker(tmp_path):

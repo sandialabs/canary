@@ -24,6 +24,7 @@ from _canary.resource_pool import group_nodes
 from _canary.util import json_helper
 from _canary.util.envtransport import pack_environment
 from _canary.util.multiprocessing import SimpleQueue
+from _canary.util.time import isotime
 
 from .exec import ENVIRONMENT_FILE
 from .walltime import WallTimeError
@@ -337,7 +338,7 @@ def _update_last_activity(batch: "BatchJob") -> None:
         if batch.job is None:
             batch.save(children=False)
         else:
-            batch.job.add_measurement("last_activity", mtime, replace=True)
+            batch.job.add_measurement("last_activity", isotime(mtime), replace=True)
             batch.job.save()
     except Exception:  # nosec B110 — non-fatal; monitoring only
         pass

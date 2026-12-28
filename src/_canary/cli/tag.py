@@ -8,7 +8,9 @@ import argparse
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
+from ..stop import UsageError
 from ..util import logging
+from ..util.returncode import NOT_FOUND
 from .base import CanarySubcommand
 from .select import GROUP
 from .select import add_selection_arguments
@@ -88,10 +90,10 @@ or directory of the same name: write ./name for the path.
 
         if args.tag is None:
             if args.delete_tag or args.paths_file or args.message:
-                raise ValueError("-d, -f and -m need a tag name")
+                raise UsageError("-d, -f and -m need a tag name")
             return list_tags()
         if args.delete_tag and (args.pathspec or args.paths_file or args.message):
-            raise ValueError("-d takes a tag name only")
+            raise UsageError("-d takes a tag name only")
         if args.delete_tag:
             app.delete_selection(args.tag)
         else:
@@ -105,7 +107,7 @@ or directory of the same name: write ./name for the path.
                     )
                 else:
                     logger.warning(f"No tests in the workspace match; '{args.tag}' was not created")
-                return 1
+                return NOT_FOUND
             logger.info(f"To run these tests execute '[bold]canary run {args.tag}[/]'")
         return 0
 

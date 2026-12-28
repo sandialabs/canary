@@ -19,6 +19,7 @@ from ..util import glyphs
 from ..util import logging
 from ..util.filesystem import other_host
 from ..util.json_helper import finite
+from ..util.returncode import NOT_FOUND
 from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
@@ -122,7 +123,8 @@ class Status(CanarySubcommand):
             dest="full_ids",
             action="store_true",
             default=False,
-            help="Show full 64-character spec IDs instead of 7-character prefixes",
+            help="Show whole job IDs in the table, not 7-character prefixes; "
+            "--json always has whole IDs",
         )
         parser.add_argument(
             "--group",
@@ -156,7 +158,9 @@ class Status(CanarySubcommand):
             try:
                 return tui.run(refresh_interval=2.0)
             except NotAWorkspaceError:
-                raise StopExecution("canary status must be run inside a workspace", 1) from None
+                raise StopExecution(
+                    "canary status must be run inside a workspace", NOT_FOUND
+                ) from None
 
         from ..app.scope import JobScope
         from ..app.scope import SessionScope
@@ -183,7 +187,7 @@ class Status(CanarySubcommand):
                     found = {row["id"]: row for row in db.get_results_for_session(session)}
             except (LookupError, ValueError, FileNotFoundError) as e:
                 logger.error(str(e.args[0] if e.args else e))
-                return 1
+                return NOT_FOUND
             results = attach_hosts(db, attach_options(db, found))
         else:
             results = attach_hosts(db, attach_options(db, db.get_results(summary=True)))
@@ -289,11 +293,10 @@ def print_json(workspace: "Workspace", args: "argparse.Namespace", scope: "Scope
             session=scope.session if scope is not None else None,
             outcomes=args.outcomes,
             group=getattr(args, "group", False),
-            full_ids=getattr(args, "full_ids", False),
         )
     except (LookupError, ValueError, FileNotFoundError) as e:
         logger.error(str(e.args[0] if e.args else e))
-        return 1
+        return NOT_FOUND
     json.dump(finite(records), sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0

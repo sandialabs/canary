@@ -36,7 +36,7 @@ class ConfigCmd(CanarySubcommand):
 
     def setup_parser(self, parser: "Parser") -> None:
         """Register ``show`` (with optional ``--format`` and ``--paths``) and ``set`` subcommands."""
-        sp = parser.add_subparsers(dest="subcommand")
+        sp = parser.add_subparsers(dest="subcommand", metavar="COMMAND", required=True)
         p = sp.add_parser(
             "show",
             help="Show current configuration. To show the resource pool, let section=resource_pool",
@@ -98,7 +98,7 @@ class ConfigCmd(CanarySubcommand):
         if args.subcommand == "show":
             show_config(args)
             return 0
-        elif args.subcommand == "set":
+        else:
             if args.value is None:
                 keys, value = parse_config_assignment(args.setting)
                 path = ":".join(keys)
@@ -106,10 +106,6 @@ class ConfigCmd(CanarySubcommand):
                 path, value = args.setting, load_config_value(args.value)
             config.write_new(path, value, args.scope)
             return 0
-        elif args.subcommand is None:
-            raise ValueError("canary config: missing required subcommand (choose from show, add)")
-        else:
-            raise ValueError(f"canary config: unknown subcommand: {args.subcommand}")
 
 
 def show_config(args: "argparse.Namespace"):
