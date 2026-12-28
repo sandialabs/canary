@@ -304,6 +304,7 @@ Running jobs:
 
 Command line and output:
 
+- `canary docs` opens the latest manual.  The page it opened no longer exists.
 - **`LATEST` names the latest session**: `canary status -s LATEST`.
 - **`canary -f FILE` with no such file is an error** (exit 5).  It ran with the defaults.
 - **`canary config set --global` creates `~/.config`** if need be.

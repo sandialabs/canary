@@ -88,5 +88,5 @@ class Docs(CanarySubcommand):
             ]
             os.execvp(sys.executable, argv)  # nosec B606
         elif args.docs_action == "open":
-            webbrowser.open("https://canary-wm.readthedocs.io/en/production/")
+            webbrowser.open("https://canary-wm.readthedocs.io/en/latest/")
         return 0

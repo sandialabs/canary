@@ -81,7 +81,7 @@ optional-dependencies.dev = [
 # backward compatible options that are now either required or builtin to hpc-connect
 optional-dependencies.requests = [ "requests" ]
 
-urls.Documentation = "https://canary-wm.readthedocs.io/en/production/"
+urls.Documentation = "https://canary-wm.readthedocs.io/en/latest/"
 urls.Changelog = "https://github.com/sandialabs/canary/blob/main/CHANGELOG.md"
 urls.Homepage = "https://canary-wm.readthedocs.io"
 urls.Issues = "https://github.com/sandialabs/canary/issues"
