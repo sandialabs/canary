@@ -1210,21 +1210,20 @@ class WorkspaceDatabase:
         for id in ids:
             rows = self.connection.execute(
                 "SELECT n.rid, n.object, n.on_id, n.session, n.attempt, n.author, n.date, n.text, "
-                "r.target, r.fragment, n.t FROM note_refs AS r JOIN notes AS n ON n.rid = r.rid "
+                "r.target, n.t FROM note_refs AS r JOIN notes AS n ON n.rid = r.rid "
                 "WHERE r.kind = ? AND r.target >= ? AND r.target <= ? "
                 "AND substr(?, 1, length(r.target)) = r.target "
                 "AND NOT (n.object = ? AND n.on_id = ?) AND n.author IS NOT ? ORDER BY n.t, n.rid",
                 (on, id[: REF_LENGTH[on]], id, id, on, on_id, CANARY),
             ).fetchall()
             for row in rows:
-                note, (target, fragment, t) = note_from_row(row[:8]), row[8:]
+                note, (target, t) = note_from_row(row[:8]), row[8:]
                 order[note["id"]] = (t, note["id"])
                 mention = found.setdefault(
                     note["id"], {"note": note, "refs": [], "ambiguous": False}
                 )
-                ref = f"{target}#{fragment}" if fragment else target
-                if ref not in mention["refs"]:
-                    mention["refs"].append(ref)
+                if target not in mention["refs"]:
+                    mention["refs"].append(target)
                 if on == "job" and not mention["ambiguous"]:
                     mention["ambiguous"] = self._begins_other_job(target, on_id)
         return sorted(found.values(), key=lambda m: order[m["note"]["id"]])

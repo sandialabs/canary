@@ -315,14 +315,8 @@ NOTES = Table(
     rule="set",
 )
 #: The references in each note's text (``core.note.refs``), as written: derived from the text,
-#: so a change to what is a reference needs only a rebuild of the index.  ``fragment`` is
-#: ``""`` when the reference names no note.
-NOTE_REFS = Table(
-    "note_refs",
-    ("kind", "target", "fragment", "rid"),
-    key=("kind", "target", "fragment", "rid"),
-    rule="set",
-)
+#: so a change to what is a reference needs only a rebuild of the index.
+NOTE_REFS = Table("note_refs", ("kind", "target", "rid"), key=("kind", "target", "rid"), rule="set")
 _MEASUREMENT_ORDER = tuple(MEASUREMENTS.columns.index(c) for c in ("replace", "t", "rid"))
 TABLES: tuple[Table, ...] = (
     DEFINITIONS,

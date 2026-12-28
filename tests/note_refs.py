@@ -21,12 +21,9 @@ from _canary.workspace.workspace import Workspace
         ("compare with 3f1c9a2.", [Ref("job", "3f1c9a2")]),
         ("see e-91c04aa", [Ref("epic", "e-91c04aa")]),
         ("in 2026-12-26T08-54-31.250525", [Ref("session", "2026-12-26T08-54-31.250525")]),
-        ("3f1c9a2#9f3e2a1 says so", [Ref("job", "3f1c9a2", "9f3e2a1")]),
-        ("e-91c04aa#9f3e2a1", [Ref("epic", "e-91c04aa", "9f3e2a1")]),
-        (
-            "2026-12-26T08-54-31.250525#9f3e2a1",
-            [Ref("session", "2026-12-26T08-54-31.250525", "9f3e2a1")],
-        ),
+        ("3f1c9a2#9f3e2a1 says so", [Ref("job", "3f1c9a2")]),
+        ("e-91c04aa#9f3e2a1", [Ref("epic", "e-91c04aa")]),
+        ("2026-12-26T08-54-31.250525#9f3e2a1", [Ref("session", "2026-12-26T08-54-31.250525")]),
         ("added job:3f1c9a2… and job:b80d417…", [Ref("job", "3f1c9a2"), Ref("job", "b80d417")]),
         ("3f1c9a2 and 3f1c9a2 again", [Ref("job", "3f1c9a2")]),
         # Too short, too long, inside a word or a path, or code: none.
@@ -47,8 +44,8 @@ def test_a_notes_references_are_folded_from_its_text():
     note = make_note("epic", "e-1", "a: 3f1c9a2#9f3e2a1, `abcdef1`, e-91c04aa", "u")
     fold = J.fold([J.note_record(note, op="s1@annotate")])
     assert sorted(fold.rows(J.NOTE_REFS)) == [
-        ("epic", "e-91c04aa", "", note["id"]),
-        ("job", "3f1c9a2", "9f3e2a1", note["id"]),
+        ("epic", "e-91c04aa", note["id"]),
+        ("job", "3f1c9a2", note["id"]),
     ]
 
 
@@ -89,7 +86,7 @@ def test_a_note_mentions_what_its_text_refers_to(study):
     canary_cmd("annotate", "solve", f"not `{post[:7]}`, and {solve[:7]} is this job")
     assert mentions("job", solve) == [
         ("job", f"reads {solve[:7]}'s output; see {epic}", [solve[:7]]),
-        ("epic", f"{solve[:12]}#abcdef1 says so, in {session}", [f"{solve[:12]}#abcdef1"]),
+        ("epic", f"{solve[:12]}#abcdef1 says so, in {session}", [solve[:12]]),
     ]
     assert mentions("job", post) == []  # in code
     assert [m[0] for m in mentions("epic", epic)] == ["job"]

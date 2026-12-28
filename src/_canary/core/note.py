@@ -117,14 +117,12 @@ def parse_object(token: str) -> tuple[On, str] | None:
 
 
 class Ref(NamedTuple):
-    """A reference in a note's text, as written: what it names, and the note on it it names."""
+    """A reference in a note's text, as written."""
 
     #: ``job``, ``epic`` or ``session``.
     kind: On
     #: A prefix of the job's or epic's ID, or the session's name.
     target: str
-    #: A prefix of the ID of a note on the target, or ``""``.
-    fragment: str = ""
 
 
 #: The shortest prefix of an ID that a note's text refers by.
@@ -132,8 +130,7 @@ REF_MIN = 7
 _HEX = f"[0-9a-f]{{{REF_MIN},64}}"
 _SESSION = r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{6}"
 _REF = re.compile(
-    rf"(?<![\w.#/-])(?:(?P<session>{_SESSION})|(?P<epic>e-{_HEX})|(?P<job>{_HEX}))"
-    rf"(?:#(?P<fragment>[0-9a-f]{{{REF_MIN},32}}))?(?![\w-])"
+    rf"(?<![\w.#/-])(?:(?P<session>{_SESSION})|(?P<epic>e-{_HEX})|(?P<job>{_HEX}))(?![\w-])"
 )
 #: Code, which refers to nothing: a fenced block, or a span in single or double backticks.
 _CODE = re.compile(r"```.*?(?:```|\Z)|``[^\n]*?``|`[^`\n]*`", re.DOTALL)
@@ -157,12 +154,12 @@ def refs(text: str) -> list[Ref]:
     """The references in *text*, in order and each once, outside code.
 
     A job is a prefix of its ID (``3f1c9a2``), an epic its ID (``e-91c04aa``) and a session its
-    whole name (``2026-12-26T08-54-31.250525``); ``#`` and a prefix of a note's ID after one
-    names a note on it (``3f1c9a2#9f3e2a1``).  A prefix is at least :data:`REF_MIN` hex digits.
+    whole name (``2026-12-26T08-54-31.250525``).  A prefix is at least :data:`REF_MIN` hex digits.
+    ``#`` and a note's ID after one (``3f1c9a2#9f3e2a1``) are for the reader, and not returned.
     What a reference names is found when it is read: a prefix of no ID names nothing.
     """
     found: dict[Ref, None] = {}
     for match in _REF.finditer(_CODE.sub(" ", text)):
         kind = next(k for k in ("session", "epic", "job") if match[k])
-        found[Ref(kind, match[kind], match["fragment"] or "")] = None  # ty: ignore[invalid-argument-type]
+        found[Ref(kind, match[kind])] = None  # ty: ignore[invalid-argument-type]
     return list(found)

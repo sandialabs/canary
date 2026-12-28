@@ -459,8 +459,8 @@ include those on its runs, which have a ``session`` and an ``attempt``.
 
 Returns the notes on other objects whose text refers to ``object`` (see :ref:`note references
 <note-references>`), oldest first, as ``canary annotate OBJECT`` lists them under "Mentioned in".
-Each is ``{"note": {...}, "refs": [...], "ambiguous": false}``: the note, its references to the
-object as written, and whether one of them also begins another job's ID.
+Each is ``{"note": {...}, "refs": [...], "ambiguous": false}``: the note, the IDs or name by
+which it refers to the object, as written, and whether one of them also begins another job's ID.
 
 ``/canary/measurement/list``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

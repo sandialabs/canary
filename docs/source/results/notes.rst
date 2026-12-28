@@ -123,6 +123,7 @@ an issue by ``#12``:
      - The session, by its whole name.
    * - ``3f1c9a2#9f3e2a1``
      - The note ``9f3e2a1`` on that job; ``e-91c04aa#9f3e2a1`` and ``SESSION#9f3e2a1`` likewise.
+       Canary lists it as a mention of the job, epic or session.
 
 .. code-block:: console
 
