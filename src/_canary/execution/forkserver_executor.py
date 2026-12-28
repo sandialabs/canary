@@ -155,9 +155,7 @@ class ForkServerExecutor(ResourceQueueExecutor):
         _stop_server()
         # Each job imports __main__ again, unless the server did; Python before 3.13 leaves
         # it out, so what canary's own __main__ imports is named too.
-        forkserver.set_forkserver_preload(
-            ["__main__", forkserver_preload.__name__, "_canary.main"]
-        )
+        forkserver.set_forkserver_preload(["__main__", forkserver_preload.__name__, "_canary.main"])
         os.environ[forkserver_preload.SNAPSHOT_ENV] = file.name
         try:
             forkserver.ensure_running()
