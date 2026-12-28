@@ -97,7 +97,7 @@ def test_log_job_json_is_the_output_keyed_when_several(logs):
 
 
 def test_log_job_ids_from_stdin(logs):
-    rows = json.loads(canary(logs, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    rows = json.loads(canary(logs, "status", "--json", "--outcome", "all").stdout)
     ids = [row["id"] for row in rows]
     run = subprocess.run(
         [sys.executable, "-m", "canary", "log", "-j", "-"],

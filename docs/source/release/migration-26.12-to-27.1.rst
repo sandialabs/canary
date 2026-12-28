@@ -292,6 +292,7 @@ Test files
 Files that scripts read
 -----------------------
 
+- ``canary status --json`` has whole job IDs without ``--full-ids``.
 - ``session.lock`` has a new key, ``parent``: for a batch's session, the session and ID of the batch.
 - The keys of a job's ``timekeeper`` have no underscore: ``started``, not ``_started``.  This holds in
   ``testcase.lock``, ``canary query`` and ``canary json``.

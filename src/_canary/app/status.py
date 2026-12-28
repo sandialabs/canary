@@ -118,7 +118,6 @@ def status_records(
     session: str | None = None,
     outcomes: list[str] | None = None,
     group: bool = False,
-    full_ids: bool = False,
 ) -> list[dict[str, Any]]:
     """The job records (:func:`~.query_helpers.row_to_job_entry`, with the ``options`` the
     job was generated with and whether it is ``stale``) of the jobs that did not pass; of the
@@ -126,7 +125,6 @@ def status_records(
     *outcomes*, as :func:`filter_by_outcome` takes them, chooses others: ``["all"]`` every
     job named, and the default with *jobs*.  With *group*, the failure groups
     (:func:`~.failure_analysis.collect_failure_groups`) of the jobs that did not pass.
-    Job IDs are 7 characters unless *full_ids*.
 
     Raises:
         ValueError: If a job or session matches none, or several.
@@ -155,6 +153,4 @@ def status_records(
     for record, row in zip(records, rows):
         record["options"] = row.get("options")
         record["stale"] = row["stale"]
-        if not full_ids:
-            record["id"] = short_id(record["id"])
     return records

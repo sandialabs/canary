@@ -93,8 +93,8 @@ and filter their JSON with ``jq`` or a short script.
 
 A row per job comes from ``canary status --json --outcome all`` (every result; ``-s SESSION``
 limits it to one session, and without ``--outcome all`` it lists the jobs that did not
-pass).  Job IDs
-are shortened to seven characters unless you add ``--full-ids``.
+pass).  JSON has whole job IDs; tables print the first seven characters, and commands accept
+either.
 
 .. code-block:: console
 
@@ -119,7 +119,7 @@ every job in the latest results as one object keyed by ID:
 
 .. code-block:: console
 
-   canary status --json --outcome all --full-ids | jq -r '.[].id' | canary query -j - measurements
+   canary status --json --outcome all | jq -r '.[].id' | canary query -j - measurements
 
 Measurements of many jobs are already in the ``measurements`` field of the
 ``canary status --json`` rows.  The runs of one job across sessions are ``canary info -j JOB_ID``; one run's

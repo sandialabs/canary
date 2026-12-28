@@ -206,8 +206,8 @@ def canary_cli(*argv: str, cwd, input: str | None = None) -> subprocess.Complete
 
 
 def status_rows(ns, *, session: str | None = None) -> list[dict]:
-    """The jobs' records, as ``canary status --json --outcome all --full-ids`` prints them."""
-    argv = ["status", "--json", "--outcome", "all", "--full-ids"]
+    """The jobs' records, as ``canary status --json --outcome all`` prints them."""
+    argv = ["status", "--json", "--outcome", "all"]
     if session:
         argv += ["-s", session]
     cp = canary_cli(*argv, cwd=ns.tmp_path)

@@ -23,8 +23,8 @@ def status(request: StatusRequest, ctx: Context) -> list[dict[str, Any]]:
 
     ``job`` names jobs (every one is listed, whatever its outcome), ``session`` takes the
     jobs of a session (with ``job``, their runs there), ``outcome`` chooses the jobs by
-    outcome or category (``"all"``), ``group`` returns the failure groups of the jobs that
-    did not pass instead, and ``full_ids`` the full 64-character IDs.
+    outcome or category (``"all"``), and ``group`` returns the failure groups of the jobs that
+    did not pass instead.
     """
     outcomes = None
     if request.outcome is not None:
@@ -41,7 +41,6 @@ def status(request: StatusRequest, ctx: Context) -> list[dict[str, Any]]:
             session=request.session,
             outcomes=outcomes,
             group=request.group,
-            full_ids=request.full_ids,
         )
     except (LookupError, ValueError, FileNotFoundError) as exc:
         raise refusal(exc) from None

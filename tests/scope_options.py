@@ -213,7 +213,7 @@ def test_run_job_ids_from_stdin(workspace):
 
 def test_query_job_ids_from_stdin(workspace):
     rows = json.loads(
-        canary(workspace, "status", "--json", "--outcome", "all", "--full-ids").stdout
+        canary(workspace, "status", "--json", "--outcome", "all").stdout
     )
     ids = {row["name"]: row["id"] for row in rows}
     run = query(workspace, "-j", "-", "status.outcome", input=f"{ids['good']}\n{ids['bad']}\n")
@@ -331,7 +331,7 @@ def test_info_with_a_tag_and_a_scope_is_a_usage_error(workspace):
 
 def test_a_pattern_names_every_job_it_matches(workspace):
     rows = json.loads(
-        canary(workspace, "status", "--json", "--outcome", "all", "--full-ids").stdout
+        canary(workspace, "status", "--json", "--outcome", "all").stdout
     )
     ids = {row["name"]: row["id"] for row in rows}
     run = canary(workspace, "query", "-j", "*", "status.outcome", "--terse")
@@ -367,7 +367,7 @@ def test_a_name_comes_before_an_id_prefix(tmp_path):
     """-j NAME is the job of that name even when another job's ID begins with NAME."""
     (tmp_path / "other.pyt").write_text(PASS)
     assert canary(tmp_path, "run", "-w", ".").returncode == 0
-    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all").stdout)
     (other,) = [row["id"] for row in rows]
     name = other[:2]  # a name that is also the start of other's ID
     (tmp_path / f"{name}.pyt").write_text(PASS)
@@ -386,7 +386,7 @@ def test_a_name_comes_before_an_id_prefix_before_the_job_has_run(tmp_path):
     prefix that another job's ID starts with; ``canary run NAME`` likewise."""
     (tmp_path / "other.pyt").write_text(PASS)
     assert canary(tmp_path, "run", "-w", ".").returncode == 0
-    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all").stdout)
     (other,) = [row["id"] for row in rows]
     name = other[:2]
     (tmp_path / f"{name}.pyt").write_text(PASS)
@@ -431,7 +431,7 @@ def test_canary_run_refuses_an_ambiguous_id_prefix(tmp_path):
         'import canary_pyt\ncanary_pyt.directives.parameterize("x", list(range(40)))\n' + PASS
     )
     assert canary(tmp_path, "run", "-w", ".").returncode == 0
-    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all", "--full-ids").stdout)
+    rows = json.loads(canary(tmp_path, "status", "--json", "--outcome", "all").stdout)
     firsts = [row["id"][0] for row in rows]
     prefix = next(c for c in firsts if firsts.count(c) > 1)
     run = canary(tmp_path, "run", "--dry-run", prefix)

@@ -53,7 +53,7 @@ they passed. Canary logs a note when it applies this default; pass
 
 .. code-block:: console
 
-   canary status --json --full-ids --outcome TIMEOUT | jq -r '.[].id' | canary run -
+   canary status --json --outcome TIMEOUT | jq -r '.[].id' | canary run -
 
 With no IDs, the command is an error and nothing runs.
 

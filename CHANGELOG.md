@@ -69,6 +69,9 @@ change, and covers the breaking changes since 26.12.2:
   `info`, `location`, `query`, `annotate`, `measurement`, `describe`, `edit`, `tag` and `rm -s` exited 1 for a
   job or session that does not exist, where others exited 3.  A missing subcommand, as in `canary hpc`, exited
   0, 1 or 3.
+- **`canary status --json` has whole job IDs**, as every other JSON output does.  They were cut to 7
+  characters without `--full-ids`, which now affects only the table.  The server's `/canary/status` no longer
+  takes `full_ids`.
 
 Other changes:
 

@@ -64,9 +64,6 @@ class StatusRequest(ScopeRequest):
         description="Group the jobs that did not pass by the failure in their logs, instead "
         "of listing them",
     )
-    full_ids: bool = Field(
-        default=False, description="Full 64-character job IDs instead of 7-character prefixes"
-    )
 
 
 class InfoRequest(ScopeRequest):

@@ -13,6 +13,7 @@ from typing import Callable
 from typing import Literal
 from typing import TypedDict
 
+from ..core.jobspec import short_id
 from ..util import logging
 
 if TYPE_CHECKING:
@@ -116,7 +117,7 @@ def project_job_event(
     spec_id = job.id
     return JobEvent(
         id=spec_id,
-        short_id=spec_id[:8],
+        short_id=short_id(spec_id),
         name=getattr(job, "name", ""),
         fullname=getattr(job, "fullname", ""),
         phase=getattr(getattr(state, "phase", None), "name", "") or "",

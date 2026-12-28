@@ -123,7 +123,8 @@ class Status(CanarySubcommand):
             dest="full_ids",
             action="store_true",
             default=False,
-            help="Show full 64-character spec IDs instead of 7-character prefixes",
+            help="Show whole job IDs in the table, not 7-character prefixes; "
+            "--json always has whole IDs",
         )
         parser.add_argument(
             "--group",
@@ -292,7 +293,6 @@ def print_json(workspace: "Workspace", args: "argparse.Namespace", scope: "Scope
             session=scope.session if scope is not None else None,
             outcomes=args.outcomes,
             group=getattr(args, "group", False),
-            full_ids=getattr(args, "full_ids", False),
         )
     except (LookupError, ValueError, FileNotFoundError) as e:
         logger.error(str(e.args[0] if e.args else e))

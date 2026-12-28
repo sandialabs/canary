@@ -330,7 +330,7 @@ def test_hpc_run_goes_through_canary_hpcs_application_layer(root, serving):
 def test_measurements_on_a_finished_run(root, serving):
     drop(root, "r", run(["ok"]))
     assert wait_result(root, "r")["data"]["exit_code"] == 0
-    (job,) = _do(root, "q", "/canary/status", outcome="all", full_ids=True)["data"]
+    (job,) = _do(root, "q", "/canary/status", outcome="all")["data"]
     route, name = "/canary/measurement", f"job:{job['id'][:9]}"
 
     result = _do(root, "m1", route, object=name, measurements={"verdict": "accepted"})

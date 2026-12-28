@@ -357,8 +357,8 @@
       },
       "lists": {
         "jobs": {
-          "command": "canary status --json --outcome all [--full-ids] [-s SESSION]",
-          "summary": "One row per job: the latest run of each, or with -s that session's.  --outcome selects outcomes (all for every job; the default is the jobs that did not pass); ids are 7 characters unless --full-ids.  A session's batches, with the jobs each ran: canary info -s SESSION.",
+          "command": "canary status --json --outcome all [-s SESSION]",
+          "summary": "One row per job: the latest run of each, or with -s that session's.  --outcome selects outcomes (all for every job; the default is the jobs that did not pass); ids are whole (64 characters).  A session's batches, with the jobs each ran: canary info -s SESSION.",
           "output_fields": [
             "id",
             "name",
@@ -387,7 +387,6 @@
           ],
           "examples": [
             "canary status --json --outcome all",
-            "canary status --json --full-ids",
             "canary status -s LATEST --json --outcome all",
             "canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'"
           ]
@@ -815,7 +814,6 @@
           "canary status --group",
           "canary status --json",
           "canary status --json --outcome all",
-          "canary status --json --full-ids",
           "canary status -o ID,Name,FilePath,Status,Details",
           "canary status --durations 20",
           "canary status -s SESSION",
@@ -826,7 +824,7 @@
           "--outcome NAME[,NAME...]": "Show the jobs of these outcomes (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...) or categories (PASS, FAIL, ABORTED, NOTRUN), RUNNING, or all; any case.  Default: the first 10 jobs that passed and every one that did not; with -j, every job named; with --json, the jobs that did not pass.",
           "--group": "Group the jobs that did not pass by the failure in their logs (normalized signature: exception and frame) after the table; with --json, print the groups instead of the rows.",
           "--json": "Emit results as a JSON array instead of a terminal table.",
-          "--full-ids": "Show full 64-character spec IDs instead of 7-character prefixes.",
+          "--full-ids": "Show whole job IDs in the table, not 7-character prefixes; --json always has whole IDs.",
           "--durations N": "Append N slowest test durations to output."
         },
         "behavior": {

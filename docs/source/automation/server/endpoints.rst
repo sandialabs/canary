@@ -8,8 +8,8 @@ Endpoints
 :See also: :doc:`/automation/server/requests`, :doc:`/reference/commands/index`
 
 There is one route for each command, and its fields are the command's long options.
-``canary status --outcome all --full-ids`` is ``/canary/status`` with
-``{"outcome": "all", "full_ids": true}``.
+``canary status --outcome all -s LATEST`` is ``/canary/status`` with
+``{"outcome": "all", "session": "LATEST"}``.
 
 The body of a request is the ``request`` of its envelope.  A field the route does not have is
 refused with ``400``.  ``/canary/schema`` returns the JSON schema of every body, so a caller can
@@ -351,8 +351,6 @@ did not pass.
 ``group``
    Returns the failures grouped by cause instead: each failure, its frame, and its jobs with
    their outcomes.
-``full_ids``
-   Returns whole IDs, not 7-character prefixes.
 
 Each record also has the ``options`` the job was made with.  A job that was added but never ran
 is not listed.

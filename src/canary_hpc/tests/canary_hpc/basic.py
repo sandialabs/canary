@@ -779,7 +779,7 @@ def test_a_batch_is_found_by_its_backend_and_id(tmpdir, monkeypatch):
         assert_success(cp)
         entries = json.loads(cp.stdout)
         assert sorted(entry["id"] for entry in entries) == sorted(
-            short_id(lock["spec"]["id"]) for lock in locks
+            lock["spec"]["id"] for lock in locks
         )
         (second,) = {Path(d).parent.name for d in batch_dirs()} - first
         assert {entry["session"] for entry in entries} == {second}

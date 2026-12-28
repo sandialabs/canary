@@ -67,7 +67,7 @@ def select(cwd: Path, sql: str) -> list[dict]:
 
 def jobs(cwd: Path) -> dict[str, tuple[str, str]]:
     """Each job's name and latest outcome by full ID; one name may have two IDs."""
-    run = canary(cwd, "status", "--json", "--outcome", "all", "--full-ids")
+    run = canary(cwd, "status", "--json", "--outcome", "all")
     assert run.returncode == 0, run.stderr
     return {row["id"]: (row["name"], row["status"]["outcome"]) for row in json.loads(run.stdout)}
 
