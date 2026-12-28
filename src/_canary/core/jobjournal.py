@@ -247,7 +247,7 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         return
     attempt = attempt_of(job.timekeeper._submitted)
     written = _sent(job, attempt, out.directory)
-    sent = {**written, "measurements": dict(written["measurements"])}
+    sent: dict[str, Any] = {**written, "measurements": dict(written["measurements"])}
     # Written together, since each write is a network round trip, and marked sent only then.
     records: list[dict[str, Any]] = []
     if not sent["def_sha"]:
