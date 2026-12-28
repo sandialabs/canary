@@ -91,6 +91,15 @@ Other changes:
 
 - **Canary adds less overhead to each job**: a run of no-op jobs takes about 15% less time.  A test's
   exit is noticed at once, not up to 50 ms later, and a job's files are written less often.
+- **A note refers to what it names, and an object lists the notes that mention it.**  A job is
+  referred to by a prefix of its ID (`3f1c9a2`, 7 hex digits at least), an epic by its ID
+  (`e-91c04aa`), a session by its whole name (`2026-12-26T08-54-31.250525`), and a note on any of
+  them by `#` and a prefix of its ID (`3f1c9a2#9f3e2a1`).  Text in backticks refers to nothing.
+  `canary annotate OBJECT` begins each note with a prefix of its ID, by which another note cites
+  it, and ends with "Mentioned in", the notes elsewhere that refer to it, except Canary's own;
+  the HTML and Markdown reports show them on each job's page, and the server's new
+  `/canary/annotate/mentions` returns them.  The references are read from the notes' text, so
+  those already written are found once the database is rebuilt, which it is when first opened.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
   which still work.
 - **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm

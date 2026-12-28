@@ -64,6 +64,8 @@ class HTMLReportRequest:
     output_dir: Path
     #: The notes on each job, by its ID, oldest first.
     notes: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+    #: The notes elsewhere that refer to each job, by its ID, oldest first.
+    mentions: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -107,6 +109,7 @@ class HTMLReporter:
         canary.filesystem.mkdirp(jobs_dir)
 
         records = load_manifest(final_dir)
+        reported = set(records) | {job.id for job in request.jobs}
 
         for job in request.jobs:
             record = HTMLReportRecord.from_job(job, self)
@@ -117,7 +120,13 @@ class HTMLReporter:
             tmp = page.with_name(f".{page.name}.tmp-{os.getpid()}")
             try:
                 with open(tmp, "w") as fh:
-                    self.generate_case_file(job, fh, notes=request.notes.get(job.id, []))
+                    self.generate_case_file(
+                        job,
+                        fh,
+                        notes=request.notes.get(job.id, []),
+                        mentions=request.mentions.get(job.id, []),
+                        reported=reported,
+                    )
                 os.replace(tmp, page)
             except Exception:
                 tmp.unlink(missing_ok=True)
@@ -297,7 +306,13 @@ document.addEventListener("DOMContentLoaded", () => {
         return f'<a class="badge-link" href="{href}">{badge}</a>'
 
     def generate_case_file(
-        self, job: canary.Job, fh: TextIO, *, notes: list[dict[str, Any]] | None = None
+        self,
+        job: canary.Job,
+        fh: TextIO,
+        *,
+        notes: list[dict[str, Any]] | None = None,
+        mentions: list[dict[str, Any]] | None = None,
+        reported: set[str] | None = None,
     ) -> None:
         fh.write("<!doctype html>\n<html>\n")
         fh.write(self.head)
@@ -318,6 +333,7 @@ document.addEventListener("DOMContentLoaded", () => {
         self.write_metadata_panel(job, fh)
         self.write_measurements_panel(job, fh)
         self.write_notes_panel(notes or [], fh)
+        self.write_mentions_panel(mentions or [], fh, reported=reported or set())
 
         fh.write('<section class="output">\n')
         fh.write("<h2>Test output</h2>\n<pre>")
@@ -383,6 +399,28 @@ document.addEventListener("DOMContentLoaded", () => {
         fh.write('<div class="meta-grid">\n')
         for note in notes:
             fh.write(f'<div class="meta-key">{html.escape(note_heading(note))}</div>\n')
+            fh.write(f'<div class="note-text">{html.escape(note["text"])}</div>\n')
+        fh.write("</div>\n")
+        fh.write("</details>\n")
+
+    def write_mentions_panel(
+        self, mentions: list[dict[str, Any]], fh: TextIO, *, reported: set[str]
+    ) -> None:
+        """The notes elsewhere that refer to the job, oldest first; one on a job in the report
+        links to its page."""
+        if not mentions:
+            return
+        fh.write('<details class="panel" open>\n')
+        fh.write(f"<summary>Mentioned in ({len(mentions)})</summary>\n")
+        fh.write('<div class="meta-grid">\n')
+        for mention in mentions:
+            note = mention["note"]
+            owner = html.escape(owner_label(note))
+            if note["on"] == "job" and note["on_id"] in reported:
+                owner = f'<a href="{html.escape(note["on_id"], quote=True)}.html">{owner}</a>'
+            also = " (ambiguous)" if mention.get("ambiguous") else ""
+            head = f"{html.escape(note_heading(note))}<br>{owner}{also}"
+            fh.write(f'<div class="meta-key">{head}</div>\n')
             fh.write(f'<div class="note-text">{html.escape(note["text"])}</div>\n')
         fh.write("</div>\n")
         fh.write("</details>\n")
@@ -915,3 +953,21 @@ def note_heading(note: dict[str, Any]) -> str:
     date = str(note.get("date") or "").replace("T", " ")[:16]
     session = f"  (session {note['session']})" if note.get("session") else ""
     return f"{date}  {note.get('author', '')}{session}"
+
+
+def job_mentions(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+    """The notes elsewhere that refer to each of *jobs*, by ID; none if they cannot be read."""
+    if not jobs:
+        return {}
+    try:
+        workspace = canary.Workspace.load(jobs[0].workspace.root)
+        return workspace.job_mentions([job.id for job in jobs])
+    except Exception as e:
+        logger.warning(f"The report leaves out the notes that mention the jobs: {e}")
+        return {}
+
+
+def owner_label(note: dict[str, Any]) -> str:
+    """What *note* is on: ``job 3f1c9a2``, ``epic e-91c04aa`` or ``session NAME``."""
+    on, id = note.get("on", ""), str(note.get("on_id", ""))
+    return f"{on} {id[:7] if on == 'job' else id}"

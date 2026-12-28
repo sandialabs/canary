@@ -69,7 +69,8 @@ def random_stream(rng: random.Random, job: str) -> list[dict]:
             continue
         if kind == J.NOTE:
             run = {"session": session, "attempt": attempt} if rng.random() < 0.5 else {}
-            note = make_note("job", job, rng.choice(["x", "job:y"]), "u", **run)
+            text = rng.choice(["x", "job:y", "see abcdef1#1234567 and e-1234567", "`abcdef1`"])
+            note = make_note("job", job, text, "u", **run)
             records.append({**J.note_record({**note, "id": rid}, op="s1@annotate"), "t": t})
             continue
         if kind in (J.OP_BEGIN, J.OP_END):

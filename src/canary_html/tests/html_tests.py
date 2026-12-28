@@ -86,3 +86,18 @@ def test_a_jobs_page_shows_its_notes(workspace):
     page = (workspace / "NOTES" / "jobs" / f"{job_id}.html").read_text()
     assert "<summary>Notes (1)</summary>" in page
     assert "accepted &lt;for&gt; review" in page and "(session " in page
+
+
+def test_a_jobs_page_shows_the_notes_that_mention_it(workspace):
+    with canary.filesystem.working_dir(workspace):
+        assert canary.CanaryCommand("run", in_process=True)("-k", "two", ".").returncode == 0
+        ids = {job.name: job.id for job in canary.Workspace.load(workspace).load_jobs()}
+        cp = canary.CanaryCommand("annotate", in_process=True)("two", f"after {ids['one'][:7]}")
+        assert cp.returncode == 0, cp.stderr
+        assert canary.CanaryCommand("html", in_process=True)("-o", "MENTIONS").returncode == 0
+    page = (workspace / "MENTIONS" / "jobs" / f"{ids['one']}.html").read_text()
+    assert "<summary>Mentioned in (1)</summary>" in page
+    assert f'<a href="{ids["two"]}.html">job {ids["two"][:7]}</a>' in page
+    assert (
+        "Mentioned in" not in (workspace / "MENTIONS" / "jobs" / f"{ids['two']}.html").read_text()
+    )
