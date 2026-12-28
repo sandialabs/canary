@@ -731,7 +731,7 @@
         ]
       },
       "annotate": {
-        "purpose": "Add a note, which is text, to a job, a session or an epic, or list its notes. OBJECT is a job (its name, a prefix of its ID or its file), a session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which. A note on a job goes on its latest finished run, with -s SESSION on its run in that session, and on the job if it has not finished a run. TEXT is one argument; - reads it from stdin. Without TEXT it lists the notes, oldest first; those on a job include the ones on its runs. Inside a job, without OBJECT, the note is on that run, and a bare canary annotate lists them. The text is stored as written. --author names the person who writes it, never canary, which marks canary's own notes. Notes are never changed or removed. A note refers to a job by a prefix of its ID (3f1c9a2, 7 hex digits at least), to an epic by its ID (e-91c04aa), to a session by its name to the minute (2026-12-26T08-54), and to a note on any of them by OWNER#NOTEID (3f1c9a2#9f3e2a1); text in backticks refers to nothing. A listing begins each note with a prefix of its ID and ends with Mentioned in: the notes elsewhere that refer to the object, each after the reference that cites it.",
+        "purpose": "Add a note, which is text, to a job, a session or an epic, or list its notes. OBJECT is a job (its name, a prefix of its ID or its file), a session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which. A note on a job goes on its latest finished run, with -s SESSION on its run in that session, and on the job if it has not finished a run. TEXT is one argument; - reads it from stdin. Without TEXT it lists the notes, oldest first; those on a job include the ones on its runs. Inside a job, without OBJECT, the note is on that run, and a bare canary annotate lists them. The text is stored as written. --author names the person who writes it, never canary, which marks canary's own notes. Notes are never changed or removed. A note refers to a job by a prefix of its ID (3f1c9a2, 7 hex digits at least), to an epic by its ID (e-91c04aa), to a session by its whole name (2026-12-26T08-54-31.250525), and to a note on any of them by OWNER#NOTEID (3f1c9a2#9f3e2a1); text in backticks refers to nothing. A listing begins each note with a prefix of its ID and ends with Mentioned in: the notes elsewhere that refer to the object, each after the reference that cites it.",
         "typical": [
           "canary annotate EPIC TEXT",
           "canary annotate JOB TEXT --author NAME",
@@ -919,7 +919,7 @@
         "Changing resource requirements without checking the resource pool.",
         "Calling add_measurement inside the test process instead of a canary_runtest_finish hook (the value is lost).",
         "Expecting canary run PATH to rerun jobs that already passed (the default is --only not_pass; use --only all; canary run --dry-run PATH shows what would run).",
-        "Naming a job in a note by its name or a path, which refers to nothing: cite a prefix of its ID. A bare short commit SHA could be read as a job's ID: put it in backticks."
+        "Naming a job in a note by its name or a path, which refers to nothing: cite a prefix of its ID."
       ],
       "python_api": [
         "canary.Workspace.load().load_jobs() returns the latest result of each job in the workspace around the current directory, as canary.Job objects: job.name, job.status.category.name, job.measurements.data.",

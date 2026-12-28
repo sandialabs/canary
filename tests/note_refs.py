@@ -4,8 +4,6 @@
 """References in a note's text to jobs, epics, sessions and notes, and the notes that mention
 an object."""
 
-import json
-
 import pytest
 
 import canary
@@ -22,15 +20,17 @@ from _canary.workspace.workspace import Workspace
     [
         ("compare with 3f1c9a2.", [Ref("job", "3f1c9a2")]),
         ("see e-91c04aa", [Ref("epic", "e-91c04aa")]),
-        ("since 2026-12-26T08-54", [Ref("session", "2026-12-26T08-54")]),
         ("in 2026-12-26T08-54-31.250525", [Ref("session", "2026-12-26T08-54-31.250525")]),
         ("3f1c9a2#9f3e2a1 says so", [Ref("job", "3f1c9a2", "9f3e2a1")]),
         ("e-91c04aa#9f3e2a1", [Ref("epic", "e-91c04aa", "9f3e2a1")]),
-        ("2026-12-26T08-54#9f3e2a1", [Ref("session", "2026-12-26T08-54", "9f3e2a1")]),
+        (
+            "2026-12-26T08-54-31.250525#9f3e2a1",
+            [Ref("session", "2026-12-26T08-54-31.250525", "9f3e2a1")],
+        ),
         ("added job:3f1c9a2… and job:b80d417…", [Ref("job", "3f1c9a2"), Ref("job", "b80d417")]),
         ("3f1c9a2 and 3f1c9a2 again", [Ref("job", "3f1c9a2")]),
         # Too short, too long, inside a word or a path, or code: none.
-        ("3f1c9a 2026-12-26 2026-12-26T08", []),
+        ("3f1c9a 2026-12-26 2026-12-26T08-54 2026-12-26T08-54-31.25", []),
         ("0123456789abcdef" * 5, []),
         ("x3f1c9a2 3f1c9a2x 3f1c9a2-x /tmp/3f1c9a2/out", []),
         ("`3f1c9a2` and ```\ne-91c04aa\n```", []),
@@ -85,11 +85,11 @@ def mentions(on: str, id: str) -> list[tuple[str, str, list[str]]]:
 def test_a_note_mentions_what_its_text_refers_to(study):
     solve, post, epic, session = study["solve"], study["post"], study["epic"], study["session"]
     canary_cmd("annotate", "post", f"reads {solve[:7]}'s output; see {epic}")
-    canary_cmd("annotate", epic, f"{solve[:12]}#abcdef1 says so, in {session[:16]}")
+    canary_cmd("annotate", epic, f"{solve[:12]}#abcdef1 says so, in {session}")
     canary_cmd("annotate", "solve", f"not `{post[:7]}`, and {solve[:7]} is this job")
     assert mentions("job", solve) == [
         ("job", f"reads {solve[:7]}'s output; see {epic}", [solve[:7]]),
-        ("epic", f"{solve[:12]}#abcdef1 says so, in {session[:16]}", [f"{solve[:12]}#abcdef1"]),
+        ("epic", f"{solve[:12]}#abcdef1 says so, in {session}", [f"{solve[:12]}#abcdef1"]),
     ]
     assert mentions("job", post) == []  # in code
     assert [m[0] for m in mentions("epic", epic)] == ["job"]
@@ -122,11 +122,3 @@ def test_canarys_own_notes_are_not_mentions(study):
     canary_cmd("epic", "add", study["epic"], "solve")
     assert study["solve"] in canary_cmd("annotate", study["epic"])
     assert mentions("job", study["solve"]) == []
-
-
-def test_the_json_report_has_each_jobs_mentions(study, tmp_path):
-    canary_cmd("annotate", "post", f"after {study['solve'][:7]}")
-    canary_cmd("run", "--json", "--only", "all", ".")
-    report = json.loads((tmp_path / "canary.json").read_text())
-    assert [m["refs"] for m in report[study["solve"]]["mentions"]] == [[study["solve"][:7]]]
-    assert report[study["post"]]["mentions"] == []

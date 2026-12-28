@@ -119,8 +119,8 @@ an issue by ``#12``:
      - The job whose ID begins with it: 7 hex digits at least.  ``job:3f1c9a2`` works too.
    * - ``e-91c04aa``
      - The epic.
-   * - ``2026-12-26T08-54``
-     - The session whose name begins with it, written to the minute at least.
+   * - ``2026-12-26T08-54-31.250525``
+     - The session, by its whole name.
    * - ``3f1c9a2#9f3e2a1``
      - The note ``9f3e2a1`` on that job; ``e-91c04aa#9f3e2a1`` and ``SESSION#9f3e2a1`` likewise.
 
@@ -129,8 +129,7 @@ an issue by ``#12``:
    $ canary annotate e-91c04aa "3f1c9a2 plugs at C_delta 2; b80d417#9f3e2a1 explains why"
 
 The text is kept as written; what a reference names is found when it is read, so a short commit
-SHA that begins no job's ID refers to nothing.  Text in backticks refers to nothing, so a commit
-written `` `1cb2f00` `` is never taken for a job.
+SHA that begins no job's ID refers to nothing.  Text in backticks refers to nothing.
 
 Listing an object's notes ends with the notes elsewhere that refer to it:
 
@@ -167,6 +166,5 @@ The HTML and Markdown reports (``canary html``, ``canary markdown``, or ``--html
 ``--markdown`` on ``canary run``) show a job's notes on its page, oldest first, each with its date,
 author and the session of its run, and then the notes elsewhere that refer to the job, each
 linked to its job's page.  A CDash report adds a job's notes to the test as its ``Notes``
-measurement.  ``canary json`` has them under each job's ``notes``, and those that refer to it
-under ``mentions``.  ``canary query -j JOB notes`` prints the
-notes on one run.
+measurement.  ``canary json`` has them under each job's ``notes``.  ``canary query -j JOB notes``
+prints the notes on one run.

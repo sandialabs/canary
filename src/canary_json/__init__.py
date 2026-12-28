@@ -40,16 +40,12 @@ def canary_session_finish(session: canary.Session) -> None:
 
 
 def write(jobs: list[canary.Job], output: Path) -> None:
-    notes = mentions = None
-    ids = [job.id for job in jobs]
+    notes = None
     try:
-        workspace = canary.Workspace.load()
-        notes = workspace.job_notes(ids)
-        mentions = workspace.job_mentions(ids)
+        notes = canary.Workspace.load().job_notes([job.id for job in jobs])
     except Exception as e:
         logger.warning(f"The report leaves out the jobs' notes: {e}")
-    request = JsonReportRequest(jobs=jobs, output=output, notes=notes, mentions=mentions)
-    JsonReporter().write(request)
+    JsonReporter().write(JsonReportRequest(jobs=jobs, output=output, notes=notes))
 
 
 @canary.hookimpl

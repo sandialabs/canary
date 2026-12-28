@@ -47,8 +47,8 @@ it is a session's name, an epic's ID or job: and a job.  The notes on a job incl
 runs.  canary measurement stores a value.
 
 A note refers to a job by a prefix of its ID (3f1c9a2, 7 hex digits at least), to an epic by its
-ID (e-91c04aa), to a session by its name to the minute (2026-12-26T08-54), and to a note on any of
-them with # and a prefix of the note's ID (3f1c9a2#9f3e2a1).  Text in backticks refers to
+ID (e-91c04aa), to a session by its whole name (2026-12-26T08-54-31.250525), and to a note on any
+of them with # and a prefix of the note's ID (3f1c9a2#9f3e2a1).  Text in backticks refers to
 nothing.  A listed note begins with a prefix of its ID, and the listing of an object ends with
 the notes elsewhere that refer to it, each after the reference that cites it."""
 

@@ -822,7 +822,7 @@ def _epic_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
 def _note_rows(record: dict, rid: str, t: float, payload: dict) -> list[tuple[Table, tuple]]:
     """The note's row, and a row of each reference in its text."""
     row = _note_row(record, rid, t, payload)
-    return [(NOTES, row), *((NOTE_REFS, (*ref, rid)) for ref in refs(row[7]))]
+    return [(NOTES, row), *((NOTE_REFS, (*ref, rid)) for ref in refs(payload["text"]))]
 
 
 def _note_row(record: dict, rid: str, t: float, payload: dict) -> tuple:
