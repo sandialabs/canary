@@ -142,7 +142,8 @@ Listing an object's notes ends with the notes elsewhere that refer to it:
      epic e-91c04aa#4b7d2e0  2026-12-27 10:02:11  ann  3f1c9a2 plugs at C_delta 2; b80d417#9f3e2a1 explains why
 
 Each mention begins with the reference that cites it.  A reference that begins the ID of more than
-one job is marked ``(ambiguous)`` under each.
+one job is marked ``(ambiguous)`` under each.  Canary's own notes, such as the one
+``canary epic add`` leaves on the epic, are not listed.
 
 Cite what a note rests on
 ~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -132,7 +132,6 @@ def print_mentions(mentions: list["Mention"]) -> None:
     from rich.text import Text
 
     from ..core.jobspec import short_id
-    from ..core.note import CANARY
     from ..core.note import REF_MIN
     from .info import when
 
@@ -142,14 +141,12 @@ def print_mentions(mentions: list["Mention"]) -> None:
     console.print(Text("Mentioned in", style="bold"))
     for mention in mentions:
         note = mention["note"]
-        text, style = note["text"].rstrip("\n"), "dim" if note["author"] == CANARY else ""
-        if len(text) > CUT:
-            text = text[:CUT] + "..."
+        text = note["text"].rstrip("\n")
         owner = short_id(note["on_id"]) if note["on"] == "job" else note["on_id"]
         where = f"{note['on']} {owner}#{note['id'][:REF_MIN]}"
         also = "  (ambiguous: also begins another job's ID)" if mention["ambiguous"] else ""
         line = f"  {where}  {when(note['date'])}  {note['author']}{also}  {text}"
-        console.print(Text(line, style=style), soft_wrap=True)
+        console.print(Text(line), soft_wrap=True)
 
 
 def print_notes(notes: list["Note"]) -> None:

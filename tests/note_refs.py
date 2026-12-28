@@ -35,6 +35,7 @@ from _canary.workspace.workspace import Workspace
         ("x3f1c9a2 3f1c9a2x 3f1c9a2-x /tmp/3f1c9a2/out", []),
         ("`3f1c9a2` and ```\ne-91c04aa\n```", []),
         ("```\nnever closed 3f1c9a2", []),
+        ("``3f1c9a2`` and ``a ` 3f1c9a2``, not e-91c04aa", [Ref("epic", "e-91c04aa")]),
         ("3F1C9A2", []),
     ],
 )
@@ -116,12 +117,11 @@ def test_the_references_of_notes_already_written_are_found_on_a_rebuild(study):
         assert [m["refs"] for m in db.mentions("job", solve)] == [[solve[:7]]]
 
 
-def test_a_mention_in_an_epics_own_note_of_its_jobs(study):
-    """Adding a job to an epic leaves canary's note, which mentions the job."""
+def test_canarys_own_notes_are_not_mentions(study):
+    """The note ``epic add`` leaves names every job added, so it is not listed under each."""
     canary_cmd("epic", "add", study["epic"], "solve")
-    (found,) = mentions("job", study["solve"])
-    ((on, _, (ref,)),) = [found]
-    assert on == "epic" and study["solve"].startswith(ref)
+    assert study["solve"] in canary_cmd("annotate", study["epic"])
+    assert mentions("job", study["solve"]) == []
 
 
 def test_the_json_report_has_each_jobs_mentions(study, tmp_path):

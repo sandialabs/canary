@@ -136,8 +136,8 @@ _REF = re.compile(
     rf"(?<![\w.#/-])(?:(?P<session>{_SESSION})|(?P<epic>e-{_HEX})|(?P<job>{_HEX}))"
     rf"(?:#(?P<fragment>[0-9a-f]{{{REF_MIN},32}}))?(?![\w-])"
 )
-#: Code, which refers to nothing: a fenced block, or a span in backticks.
-_CODE = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`", re.DOTALL)
+#: Code, which refers to nothing: a fenced block, or a span in single or double backticks.
+_CODE = re.compile(r"```.*?(?:```|\Z)|``[^\n]*?``|`[^`\n]*`", re.DOTALL)
 
 
 class Mention(TypedDict):

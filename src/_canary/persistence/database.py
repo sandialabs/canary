@@ -49,6 +49,7 @@ from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
+from ..core.note import CANARY
 from ..core.note import REF_LENGTH
 from ..core.note import Mention
 from ..core.note import Note
@@ -1195,7 +1196,10 @@ class WorkspaceDatabase:
     def mentions(self, on: str, on_id: str) -> list[Mention]:
         """The notes on other objects whose text refers to the job, session or epic *on_id*
         (:func:`~_canary.core.note.refs`), oldest first.  A job is referred to by a prefix of
-        its ID, or of an ID it had before ``canary reindex --ids``."""
+        its ID, or of an ID it had before ``canary reindex --ids``.
+
+        Canary's own notes are left out: ``canary epic add`` writes one that names every job
+        it added, which would be listed under each."""
         self.catch_up()
         ids = [on_id]
         if on == "job":
@@ -1209,8 +1213,8 @@ class WorkspaceDatabase:
                 "r.target, r.fragment, n.t FROM note_refs AS r JOIN notes AS n ON n.rid = r.rid "
                 "WHERE r.kind = ? AND r.target >= ? AND r.target <= ? "
                 "AND substr(?, 1, length(r.target)) = r.target "
-                "AND NOT (n.object = ? AND n.on_id = ?) ORDER BY n.t, n.rid",
-                (on, id[: REF_LENGTH[on]], id, id, on, on_id),
+                "AND NOT (n.object = ? AND n.on_id = ?) AND n.author IS NOT ? ORDER BY n.t, n.rid",
+                (on, id[: REF_LENGTH[on]], id, id, on, on_id, CANARY),
             ).fetchall()
             for row in rows:
                 note, (target, fragment, t) = note_from_row(row[:8]), row[8:]

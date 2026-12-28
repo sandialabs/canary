@@ -94,10 +94,10 @@ Other changes:
   (`e-91c04aa`), a session by its name to the minute (`2026-12-26T08-54`), and a note on any of
   them by `#` and a prefix of its ID (`3f1c9a2#9f3e2a1`).  Text in backticks refers to nothing.
   `canary annotate OBJECT` begins each note with a prefix of its ID, by which another note cites
-  it, and ends with "Mentioned in", the notes elsewhere that refer to it; the
-  HTML and Markdown reports show them on each job's page, `canary json` under `mentions`, and
-  the server's new `/canary/annotate/mentions` returns them.  The references are read from the
-  notes' text, so those already written are found once the database is rebuilt, which it is
+  it, and ends with "Mentioned in", the notes elsewhere that refer to it, except Canary's own;
+  the HTML and Markdown reports show them on each job's page, `canary json` under `mentions`,
+  and the server's new `/canary/annotate/mentions` returns them.  The references are read from
+  the notes' text, so those already written are found once the database is rebuilt, which it is
   when first opened.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
   which still work.
