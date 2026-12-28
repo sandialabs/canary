@@ -49,7 +49,8 @@ runs.  canary measurement stores a value.
 A note refers to a job by a prefix of its ID (3f1c9a2, 7 hex digits at least), to an epic by its
 ID (e-91c04aa), to a session by its name to the minute (2026-12-26T08-54), and to a note on any of
 them with # and a prefix of the note's ID (3f1c9a2#9f3e2a1).  Text in backticks refers to
-nothing.  The listing of an object ends with the notes elsewhere that refer to it."""
+nothing.  A listed note begins with a prefix of its ID, and the listing of an object ends with
+the notes elsewhere that refer to it, each after the reference that cites it."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(
@@ -125,12 +126,14 @@ CUT = 200
 
 
 def print_mentions(mentions: list["Mention"]) -> None:
-    """Print the notes elsewhere that refer to the object, under ``Mentioned in``."""
+    """Print the notes elsewhere that refer to the object, under ``Mentioned in``, each after
+    the reference that cites it (``job 3f1c9a2#9f3e2a1``)."""
     from rich.console import Console
     from rich.text import Text
 
     from ..core.jobspec import short_id
     from ..core.note import CANARY
+    from ..core.note import REF_MIN
     from .info import when
 
     if not mentions:
@@ -143,18 +146,19 @@ def print_mentions(mentions: list["Mention"]) -> None:
         if len(text) > CUT:
             text = text[:CUT] + "..."
         owner = short_id(note["on_id"]) if note["on"] == "job" else note["on_id"]
-        where = f"{note['on']} {owner}"
+        where = f"{note['on']} {owner}#{note['id'][:REF_MIN]}"
         also = "  (ambiguous: also begins another job's ID)" if mention["ambiguous"] else ""
-        line = f"  {when(note['date'])}  {note['author']}  {where}{also}  {text}"
+        line = f"  {where}  {when(note['date'])}  {note['author']}{also}  {text}"
         console.print(Text(line, style=style), soft_wrap=True)
 
 
 def print_notes(notes: list["Note"]) -> None:
-    """Print *notes*, those canary wrote dim and cut short."""
+    """Print *notes*, each after a prefix of its ID, those canary wrote dim and cut short."""
     from rich.console import Console
     from rich.text import Text
 
     from ..core.note import CANARY
+    from ..core.note import REF_MIN
     from .info import when
 
     console = Console()
@@ -165,5 +169,5 @@ def print_notes(notes: list["Note"]) -> None:
             if len(text) > CUT:
                 text = text[:CUT] + "..."
         run = f"  (session {note['session']})" if note["session"] else ""
-        line = f"{when(note['date'])}  {note['author']}{run}  {text}"
+        line = f"{note['id'][:REF_MIN]}  {when(note['date'])}  {note['author']}{run}  {text}"
         console.print(Text(line, style=style), soft_wrap=True)

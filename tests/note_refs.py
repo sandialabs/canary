@@ -96,7 +96,13 @@ def test_a_note_mentions_what_its_text_refers_to(study):
     listed = canary_cmd("annotate", "solve")
     head, _, tail = listed.partition("Mentioned in\n")
     assert "is this job" in head and "reads" not in head
-    assert f"job {post[:7]}" in tail and f"epic {epic}" in tail and "says so" in tail
+    assert f"job {post[:7]}#" in tail and f"epic {epic}#" in tail and "says so" in tail
+    with canary.config.override():
+        db = Workspace.load().db
+        (own,) = db.notes("job", solve)
+        cited = db.mentions("job", solve)[0]["note"]
+    assert head.startswith(own["id"][:7] + "  ")  # a listed note begins with its ID, to cite it
+    assert f"  job {post[:7]}#{cited['id'][:7]}  " in tail  # a mention, with its reference
 
 
 def test_the_references_of_notes_already_written_are_found_on_a_rebuild(study):

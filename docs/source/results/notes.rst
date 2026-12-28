@@ -65,8 +65,11 @@ Without a text, ``canary annotate`` lists the notes, oldest first:
 .. code-block:: console
 
    $ canary annotate 3f1c9a2
-   2026-12-26 08:54:33  solver-wrapper  (session 2026-12-26T08-54-31.250525)  converged in 17 iterations
-   2026-12-26 09:20:11  ann  (session 2026-12-26T08-54-31.250525)  accepted for review
+   5d02c3e  2026-12-26 08:54:33  solver-wrapper  (session 2026-12-26T08-54-31.250525)  converged in 17 iterations
+   9f3e2a1  2026-12-26 09:20:11  ann  (session 2026-12-26T08-54-31.250525)  accepted for review
+
+Each note begins with a prefix of its ID, by which another note can refer to it
+(:ref:`note-references`).
 
 The notes on a job include those that the job left on its runs, each with the session of the run.
 
@@ -134,11 +137,27 @@ Listing an object's notes ends with the notes elsewhere that refer to it:
 .. code-block:: console
 
    $ canary annotate 3f1c9a2
-   2026-12-26 08:54:33  solver-wrapper  (session 2026-12-26T08-54-31.250525)  converged in 17 iterations
+   5d02c3e  2026-12-26 08:54:33  solver-wrapper  (session 2026-12-26T08-54-31.250525)  converged in 17 iterations
    Mentioned in
-     2026-12-27 10:02:11  ann  epic e-91c04aa  3f1c9a2 plugs at C_delta 2; b80d417#9f3e2a1 explains why
+     epic e-91c04aa#4b7d2e0  2026-12-27 10:02:11  ann  3f1c9a2 plugs at C_delta 2; b80d417#9f3e2a1 explains why
 
-A reference that begins the ID of more than one job is marked ``(ambiguous)`` under each.
+Each mention begins with the reference that cites it.  A reference that begins the ID of more than
+one job is marked ``(ambiguous)`` under each.
+
+Cite what a note rests on
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A reference made once is seen from both ends, so cite, by ID, what a note is about:
+
+- A conclusion on an epic cites the jobs whose results it rests on.  Each of those jobs then lists
+  it, and a reader can go from the claim to the runs.
+- A note on a job that compares with another (an upstream, a baseline, a rerun) cites that job.  A
+  hook can: ``case.add_note(f"within 1% of upstream {dep.job.id[:7]}")``, with ``dep`` from
+  ``case.dependencies``.
+- A note is never edited, so to correct or answer one, add a note that cites it,
+  ``OWNER#NOTEID``: ``e-91c04aa#4b7d2e0 was wrong: the mesh was 0.4 mm``.
+- Cite a job by its ID, not its name: a name in a note refers to nothing.  ``canary query -j NAME
+  spec.id`` prints the ID, and ``canary status`` shows its first 7 characters.
 
 In reports
 ----------

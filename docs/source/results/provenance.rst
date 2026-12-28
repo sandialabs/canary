@@ -32,7 +32,7 @@ A ``canaryconf.py`` beside the jobs notes it once, for every job:
        sha = subprocess.run(
            ["git", "-C", "/path/to/solver", "rev-parse", "HEAD"], capture_output=True, text=True
        ).stdout.strip()
-       case.add_note(f"results generated using my_solver 2026.2, git sha {sha}", author="study")
+       case.add_note(f"results generated using my_solver 2026.2, git sha `{sha}`", author="study")
 
 From a job
 ----------
@@ -43,10 +43,13 @@ from Python:
 .. code-block:: python
 
    with canary.get_instance().open() as f:
-       f.add_note("solved with my_solver 2026.2 (git sha 1cb2f00)")
+       f.add_note("solved with my_solver 2026.2 (git sha `1cb2f00`)")
 
 Read it back
 ------------
+
+The SHA is in backticks so that it is never read as a :ref:`reference <note-references>` to a job
+whose ID it happens to begin.
 
 ``canary annotate JOB`` lists the notes on a job, each with the session of its run.  When a
 value is one you will filter or compare on, such as a commit you want to find every result of,
