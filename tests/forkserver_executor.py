@@ -92,6 +92,7 @@ def run(root: Path, canaryconf: str, jobs: int, **env: str) -> tuple[int, str]:
 LEAVES_A_PROCESS = """\
 import os
 import time
+from multiprocessing import resource_tracker
 from pathlib import Path
 
 import canary
@@ -100,6 +101,9 @@ import canary
 @canary.hookimpl
 def canary_runtest_finish(case):
     if (pid := os.fork()) == 0:
+        # Some releases of Python 3.12 to 3.14 wait at exit for whoever holds this (gh-146313).
+        if (fd := resource_tracker._resource_tracker._fd) is not None:
+            os.close(fd)
         time.sleep(300)
         os._exit(0)
     Path(os.environ["LEFT"]).write_text(str(pid))
