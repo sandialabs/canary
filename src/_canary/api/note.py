@@ -14,6 +14,7 @@ from pydantic import Field
 
 from _canary.app import annotate
 from _canary.app import measurement
+from _canary.core.note import Mention
 from _canary.core.note import Note
 
 from .dispatch import Context
@@ -73,6 +74,14 @@ def list_notes(request: NotesRequest, ctx: Context) -> list[Note]:
     with object_errors():
         on, on_id = annotate.resolve_object(ctx.workspace, request.object)
     return ctx.workspace.db.notes(on, on_id)
+
+
+def list_mentions(request: NotesRequest, ctx: Context) -> list[Mention]:
+    """The notes on other objects whose text refers to a job, a session or an epic, oldest
+    first: each ``{"note": {...}, "refs": [...], "ambiguous": bool}``."""
+    with object_errors():
+        on, on_id = annotate.resolve_object(ctx.workspace, request.object)
+    return ctx.workspace.db.mentions(on, on_id)
 
 
 def add_note(request: AnnotateRequest, ctx: Context) -> dict[str, Any]:
@@ -154,5 +163,6 @@ def object_errors() -> Generator[None, None, None]:
 def register(registry: EndpointRegistry) -> None:
     registry.register("/canary/annotate", add_note, lane="work")
     registry.register("/canary/annotate/list", list_notes)
+    registry.register("/canary/annotate/mentions", list_mentions)
     registry.register("/canary/measurement", measure, lane="work")
     registry.register("/canary/measurement/list", list_measurements)

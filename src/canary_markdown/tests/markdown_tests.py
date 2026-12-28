@@ -93,3 +93,16 @@ def test_a_jobs_page_shows_its_measurements(workspace):
     page = (workspace / "MARKDOWN" / f"{job_id}.md").read_text()
     block = page.split("## Measurements\n\n```json\n")[1].split("\n```\n")[0]
     assert "duration" in json.loads(block)
+
+
+def test_a_jobs_page_shows_the_notes_that_mention_it(workspace):
+    with canary.filesystem.working_dir(workspace):
+        assert canary.CanaryCommand("run", in_process=True)("-k", "two", ".").returncode == 0
+        ids = {job.name: job.id for job in canary.Workspace.load(workspace).load_jobs()}
+        cp = canary.CanaryCommand("annotate", in_process=True)("two", f"after {ids['one'][:7]}")
+        assert cp.returncode == 0, cp.stderr
+        assert canary.CanaryCommand("markdown", in_process=True)("-o", "MENTIONS").returncode == 0
+    page = (workspace / "MENTIONS" / f"{ids['one']}.md").read_text()
+    assert "## Mentioned in\n\n**" in page
+    assert f", on [job {ids['two'][:7]}]({ids['two']}.md)\n" in page
+    assert "Mentioned in" not in (workspace / "MENTIONS" / f"{ids['two']}.md").read_text()

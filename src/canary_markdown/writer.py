@@ -24,6 +24,8 @@ class MarkdownReportRequest:
     output_dir: Path
     #: The notes on each job, by its ID, oldest first.
     notes: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+    #: The notes elsewhere that refer to each job, by its ID, oldest first.
+    mentions: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -66,6 +68,7 @@ class MarkdownReporter:
         canary.filesystem.mkdirp(final_dir)
 
         records = load_manifest(final_dir)
+        reported = set(records) | {job.id for job in request.jobs}
 
         for job in request.jobs:
             record = MarkdownReportRecord.from_job(job, self)
@@ -75,7 +78,13 @@ class MarkdownReporter:
             tmp = page.with_name(f".{page.name}.tmp-{os.getpid()}")
             try:
                 with open(tmp, "w") as fh:
-                    self.generate_case_file(job, fh, notes=request.notes.get(job.id, []))
+                    self.generate_case_file(
+                        job,
+                        fh,
+                        notes=request.notes.get(job.id, []),
+                        mentions=request.mentions.get(job.id, []),
+                        reported=reported,
+                    )
                 os.replace(tmp, page)
             except Exception:
                 tmp.unlink(missing_ok=True)
@@ -119,11 +128,18 @@ class MarkdownReporter:
         self.write_all_tests_index_records(totals, file=total_file, md_dir=md_dir)
 
     def generate_case_file(
-        self, job: canary.Job, fh: TextIO, *, notes: list[dict[str, Any]] | None = None
+        self,
+        job: canary.Job,
+        fh: TextIO,
+        *,
+        notes: list[dict[str, Any]] | None = None,
+        mentions: list[dict[str, Any]] | None = None,
+        reported: set[str] | None = None,
     ) -> None:
         fh.write(f"# {escape_markdown_text(job.display_name())}\n\n")
         self.render_test_info_table(job, fh)
         self.render_notes(notes or [], fh)
+        self.render_mentions(mentions or [], fh, reported=reported or set())
         self.render_measurements(job, fh)
         fh.write("## Test output\n\n")
 
@@ -142,6 +158,24 @@ class MarkdownReporter:
         fh.write("## Notes\n\n")
         for note in notes:
             fh.write(f"**{escape_markdown_text(note_heading(note))}**\n\n")
+            fence = code_fence_for(note["text"])
+            fh.write(f"{fence}text\n{note['text'].rstrip(chr(10))}\n{fence}\n\n")
+
+    def render_mentions(
+        self, mentions: list[dict[str, Any]], fh: TextIO, *, reported: set[str]
+    ) -> None:
+        """The notes elsewhere that refer to the job, oldest first; one on a job in the report
+        links to its page."""
+        if not mentions:
+            return
+        fh.write("## Mentioned in\n\n")
+        for mention in mentions:
+            note = mention["note"]
+            owner = escape_markdown_text(owner_label(note))
+            if note["on"] == "job" and note["on_id"] in reported:
+                owner = f"[{escape_link_text(owner_label(note))}]({escape_link_target(note['on_id'] + '.md')})"
+            also = " (ambiguous)" if mention.get("ambiguous") else ""
+            fh.write(f"**{escape_markdown_text(note_heading(note))}**, on {owner}{also}\n\n")
             fence = code_fence_for(note["text"])
             fh.write(f"{fence}text\n{note['text'].rstrip(chr(10))}\n{fence}\n\n")
 
@@ -367,3 +401,21 @@ def note_heading(note: dict[str, Any]) -> str:
     date = str(note.get("date") or "").replace("T", " ")[:16]
     session = f"  (session {note['session']})" if note.get("session") else ""
     return f"{date}  {note.get('author', '')}{session}"
+
+
+def job_mentions(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+    """The notes elsewhere that refer to each of *jobs*, by ID; none if they cannot be read."""
+    if not jobs:
+        return {}
+    try:
+        workspace = canary.Workspace.load(jobs[0].workspace.root)
+        return workspace.job_mentions([job.id for job in jobs])
+    except Exception as e:
+        logger.warning(f"The report leaves out the notes that mention the jobs: {e}")
+        return {}
+
+
+def owner_label(note: dict[str, Any]) -> str:
+    """What *note* is on: ``job 3f1c9a2``, ``epic e-91c04aa`` or ``session NAME``."""
+    on, id = note.get("on", ""), str(note.get("on_id", ""))
+    return f"{on} {id[:7] if on == 'job' else id}"

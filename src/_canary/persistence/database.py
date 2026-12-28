@@ -49,6 +49,9 @@ from ..core.job import JobPhase
 from ..core.job import JobState
 from ..core.jobspec import JobSpec
 from ..core.jobspec_graph import make_spec_graph
+from ..core.note import CANARY
+from ..core.note import REF_LENGTH
+from ..core.note import Mention
 from ..core.note import Note
 from ..core.note import note_from_row
 from ..core.status import RESULT_TAGS
@@ -1190,6 +1193,59 @@ class WorkspaceDatabase:
         )
         return [note_from_row(row) for row in rows]
 
+    def mentions(self, on: str, on_id: str) -> list[Mention]:
+        """The notes on other objects whose text refers to the job, session or epic *on_id*
+        (:func:`~_canary.core.note.refs`), oldest first.  A job is referred to by a prefix of
+        its ID, or of an ID it had before ``canary reindex --ids``.
+
+        Canary's own notes are left out: ``canary epic add`` writes one that names every job
+        it added, which would be listed under each."""
+        self.catch_up()
+        return self._mentions(on, on_id)
+
+    def job_mentions(self, ids: list[str]) -> dict[str, list[Mention]]:
+        """The :meth:`mentions` of each job of *ids*, by ID."""
+        self.catch_up()
+        return {id: self._mentions("job", id) for id in ids}
+
+    def _mentions(self, on: str, on_id: str) -> list[Mention]:
+        ids = [on_id]
+        if on == "job":
+            rows = self.connection.execute("SELECT old FROM spec_aliases WHERE new = ?", (on_id,))
+            ids += [row[0] for row in rows]
+        found: dict[str, Mention] = {}
+        order: dict[str, tuple[float, str]] = {}
+        for id in ids:
+            rows = self.connection.execute(
+                "SELECT n.rid, n.object, n.on_id, n.session, n.attempt, n.author, n.date, n.text, "
+                "r.target, n.t FROM note_refs AS r JOIN notes AS n ON n.rid = r.rid "
+                "WHERE r.kind = ? AND r.target >= ? AND r.target <= ? "
+                "AND substr(?, 1, length(r.target)) = r.target "
+                "AND NOT (n.object = ? AND n.on_id = ?) AND n.author IS NOT ? ORDER BY n.t, n.rid",
+                (on, id[: REF_LENGTH[on]], id, id, on, on_id, CANARY),
+            ).fetchall()
+            for row in rows:
+                note, (target, t) = note_from_row(row[:8]), row[8:]
+                order[note["id"]] = (t, note["id"])
+                mention = found.setdefault(
+                    note["id"], {"note": note, "refs": [], "ambiguous": False}
+                )
+                if target not in mention["refs"]:
+                    mention["refs"].append(target)
+                if on == "job" and not mention["ambiguous"]:
+                    mention["ambiguous"] = self._begins_other_job(target, on_id)
+        return sorted(found.values(), key=lambda m: order[m["note"]["id"]])
+
+    def _begins_other_job(self, prefix: str, id: str) -> bool:
+        """Whether *prefix* begins a current or former ID of a job other than *id*."""
+        args = (prefix, prefix_upper_bound(prefix), id)
+        row = self.connection.execute(
+            "SELECT 1 FROM specs WHERE spec_id >= ? AND spec_id < ? AND spec_id != ? "
+            "UNION ALL SELECT 1 FROM spec_aliases WHERE old >= ? AND old < ? AND new != ? LIMIT 1",
+            args + args,
+        ).fetchone()
+        return row is not None
+
     def job_notes(self, ids: list[str]) -> dict[str, list[Note]]:
         """The notes on each job of *ids* (those on its runs too), by ID, oldest first."""
         self.catch_up()
@@ -1575,7 +1631,7 @@ class NotASelection(Exception):
 #: Schema version stored in ``PRAGMA user_version``; a database at this version skips schema
 #: setup on open.  A change to a table, index, view or trigger bumps this, and a database at
 #: an earlier version is rebuilt from the journal when it is next opened.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 #: The columns of the ``results`` view.
 RESULTS_COLUMNS = (
