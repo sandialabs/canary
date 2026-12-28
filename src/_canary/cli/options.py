@@ -20,6 +20,8 @@ from collections.abc import Callable
 from typing import Any
 from typing import TypeVar
 
+from ..util.deprecation import deprecated
+
 T = TypeVar("T")
 
 
@@ -68,6 +70,17 @@ class Merge(argparse.Action):
         else:
             merged = {**current, **values}  # ty: ignore[invalid-argument-type]
         setattr(namespace, self.dest, merged)
+
+
+def deprecated_action(base: type[argparse.Action], instead: str) -> type[argparse.Action]:
+    """*base* as the action of a deprecated option: it warns, saying what to do *instead*."""
+
+    class Deprecated(base):  # ty: ignore[unsupported-base]
+        def __call__(self, parser, namespace, values, option_string=None):
+            deprecated(option_string or self.option_strings[0], instead)
+            super().__call__(parser, namespace, values, option_string)
+
+    return Deprecated
 
 
 def add_removed_option(

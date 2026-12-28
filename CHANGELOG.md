@@ -72,6 +72,7 @@ change, and covers the breaking changes since 26.12.2:
 
 Other changes:
 
+- **`canary run -s` is deprecated: use `--style`.**  `-s` names a session in other commands.
 - **`canary find FILE::JOB` lists the job named**, and what it depends on, as `canary run` runs it.  It listed
   every job in the file, even if none had that name.
 - **The hooks of a `canaryconf.py` in the workspace's own directory no longer run for the batches of an

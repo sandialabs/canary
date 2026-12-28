@@ -152,6 +152,8 @@ Deprecated forms warn, name their replacement, and work until January 2028:
      - The same command with ``-j JOB``
    * - ``canary status -rCHARS``
      - ``canary status --outcome NAME[,NAME...]``; ``-rA`` is ``--outcome all``
+   * - ``canary run -s KEY=VALUE``
+     - ``canary run --style KEY=VALUE``
    * - ``canary run --snapshot-inputs MODE``
      - Nothing.  It has no effect.
    * - ``-b timeout=...`` and ``-b queue_timeout=T`` of ``canary run``
