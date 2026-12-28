@@ -76,13 +76,17 @@ def test_jobs_and_sessions_are_independent(tmp_path: Path) -> None:
     assert found == [{**clean, "mine": float(n), "session": n} for n in "111222"]
 
 
-def run(root: Path, canaryconf: str, jobs: int, **env: str) -> subprocess.CompletedProcess:
+def run(root: Path, canaryconf: str, jobs: int, **env: str) -> tuple[int, str]:
+    """The exit code and output of a run of *jobs* jobs."""
     for n in range(jobs):
         (root / f"t{n}.pyt").write_text("")
     (root / "canaryconf.py").write_text(canaryconf)
     argv = [sys.executable, "-m", "canary", "run", "--workers=1", "."]
     env = {**os.environ, "CANARY_EXECUTOR": "forkserver", **env}
-    return subprocess.run(argv, cwd=root, env=env, capture_output=True, text=True, timeout=60)
+    # Not a pipe, whose end waits for every process that holds it.
+    with open(root / "out.txt", "w") as out:
+        cp = subprocess.run(argv, cwd=root, env=env, stdout=out, stderr=out, timeout=60)
+    return cp.returncode, (root / "out.txt").read_text()
 
 
 LEAVES_A_PROCESS = """\
@@ -96,7 +100,6 @@ import canary
 @canary.hookimpl
 def canary_runtest_finish(case):
     if (pid := os.fork()) == 0:
-        os.closerange(1, 3)  # the test reads canary's output to its end
         time.sleep(300)
         os._exit(0)
     Path(os.environ["LEFT"]).write_text(str(pid))
@@ -106,8 +109,8 @@ def canary_runtest_finish(case):
 def test_a_session_does_not_wait_for_a_process_a_hook_left(tmp_path: Path) -> None:
     left = tmp_path / "left"
     try:
-        cp = run(tmp_path, LEAVES_A_PROCESS, 1, LEFT=str(left))
-        assert cp.returncode == 0, cp.stdout + cp.stderr
+        returncode, output = run(tmp_path, LEAVES_A_PROCESS, 1, LEFT=str(left))
+        assert returncode == 0, output
     finally:
         if left.exists():
             with contextlib.suppress(ProcessLookupError):
@@ -132,6 +135,6 @@ def canary_runtest_finish(case):
 
 
 def test_jobs_run_after_the_fork_server_died(tmp_path: Path) -> None:
-    cp = run(tmp_path, KILLS_THE_SERVER, 4, KILLED=str(tmp_path / "killed"))
+    _, output = run(tmp_path, KILLS_THE_SERVER, 4, KILLED=str(tmp_path / "killed"))
     # The job that was running may have been stopped with the server.
-    assert cp.stderr.count("result=SUCCESS") >= 3, cp.stdout + cp.stderr
+    assert output.count("result=SUCCESS") >= 3, output
