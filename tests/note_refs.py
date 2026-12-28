@@ -120,7 +120,7 @@ def test_a_prefix_of_two_jobs_old_ids_is_ambiguous(study):
         db = Workspace.load().db
         db._journal(lambda op: [J.spec_alias("abcdef1" + d * 57, solve, op=op) for d in "01"])
         db.put_note(make_note("epic", study["epic"], "abcdef1 plugs", "u"))
-        assert [m["ambiguous"] for m in db.mentions("job", solve)] == [False]  # both old IDs are solve's
+        assert [m["ambiguous"] for m in db.mentions("job", solve)] == [False]  # both are solve's
         db._journal(lambda op: [J.spec_alias("abcdef1" + "2" * 57, post, op=op)])
         for job in (solve, post):
             assert [m["ambiguous"] for m in db.mentions("job", job)] == [True]
