@@ -546,6 +546,7 @@ class Engine:
             reasons = session.excluded.items()
             passed = sum(n for why, n in reasons if why.startswith("previous result = "))
             if session.only == "not_pass" and passed:
+                exit_code = 0
                 message += f": {passed} passed already; --only all runs them again"
             raise StopExecution(message, exit_code=exit_code)
 

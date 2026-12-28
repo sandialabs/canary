@@ -63,6 +63,8 @@ change, and covers the breaking changes since 26.12.2:
 - **`canary_git` is removed.**  The commit of a job's file says little: the file is copied into
   the job's directory.  Note the version of the code under study from a hook instead
   (`case.add_note("results generated using baz 1.0.0, git sha 1a2b3c4")`).
+- **`canary run` exits 0, not 7, when every job selected passed in an earlier run.**  A second `canary run .`
+  of a suite that passed is a success.  7 still means that no job was selected.
 
 Other changes:
 

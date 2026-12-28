@@ -97,7 +97,7 @@ Runs jobs, as ``canary run`` does, always in the server's workspace.
    ``all``, ``not_pass``, ``failed``, ``not_run``, ``changed`` or ``stale``.  The default is
    ``all`` for jobs named by name or ID, results directories or a result such as ``FAILED``,
    and ``not_pass`` otherwise.  With ``not_pass``, a request for only jobs that passed runs
-   nothing and ends with exit code 7.
+   nothing and ends with exit code 0.
 ``keywords``, ``owners``
    Lists.
 ``parameter``, ``regex``

@@ -201,7 +201,9 @@ def test_run_reports_canarys_exit_codes(root, serving):
     assert wait_result(root, "r1")["data"] == {"exit_code": 0}
     drop(root, "r2", run(["./ok"]))  # passed already: nothing to run
     second = wait_result(root, "r2")
-    assert (second["state"], second["data"]) == ("done", {"exit_code": 7})
+    assert (second["state"], second["data"]) == ("done", {"exit_code": 0})
+    drop(root, "r4", run(["./ok"], keywords=["nosuch"]))
+    assert wait_result(root, "r4")["data"] == {"exit_code": 7}
     drop(root, "r3", run(["failing"]))
     assert wait_result(root, "r3")["data"]["exit_code"] not in (0, 7)
 

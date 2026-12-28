@@ -245,6 +245,9 @@ An odd exit code below 128 is about Canary, and an even one about the jobs:
    * - ``canary runhook canary_runtest_finish``, when the hook failed
      - number of jobs
      - 1
+   * - ``canary run`` of jobs that all passed in an earlier run
+     - 7
+     - 0
 
 The codes for jobs that did not pass are the same.  See :doc:`/reference/exit-codes`.
 
