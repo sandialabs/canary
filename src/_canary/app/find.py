@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..core.rules import CaseRule
 from ..engine.selection import filter_rules
 from ..engine.selector import Selector
 from ..generation.collect import Collector
 from ..generation.generate import Generator
+from ..generation.scanpaths import case_selectors
 from ..util import logging
 from ..util.misc import paused_gc
 from .add import AddOptions
@@ -44,5 +46,7 @@ def find(options: FindOptions) -> list["JobSpec"]:
         selector = Selector(specs, Path.cwd())
         for rule in filter_rules(**options.engine_filters()):
             selector.add_rule(rule)
+        if cases := case_selectors(scanpaths):
+            selector.add_rule(CaseRule.from_specs(specs, cases))
         selector.run()
     return sorted((spec for spec in specs if not spec.mask), key=lambda spec: spec.name)

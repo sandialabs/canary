@@ -72,6 +72,8 @@ change, and covers the breaking changes since 26.12.2:
 
 Other changes:
 
+- **`canary find FILE::JOB` lists the job named**, and what it depends on, as `canary run` runs it.  It listed
+  every job in the file, even if none had that name.
 - **The hooks of a `canaryconf.py` in the workspace's own directory no longer run for the batches of an
   HPC or distributed run.**  One that read a parameter (`case.spec.parameters["n"]`) raised `KeyError`,
   and every batch, with all its jobs, was `BROKEN`.
