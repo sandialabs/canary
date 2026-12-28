@@ -240,11 +240,14 @@ def default_author() -> str:
         return "unknown"
 
 
-#: What canary measures of a run, and so does not carry into the next one in place.
+#: The names of canary's own measurements.  A value that a job, a hook or a user gives one of these
+#: names is ignored, with a warning; canary sets them in ``job.measurements`` itself.
 CANARY_MEASUREMENTS = frozenset(
     [
         FAILURE_MEASUREMENT,
         WARNING_MEASUREMENT,
+        "command_line",
+        "inputs",
         "duration",
         "samples",
         "cpu_percent",
@@ -395,13 +398,16 @@ class BaseJob(ABC):
         """Record *value* as the job's measurement *name*; return whether it is now the
         job's value.
 
-        Canary, its plugins and hooks all record through here, so the first value recorded
-        under a name in a run is kept: a second is journaled and warned of, and loses,
-        unless *replace* (to update one's own).  Plugins should prefix their names
-        (``myplugin.name``) to stay out of the way.
+        The first value recorded under a name in a run is kept: a second is journaled and
+        warned of, and loses, unless *replace* (to update one's own).  A value under a name of
+        :data:`CANARY_MEASUREMENTS` is ignored, with a warning and a note on the run.  Plugins
+        should prefix their names (``myplugin.name``) to stay out of the way.
         """
         from . import jobjournal
 
+        if name in CANARY_MEASUREMENTS:
+            jobjournal.ignore_measurement(cast("Job", self), name, value)
+            return False
         taken = self.measurements.data
         if jobjournal.measurement_action(self.display_name(), name, taken, replace=replace) == (
             jobjournal.jobrecords.OVERRULED
@@ -997,13 +1003,15 @@ class Job(BaseJob):
                 )
         inputs = [*self.last_measurements.get("inputs", []), *input_inventory]
         inputs = list({item["dest"]: item for item in inputs}.values())
-        self.add_measurement("inputs", inputs, replace=True)
+        self.measurements.add_measurement("inputs", inputs)
 
     def continue_last_run(self) -> None:
-        """Run in the last run's directory, and keep what was recorded of it, but not by canary."""
+        """Run in the last run's directory, keeping its inputs and the measurements canary did not make."""
         self.in_place = True
         self.last_measurements = {
-            k: v for k, v in self.measurements.items() if k not in CANARY_MEASUREMENTS
+            k: v
+            for k, v in self.measurements.items()
+            if k == "inputs" or k not in CANARY_MEASUREMENTS
         }
 
     def keep_last_run(self) -> None:

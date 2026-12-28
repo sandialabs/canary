@@ -548,12 +548,14 @@ def test_the_first_value_of_a_measurement_is_kept():
     job.measurements = Measurements()
     job.workspace = types.SimpleNamespace(session=None)  # type: ignore[assignment]
     job.display_name = lambda **kwargs: "j"  # type: ignore[method-assign]
-    assert job.add_measurement("duration", 1.0)  # e.g. canary's
-    assert not job.add_measurement("duration", 2.0)  # e.g. a hook's, warned of
-    assert job.measurements.data == {"duration": 1.0}
-    assert job.add_measurement("duration", 3.0, replace=True)  # updating one's own
+    assert job.add_measurement("time", 1.0)  # e.g. a plugin's
+    assert not job.add_measurement("time", 2.0)  # e.g. a hook's, warned of
+    assert job.measurements.data == {"time": 1.0}
+    assert job.add_measurement("time", 3.0, replace=True)  # updating one's own
     job.add_measurement("loss", 0.5)
-    assert job.measurements.data == {"duration": 3.0, "loss": 0.5}
+    assert job.measurements.data == {"time": 3.0, "loss": 0.5}
+    assert not job.add_measurement("duration", 4.0, replace=True)  # canary's own
+    assert "duration" not in job.measurements.data
 
 
 def test_a_done_jobs_lock_shows_what_its_processes_journaled(spec: JobSpec, space, monkeypatch):

@@ -265,7 +265,8 @@ Adds measurements to a job's run, as ``canary measurement`` does.
    Who adds the measurements, in the note that says so.  By default, the server's user.
 
 The answer is ``{"added": {...}}``, the measurements added, by name.  A note by ``author`` says
-which were added after the run, and the values they replaced.
+which were added after the run, and the values they replaced.  A value under a :ref:`name that Canary
+records itself <canary-measurements>` is ignored, and is not in the answer.
 
 .. list-table::
    :header-rows: 1
@@ -436,7 +437,7 @@ Returns the record of jobs or of a session, or part of it, as ``canary query`` d
    Alone, returns the session's ``session.lock``.
 ``path``
    Selects part of the record, such as ``status.outcome``, ``measurements.flux`` or
-   ``spec.parameters``.  Quote a key that has a dot, as in jq: ``measurements."a.b"``.  A list
+   ``spec.parameters``.  A key may have a dot, as in ``measurements.solver.iterations``.  A list
    takes an index.  ``env.KEY`` reads the environment the job ran in.  The default, ``"."``, is
    the whole record.  A key that is not there is ``404``, and the error lists those that are.
 ``list``

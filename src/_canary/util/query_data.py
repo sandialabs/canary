@@ -18,6 +18,7 @@ import json
 import re
 import sys
 from importlib import resources
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
 from typing import Iterator
@@ -77,8 +78,9 @@ def query_json(data: Any, query: str) -> Any:
     - ``foo.bar`` for nested object keys;
     - ``.foo.bar`` with optional leading dot;
     - ``array[0]`` for list indexes;
+    - ``object.key.with.dots`` for a key containing dots, if the object has it;
     - ``object."key.with.dots"`` (as in jq) or ``object["key.with.dots"]`` for
-      keys containing dots, spaces, or other special characters.
+      keys containing spaces or other special characters.
 
     This is intentionally not jq.
     """
@@ -92,9 +94,13 @@ def query_json(data: Any, query: str) -> Any:
 
     current = data
 
-    for token in parse_query(query):
+    tokens = parse_query(query)
+    while tokens:
+        token = tokens.pop(0)
         if isinstance(token, str):
-            if not isinstance(current, dict):
+            if isinstance(current, dict):
+                token = _dotted_key(current, token, tokens)
+            else:
                 raise TypeError(
                     f"Cannot access key {token!r} on {type(current).__name__}; "
                     f"current value is not an object"
@@ -122,6 +128,17 @@ def query_json(data: Any, query: str) -> Any:
             raise TypeError(f"Unsupported query token: {token!r}")
 
     return current
+
+
+def _dotted_key(current: dict[str, Any], token: str, rest: list[str | int]) -> str:
+    """The longest key of *current* made of *token* and the names that follow it in *rest*, joined
+    by dots, else *token*.  The names used are removed from *rest*."""
+    names = [token, *takewhile(lambda t: isinstance(t, str), rest)]
+    for n in range(len(names), 1, -1):
+        if (key := ".".join(map(str, names[:n]))) in current:
+            del rest[: n - 1]
+            return key
+    return token
 
 
 def format_missing_key_message(key: str, current: dict[str, Any]) -> str:

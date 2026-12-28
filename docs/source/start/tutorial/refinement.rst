@@ -73,7 +73,7 @@ Then compare the resolutions, and read the orders:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./refinement", "cwd": "examples"}]
-   :script: [{"args": "canary query -j poisson.n=8 -j poisson.n=16 -j poisson.n=32 -j poisson.n=64 'measurements.\"fem1d.error_l2\"'", "cwd": "examples"}, {"args": "canary query -j convergence 'measurements.\"fem1d.order_l2\"'", "cwd": "examples"}, {"args": "canary annotate poisson.n=64", "cwd": "examples"}]
+   :script: [{"args": "canary query -j poisson.n=8 -j poisson.n=16 -j poisson.n=32 -j poisson.n=64 measurements.fem1d.error_l2", "cwd": "examples"}, {"args": "canary query -j convergence measurements.fem1d.order_l2", "cwd": "examples"}, {"args": "canary annotate poisson.n=64", "cwd": "examples"}]
 
 After you change the post-processing, ``canary run convergence`` runs that step alone, on the solutions
 you have.  After you change the solver, ``canary run --only changed ./refinement`` runs the meshes and

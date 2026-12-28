@@ -63,6 +63,8 @@ Records in such a workspace stay in its journal, but no command shows them.  The
 notes.  If its jobs were run from hosts that mount it at different paths, see
 :ref:`canary-reindex-ids`.
 
+The locks of the runs already in it keep the former keys and times (`Files that scripts read`_).
+
 Workspaces from earlier development versions are refused, as those of the releases are.
 
 .. _migration-notes:
@@ -299,6 +301,8 @@ Files that scripts read
   with ``datetime.fromisoformat``.
 - A job's ``status`` has ``exit_code``, not ``code``, and its ``reason`` is ``null``, never ``""``, if there is
   none.
+- A measurement of yours named as one that Canary records (:ref:`the list <canary-measurements>`), such as
+  ``duration`` or ``warning``, is ignored, with a warning.  It used to replace Canary's.  Rename it.
 - ``canary status --json`` has whole job IDs without ``--full-ids``.
 - ``session.lock`` has a new key, ``parent``: for a batch's session, the session and ID of the batch.
 - The keys of a job's ``timekeeper`` have no underscore: ``started``, not ``_started``.  This holds in

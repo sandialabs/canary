@@ -53,11 +53,11 @@ the block exits; the job's ``testcase.lock`` shows them once the run ends:
 Canary keeps what you added whether the job passed, failed, or timed out.  If the job is
 killed inside the ``with`` block, the values from that block are lost.
 
-Names are one flat namespace per run.  The first value recorded under a name is kept: a
-second logs a warning and is kept only in the job's journal, so pass ``replace=True`` to
-``f.add_measurement`` to change a value you set earlier.  Canary records some
-measurements itself (see below), so give yours specific names: ``solve_time``, not
-``duration``.
+Names are one flat namespace per run.  The first value recorded under a name is kept.  A second
+logs a warning and is kept only in the job's journal, so pass ``replace=True`` to
+``f.add_measurement`` to change a value you set earlier.  A value under one of the
+:ref:`names that Canary records itself <canary-measurements>` is ignored, whatever adds it, with a
+warning: give yours a name such as ``solve_time``, not ``duration``.
 
 Record from a hook
 ------------------
@@ -100,7 +100,7 @@ that job's run from any directory the job has moved to.
    canary measurement - < result.json
 
 The argument is one JSON object, and ``-`` reads it from standard input.  Each key is the name of a
-measurement, exactly as written: a dot in it means nothing.  Each value is that measurement.
+measurement, exactly as written.  Each value is that measurement.
 Several processes of one job may record at the same time.
 
 For example, this wrapper records two of the solver's results and leaves a :doc:`note </results/notes>`:
@@ -143,10 +143,16 @@ Canary records the run of each upstream job a job used, as the session that prod
 (an earlier session when only the downstream job is rerun), with the run itself; the job's lock
 shows it under ``upstream``.
 
+.. _canary-measurements:
+
 What Canary records for every job
 ---------------------------------
 
-Every job has these measurements:
+These names are Canary's.  A value that a job, a hook or ``canary measurement`` gives one of them is
+ignored, with a warning on the console, which for a batched run is the batch's log.  A
+:doc:`note </results/notes>` on the run also says what a job or hook lost this way.  If a hook of yours
+uses one of the names, rename the measurement there, and :doc:`canary runhook </running/runhook>` adds
+it to the runs you already have.  Every job that ran to its end has:
 
 ``command_line``
    The command Canary ran.
@@ -157,7 +163,7 @@ Every job has these measurements:
 ``cpu_percent``, ``memory_rss_mb``, ``memory_vms_mb``, ``num_threads``
    Resource use of the job's process.
 ``samples``
-   The resource-use samples these were taken from.
+   The number of resource-use samples these were taken from.
 
 A job that failed also has ``failure``, and one that passed though its log holds a traceback or
 error line has ``warning``: what Canary found in the log, which ``canary status --group`` and run
@@ -177,12 +183,12 @@ A job's measurements are under ``measurements``:
 
 ``-s SESSION`` shows the job's run in that session; ``canary info -j JOB_ID`` lists the
 runs.  A session has measurements
-too; ``canary query -s LATEST measurements`` shows them.  Quote a name that contains
-dots:
+too; ``canary query -s LATEST measurements`` shows them.  Write a name that contains dots as it is;
+``jq`` needs it in quotes:
 
 .. code-block:: console
 
-   $ canary query -j JOB_ID 'measurements."solver.iterations"'
+   $ canary query -j JOB_ID measurements.solver.iterations
    $ canary status --json --outcome all -s LATEST | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
 
 To compare across jobs, read the ``measurements`` of ``canary status --json`` rows; each row

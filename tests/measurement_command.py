@@ -259,15 +259,48 @@ def notes_on(cwd: Path, job_id: str) -> list[tuple[str, str, str | None]]:
     return [(n["text"], n["author"], n["session"]) for n in notes]
 
 
-def test_a_jobs_own_warning_measurement_is_kept(tmp_path):
-    """Canary measures ``warning`` on a pass whose log holds a traceback, unless the job did."""
+def test_a_value_under_a_name_canary_records_is_ignored(tmp_path):
+    """Whatever adds it, the console says so, and nothing fails."""
     (tmp_path / "case.pyt").write_text(
-        "import subprocess, sys\n"
+        "import canary\n"
         "if __name__ == '__main__':\n"
         "    print('Traceback (most recent call last):\\nValueError: handled')\n"
-        "    cmd = [sys.executable, '-m', 'canary', 'measurement', '{\"warning\": 3}']\n"
-        "    subprocess.run(cmd, check=True)\n"
+        "    with canary.get_instance().open() as f:\n"
+        "        f.add_measurement('duration', list(range(9999)), replace=True)\n"
+        "        f.add_measurement('warning', 98)\n"
+        "        f.add_measurement('mine', 1)\n"
+    )
+    (tmp_path / "canaryconf.py").write_text(
+        "import canary\n"
+        "@canary.hookimpl\n"
+        "def canary_runtest_finish(case):\n"
+        "    case.add_measurement('samples', 97, replace=True)\n"
+        "    case.add_measurement('failure', object())\n"
     )
     cp = canary(tmp_path, "run", ".")
-    assert cp.returncode == 0 and "already" not in cp.stderr, cp.stderr
-    assert json.loads(canary(tmp_path, "measurement", "case").stdout)["warning"] == 3
+    assert cp.returncode == 0, cp.stderr
+    for name in ("duration", "samples", "warning"):
+        assert cp.stderr.count(f"IGNORED a value for the measurement {name!r}") == 1, cp.stderr
+    notes = [text for text, author, _ in notes_on(tmp_path, job_id(tmp_path)) if author == "canary"]
+    assert len(notes) == 4 and all(len(text) < 200 for text in notes), notes
+    assert any("samples = 97: canary records samples itself" in text for text in notes), notes
+    cp = canary(tmp_path, "measurement", "case", '{"inputs": 96, "late": 2}', "--replace")
+    assert cp.returncode == 0 and "IGNORED a value for the measurement 'inputs'" in cp.stderr
+    assert canary(tmp_path, "measurement", "case", '{"inputs": 96}').returncode == 0
+    listed = json.loads(canary(tmp_path, "measurement", "case").stdout)
+    assert (listed["mine"], listed["late"]) == (1, 2)
+    assert isinstance(listed["duration"], float)
+    assert not {96, 97, 98} & {v for v in listed.values() if isinstance(v, int | float)}
+    assert listed["warning"]["signature"] == "ValueError: handled"
+
+
+def test_the_published_names_are_those_canary_records(tmp_path):
+    from _canary.core.job import CANARY_MEASUREMENTS
+    from _canary.util.query_data import load_query_data
+
+    published = json.dumps(load_query_data("canary.data", "capabilities.json"))
+    assert f'"reserved_names": {json.dumps(sorted(CANARY_MEASUREMENTS))}' in published
+    root = Path(__file__).parents[1]
+    manual = root / "docs/source/results/measurements.rst"
+    if manual.exists():
+        assert all(f"``{name}``" in manual.read_text() for name in CANARY_MEASUREMENTS)

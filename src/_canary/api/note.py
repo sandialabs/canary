@@ -110,7 +110,8 @@ def measure(request: MeasurementRequest, ctx: Context) -> dict[str, Any]:
     """Add measurements to a job's run in *session*, by default its latest.
 
     Its data is ``{"added": {...}}``, the measurements added, by name.  A measurement
-    already recorded is kept, unless *replace*, and is not an error.  ``404`` for an unknown job or
+    already recorded is kept, unless *replace*, and one under a name of canary's is ignored;
+    neither is an error.  ``404`` for an unknown job or
     one without a result, ``409`` for a run that is not done.
     """
     job_id = job_of(request.object, ctx)

@@ -11,6 +11,7 @@ from typing import Any
 
 from ..core import jobjournal
 from ..core import jobrecords
+from ..core.job import CANARY_MEASUREMENTS
 from ..core.job import JOB_ID_ENV
 from ..core.job import LOCKFILE_ENV
 from ..core.job import JobPhase
@@ -92,7 +93,8 @@ def measure_finished_run(
     The run's lock file is updated and the measurements journaled into its session, so which run is
     the job's latest does not change.  A note by the user, or *author*, says which were added, so a
     value added after the fact is told apart from one the job produced.  A measurement already
-    recorded is kept, with a warning, unless *replace*.
+    recorded is kept, with a warning, unless *replace*.  One under a name of canary's is
+    ignored, with a warning.
 
     Raises:
         ValueError: If there are no measurements, or one has no name.
@@ -101,6 +103,11 @@ def measure_finished_run(
     """
     check_names(measurements)
     row = run_row(workspace, job_id, session)
+    for name in CANARY_MEASUREMENTS.intersection(measurements):
+        jobjournal.warn_ignored(row["spec_name"], name)
+    measurements = {k: v for k, v in measurements.items() if k not in CANARY_MEASUREMENTS}
+    if not measurements:
+        return {}
     if row["state"].phase is not JobPhase.DONE:
         raise RunNotDone(f"job {short_id(job_id)} in session {row['session']} is not done")
     with workspace.operation("measurement") as op:

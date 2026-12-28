@@ -81,9 +81,16 @@ change, and covers the breaking changes since 26.12.2:
 - **A status without a reason has `"reason": null` in every JSON output.**  Some had `""`.
 - **`canary query` leaves out the `__type__` keys**, which only Canary reads.  `--clean`, which did so, is
   deprecated.  The server's `/canary/query` no longer takes `clean`.
+- **A value given under the name of a measurement that Canary records itself is ignored, with a warning**:
+  `command_line`, `cpu_percent`, `duration`, `failure`, `inputs`, `memory_rss_mb`, `memory_vms_mb`,
+  `num_threads`, `samples` and `warning`.  A job's own `duration` used to replace Canary's.  The warning
+  is on the console even when a job's script added the value; it was in the job's log alone.  A note by
+  `canary` on the run says what was ignored.
 
 Other changes:
 
+- **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
+  which still work.
 - **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm
   -b spec=count=4`.  `canary run -h` lists the keys.  `canary hpc run` keeps `--backend`, `--batch-spec` and
   the others, and has a new `--batch-name`, for which `canary --hpc-batch-name` is deprecated.
