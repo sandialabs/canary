@@ -33,7 +33,7 @@ the exception message:
      "category": "FAIL",
      "outcome": "FAILED",
      "reason": "AssertionError: expected 42, got 24",
-     "code": 1
+     "exit_code": 1
    }
 
 Read the job's output, then go to its execution directory to look at the files it

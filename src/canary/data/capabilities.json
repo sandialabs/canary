@@ -116,7 +116,7 @@
           "category": "Broad category such as PASS, FAIL, SKIP, CANCEL, or NONE.",
           "outcome": "Specific outcome such as SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, BLOCKED, ERROR, BROKEN, XFAIL, XDIFF, PASS_WITH_ERRORS (passed, but a canary_runtest_finish hook raised: see the reason), CANCELLED, or INTERRUPTED.",
           "reason": "Human-readable reason, usually populated for non-success outcomes.",
-          "code": "Exit code or framework-assigned code."
+          "exit_code": "Exit code or framework-assigned code."
         },
         "timekeeper": {
           "timestamps": [

@@ -76,6 +76,9 @@ change, and covers the breaking changes since 26.12.2:
   `2026-12-12T14:47:37.861204-07:00`, and `null` when it is not known.  `started_at`, `stopped_at` and `last_activity` of `canary status --json`, and
   the times of `timekeeper`, were Unix times, with -1 for one not known.  Those of a session, a tag and an
   operation had no offset.  `canary log --json` had a comma before the milliseconds.
+- **A job's `status` has `exit_code`, not `code`**, in `testcase.lock`, `canary query` and `canary json`, as in
+  `canary status --json`.  Locks with `code` still load.
+- **A status without a reason has `"reason": null` in every JSON output.**  Some had `""`.
 
 Other changes:
 
