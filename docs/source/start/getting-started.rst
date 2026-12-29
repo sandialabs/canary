@@ -34,7 +34,7 @@ directory, so you can ask at any time:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./basic", "cwd": "examples"}]
    :script: [{"args": "canary status", "cwd": "examples"}]
 
-``canary log -j NAME`` prints what a job wrote.
+``canary log NAME`` prints what a job wrote.
 
 The :doc:`tutorial </start/tutorial/index>` starts from this test and explains each step.  See
 :doc:`/start/installing` for virtual environments and installing from source.

@@ -115,4 +115,4 @@ def test_runhook_accepts_the_former_name():
     parser = make_argument_parser()
     canary.config.pluginmanager.hook.canary_addcommand(parser=parser)
     for name in ("canary_session_finish", "canary_sessionfinish"):
-        assert parser.parse_args(["runhook", name, "-s", "x"]).session == "x"
+        assert parser.parse_args(["runhook", name, "x"]).session == "x"

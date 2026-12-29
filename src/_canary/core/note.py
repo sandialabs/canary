@@ -97,10 +97,19 @@ def note_from_row(row: tuple[Any, ...]) -> Note:
 #: The form of a session's name (``new_session_name``), each digit as 0.
 SESSION_FORM = "0000-00-00T00-00-00.000000"
 
+#: Names for the latest session; the lowercase one is undocumented.
+LATEST = ("LATEST", "latest")
+
+
+def is_session_name(name: str) -> bool:
+    """Whether *name* has the form of a session's name, a prefix of one, or ``LATEST``."""
+    return name in LATEST or (name != "" and SESSION_FORM.startswith(re.sub("[0-9]", "0", name)))
+
 
 def parse_object(token: str) -> tuple[On, str] | None:
     """The kind of object *token* names, and its ID or a prefix of it; ``None`` if *token* has none
-    of the forms ``job:ID``, ``[session:]YYYY-MM-DDTHH-MM-SS.ffffff`` and ``[epic:]e-HEX``.
+    of the forms ``job:ID``, ``[session:]YYYY-MM-DDTHH-MM-SS.ffffff``, ``[session:]LATEST`` and
+    ``[epic:]e-HEX``.
 
     A session's name without ``session:`` needs at least the year and its dash, so that a number is
     not one.
@@ -110,8 +119,7 @@ def parse_object(token: str) -> tuple[On, str] | None:
     if match := re.fullmatch(r"(?:epic:)?(e-[0-9a-f]+)", token):
         return "epic", match[1]
     name = token.removeprefix("session:")
-    named = name != "" and (name != token or "-" in name)
-    if named and SESSION_FORM.startswith(re.sub("[0-9]", "0", name)):
+    if is_session_name(name) and (name != token or not name.isdigit()):
         return "session", name
     return None
 

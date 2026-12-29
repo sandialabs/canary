@@ -32,20 +32,20 @@ class Measurement(CanarySubcommand):
 examples:
 
   canary measurement rod.n=10 '{"verdict": "accepted"}'                 on the job's latest run
-  canary measurement 3f1c9a2 -s 2026-12-26T08 '{"accepted": false}'     its run in that session
+  canary measurement 3f1c9a2@2026-12-26T08 '{"accepted": false}'        its run in that session
   canary measurement 3f1c9a2 '{"verdict": "rejected"}' --replace
   canary measurement 3f1c9a2 - < result.json                            the JSON on stdin
   canary measurement 3f1c9a2                                            list the run's measurements
   canary measurement '{"max_stress": 412.5, "solver.iterations": 17}'   inside a job: on its run
   canary measurement                                                    inside a job: list its run's
 
-A JOB is named as canary run names one: its name, a prefix of its ID, or its file; job: may come
-before it, and must inside a job, where a lone argument is the JSON.  JSON is an object: each key
-is the name of a measurement, as written, and each value is that measurement.  A measurement
-already recorded is kept, with a warning, unless --replace.  Measurements added to a finished run
-also get a note, by the user or --author, that lists them and any values --replace replaced.  A
-run that is not finished is refused, except from inside the job.  canary annotate adds a note:
-text, not values."""
+A JOB is named as canary run names one: its name, a prefix of its ID, or its file; JOB@SESSION is
+its run in a session (a name, a prefix or LATEST) instead of its latest.  job: may come before it,
+and must inside a job, where a lone argument is the JSON.  JSON is an object: each key is the name
+of a measurement, as written, and each value is that measurement.  A measurement already recorded
+is kept, with a warning, unless --replace.  Measurements added to a finished run also get a note,
+by the user or --author, that lists them and any values --replace replaced.  A run that is not
+finished is refused, except from inside the job.  canary annotate adds a note: text, not values."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(
@@ -66,15 +66,10 @@ text, not values."""
         parser.add_argument(
             "--author", help="With a JOB, who adds the measurements [default: the user]"
         )
-        parser.add_argument(
-            "-s",
-            "--session",
-            help="With a JOB, the session of the run (a name, a prefix or LATEST) "
-            "[default: the job's latest run]",
-        )
 
     def execute(self, args: argparse.Namespace) -> int:
         from ..app import measurement
+        from ..app.scope import split_run
         from ..core.job import JOB_ID_ENV
         from ..workspace.workspace import Workspace
 
@@ -89,8 +84,11 @@ text, not values."""
         if job is not None and text is None and is_json(job):
             job, text = None, job
         try:
-            if job is None and (args.author or args.session):
-                raise UsageError(f"--{'author' if args.author else 'session'} needs a JOB")
+            session = None
+            if job is not None:
+                job, session = split_run(job)
+            elif args.author:
+                raise UsageError("--author needs a JOB")
             if text is None:
                 if args.author or args.replace:
                     raise UsageError(f"--{'author' if args.author else 'replace'} needs JSON")
@@ -99,7 +97,7 @@ text, not values."""
                 else:
                     workspace = Workspace.load()
                     job_id = measurement.resolve_job(workspace, job)
-                    found = measurement.measurements_of(workspace, job_id, args.session)
+                    found = measurement.measurements_of(workspace, job_id, session)
                 print(json.dumps(found, indent=2))
                 return 0
             measurements = parse_measurements(sys.stdin.read() if text == "-" else text)
@@ -113,7 +111,7 @@ text, not values."""
                     job_id,
                     measurements,
                     replace=args.replace,
-                    session=args.session,
+                    session=session,
                     author=args.author,
                 )
         except UsageError:

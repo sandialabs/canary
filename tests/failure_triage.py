@@ -76,7 +76,7 @@ def groups_by_job(groups):
 
 
 def test_every_job_that_did_not_pass_is_in_one_group(triage):
-    found = groups(triage.root, "-s", triage.first)
+    found = groups(triage.root, triage.first)
     by_job = groups_by_job(found)
     jobs = [job["name"] for group in found for job in group["jobs"]]
     assert sorted(jobs) == ["after_fail", "after_skip", "bad", "fail", "slow"]
@@ -93,7 +93,7 @@ def test_every_job_that_did_not_pass_is_in_one_group(triage):
 def test_a_pass_that_logged_errors_is_not_a_failure_group(triage):
     """It has a warning record (below), but did not fail: only a PASS_WITH_ERRORS outcome,
     set when a finish hook fails, puts a pass in a group."""
-    by_job = groups_by_job(groups(triage.root, "-s", triage.first))
+    by_job = groups_by_job(groups(triage.root, triage.first))
     assert "noisy" not in by_job and "ok" not in by_job
 
 
@@ -125,22 +125,18 @@ def test_status_summary_reads_no_job_lock_or_log(triage, tmp_path):
 
 
 def test_a_failed_job_records_what_its_log_held_when_it_finished(triage):
-    entry = query(triage.root, "-j", "fail")
+    entry = query(triage.root, "fail")
     failure = entry["measurements"]["failure"]
     assert failure["signature"] == "RuntimeError: real failure"
     assert failure["exception_type"] == "RuntimeError"
     assert failure["log"] == "canary-out.txt"
     assert failure["frames"]
-    assert "failure" not in query(triage.root, "-j", "ok").get("measurements", {})
+    assert "failure" not in query(triage.root, "ok").get("measurements", {})
 
 
 def test_pass_that_logged_a_traceback_gets_a_warning_measurement(triage):
     def warning(name):
-        return (
-            query(triage.root, "-j", name, "-s", triage.first)
-            .get("measurements", {})
-            .get("warning")
-        )
+        return query(triage.root, f"{name}@{triage.first}").get("measurements", {}).get("warning")
 
     noisy = warning("noisy")
     assert noisy["signature"] == "ValueError: handled but noisy 42"
@@ -150,22 +146,20 @@ def test_pass_that_logged_a_traceback_gets_a_warning_measurement(triage):
 
 def test_info_names_the_failures_upstream_that_blocked_a_job(triage):
     def blockers(name):
-        info = json.loads(
-            canary(triage.root, "info", "-j", name, "-s", triage.first, "--json").stdout
-        )
+        info = json.loads(canary(triage.root, "info", f"{name}@{triage.first}", "--json").stdout)
         return [(job["name"], job["outcome"]) for job in info["blocked_by"]]
 
     assert blockers("after_skip") == [("skip", "SKIPPED")]
     assert blockers("after_fail") == [("fail", "FAILED")]
     assert blockers("fail") == []  # not blocked: it failed
-    info = json.loads(canary(triage.root, "info", "-j", "after_fail", "--json").stdout)
+    info = json.loads(canary(triage.root, "info", "after_fail", "--json").stdout)
     assert [(dep["name"], dep["outcome"]) for dep in info["dependencies"]] == [("fail", "FAILED")]
-    text = canary(triage.root, "info", "-j", "after_fail", "-s", triage.first).stdout
+    text = canary(triage.root, "info", f"after_fail@{triage.first}").stdout
     (line,) = [line for line in text.splitlines() if line.startswith("Blocked by")]
     assert "fail (" in line and "FAILED: " in line, line
 
 
 @pytest.mark.parametrize("flag", ["--blockers", "--recursive", "--signatures", "--cache"])
 def test_query_has_only_records(triage, flag):
-    run = canary(triage.root, "query", "-j", "after_skip", flag, check=False)
+    run = canary(triage.root, "query", "after_skip", flag, check=False)
     assert run.returncode == 5 and flag in run.stderr

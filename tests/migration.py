@@ -81,7 +81,7 @@ def database_file(where: Path) -> Path:
 def contents(where: Path) -> dict:
     """What the saved workspace holds, as commands show it."""
     status = json.loads(canary(where, "status", "--json", "--outcome", "all").stdout)
-    history = json.loads(canary(where, "info", "-j", "passes.n=1", "--json").stdout)
+    history = json.loads(canary(where, "info", "passes.n=1", "--json").stdout)
     return {
         "outcomes": {job["name"]: job["status"]["outcome"] for job in status},
         "flux": {job["name"]: job["measurements"].get("flux") for job in status},

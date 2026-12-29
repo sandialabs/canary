@@ -130,7 +130,7 @@ def print_plan(migration: "idmigration.Plan") -> None:
         outcome = next(r.outcome for r in migration.runs[old] if r.session == session)
         print(f"  latest after: {outcome} (session {session}, was {short_id(old)})")
         if any(r.session != session and not r.removed for _, _, r in runs):
-            print(f"  to set that run aside first: canary rm -s {session}")
+            print(f"  to set that run aside first: canary rm {session}")
     for new, session, attempt in migration.collisions:
         print(f"\n{short_id(new)}: two of its old jobs ran in session {session}, attempt {attempt}")
-        print(f"  delete that session first: canary rm -s {session} --hard")
+        print(f"  delete that session first: canary rm {session} --hard")

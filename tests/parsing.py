@@ -231,20 +231,19 @@ def test_helpformatter_usage_renders():
 def test_query_args_parse_a_scope_and_a_path():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["query", "-j", "a", "-j", "b", "status.outcome", "--terse"])
+    args = parser.parse_args(["query", "a", "--terse", "status.outcome"])
     assert args.command == "query"
-    assert args.scope_jobs == ["a", "b"]
-    assert args.scope_session is None
+    assert args.object == "a"
     assert args.path == "status.outcome"
     assert args.terse
 
-    args = parser.parse_args(["query", "-s", "latest", "--list"])
-    assert args.scope_session == "latest"
-    assert args.path == "."
+    args = parser.parse_args(["query", "latest", "--list"])
+    assert args.object == "latest"
+    assert args.path is None
     assert args.list_keys
 
 
-@pytest.mark.parametrize("old", [["query", "job", "a"], ["query", "-c", "overview"]])
+@pytest.mark.parametrize("old", [["query", "job", "a", "status"], ["query", "-c", "overview"]])
 def test_query_has_no_subcommands_or_capability_options(old, capsys):
     with pytest.raises(SystemExit) as exc:
         make_cli_parser().parse_args(old)
@@ -275,10 +274,10 @@ def test_server_start_has_no_skills_flags():
 def test_runhook_canary_runtest_finish_args_parse():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["runhook", "canary_runtest_finish", "-s", "latest", "-j", "a"])
+    args = parser.parse_args(["runhook", "canary_runtest_finish", "a@latest"])
     assert args.command == "runhook"
     assert args.runhook_command == "canary_runtest_finish"
-    assert args.scope_session == "latest" and args.scope_jobs == ["a"]
+    assert args.items == ["a@latest"]
     assert args.only is None
 
     args = parser.parse_args(["runhook", "canary_runtest_finish", "--only", "failed"])
@@ -290,7 +289,7 @@ def test_runhook_canary_runtest_finish_args_parse():
 def test_runhook_canary_sessionfinish_args_parse():
     parser = make_cli_parser()
 
-    args = parser.parse_args(["runhook", "canary_session_finish", "-s", "latest"])
+    args = parser.parse_args(["runhook", "canary_session_finish", "latest"])
     assert args.command == "runhook"
     assert args.runhook_command == "canary_session_finish"
     assert args.session == "latest"
@@ -323,9 +322,9 @@ def test_run_options_after_the_paths_are_an_error(capsys):
 @pytest.mark.parametrize(
     "argv, expected",
     [
-        (["annotate", "JOB", "-s", "S", "TEXT"], {"object": "JOB", "session": "S", "text": "TEXT"}),
+        (["annotate", "JOB", "--author", "ann", "TEXT"], {"object": "JOB", "text": "TEXT"}),
         (["annotate", "JOB", "TEXT", "--author", "ann"], {"object": "JOB", "text": "TEXT"}),
-        (["measurement", "JOB", "-s", "S", "{}"], {"job": "JOB", "session": "S", "json": "{}"}),
+        (["measurement", "JOB", "--author", "ann", "{}"], {"job": "JOB", "json": "{}"}),
         (
             ["tag", "NAME", "-m", "why", "PATH", "PATH2"],
             {"tag": "NAME", "pathspec": ["PATH", "PATH2"]},

@@ -34,7 +34,7 @@ def logs(tmp_path_factory):
 
 
 def test_location_log_gives_paths_where_they_are_now(logs):
-    paths = [Path(canary(logs, "location", "-j", job, "--log").stdout.strip()) for job in JOBS]
+    paths = [Path(canary(logs, "location", job, "--log").stdout.strip()) for job in JOBS]
     assert all(p.is_file() and p.is_relative_to(logs) for p in paths)
 
 
@@ -49,7 +49,7 @@ def session_names(cwd) -> list[str]:
 
 
 def test_log_job_piped_is_the_output_alone(logs):
-    run = canary(logs, "log", "-j", "loud")
+    run = canary(logs, "log", "loud")
     assert run.returncode == 0, run.stderr
     assert "canary-out.txt:" not in run.stdout  # no <path>: header off a terminal
     assert "\x1b[" not in run.stdout  # no markup
@@ -59,7 +59,7 @@ def test_log_job_piped_is_the_output_alone(logs):
 
 def test_log_job_is_a_replacement_for_grep(logs):
     run = subprocess.run(
-        f"{sys.executable} -m canary log -j loud | grep BOOM",
+        f"{sys.executable} -m canary log loud | grep BOOM",
         shell=True,
         cwd=logs,
         capture_output=True,
@@ -69,7 +69,7 @@ def test_log_job_is_a_replacement_for_grep(logs):
 
 
 def test_log_several_jobs_prefix_each_line_with_the_job(logs):
-    run = canary(logs, "log", "-j", "loud", "-j", "quiet")
+    run = canary(logs, "log", "loud", "quiet")
     assert run.returncode == 0, run.stderr
     lines = run.stdout.splitlines()
     assert all(line.startswith(("loud:", "quiet:")) for line in lines), lines
@@ -77,22 +77,22 @@ def test_log_several_jobs_prefix_each_line_with_the_job(logs):
 
 
 def test_log_job_tail_notes_what_it_left_out_on_stderr(logs):
-    run = canary(logs, "log", "-j", "loud", "--tail", "2")
+    run = canary(logs, "log", "loud", "--tail", "2")
     assert run.stdout == "step 3\nBOOM again\n"
     assert "earlier lines omitted" in run.stderr
-    whole = canary(logs, "log", "-j", "loud", "--tail", "1000")
-    assert whole.stdout == canary(logs, "log", "-j", "loud").stdout
+    whole = canary(logs, "log", "loud", "--tail", "1000")
+    assert whole.stdout == canary(logs, "log", "loud").stdout
     assert "omitted" not in whole.stderr
 
 
 def test_log_job_json_is_the_output_keyed_when_several(logs):
-    whole = canary(logs, "log", "-j", "loud").stdout
-    one = json.loads(canary(logs, "log", "-j", "loud", "--json").stdout)
+    whole = canary(logs, "log", "loud").stdout
+    one = json.loads(canary(logs, "log", "loud", "--json").stdout)
     assert one["name"] == "loud" and one["text"] == whole and not one["omitted"]
     assert Path(one["file"]).read_text() == whole
-    tail = json.loads(canary(logs, "log", "-j", "loud", "--tail", "2", "--json").stdout)
+    tail = json.loads(canary(logs, "log", "loud", "--tail", "2", "--json").stdout)
     assert tail["text"] == "step 3\nBOOM again\n" and tail["omitted"]
-    several = json.loads(canary(logs, "log", "-j", "loud", "-j", "quiet", "--json").stdout)
+    several = json.loads(canary(logs, "log", "loud", "quiet", "--json").stdout)
     assert set(several) == {"loud", "quiet"} and several["quiet"]["name"] == "quiet"
 
 
@@ -100,7 +100,7 @@ def test_log_job_ids_from_stdin(logs):
     rows = json.loads(canary(logs, "status", "--json", "--outcome", "all").stdout)
     ids = [row["id"] for row in rows]
     run = subprocess.run(
-        [sys.executable, "-m", "canary", "log", "-j", "-"],
+        [sys.executable, "-m", "canary", "log", "-"],
         cwd=logs,
         input="\n".join(ids) + "\n\n",
         capture_output=True,
@@ -111,7 +111,7 @@ def test_log_job_ids_from_stdin(logs):
     prefixes = {line.split(":", 1)[0] for line in run.stdout.splitlines()}
     assert prefixes == {id[:7] for id in ids}
     empty = subprocess.run(
-        [sys.executable, "-m", "canary", "log", "-j", "-"],
+        [sys.executable, "-m", "canary", "log", "-"],
         cwd=logs,
         input="",
         capture_output=True,
@@ -121,49 +121,41 @@ def test_log_job_ids_from_stdin(logs):
 
 
 def test_log_a_missing_job_is_an_error_after_the_others(logs):
-    run = canary(logs, "log", "-j", "nowhere", "-j", "quiet")
+    run = canary(logs, "log", "nowhere", "quiet")
     assert run.returncode == 3
     assert "nowhere: no matching test job" in run.stderr
     assert "quiet:all fine" in run.stdout.splitlines()
 
 
 def test_log_stderr_of_a_job_that_keeps_none_apart(logs):
-    run = canary(logs, "log", "-j", "loud", "-e")
+    run = canary(logs, "log", "loud", "-e")
     assert run.returncode == 3 and "no separate stderr" in run.stderr
 
 
-def test_log_positional_job_is_deprecated_for_dash_j(logs):
-    run = canary(logs, "log", "loud", "quiet")
-    assert run.returncode == 0, run.stderr
-    assert run.stderr.count("deprecated") == 1
-    assert "use canary log -j loud -j quiet" in run.stderr
-    assert run.stdout == canary(logs, "log", "-j", "loud", "-j", "quiet").stdout
-
-
 def test_log_job_and_session_is_the_jobs_output_from_that_run(logs):
-    run = canary(logs, "log", "-j", "loud", "-s", "latest")
+    run = canary(logs, "log", "loud@latest")
     assert run.returncode == 0, run.stderr
-    assert run.stdout == canary(logs, "log", "-j", "loud").stdout
-    run = canary(logs, "log", "-j", "loud", "-s", "nonesuch")
-    assert run.returncode == 3 and "nonesuch" in run.stderr
+    assert run.stdout == canary(logs, "log", "loud").stdout
+    run = canary(logs, "log", "loud@1999")
+    assert run.returncode == 3 and "no matching session" in run.stderr
 
 
 @pytest.mark.parametrize(
     "removed, replacement",
     [
-        (["-l"], "canary query -j ID"),
-        (["--lock"], "canary query -j ID"),
-        (["-f", "x"], "canary location -j ID"),
-        (["--list"], "canary location -j ID --log"),
-        (["--events"], "canary log -s SESSION"),
-        (["--raw"], "canary log -s SESSION --json"),
-        (["--stat"], "canary info -j ID"),
-        (["--grep", "BOOM"], "canary log -j ID | grep REGEX"),
+        (["-l"], "canary query JOB"),
+        (["--lock"], "canary query JOB"),
+        (["-f", "x"], "canary location JOB"),
+        (["--list"], "canary location JOB --log"),
+        (["--events"], "canary log SESSION"),
+        (["--raw"], "canary log SESSION --json"),
+        (["--stat"], "canary info JOB"),
+        (["--grep", "BOOM"], "canary log JOB | grep REGEX"),
         (["--context", "1"], "grep -C N"),
     ],
 )
 def test_log_removed_options_name_their_replacement(logs, removed, replacement):
-    run = canary(logs, "log", *removed, "-j", "loud")
+    run = canary(logs, "log", *removed, "loud")
     assert run.returncode == 5
     assert f"{removed[0]} was removed: use" in run.stderr and replacement in run.stderr
 
@@ -233,7 +225,7 @@ def test_log_exits_quietly_when_the_reader_closes_the_pipe(tmp_path):
     (tmp_path / "big.pyt").write_text(BIG)
     assert canary(tmp_path, "run", "-w", ".").returncode == 0
     proc = subprocess.Popen(
-        [sys.executable, "-m", "canary", "log", "-j", "big"],
+        [sys.executable, "-m", "canary", "log", "big"],
         cwd=tmp_path,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -259,7 +251,7 @@ def sessions(tmp_path_factory):
     (root / "quiet.pyt").write_text(QUIET)
     assert canary(root, "run", "-w", ".").returncode != 0
     assert canary(root, "run", "--only", "failed", ".").returncode != 0
-    quiet = json.loads(canary(root, "query", "-j", "quiet", "spec.id").stdout)
+    quiet = json.loads(canary(root, "query", "quiet", "spec.id").stdout)
     assert canary(root, "measurement", f"job:{quiet}", '{"verdict": "ok"}').returncode == 0
     return root
 
@@ -294,17 +286,17 @@ def test_log_history_text_and_tail(sessions):
 
 def test_log_session_shows_what_canary_logged_for_it(sessions):
     first, second = session_names(sessions)
-    run = canary(sessions, "log", "-s", second)
+    run = canary(sessions, "log", second)
     assert run.returncode == 0, run.stderr
     lines = run.stdout.splitlines()
     assert lines and all(re.match(r"\[\d{4}-\d\d-\d\d [\d:.]+\] [A-Z]+: ", line) for line in lines)
-    assert "Begin executing" not in run.stdout  # the jobs' own output is canary log -j's
-    records = json.loads(canary(sessions, "log", "-s", second, "--json").stdout)
+    assert "Begin executing" not in run.stdout  # the jobs' own output is canary log JOB's
+    records = json.loads(canary(sessions, "log", second, "--json").stdout)
     assert len(records) == len(lines) and all("message" in r for r in records)
     # The second run reran only the failure: its records name no other session's jobs.
-    assert len(records) < len(json.loads(canary(sessions, "log", "-s", first, "--json").stdout))
-    assert canary(sessions, "log", "-s", "latest").stdout == run.stdout
-    assert canary(sessions, "log", "-s", second[:-3]).stdout == run.stdout  # a prefix
+    assert len(records) < len(json.loads(canary(sessions, "log", first, "--json").stdout))
+    assert canary(sessions, "log", "latest").stdout == run.stdout
+    assert canary(sessions, "log", second[:-3]).stdout == run.stdout  # a prefix
 
 
 def test_each_session_keeps_its_own_log(sessions):
@@ -317,7 +309,7 @@ def test_each_session_keeps_its_own_log(sessions):
         assert not any(other in r["message"] for r in records)
         assert len({r["process"] for r in records}) > 1  # the job processes' records too
     assert (
-        canary(sessions, "log", "-s", first, "--json").stdout
+        canary(sessions, "log", first, "--json").stdout
         == json.dumps(
             [
                 json.loads(line)
@@ -357,49 +349,47 @@ def test_log_session_of_an_older_canary_reads_the_workspace_log(tmp_path):
     assert canary(tmp_path, "run", "-w", ".").returncode == 0
     (session,) = (tmp_path / ".canary/sessions").iterdir()
     (session / "canary-events.log").unlink()  # as a session written before it existed
-    run = canary(tmp_path, "log", "-s", "latest")
+    run = canary(tmp_path, "log", "latest")
     assert run.returncode == 0, run.stderr
     assert f"Starting session {session.name}" in run.stdout
 
 
 def test_log_session_tail(sessions):
-    run = canary(sessions, "log", "-s", "latest", "--tail", "2")
+    run = canary(sessions, "log", "latest", "--tail", "2")
     assert len(run.stdout.splitlines()) == 2 and "earlier records omitted" in run.stderr
-    (last,) = json.loads(canary(sessions, "log", "-s", "latest", "--tail", "1", "--json").stdout)
+    (last,) = json.loads(canary(sessions, "log", "latest", "--tail", "1", "--json").stdout)
     assert last["message"]
 
 
 def test_log_session_stderr_is_not_applicable(sessions):
-    run = canary(sessions, "log", "-s", "latest", "-e")
+    run = canary(sessions, "log", "latest", "-e")
     assert run.returncode == 5 and "not applicable" in run.stderr
-    run = canary(sessions, "log", "-s", "nosuch")
+    run = canary(sessions, "log", "1999-")
     assert run.returncode != 0 and "no matching session" in run.stderr
 
 
 def test_info_job_lists_every_run(sessions):
-    run = canary(sessions, "info", "-j", "fail", "--json")
+    run = canary(sessions, "info", "fail", "--json")
     assert run.returncode == 0, run.stderr
     runs = json.loads(run.stdout)["runs"]
     assert [r["outcome"] for r in runs] == ["FAILED", "FAILED"]
-    text = canary(sessions, "info", "-j", "fail").stdout.splitlines()
+    text = canary(sessions, "info", "fail").stdout.splitlines()
     (header,) = [i for i, line in enumerate(text) if line.startswith("SESSION ")]
     assert text[header].split()[:3] == ["SESSION", "LAUNCHED", "BY"]
     assert [line.split()[0] for line in text[header + 1 :]] == [r["session"] for r in runs]
-    (one,) = json.loads(canary(sessions, "info", "-j", "fail", "-s", "latest", "--json").stdout)[
-        "runs"
-    ]
+    (one,) = json.loads(canary(sessions, "info", "fail@latest", "--json").stdout)["runs"]
     assert one == runs[-1]
 
 
 def test_log_has_no_history(sessions):
-    """A job's runs are canary info -j JOB."""
-    run = canary(sessions, "log", "-j", "fail", "--history")
+    """A job's runs are canary info JOB."""
+    run = canary(sessions, "log", "fail", "--history")
     assert run.returncode == 5 and "--history" in run.stderr
 
 
 def test_log_stderr_needs_a_job(sessions):
     run = canary(sessions, "log", "-e")
-    assert run.returncode == 5 and "needs -j JOB" in run.stderr
+    assert run.returncode == 5 and "needs a JOB" in run.stderr
 
 
 def test_log_without_sessions(tmp_path):

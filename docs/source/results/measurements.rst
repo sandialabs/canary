@@ -36,7 +36,7 @@ and arrays, and tuples, are stored as numbers and lists.
      - The first value is kept, unless you replace it
      - Another note is added
    * - Read with
-     - ``canary query -j JOB measurements``
+     - ``canary query JOB measurements``
      - ``canary annotate JOB``
 
 Record from a ``.pyt`` file
@@ -112,7 +112,7 @@ A ``.pyt`` file runs it as a job.  After the run, the values are saved with the 
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./measurements/annotate.pyt", "cwd": "examples"}]
-   :script: [{"args": "canary query -j annotate measurements.max_stress", "cwd": "examples"}]
+   :script: [{"args": "canary query annotate measurements.max_stress", "cwd": "examples"}]
 
 A name that the run already has keeps its value, with a warning.  ``--replace`` replaces it.
 
@@ -120,8 +120,8 @@ Add to a finished run
 ---------------------
 
 Given a job, named as ``canary run`` names one (its name, a prefix of its ID or its file, with
-``job:`` before it if you like), ``canary measurement`` adds to the job's latest run, or with
-``-s SESSION`` (a name, a unique prefix or ``LATEST``) to its run in that session.  ``LATEST`` does not
+``job:`` before it if you like), ``canary measurement`` adds to the job's latest run, or for
+``JOB@SESSION`` (a name, a unique prefix or ``LATEST``) to its run in that session.  ``LATEST`` does not
 name the session of a job that ran in a batch (:ref:`hpc-latest`).  Without the JSON, it lists the
 run's measurements:
 
@@ -129,7 +129,7 @@ run's measurements:
 
    canary measurement rod.n=10 '{"verdict": "accepted"}'
    canary measurement 3f1c9a2 '{"verdict": "rejected"}' --replace
-   canary measurement 3f1c9a2 -s 2026-12-26T08 '{"verdict": "rejected"}' --author ann
+   canary measurement 3f1c9a2@2026-12-26T08 '{"verdict": "rejected"}' --author ann
    canary measurement 3f1c9a2
 
 Canary updates the run's lock file and its row in the workspace database.  If the lock file is
@@ -176,30 +176,30 @@ A job's measurements are under ``measurements``:
 
 .. code-block:: console
 
-   $ canary query -j JOB_ID measurements
-   $ canary query -j JOB_ID measurements.max_stress
+   $ canary query JOB_ID measurements
+   $ canary query JOB_ID measurements.max_stress
    412.5
-   $ canary query -j JOB_ID -s SESSION measurements
+   $ canary query JOB_ID@SESSION measurements
 
-``-s SESSION`` shows the job's run in that session; ``canary info -j JOB_ID`` lists the
+``JOB_ID@SESSION`` is the job's run in that session; ``canary info JOB_ID`` lists the
 runs.  A session has measurements
-too; ``canary query -s LATEST measurements`` shows them.  Write a name that contains dots as it is;
+too; ``canary query LATEST measurements`` shows them.  Write a name that contains dots as it is;
 ``jq`` needs it in quotes:
 
 .. code-block:: console
 
-   $ canary query -j JOB_ID measurements.solver.iterations
-   $ canary status --json --outcome all -s LATEST | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
+   $ canary query JOB_ID measurements.solver.iterations
+   $ canary status --json --outcome all LATEST | jq '.[] | select(.measurements."solver.iterations" > 20) | .name'
 
 To compare across jobs, read the ``measurements`` of ``canary status --json`` rows; each row
-is a job's latest result.  ``-s SESSION`` limits it to one session:
+is a job's latest result.  Naming a session limits it to that one:
 
 .. code-block:: console
 
    $ canary status --json --outcome all | jq '.[] | select(.measurements.max_stress != null) | [.name, .session, .measurements.max_stress]'
 
-To compare across sessions, ``canary info -j JOB_ID`` lists every run of one job, and
-``canary query -j JOB_ID -s SESSION`` shows the measurements of one of them.
+To compare across sessions, ``canary info JOB_ID`` lists every run of one job, and
+``canary query JOB_ID@SESSION`` shows the measurements of one of them.
 
 Measurements stay in the database after a session's lock files are removed.
 
@@ -211,7 +211,7 @@ Measurements stay in the database after a session's lock files are removed.
 If a measurement is missing
 ---------------------------
 
-``canary query -j JOB_ID measurements`` lists what the job has, and the error for a
+``canary query JOB_ID measurements`` lists what the job has, and the error for a
 missing name lists the names that exist.  A value added inside the test process is
 saved only through ``canary.get_instance().open()``; a bare call on the job object is
 lost.  If a ``canaryconf.py`` should have added it, see

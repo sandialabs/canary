@@ -118,7 +118,7 @@ def test_items_are_read_from_stdin(workspace, study):
     assert held == {"solve", "post"}
     canary_cmd("epic", "rm", study[1], "-", input=ids)
     assert names(workspace, study[1]) == []
-    assert "no job IDs" in canary_cmd("epic", "add", study[1], "-", input="", returns=3).stderr
+    assert "no job IDs" in canary_cmd("epic", "add", study[1], "-", input="", returns=5).stderr
 
 
 def test_a_tag_is_not_an_item(workspace, study):

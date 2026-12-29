@@ -40,20 +40,20 @@ Choose which jobs
 
    canary runhook canary_runtest_finish --only failed -k accuracy
 
-Name jobs with ``-j`` (an ID prefix or a name; repeatable, and ``-j -`` reads IDs from
-stdin), or by a path in the view or a selection tag:
+Name jobs by an ID prefix or a name (``-`` reads them from stdin), a path in the view, or a
+selection tag:
 
 .. code-block:: console
 
-   canary runhook canary_runtest_finish -j a1b2c3d
+   canary runhook canary_runtest_finish a1b2c3d
    canary runhook canary_runtest_finish TestResults/fail
    canary runhook canary_runtest_finish smoke
 
-A named job's hook is replayed on its latest run.  ``-s`` picks a session's runs instead,
-by name, prefix or ``LATEST``: alone, every job of that session; with ``-j``, those jobs'
-runs in it.
+A named job's hook is replayed on its latest run.  Name a
+session (by its name, a prefix or ``LATEST``) for every job of that session, or ``JOB@SESSION`` for
+one job's run in it.
 
 .. code-block:: console
 
-   canary runhook canary_runtest_finish -s 2026-11-04T11-34
-   canary runhook canary_runtest_finish -j a1b2c3d -s 2026-11-04T11-34
+   canary runhook canary_runtest_finish 2026-11-04T11-34
+   canary runhook canary_runtest_finish a1b2c3d@2026-11-04T11-34

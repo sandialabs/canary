@@ -143,11 +143,7 @@ def run_location(
     testspecs = [testspec] if isinstance(testspec, str) else testspec
     selector = "input" if input else "log" if log else "source" if source else None
     args = argparse.Namespace(
-        selector="workdir" if x else selector,
-        json=output_json,
-        scope_jobs=testspecs,
-        scope_session=None,
-        scope_positional=[],
+        selector="workdir" if x else selector, json=output_json, objects=testspecs
     )
     return Location().execute(args)
 
@@ -162,18 +158,16 @@ def run_status(*, outcomes=None, durations=None, sort_by="name", group=False) ->
         output_json=False,
         full_ids=False,
         group=group,
-        scope_jobs=None,
-        scope_session=None,
+        objects=[],
     )
     return Status().execute(args)
 
 
 def query_args(*, jobid=None, session=None, query=".", **options) -> argparse.Namespace:
-    """The namespace ``canary query -j JOB | -s SESSION [PATH]`` parses to."""
+    """The namespace ``canary query JOB|SESSION [PATH]`` parses to."""
     args = argparse.Namespace(
-        scope_jobs=[jobid] if jobid is not None else None,
-        scope_session=session,
-        scope_positional=[],
+        object=jobid or session,
+        flagged=None,
         path=query,
         list_keys=False,
         terse=False,
@@ -209,7 +203,7 @@ def status_rows(ns, *, session: str | None = None) -> list[dict]:
     """The jobs' records, as ``canary status --json --outcome all`` prints them."""
     argv = ["status", "--json", "--outcome", "all"]
     if session:
-        argv += ["-s", session]
+        argv.append(session)
     cp = canary_cli(*argv, cwd=ns.tmp_path)
     assert cp.returncode == 0, cp.stderr
     return json.loads(cp.stdout)
@@ -319,12 +313,7 @@ def test_log(setup, monkeypatch):
 
     with working_dir(setup.results_path), canary.config.override():
         args = argparse.Namespace(
-            error=False,
-            history=False,
-            json=False,
-            tail=None,
-            scope_jobs=[setup.f_a1_id],
-            scope_session=None,
+            error=False, history=False, json=False, tail=None, objects=[setup.f_a1_id]
         )
         assert Log().execute(args) == 0
 
@@ -425,7 +414,7 @@ def pass_and_fail(tmp_path_factory):
         (["--outcome", "FAIL"], ["bad"]),
         (["--outcome", "success"], ["good"]),
         (["--outcome", "SUCCESS,FAILED"], ["bad", "good"]),
-        (["-j", "good"], ["good"]),
+        (["good"], ["good"]),
     ],
     ids=["default", "all", "outcome", "category", "any-case", "several", "named-job"],
 )
@@ -861,7 +850,7 @@ def test_query_job_list_keys(setup, capsys):
 
 
 def test_info_job_lists_its_runs(setup):
-    cp = canary_cli("info", "-j", setup.f_a1_id, "--json", cwd=setup.results_path)
+    cp = canary_cli("info", setup.f_a1_id, "--json", cwd=setup.results_path)
     assert cp.returncode == 0, cp.stderr
     info = json.loads(cp.stdout)
     assert info["id"].startswith(setup.f_a1_id)
@@ -873,8 +862,8 @@ def test_info_job_lists_its_runs(setup):
 
 
 def test_query_has_no_history():
-    """A job's runs are canary info -j: canary query prints a record."""
-    cp = canary_cli("query", "-j", "x", "--history", cwd=".")
+    """A job's runs are canary info JOB: canary query prints a record."""
+    cp = canary_cli("query", "x", "--history", cwd=".")
     assert cp.returncode == 5
     assert "--history" in cp.stderr
 
@@ -1746,7 +1735,7 @@ def test_status_json_has_expected_fields(setup, capsys):
 
 
 def test_location_log_includes_default_stdout_log(setup):
-    cp = canary_cli("location", "-j", setup.f_a1_id, "--log", cwd=setup.tmp_path)
+    cp = canary_cli("location", setup.f_a1_id, "--log", cwd=setup.tmp_path)
     assert cp.returncode == 0, cp.stderr
     log = Path(cp.stdout.strip())
     assert log.name == "canary-out.txt"
@@ -1757,7 +1746,7 @@ def status_groups(ns, *, session: str | None = None) -> list[dict]:
     """The failure groups, as ``canary status --group --json`` prints them."""
     argv = ["status", "--group", "--json"]
     if session:
-        argv += ["-s", session]
+        argv.append(session)
     cp = canary_cli(*argv, cwd=ns.tmp_path)
     assert cp.returncode == 0, cp.stderr
     return json.loads(cp.stdout)
@@ -1784,8 +1773,7 @@ def test_status_group_flag(setup, capsys):
         output_json=False,
         full_ids=False,
         group=True,
-        scope_jobs=None,
-        scope_session=None,
+        objects=[],
     )
     with working_dir(setup.results_path), canary.config.override():
         rc = Status().execute(args)
@@ -1796,11 +1784,11 @@ def test_status_group_flag(setup, capsys):
 
 
 def test_info_job_has_no_missing_inputs_when_they_are_all_there(setup):
-    cp = canary_cli("info", "-j", "f.a=1", "--json", cwd=setup.results_path)
+    cp = canary_cli("info", "f.a=1", "--json", cwd=setup.results_path)
     assert cp.returncode == 0, cp.stderr
     info = json.loads(cp.stdout)
     assert info["missing_inputs"] == [] and info["blocked_by"] == []
-    cp = canary_cli("info", "-s", "latest", "--json", cwd=setup.results_path)
+    cp = canary_cli("info", "latest", "--json", cwd=setup.results_path)
     assert json.loads(cp.stdout)["missing_inputs"] == []
 
 
@@ -2116,7 +2104,7 @@ def test_query_job_without_session_notes_superseded_runs(two_session_setup, caps
     assert json.loads(captured.out) == ns.second
     assert "ran in 2 sessions" in captured.err
     assert ns.second in captured.err
-    assert "canary info -j" in captured.err
+    assert f"canary info {ns.job_id[:7]}" in captured.err
 
 
 def test_status_group_lists_jobs_that_passed_with_errors(tmp_path):

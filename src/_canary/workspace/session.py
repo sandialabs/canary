@@ -285,7 +285,7 @@ def read_lock(prefix: Path) -> dict[str, Any] | None:
 
 
 #: What canary logged while it ran a session, as JSON lines, in the session's directory
-#: (``canary log -s``).  The same name as the log a batch's own canary keeps beside it.
+#: (``canary log SESSION``).  The same name as the log a batch's own canary keeps beside it.
 LOG_FILE = "canary-events.log"
 
 

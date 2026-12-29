@@ -5,6 +5,17 @@
 Breaking changes.  [Moving from 26.x to 27.1](docs/source/release/migration-26.12-to-27.1.rst) says what to
 change, and covers the breaking changes since 26.12.2:
 
+- **A job is named `JOB`, a session `SESSION`, and a job's run in a session `JOB@SESSION`, without `-j` or
+  `-s`**, in `canary log`, `location`, `status`, `info`, `query`, `annotate`, `measurement`, `runhook` and
+  `rm`: `canary log LATEST`, `canary info 3f1c9a2@2026-12-26T08`.  A session's name has a form of its own;
+  `job:` or `session:` before a name says which it is.
+  - `-j` and `-s` are gone from the commands that got them in 26.12.19.  `canary query -j JOB PATH`,
+    `canary query -s SESSION PATH`, `canary rm --session` and `canary runhook canary_session_finish
+    --session` were in 26.12.2, and still work, with a warning, until January 2028.
+  - `canary query` takes one object, then PATH.  For several jobs, use a pattern (`'rod.*'`) or `-`, which
+    reads them from stdin.  The runs that one command names are all in one session.
+  - `canary rm SESSION` is refused if a file or directory has that name too; `./NAME` is the path.
+  - `canary annotate JOB@SESSION` lists the notes on that run, and `LATEST` is now a session in `annotate`.
 - **A job wins over a file or directory of the same name in a pathspec**, as a tag
   does: once `base` is a job, `canary run base` runs the job, and `canary run ./base` scans the
   directory.  Canary says so when a name hides a path.  `canary add`, `canary find` and `canary
@@ -20,7 +31,7 @@ change, and covers the breaking changes since 26.12.2:
   section is.
 - **A job's `timekeeper` has the keys `submitted`, `staged`, `started`, `stopped` and `finished`**, in
   `testcase.lock`, `canary query` and `canary json`.  They had a leading underscore (`_submitted`,
-  ...).  Read the new names, as in `canary query -j JOB timekeeper.started`.  Locks with the old ones
+  ...).  Read the new names, as in `canary query JOB timekeeper.started`.  Locks with the old ones
   still load.
 - **`canary select --move` is removed.**  To rename a tag, use `canary tag NEW OLD`, then `canary
   tag -d OLD`.
@@ -33,11 +44,11 @@ change, and covers the breaking changes since 26.12.2:
   - `-r software`, `-r file` and the other records are gone.  Write the same facts as a note.
   - Both take one job, named as `canary run` names one: its name, a prefix of its ID or its file,
     with `job:` before it if you like.  A measurement goes on the job's latest run, and a note
-    on its latest finished run, or on the job if it has none.  With `-s SESSION` either goes on the
-    job's run in that session.  Both take `--author`.
-  - `-s LATEST` finds no run for a job that ran in a batch, as in `canary query`: a batch's jobs run
-    in a session of its own.  Leave out `-s` for the job's latest run, or take the session from
-    `canary info -j JOB`.
+    on its latest finished run, or on the job if it has none.  For `JOB@SESSION` either goes on
+    the job's run in that session.  Both take `--author`.
+  - `JOB@LATEST` finds no run for a job that ran in a batch, as in `canary query`: a batch's jobs run
+    in a session of its own.  Name the job alone for its latest run, or take the session from
+    `canary info JOB`.
   - Without the text, `canary annotate OBJECT` lists the notes, and without the JSON, `canary
     measurement JOB` lists the run's measurements.
   - The server's `/canary/annotate` takes `object`, `text`, `author` and `session`;
@@ -50,8 +61,8 @@ change, and covers the breaking changes since 26.12.2:
   - `add_record(KIND, RECORD)` is deprecated.  It adds the note `KIND: {JSON}` and warns.  It
     will be removed in January 2028.
   - Records are no longer stored.  `Job.records`, the `records` of `testcase.lock`, of
-    `canary query -j ID` and of the server's job documents, and the `records` SQL view are gone;
-    `canary query -j ID notes` gives the notes on the run instead.  A record already in a
+    `canary query ID` and of the server's job documents, and the `records` SQL view are gone;
+    `canary query ID notes` gives the notes on the run instead.  A record already in a
     workspace's journal is ignored.  The database is rebuilt from the journal when first opened.
   - The run of each upstream job a run used is kept with the run (`upstreams`), not as a
     `dependency` record.
@@ -66,9 +77,9 @@ change, and covers the breaking changes since 26.12.2:
 - **`canary run` exits 0, not 7, when every job selected passed in an earlier run.**  A second `canary run .`
   of a suite that passed is a success.  7 still means that no job was selected.
 - **A command exits 3 when what you name does not exist, and 5 when it is misused.**  `canary log`, `status`,
-  `info`, `location`, `query`, `annotate`, `measurement`, `describe`, `edit`, `tag` and `rm -s` exited 1 for a
-  job or session that does not exist, where others exited 3.  A missing subcommand, as in `canary hpc`, exited
-  0, 1 or 3.
+  `info`, `location`, `query`, `annotate`, `measurement`, `describe`, `edit`, `tag` and `rm SESSION` exited
+  1 for a job or session that does not exist, where others exited 3.  A missing subcommand, as in `canary
+  hpc`, exited 0, 1 or 3.
 - **`canary status --json` has whole job IDs**, as every other JSON output does.  They were cut to 7
   characters without `--full-ids`, which now affects only the table.  The server's `/canary/status` no longer
   takes `full_ids`.
@@ -109,7 +120,7 @@ Other changes:
 - **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm
   -b spec=count=4`.  `canary run -h` lists the keys.  `canary hpc run` keeps `--backend`, `--batch-spec` and
   the others, and has a new `--batch-name`, for which `canary --hpc-batch-name` is deprecated.
-- **`canary run -s` is deprecated: use `--style`.**  `-s` names a session in other commands.
+- **`canary run -s` is deprecated: use `--style`.**
 - **`canary find FILE::JOB` lists the job named**, and what it depends on, as `canary run` runs it.  It listed
   every job in the file, even if none had that name.
 - **The hooks of a `canaryconf.py` in the workspace's own directory no longer run for the batches of an
@@ -124,7 +135,7 @@ Other changes:
 - **`canary run --report FORMAT` warns that it goes in January 2028.**  Use `--FORMAT`, as in `--junit`.
 - **The help of `--repeat-until-pass N` and `--repeat-after-timeout N` says that N counts the reruns**, not
   the first run too.
-- **`canary run -` runs the jobs whose IDs are on stdin**, one per line, as `-j -` does in other
+- **`canary run -` runs the jobs whose IDs are on stdin**, one per line, as `-` does in other
   commands.  With none it is an error and nothing runs.
 - **`canary epic` collects the jobs that bear on a question.**  An epic has an ID that never
   changes, a title, a description, notes, and jobs and other epics as members.  It does
@@ -195,7 +206,7 @@ Other changes:
   working through 2027.
 - **`canary status` lists the jobs that passed too, the first 10 of them.**  Like the table
   `canary run` ends with, it limits the passes to 10; when more passed, a row after them says
-  how many are left out and to run `canary status --outcome all` (with `-s SESSION`, if
+  how many are left out and to run `canary status --outcome all` (with the session, if
   given).  Every job that did not pass follows, failures last.  `--json` and
   `/canary/status` still answer the jobs that did not pass unless told otherwise.
 - **`canary run`'s table names the command that lists the passes it leaves out**,
@@ -208,11 +219,11 @@ Other changes:
   `[x]` vanished, and one such as `[/scratch/out.exo]` stopped `canary status`, and the
   table at the end of `canary run`, with `MarkupError`.
 - **A job's name comes before an ID prefix, whether or not the job has run.**  A job named
-  `c` that had only been added was taken for a job whose ID starts with `c` by `-j c`
+  `c` that had only been added was taken for a job whose ID starts with `c` by `canary log c`
   (`canary info`, `canary annotate`, ...), and `canary run c` could pick such a job even
   after `c` had run.  Only names made of `0`-`9` and `a`-`f` were affected.  `canary run`
   also refuses a name that more than one job has, and an ID prefix that more than one job
-  starts with, listing each job, as `-j` does; it ran the first it found.  A name shared
+  starts with, listing each job, as other commands do; it ran the first it found.  A name shared
   with a job whose file is gone (moved, say) names the job that is not.
 
 Exit codes:
@@ -243,7 +254,7 @@ Workspaces:
 Dependencies:
 
 - **Each dependency says what brought it**: `glob=PATTERN` for a pattern, or `job=NAME`.
-  `canary info -j JOB --json` shows it as `labels`.  A `DependencySelector`'s `label` must be
+  `canary info JOB --json` shows it as `labels`.  A `DependencySelector`'s `label` must be
   written that way.
 - **`JobSpec.meta` is `JobSpec.launches`**: a hook tells an HPC batch's job by
   `case.spec.launches`.
@@ -320,7 +331,7 @@ Running jobs:
 Command line and output:
 
 - `canary docs` opens the latest manual.  The page it opened no longer exists.
-- **`LATEST` names the latest session**: `canary status -s LATEST`.
+- **`LATEST` names the latest session**: `canary status LATEST`.
 - **`canary -f FILE` with no such file is an error** (exit 5).  It ran with the defaults.
 - **`canary config set --global` creates `~/.config`** if need be.
 - **`canary tui` shows each job's status, and whether it is stale, before its name.**  A dot

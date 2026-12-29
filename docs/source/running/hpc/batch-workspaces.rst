@@ -41,14 +41,14 @@ the batch's job names it in its ``hpc`` attribute, ``child_session``.
 
 The session you started lists the batches as its jobs while they run.  ``canary status``,
 the summary, reporters and the exit code show the jobs the batches ran in their place, and
-so does ``session.lock`` once the session ends.  ``canary info -j JOB`` shows each run of
+so does ``session.lock`` once the session ends.  ``canary info JOB`` shows each run of
 a job and the batch that ran it.
 
 The batch record
 ----------------
 
 The record is the ``batch`` measurement of the batch's job.  Canary journals it on every
-state change, so ``canary query -j BATCH_ID measurements.batch`` reads it while the batch
+state change, so ``canary query BATCH_ID measurements.batch`` reads it while the batch
 waits, runs, and after it finishes.  This example is abbreviated:
 
 .. code-block:: json
@@ -80,7 +80,7 @@ an allocation the scheduler ended, such as one that reached its time limit, when
 scheduler reports it.  ``summary`` is ``null`` until the batch finishes.  The record also
 holds the packing details (``schedule_metadata``), the batch's timestamps (``timekeeper``),
 ``measurements``, and the ``allocation``.  The batch's jobs are listed by
-``canary status -j BATCH_ID``.
+``canary status BATCH_ID``.
 
 The submit script
 -----------------

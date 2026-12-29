@@ -212,7 +212,7 @@ def only_match(root: str, items: list[T], spec_of: Callable[[T], "JobSpec"], mis
 
     Raises:
         ValueError: If none matches, or more than one at the first of those that any do: a
-            name or file that is not unique names no job (``-j 'rod.*'`` names them all).
+            name or file that is not unique names no job (``'rod.*'`` names them all).
     """
     name = root.strip()
     exact = [item for item in items if spec_of(item).matches(root)]

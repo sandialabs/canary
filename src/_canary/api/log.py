@@ -1,7 +1,7 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-"""The /canary/log endpoint: ``canary log --json``, and ``canary log -j`` for the output."""
+"""The /canary/log endpoint: ``canary log --json``, and ``canary log JOB`` for the output."""
 
 from typing import Any
 

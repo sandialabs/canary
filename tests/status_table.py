@@ -92,13 +92,13 @@ def test_outcome_all_lists_every_job(many):
 
 
 def test_jobs_named_are_not_limited(many):
-    out = canary(many[0], "status", "-j", "t.k=*").stdout
+    out = canary(many[0], "status", "t.k=*").stdout
     assert len(rows(out)) == 14
 
 
 def test_the_note_keeps_the_session_and_survives_o(many):
-    out = canary(many[0], "status", "-s", "latest", "-o", "ID,Name").stdout
-    assert "run canary status -s latest --outcome all for" in out
+    out = canary(many[0], "status", "latest", "-o", "ID,Name").stdout
+    assert "run canary status latest --outcome all for" in out
 
 
 def test_json_still_gives_the_jobs_that_did_not_pass(many):

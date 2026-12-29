@@ -33,25 +33,19 @@ class Location(CanarySubcommand):
     epilog = """\
 examples:
 
-  canary location -j ID             the job's working directory (--workdir, the default)
-  canary location -j ID --log       its log file
-  canary location -j ID --input     its test file, where it is now
-  canary location -j ID --source    the directory holding its test file
-  canary location -j ID -s S        its working directory in session S's run
-  canary location -s LATEST         the latest session's directory
+  canary location JOB               the job's working directory (--workdir, the default)
+  canary location JOB --log         its log file
+  canary location JOB --input       its test file, where it is now
+  canary location JOB --source      the directory holding its test file
+  canary location JOB@SESSION       its working directory in that session's run
+  canary location LATEST            the latest session's directory
 """
 
     def setup_parser(self, parser: "Parser") -> None:
         from .options import add_removed_option
-        from .scope import add_scope_arguments
+        from .scope import add_object_argument
 
-        add_scope_arguments(
-            parser,
-            job_help="Locate JOB's files (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs from "
-            "stdin, one per line",
-            session_help="With -j, locate the jobs' files in SESSION's run; alone, print the "
-            'directory of SESSION (a name, a unique prefix, or "LATEST")',
-        )
+        add_object_argument(parser, "Locate the jobs' files, or the session's directory")
         group = parser.add_mutually_exclusive_group()
         for flag, what in (
             ("--workdir", "the job's working directory (the default)"),
@@ -72,36 +66,35 @@ examples:
             ),
         )
         parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
-        for flag, replacement in (("-i", "--input"), ("-l", "--log"), ("-x", "--workdir")):
-            add_removed_option(parser, flag, replacement=f"canary location -j ID {replacement}")
+        for flag, replacement in (
+            ("-i", "--input"),
+            ("-l", "--log"),
+            ("-s", "--source"),
+            ("-x", "--workdir"),
+        ):
+            add_removed_option(parser, flag, replacement=f"canary location JOB {replacement}")
 
     def execute(self, args: argparse.Namespace) -> int:
         from ..app.paths import locate
         from ..app.paths import locate_session
         from ..app.scope import SessionScope
-        from .scope import scope_from_namespace
+        from .scope import scope_from_objects
 
-        scope = scope_from_namespace(args, command="location")
+        scope = scope_from_objects(args.objects, "location")
         selector = getattr(args, "selector", None)
         if scope is None:
-            logger.error("canary location: name a job with -j JOB or a session with -s SESSION")
+            logger.error("canary location: name a job or a session")
             return USAGE_ERROR
         if isinstance(scope, SessionScope):
             if selector is not None:
                 logger.error(
-                    f"canary location -s SESSION --{selector}: not applicable; "
-                    f"--{selector} locates a job's file (canary location -j JOB --{selector})"
+                    f"canary location SESSION --{selector}: not applicable; "
+                    f"--{selector} locates a job's file (canary location JOB --{selector})"
                 )
                 return USAGE_ERROR
             try:
                 items = [locate_session(scope.session)]
-            except ValueError as exc:
-                logger.error(
-                    f"{exc} (-s names a session; a job's source directory is "
-                    f"canary location -j {scope.session} --source)"
-                )
-                return NOT_FOUND
-            except FileNotFoundError as exc:
+            except (ValueError, FileNotFoundError) as exc:
                 logger.error(str(exc))
                 return NOT_FOUND
         else:

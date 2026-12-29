@@ -105,7 +105,7 @@ the same way.  In a shell script:
    * - ``canary annotate --job JOB -r note text=TEXT``
      - ``canary annotate JOB TEXT``
    * - ``canary query job JOB records``
-     - ``canary annotate JOB``, or ``canary query -j JOB notes``
+     - ``canary annotate JOB``, or ``canary query JOB notes``
 
 ``add_record`` still works, with a warning, until it is removed in January 2028:
 
@@ -150,8 +150,10 @@ Deprecated forms warn, name their replacement, and work until January 2028:
      - ``canary junit``, ``json``, ``html``, ``markdown``, ``cdash`` or ``gitlab-mr``
    * - ``canary run --report FORMAT``
      - ``canary run --FORMAT``, as in ``--junit``
-   * - ``canary log JOB``, ``canary location JOB``, ``canary status JOB``
-     - The same command with ``-j JOB``
+   * - ``canary query -j JOB PATH``, ``canary query -s SESSION PATH``
+     - ``canary query JOB PATH``, ``canary query SESSION PATH``
+   * - ``canary rm --session SESSION``, ``canary runhook canary_sessionfinish --session SESSION``
+     - The same command with ``SESSION`` alone
    * - ``canary status -rCHARS``
      - ``canary status --outcome NAME[,NAME...]``; ``-rA`` is ``--outcome all``
    * - ``canary query --clean``
@@ -183,15 +185,15 @@ These are removed, and are errors:
    * - ``canary status --all``, ``--failed``
      - ``--outcome all``; ``--failed`` is what ``canary status`` does
    * - ``canary log --grep REGEX``
-     - ``canary log -j JOB | grep REGEX``
+     - ``canary log JOB | grep REGEX``
    * - ``canary log --list``, ``--lock``, ``--file``, ``--raw``
      - The error names the replacement of each
-   * - ``canary location -i``, ``-l``, ``-x``
-     - ``--input``, ``--log``, ``--workdir``.  ``-s`` now names a session; it was ``--source``.
-   * - ``canary query job JOB PATH``
-     - ``canary query -j JOB PATH``
+   * - ``canary location -i``, ``-l``, ``-s``, ``-x``
+     - ``--input``, ``--log``, ``--source``, ``--workdir``
+   * - ``canary query job JOB PATH``, with ``--session SESSION``
+     - ``canary query JOB PATH``, ``canary query JOB@SESSION PATH``
    * - ``canary query session SESSION PATH``
-     - ``canary query -s SESSION PATH``
+     - ``canary query SESSION PATH``
    * - ``canary query jobs``
      - ``canary status --json --outcome all``
    * - ``canary query sessions``
@@ -201,9 +203,9 @@ These are removed, and are errors:
    * - ``canary query compare``, ``canary query db``
      - A script over ``canary status --json``
    * - ``canary query batch``, ``canary query batches``
-     - ``canary query -j BATCH_ID measurements.batch``, ``canary info -s SESSION``
+     - ``canary query BATCH_ID measurements.batch``, ``canary info SESSION``
    * - ``canary hpc log BATCH_ID``
-     - ``canary log -j BATCH_ID``
+     - ``canary log BATCH_ID``
    * - ``canary hpc exec``, ``canary dist exec``, ``canary flux exec``
      - ``submit.sh`` in the batch's directory (see :ref:`hpc-rerun-batch`)
    * - ``canary --hpc-backend B COMMAND``
@@ -220,13 +222,15 @@ These still exist but behave differently:
   runs the job, and ``canary run ./base`` scans the directory.
 - ``canary run JOB`` and ``canary run TAG`` run only those jobs.  They also ran the jobs that depend on
   them, which ``--include-downstream`` now adds.
-- ``-j JOB`` must name one job.  To name several, use a pattern, as in ``-j 'rod.*'``.
+- An ID prefix or a name must name one job.  To name several, use a pattern, as in ``'rod.*'``.
+- ``canary log``, ``location``, ``status``, ``info`` and ``query`` take a session, such as ``LATEST``, where
+  they take a job, and ``JOB@SESSION`` for the job's run in it.
 - ``canary status`` lists the jobs that did not pass and the first 10 that did.
 - ``canary status --json`` lists only the jobs that did not pass, unless you add
   ``--outcome all``.
 
 Before Python 3.13, an option between a command's arguments was an error (``unrecognized
-arguments``).  ``canary annotate JOB -s SESSION TEXT`` and ``canary tag NAME -k EXPR PATH`` now work
+arguments``).  ``canary annotate JOB --author NAME TEXT`` and ``canary tag NAME -k EXPR PATH`` now work
 on every Python that Canary supports.  ``canary run`` and the commands like it are different: their
 options still go before the paths.
 
@@ -271,10 +275,10 @@ Batches
 Each batch now runs its jobs in a session of its own, launched by the session you started.  This
 changes what a session names:
 
-- ``LATEST`` is the session you started.  ``canary status -s LATEST`` and ``canary info -s LATEST``
-  show the jobs its batches ran, but ``-j JOB -s LATEST`` finds no run of such a job, in any command.
-  Leave out ``-s`` to get the job's latest run, which is the right one after a batched run:
-  ``canary annotate JOB TEXT``, ``canary query -j JOB``.  See :ref:`hpc-latest`.
+- ``LATEST`` is the session you started.  ``canary status LATEST`` and ``canary info LATEST``
+  show the jobs its batches ran, but ``JOB@LATEST`` finds no run of such a job, in any command.
+  Name the job alone to get its latest run, which is the right one after a batched run:
+  ``canary annotate JOB TEXT``, ``canary query JOB``.  See :ref:`hpc-latest`.
 - A batch is a job.  Its directory is ``.canary/sessions/SESSION/BACKEND-ID/``, not
   ``hpc.batches/``, and it has a ``testcase.lock`` in place of ``batch.lock``.
 - ``--submit-arg``, ``--batch-spec`` and the ``-b`` options are unchanged.
@@ -308,7 +312,7 @@ Files that scripts read
 - The keys of a job's ``timekeeper`` have no underscore: ``started``, not ``_started``.  This holds in
   ``testcase.lock``, ``canary query`` and ``canary json``.
 - ``testcase.lock`` is written when the job is set up and when it ends, not while it runs.  Read a
-  running job with ``canary query -j JOB``.  It has no ``records``.  Its ``upstream`` is new.
+  running job with ``canary query JOB``.  It has no ``records``.  Its ``upstream`` is new.
 - ``workspace.sqlite3`` moved to ``.canary/var/lib/``, and is rebuilt from the journal beside it.  Read
   it through ``canary status --json`` and ``canary query``, since its tables may change.
 - A NaN or infinite measurement is ``null`` in JSON output.

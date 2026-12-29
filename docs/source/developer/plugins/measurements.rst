@@ -109,9 +109,9 @@ The commands print JSON, for one session's jobs or for one job:
 
 .. code-block:: console
 
-   canary status -s LATEST --json --outcome all
-   canary query -j JOB_ID measurements.loss
-   canary query -s LATEST measurements.campaign
+   canary status LATEST --json --outcome all
+   canary query JOB_ID measurements.loss
+   canary query LATEST measurements.campaign
 
 The request server serves the same data from ``/canary/query`` and
 ``/canary/measurement/list``, and the notes from ``/canary/annotate/list``
@@ -122,7 +122,7 @@ If a hook's measurement is missing
 
 - Is the hook module loaded?  Canary loads ``canaryhooks.py`` from the directory it runs
   in, a ``canaryconf.py`` for jobs in its directory and below, or a module given with
-  ``canary -p MODULE run ...``.  What canary logged (``canary log -s SESSION``) says ``Using hooks
+  ``canary -p MODULE run ...``.  What canary logged (``canary log SESSION``) says ``Using hooks
   from FILE`` for each one.
 - Does the hook take an argument named ``case`` (or ``session``)?
 - Was the run started with the ``canary run`` command?  A bare in-process run

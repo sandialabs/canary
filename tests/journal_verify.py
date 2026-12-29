@@ -56,7 +56,7 @@ def test_a_journal_as_canary_wrote_it_verifies(ran):
 
 def test_annotations_after_the_run_leave_its_seal_whole(ran):
     root, session = ran
-    job = json.loads(canary(root, "query", "-j", "job", "spec.id").stdout)
+    job = json.loads(canary(root, "query", "job", "spec.id").stdout)
     assert canary(root, "measurement", f"job:{job}", '{"verdict": "ok"}').returncode == 0
     assert canary(root, "annotate", f"job:{job}", "accepted").returncode == 0
     report = verify(root)

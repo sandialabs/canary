@@ -28,19 +28,19 @@ every one that did not, failures last:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
    :script: [{"args": "canary status", "cwd": "examples"}]
 
-``canary log -j NAME`` prints a job's output, including the traceback of a
+``canary log NAME`` prints a job's output, including the traceback of a
 failing test:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary log -j fail", "cwd": "examples"}]
+   :script: [{"args": "canary log fail", "cwd": "examples"}]
 
 ``canary query`` returns the same data as JSON for scripts and agents. For
-example, ``canary query -j NAME status`` returns a job's status:
+example, ``canary query NAME status`` returns a job's status:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./status || true", "cwd": "examples"}]
-   :script: [{"args": "canary query -j fail status", "cwd": "examples"}]
+   :script: [{"args": "canary query fail status", "cwd": "examples"}]
 
 To group the failures by their error, use ``canary status --group``:
 

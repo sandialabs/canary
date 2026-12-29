@@ -54,7 +54,7 @@ def select(data: Any, request: QueryRequest, ctx: Context) -> Any:
 
 
 def job_value(job: str, request: QueryRequest, ctx: Context) -> Any:
-    """What ``canary query -j JOB`` prints for *job*."""
+    """What ``canary query JOB`` prints for *job*."""
     try:
         lockfile = qh.job_lockfile(ctx.workspace, job, session=request.session)
     except (LookupError, ValueError, FileNotFoundError) as exc:
@@ -73,7 +73,7 @@ def job_value(job: str, request: QueryRequest, ctx: Context) -> Any:
 
 
 def session_value(request: QueryRequest, ctx: Context) -> Any:
-    """What ``canary query -s SESSION`` prints."""
+    """What ``canary query SESSION`` prints."""
     assert request.session is not None
     try:
         session_dir = qh.resolve_session_dir(ctx.workspace, request.session)

@@ -29,9 +29,9 @@ def workspace(tmp_path_factory):
 
 
 @pytest.mark.parametrize("command", ["info", "location", "log", "query", "status"])
-@pytest.mark.parametrize("scope", [("-j", "zz"), ("-j", "zz*"), ("-s", "zz")])
-def test_a_name_that_does_not_exist(workspace, command, scope):
-    cp = canary(workspace, command, *scope)
+@pytest.mark.parametrize("name", ["zz", "zz*", "zz@LATEST", "case@1999", "session:1999"])
+def test_a_name_that_does_not_exist(workspace, command, name):
+    cp = canary(workspace, command, name)
     assert cp.returncode == 3, cp.stderr
 
 
@@ -45,7 +45,7 @@ def test_a_name_that_does_not_exist(workspace, command, scope):
         ("info", "-t", "zz"),
         ("measurement", "zz"),
         ("rebaseline", "zz"),
-        ("rm", "-s", "zz"),
+        ("rm", "zz"),
         ("run", "zz"),
         ("tag", "new", "zz"),
     ],

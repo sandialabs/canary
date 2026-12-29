@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""What ``canary info -s`` and ``canary info -j`` show: a session with the tree of its jobs,
+"""What ``canary info SESSION`` and ``canary info JOB`` show: a session with the tree of its jobs,
 and a job with its definition and its runs.
 
 A job that ran other jobs in sessions of its own (a launching job: an HPC batch) is listed with
@@ -51,7 +51,7 @@ def _with_launched(
 def session_info(workspace: Workspace, session: str) -> dict[str, Any]:
     """*session* (a name, a unique prefix, or ``LATEST``): how it ran (``started_on``,
     ``finished_on``, ``state``, ``returncode``, ``error``, ``argv``, ``environment``),
-    whether it is ``removed`` (``canary rm -s``), the job
+    whether it is ``removed`` (``canary rm``), the job
     that launched it (``parent``), its ``outcomes``, as ``jobs`` the jobs that ran in it,
     each launching job with the jobs it ran under it, and as ``missing_inputs`` the staged inputs
     of its jobs whose source is gone now (:func:`.query_helpers.missing_inputs`).
@@ -85,7 +85,7 @@ def job_info(workspace: Workspace, job: str, session: str | None = None) -> dict
     ``keywords``, ``parameters``, ``timeout``, ``dependencies``) and, as ``runs``, each of its
     runs, oldest first, or with *session* its run there.  A run names the job that launched
     its session as ``launched_by`` (``{"id", "session"}``, or ``None``), says whether its
-    session is ``removed`` (``canary rm -s``), and for a launching job has the jobs it ran as
+    session is ``removed`` (``canary rm``), and for a launching job has the jobs it ran as
     ``jobs``.  Each dependency has the
     ``labels`` that say what brought it (``glob=PATTERN``, ``job=NAME`` or ``tag=TAG``) and the
     ``outcome`` of its latest run.  Of
@@ -218,7 +218,7 @@ def workspace_sessions(workspace: Workspace) -> list[dict[str, Any]]:
     """Every session of *workspace* whose directory is still there, oldest first: its
     ``name``, the job that launched it (``parent``, or ``None``), ``started_on``,
     ``finished_on``, ``state``, ``returncode``, ``argv``, ``job_count``, ``outcomes`` and
-    whether it is ``removed`` (``canary rm -s``)."""
+    whether it is ``removed`` (``canary rm``)."""
     present = (
         {p.name for p in workspace.sessions_dir.iterdir()}
         if workspace.sessions_dir.is_dir()

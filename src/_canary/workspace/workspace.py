@@ -589,7 +589,7 @@ class Workspace:
             )
 
     def remove_session(self, name: str, *, undo: bool = False) -> list[str]:
-        """Remove session *name* and the sessions its jobs launched from view (``canary rm -s``): their
+        """Remove session *name* and the sessions its jobs launched from view (``canary rm``): their
         runs stay recorded and their directories stay, but none of the runs is its job's
         latest result, so each job falls back to its run before, or to none.  With *undo*,
         restore them.  Returns the sessions changed.
@@ -657,7 +657,7 @@ class Workspace:
         return sorted(found)
 
     def delete_session(self, name: str, *, force: bool = False) -> list[str]:
-        """Delete session *name* and the sessions its jobs launched (``canary rm -s --hard``):
+        """Delete session *name* and the sessions its jobs launched (``canary rm --hard``):
         their journal, their runs in the index, and their directories.  Jobs they ran fall
         back to their previous results.  Returns the sessions removed.
 

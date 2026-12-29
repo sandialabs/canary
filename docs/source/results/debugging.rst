@@ -28,7 +28,7 @@ the exception message:
 
 .. code-block:: console
 
-   $ canary query -j JOB_ID status
+   $ canary query JOB_ID status
    {
      "category": "FAIL",
      "outcome": "FAILED",
@@ -41,9 +41,9 @@ produced:
 
 .. code-block:: console
 
-   canary log -j JOB_ID
-   canary log -j JOB_ID -e
-   cd $(canary location -j JOB_ID)
+   canary log JOB_ID
+   canary log JOB_ID -e
+   cd $(canary location JOB_ID)
 
 When many jobs fail, ``canary status --group`` groups them
 by cause, so you read one log per cause (see :doc:`/results/status` and
@@ -53,12 +53,12 @@ single job, ``canary run JOB_ID`` reruns it even though it passed before.
 Blocked jobs
 ------------
 
-A job is ``blocked`` when a job it depends on did not pass.  ``canary info -j`` names the
+A job is ``blocked`` when a job it depends on did not pass.  ``canary info JOB`` names the
 upstream jobs responsible, at any depth, with their outcomes and reasons:
 
 .. code-block:: console
 
-   canary info -j BLOCKED_JOB_ID
+   canary info BLOCKED_JOB_ID
 
 It also prints the job, its dependencies with their outcomes, and each of its runs.  Debug the upstream
 job, then rerun; the blocked jobs run after it passes:
@@ -76,7 +76,7 @@ thinks the machine has, and what the job asked for:
 .. code-block:: console
 
    canary config show resource_pool
-   canary query -j JOB_ID allocation
+   canary query JOB_ID allocation
 
 Either reduce the job's ``cpus`` or ``gpus`` parameter, or tell Canary about more
 resources with ``canary -r cpus=32 run .``.  See :doc:`/concepts/resources`.

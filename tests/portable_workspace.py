@@ -67,7 +67,7 @@ def test_moved_lock_resolves_the_job_and_its_upstream_from_another_session(moved
 
 def test_moved_workspace_prints_paths_that_resolve(moved):
     new, first, second = moved
-    log = canary(new, "location", "-j", "down", "--log").stdout.strip()
+    log = canary(new, "location", "down", "--log").stdout.strip()
     assert Path(log).is_file() and Path(log).is_relative_to(new)
     rows = json.loads(canary(new, "status", "--json", "--outcome", "all").stdout)
     (row,) = [row for row in rows if row["name"] == "down"]
@@ -130,10 +130,10 @@ def test_inputs_of_a_moved_workspace_are_looked_for_where_they_moved(tmp_path):
     run = canary(old, "run", "-w", ".")
     assert run.returncode == 0, run.stdout + run.stderr
     shutil.move(old, new)
-    assert json.loads(canary(new, "info", "-j", "t", "--json").stdout)["missing_inputs"] == []
+    assert json.loads(canary(new, "info", "t", "--json").stdout)["missing_inputs"] == []
 
     delete_sources(new)
-    missing = json.loads(canary(new, "info", "-j", "t", "--json").stdout)["missing_inputs"]
+    missing = json.loads(canary(new, "info", "t", "--json").stdout)["missing_inputs"]
     by_dest = {item["dest"]: item for item in missing}
     assert set(by_dest) == {"t.pyt", "a_data.txt", "b_data.txt", "tree", "out.txt"}
     assert by_dest["out.txt"]["kind"] == "baseline"
@@ -142,7 +142,7 @@ def test_inputs_of_a_moved_workspace_are_looked_for_where_they_moved(tmp_path):
         assert item["source"].startswith(str(new)), item  # moved with the workspace
         assert item["snapshot"] is None
 
-    session = json.loads(canary(new, "info", "-s", "latest", "--json").stdout)["missing_inputs"]
+    session = json.loads(canary(new, "info", "latest", "--json").stdout)["missing_inputs"]
     assert {(item["name"], item["dest"]) for item in session} == {("t", dest) for dest in by_dest}
 
 
@@ -167,7 +167,7 @@ def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
     shutil.move(src, moved)
 
     def location(*flags):
-        return Path(canary(ws, "location", *flags, "-j", "t").stdout.strip())
+        return Path(canary(ws, "location", *flags, "t").stdout.strip())
 
     assert location("--input") == src / "t.pyt"  # not inferable: the workspace was not in it
     rule = {"canary": {"paths": {"remap": [{"from": str(src), "to": str(moved)}]}}}
@@ -175,14 +175,14 @@ def test_source_outside_the_workspace_moves_by_a_remap_rule(tmp_path):
     assert location("--input") == moved / "t.pyt"
     assert location("--source") == moved
     assert location("--input", "--remap", "none") == src / "t.pyt"
-    assert json.loads(canary(ws, "info", "-j", "t", "--json").stdout)["missing_inputs"] == []
+    assert json.loads(canary(ws, "info", "t", "--json").stdout)["missing_inputs"] == []
 
 
 def test_a_moved_workspace_keeps_its_jobs_ids(moved):
     new, first, second = moved
-    before = json.loads(canary(new, "info", "-j", "down", "--json").stdout)
+    before = json.loads(canary(new, "info", "down", "--json").stdout)
     run = canary(new, "run", "--only", "all", "down.pyt")
     assert run.returncode == 0, run.stdout + run.stderr
-    after = json.loads(canary(new, "info", "-j", "down", "--json").stdout)
+    after = json.loads(canary(new, "info", "down", "--json").stdout)
     assert after["id"] == before["id"]
     assert len(after["runs"]) == len(before["runs"]) + 1 == 3

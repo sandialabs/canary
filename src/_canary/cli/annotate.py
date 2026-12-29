@@ -32,7 +32,7 @@ class Annotate(CanarySubcommand):
 examples:
 
   canary annotate rod.n=10 'accepted for review'        add a note to the job's latest run
-  canary annotate 3f1c9a2 -s 2026-12-26T08 'bad mesh'   add a note to its run in that session
+  canary annotate 3f1c9a2@2026-12-26T08 'bad mesh'      add a note to its run in that session
   canary annotate e-91c04aa 'It diverges at any step'   add a note to an epic
   canary annotate 2026-12-26T08-55 'after the rebuild'  add a note to a session
   canary annotate e-91c04aa -                           add the text on stdin
@@ -41,10 +41,11 @@ examples:
   canary annotate                                       inside a job: list its run's notes
 
 An OBJECT is a job, named as canary run names one (its name, a prefix of its ID, or its file), a
-session's name or an epic's ID (e-HEX); job:, session: or epic: before it says which.  A unique
-prefix of an ID or a session's name is enough.  Inside a job, a lone argument is the note unless
-it is a session's name, an epic's ID or job: and a job.  The notes on a job include those on its
-runs.  canary measurement stores a value.
+session's name (LATEST is the latest) or an epic's ID (e-HEX); job:, session: or epic: before it
+says which.  A unique prefix of an ID or a session's name is enough.  A note on a job goes on its
+latest finished run, or on the job if it has none; JOB@SESSION is its run in that session.  Inside
+a job, a lone argument is the note unless it is a session's name, an epic's ID or job: and a job.
+The notes on a job include those on its runs.  canary measurement stores a value.
 
 A note refers to a job by a prefix of its ID (3f1c9a2, 7 hex digits at least), to an epic by its
 ID (e-91c04aa), to a session by its whole name (2026-12-26T08-54-31.250525), and to a note on any
@@ -66,15 +67,11 @@ the notes elsewhere that refer to it, each after the reference that cites it."""
             help="The note, one argument; - reads it from stdin [default: list the notes]",
         )
         parser.add_argument("--author", help="The person who writes the note [default: the user]")
-        parser.add_argument(
-            "-s",
-            "--session",
-            help="With a job, the session of the run the note is on (a name, a prefix or LATEST) "
-            "[default: the job's latest finished run, or the job if it has none]",
-        )
 
     def execute(self, args: argparse.Namespace) -> int:
         from ..app import annotate
+        from ..app.scope import resolve_session
+        from ..app.scope import split_run
         from ..core.job import JOB_ID_ENV
         from ..core.note import parse_object
         from ..workspace.workspace import Workspace
@@ -84,6 +81,9 @@ the notes elsewhere that refer to it, each after the reference that cites it."""
         if inside_job and object is not None and text is None and parse_object(object) is None:
             object, text = None, object
         try:
+            session = None
+            if object is not None:
+                object, session = split_run(object)
             if text is None:
                 mentions = []
                 if object is None:
@@ -92,25 +92,25 @@ the notes elsewhere that refer to it, each after the reference that cites it."""
                     workspace = Workspace.load()
                     on, on_id = annotate.resolve_object(workspace, object)
                     notes = workspace.db.notes(on, on_id)
-                    mentions = workspace.db.mentions(on, on_id)
-                if args.author or args.session:
-                    raise UsageError(f"--{'author' if args.author else 'session'} needs a TEXT")
+                    if session is None:
+                        mentions = workspace.db.mentions(on, on_id)
+                    else:
+                        name = resolve_session(workspace, session)
+                        notes = [note for note in notes if note["session"] == name]
+                if args.author:
+                    raise UsageError("--author needs a TEXT")
                 print_notes(notes)
                 print_mentions(mentions)
                 return 0
             if text == "-":
                 text = sys.stdin.read()
             if object is None:
-                if args.session:
-                    raise UsageError("--session needs a job")
                 annotate.add_note_to_this_run(text, args.author)
             else:
                 workspace = Workspace.load()
                 on, on_id = annotate.resolve_object(workspace, object)
                 if on == "job":
-                    annotate.add_note_to_job(workspace, on_id, text, args.session, args.author)
-                elif args.session:
-                    raise UsageError("--session needs a job")
+                    annotate.add_note_to_job(workspace, on_id, text, session, args.author)
                 else:
                     annotate.add_note(workspace, on, on_id, text, args.author)
         except UsageError:

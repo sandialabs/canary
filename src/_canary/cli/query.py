@@ -6,17 +6,16 @@
 
 .. code-block:: text
 
-   canary query -j JOB [PATH]       The job's record: its latest run's testcase.lock, with
+   canary query JOB [PATH]          The job's record: its latest run's testcase.lock, with
                                     measurements by name, the run's notes and, under "env",
                                     its env.json
-   canary query -j JOB -s S [PATH]  The record of the job's run in session S
-   canary query -s SESSION [PATH]   The session's record
+   canary query JOB@SESSION [PATH]  The record of the job's run in that session
+   canary query SESSION [PATH]      The session's record
 
 PATH selects part of the record (``status.outcome``, ``measurements.flux``, ``env.HOME``).
-``-j`` is repeatable, and ``-j -`` reads job IDs from stdin, one per line; with more than
-one job the output is an object keyed by each job as it was named.  Lists of jobs and
-sessions come from ``canary status --json`` and ``canary info --json``, and a job's runs
-from ``canary info -j JOB``.
+A glob pattern, or ``-`` for stdin, one per line, names several jobs; with more than one the
+output is an object keyed by job.  Lists of jobs and sessions come from ``canary status --json`` and
+``canary info --json``, and a job's runs from ``canary info JOB``.
 """
 
 import argparse
@@ -45,41 +44,49 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Query(CanarySubcommand):
-    """The record of a job (``-j``) or a session (``-s``), or part of it, as JSON."""
+    """The record of a job or a session, or part of it, as JSON."""
 
     name = "query"
     group = "results"
     description = "Print the record of a job or a session as JSON"
     epilog = (
         "Lists of jobs and sessions: canary status --json, canary info --json\n"
-        "A job's runs: canary info -j JOB --json\n\n"
+        "A job's runs: canary info JOB --json\n\n"
         "Examples:\n\n"
-        "[pad]canary query -j abc1234\n\n"
-        "[pad]canary query -j abc1234 status.outcome\n\n"
-        "[pad]canary query -j abc1234 measurements --list\n\n"
-        "[pad]canary query -j abc1234 env.CUDA_VISIBLE_DEVICES\n\n"
-        "[pad]canary query -j abc1234 -s 2026-11-11T16-21-16 measurements\n\n"
-        "[pad]canary query -s LATEST summary.outcomes\n\n"
-        "[pad]canary status --json | jq -r '.[].id' | canary query -j - status.reason"
+        "[pad]canary query abc1234\n\n"
+        "[pad]canary query abc1234 status.outcome\n\n"
+        "[pad]canary query abc1234 measurements --list\n\n"
+        "[pad]canary query abc1234 env.CUDA_VISIBLE_DEVICES\n\n"
+        "[pad]canary query abc1234@2026-11-11T16-21-16 measurements\n\n"
+        "[pad]canary query LATEST summary.outcomes\n\n"
+        "[pad]canary status --json | jq -r '.[].id' | canary query - status.reason"
     )
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``PATH`` and the options."""
+        """Register the object, ``PATH`` and the options."""
         from .options import deprecated_action
-        from .scope import add_scope_arguments
+        from .scope import FORMS
 
-        add_scope_arguments(
-            parser,
-            job_help="Print JOB's record (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs "
-            "from stdin, one per line",
-            session_help="With -j, the jobs' records from SESSION's run; alone, SESSION's record "
-            '(a name, a unique prefix, or "LATEST")',
-            positional=False,
+        parser.add_argument(
+            "object",
+            nargs="?",
+            metavar="JOB|SESSION",
+            help=f"Print the record of the job or the session.  {FORMS}",
+        )
+        # Kept, undocumented, through 2027: with one of these, the first positional is PATH.
+        action = deprecated_action(argparse._AppendAction, "name it without the option")
+        parser.add_argument("-j", "--job", dest="flagged", action=action, help=argparse.SUPPRESS)
+        parser.add_argument(
+            "-s",
+            "--session",
+            dest="flagged",
+            action=action,
+            type=lambda session: f"session:{session}",
+            help=argparse.SUPPRESS,
         )
         parser.add_argument(
             "path",
             nargs="?",
-            default=".",
             metavar="PATH",
             help="The part of the record to print, e.g. status.outcome, measurements.flux, or "
             "for a job env.KEY (its env.json) [default: the whole record]",
@@ -100,14 +107,17 @@ class Query(CanarySubcommand):
     def execute(self, args: argparse.Namespace) -> int:
         from ..app.scope import JobScope
         from ..workspace.workspace import Workspace
-        from .scope import scope_from_namespace
+        from .scope import scope_from_objects
 
-        try:
-            scope = scope_from_namespace(args, command="query")
-        except ValueError as e:
-            return usage_error(str(e))
+        objects = [args.object] if args.object is not None else []
+        if args.flagged:
+            if args.path is not None:
+                return usage_error("canary query: name one PATH")
+            objects, args.path = args.flagged, args.object
+        args.path = args.path or "."
+        scope = scope_from_objects(objects, "query")
         if scope is None:
-            return usage_error("canary query: name a job with -j JOB or a session with -s SESSION")
+            return usage_error("canary query: name a job or a session")
         workspace = Workspace.load()
         if not isinstance(scope, JobScope):
             try:
@@ -176,7 +186,7 @@ def select(data: Any, args: argparse.Namespace) -> Any:
 def job_value(
     workspace: "Workspace", job: str, args: argparse.Namespace, *, session: str | None, warn: bool
 ) -> Any:
-    """What ``canary query -j JOB`` prints for *job*: of its latest run or, with *session*,
+    """What ``canary query JOB`` prints for *job*: of its latest run or, with *session*,
     of its run in that session.  With *warn*, a note on stderr says when the job ran in more
     than one session."""
     from ..app import query_helpers as qh
@@ -203,7 +213,7 @@ def job_value(
 
 
 def session_value(workspace: "Workspace", session: str, args: argparse.Namespace) -> Any:
-    """What ``canary query -s SESSION`` prints for *session*."""
+    """What ``canary query SESSION`` prints for *session*."""
     from ..app.query_helpers import resolve_session_dir
     from ..workspace.session import lock_from_index
 
@@ -230,5 +240,5 @@ def warn_if_superseded(workspace: "Workspace", jobid: str) -> None:
         return
     sys.stderr.write(
         f"note: job {job.short_id} ran in {len(sessions)} sessions; this is the latest "
-        f"({sessions[-1]}).  canary info -j {job.short_id} lists every run.\n"
+        f"({sessions[-1]}).  canary info {job.short_id} lists every run.\n"
     )

@@ -8,7 +8,7 @@ Endpoints
 :See also: :doc:`/automation/server/requests`, :doc:`/reference/commands/index`
 
 There is one route for each command, and its fields are the command's long options.
-``canary status --outcome all -s LATEST`` is ``/canary/status`` with
+``canary status --outcome all LATEST`` is ``/canary/status`` with
 ``{"outcome": "all", "session": "LATEST"}``.
 
 The body of a request is the ``request`` of its envelope.  A field the route does not have is
@@ -20,23 +20,23 @@ check a request before sending it.
 
    * - Command
      - Route and body
-   * - ``canary status [-j ID] [--outcome all] [--group]``
+   * - ``canary status [ID] [--outcome all] [--group]``
      - ``/canary/status`` ``{"job": ["ID"], "outcome": "all", "group": true}``
-   * - ``canary info``, ``-t TAG``, ``-s S``, ``-j ID [-s S]``
+   * - ``canary info``, ``info -t TAG``, ``info S``, ``info ID@S``
      - ``/canary/info`` ``{}``, ``{"tag": "TAG"}``, ``{"session": "S"}``, ``{"job": ["ID"], "session": "S"}``
    * - ``canary log``
      - ``/canary/log`` ``{"tail": N}``
-   * - ``canary log -j ID -e --tail N``
+   * - ``canary log ID -e --tail N``
      - ``/canary/log`` ``{"job": ["ID"], "error": true, "tail": N}``
-   * - ``canary log -s S``
+   * - ``canary log S``
      - ``/canary/log`` ``{"session": "S"}``
-   * - ``canary location -j ID --log``
+   * - ``canary location ID --log``
      - ``/canary/location`` ``{"job": ["ID"], "selector": "log"}``
-   * - ``canary location -s S``
+   * - ``canary location S``
      - ``/canary/location`` ``{"session": "S"}``
-   * - ``canary query -j ID PATH``
+   * - ``canary query ID PATH``
      - ``/canary/query`` ``{"job": ["ID"], "path": "PATH"}``
-   * - ``canary query -s S PATH --list``
+   * - ``canary query S PATH --list``
      - ``/canary/query`` ``{"session": "S", "path": "PATH", "list": true}``
    * - ``canary tag [-k EXPR] NAME [PATH]``, ``tag``, ``tag -d NAME``, ``tag -m TEXT NAME``
      - ``/canary/tag`` ``{"tag": "NAME", "keywords": ["EXPR"], "pathspec": ["PATH"]}``, ``{}``, ``{"tag": "NAME", "delete": true}``, ``{"tag": "NAME", "message": "TEXT"}``
@@ -54,7 +54,8 @@ check a request before sending it.
 Naming jobs and sessions
 ------------------------
 
-Many routes take ``job`` and ``session``, which work like the ``-j`` and ``-s`` options.
+Many routes take ``job`` and ``session``, which name what ``JOB`` and
+``SESSION`` name on the command line; with both, the jobs' runs in the session (``JOB@SESSION``).
 
 ``job``
    A list.  Each item is an ID prefix, a name, or a glob pattern such as ``"rod.*"``.
