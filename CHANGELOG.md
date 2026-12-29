@@ -24,8 +24,8 @@ change, and covers the breaking changes since 26.12.2:
 - **`canary.app` is removed.**  It was the layer behind canary's own commands.  Read results
   with `canary.Workspace.load().load_jobs()`, or the JSON of `canary status`, `canary info` and
   `canary query`.  To run jobs from a script, call `canary run`.
-- **`canary_pyt.directives.stages` and `canary.directives.stages` are removed.**  They did
-  nothing: a job file that called either stopped with an error when it was loaded.
+- **`canary.directives.stages` is removed.**  It did nothing: a job file that called it stopped
+  with an error when it was loaded.
 - **The `scratch` configuration section is removed.**  Canary never read it.  A
   configuration file that has one still loads; the section is ignored, as any unknown
   section is.
@@ -189,9 +189,7 @@ Other changes:
 - **The command reference shows each command's examples as code.**  The pages for `fetch`,
   `info`, `install-skills`, `query`, `rm` and `runhook` printed them as `[pad]canary info -s
   LATEST`.  `canary install-skills -h` printed `[pad]` before two of its targets too.
-- **`canary.directives` is the documented name of the `.pyt` directives, and is no longer
-  deprecated.**  `canary_pyt.directives` is the same module and works without a warning.
-  `canary.directives` gains `description`, `setup` and `teardown`.
+- **`canary.directives` is no longer deprecated**, and has `description`, `setup` and `teardown`.
 - **`depends_on(result=...)` and `depends_on(expect=...)`, and the `canary_subcommand` and
   `canary_generator` hooks say they go in January 2028.**  A plugin that implements either
   hook is named in a warning on every command.

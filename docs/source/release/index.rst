@@ -6,7 +6,7 @@ Releases
 ========
 
 If you are moving to 27.1 from an earlier release, read :doc:`/release/migration-26.12-to-27.1`.
-:doc:`/release/stability` says what will not change during 2027.  For full details of each release,
+:doc:`/release/stability` covers compatibility between releases.  For full details of each release,
 refer to the `commit logs <https://github.com/sandialabs/canary/commits/main>`_.
 
 .. toctree::

@@ -2,8 +2,6 @@
 
    SPDX-License-Identifier: MIT
 
-.. _canary_pyt:
-
 .. _basics-testfile:
 
 The .pyt file
@@ -49,8 +47,7 @@ consequences follow:
 
 Call directives as ``canary.directives.NAME(...)`` after ``import canary``.  The same
 module has ``canary.get_instance()`` and the exceptions described in
-:doc:`/writing/expected-status`.  Files that use ``canary_pyt.directives``, the same
-directives under another name, work unchanged.
+:doc:`/writing/expected-status`.
 
 Directives
 ----------

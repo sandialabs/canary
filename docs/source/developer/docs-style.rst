@@ -64,7 +64,6 @@ hpc`` or ``.vvt`` support lives in a separate package in the source tree.
 
      canary.directives.keywords("fast")
 
-  Don't use ``canary_pyt.directives``, the same module under the plugin's name.
 - The developer guide is where package layout, entry points, hookspecs, and the split
   between ``_canary``, ``canary`` and the ``canary_*`` packages are explained.
 

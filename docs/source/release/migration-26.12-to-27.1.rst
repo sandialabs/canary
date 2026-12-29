@@ -7,9 +7,8 @@
 Moving from 26.x to 27.1
 ========================
 
-This page lists what to change when you move from release 26.12.2 or earlier to 27.1, the
-first release covered by the :doc:`stability promise </release/stability>`.  If you skipped
-26.12.2, read the breaking changes in :doc:`its release notes </release/2026.12.02>` as well.
+This page lists what to change when you move from release 26.12.2 or earlier to 27.1.  If you
+skipped 26.12.2, read the breaking changes in :doc:`its release notes </release/2026.12.02>` as well.
 ``CHANGELOG.md`` in the repository describes every change.
 
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary annotate <canary-annotate>`, :ref:`canary measurement <canary-measurement>`, :ref:`canary reindex <canary-reindex>`
