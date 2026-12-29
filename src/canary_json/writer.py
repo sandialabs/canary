@@ -20,7 +20,7 @@ class JsonReportRequest:
     jobs: list[canary.Job]
     output: Path
     #: The notes on each job, by its ID, oldest first; ``None`` if they could not be read.
-    notes: dict[str, list[dict[str, Any]]] | None = None
+    notes: dict[str, list[Any]] | None = None
 
 
 class JsonReporter:
