@@ -102,11 +102,12 @@ Other changes:
 
 - **Canary adds less overhead to each job**: a run of no-op jobs takes about 15% less time.  A test's
   exit is noticed at once, not up to 50 ms later, and a job's files are written less often.
-- **`import canary` takes about 60 ms, not 225 ms, in a `.pyt` test's process.**  It loads
-  `canary.directives` and `canary.get_instance` and nothing else; every other name in `canary` is
-  imported the first time it is used, and editors and type checkers still see all of them.  A test
-  that calls `canary.get_instance()` still loads more of canary there.  `PYTSpecGenerator` is now in
-  `canary_pyt.generator`, not `canary_pyt`.
+- **A `.pyt` test's process spends about 115 ms in canary, not 370 ms, to import it and read its
+  instance.**  `import canary` loads `canary.directives` and `canary.get_instance` and nothing else;
+  every other name in `canary` is imported the first time it is used, and editors and type checkers
+  still see all of them.  `canary.get_instance()` reads the job's lock without starting canary's
+  configuration or its plugins.  `PYTSpecGenerator` is now in `canary_pyt.generator`, not
+  `canary_pyt`.
 - **A note refers to what it names, and an object lists the notes that mention it.**  A job is
   referred to by a prefix of its ID (`3f1c9a2`, 7 hex digits at least), an epic by its ID
   (`e-91c04aa`), a session by its whole name (`2026-12-26T08-54-31.250525`), and a note on any of
