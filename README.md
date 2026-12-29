@@ -50,7 +50,7 @@ Run it, then ask about the results:
 ```console
 $ canary run quadrature.pyt
 $ canary status --outcome all
-$ canary query -j quadrature.n=10 measurements.error
+$ canary query quadrature.n=10 measurements.error
 0.008248407907974542
 ```
 
@@ -91,7 +91,7 @@ longer than a minute:
 ```console
 canary status --group
 canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'
-canary query -j JOB status
+canary query JOB status
 ```
 
 `canary` is built on [pluggy](https://pluggy.readthedocs.io), and a plugin can add
@@ -103,7 +103,7 @@ commands, reports, schedulers and test-file formats. The bundled ones are plugin
 canary run ./tests                 # discover and run everything under ./tests
 canary run -k fast ./tests         # only tests tagged "fast"
 canary status                      # summarize the most recent run
-canary log -j <job-id>             # show a job's output
+canary log <job-id>                # show a job's output
 canary hpc run --backend slurm ./tests   # submit as Slurm batches
 canary fetch examples && canary run ./examples   # grab the bundled examples
 ```

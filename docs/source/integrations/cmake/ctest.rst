@@ -62,7 +62,7 @@ Read the output of the failure, fix it, rebuild, and run what failed:
 
 .. code-block:: console
 
-   $ canary log -j compare
+   $ canary log compare
    $ canary run --only failed
 
 When the project calls ``include(CTest)``, its results go to CDash with no options.  They join the
@@ -98,7 +98,7 @@ Equivalents of ctest options
    * - ``ctest --rerun-failed``
      - ``canary run --only failed``
    * - ``ctest --output-on-failure``
-     - ``canary run --output-on-failure build``, or ``canary log -j TEST`` afterward
+     - ``canary run --output-on-failure build``, or ``canary log TEST`` afterward
    * - ``ctest --stop-on-failure``
      - ``canary run --fail-fast build``
    * - ``ctest --repeat until-pass:3``

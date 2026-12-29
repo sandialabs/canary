@@ -308,7 +308,7 @@ def test_reindex_close_ends_the_session_named(tmp_path):
 def test_rm_session_without_sessions_leaves_the_workspace(tmp_path):
     Workspace.create(tmp_path)
     cp = subprocess.run(
-        [sys.executable, "-m", "canary", "rm", "--session", "latest"],
+        [sys.executable, "-m", "canary", "rm", "latest"],
         cwd=tmp_path,
         capture_output=True,
         text=True,

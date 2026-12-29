@@ -997,7 +997,7 @@ class WorkspaceDatabase:
         return jobrecords.seal(rows)
 
     def removed_sessions(self) -> set[str]:
-        """The sessions removed (``canary rm -s``) and not restored."""
+        """The sessions removed (``canary rm``) and not restored."""
         self.catch_up()
         rows = self.connection.execute("SELECT session FROM session_removals WHERE removed = 1")
         return {row[0] for row in rows}

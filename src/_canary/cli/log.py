@@ -51,61 +51,56 @@ class Log(CanarySubcommand):
 examples:
 
   canary log                       the operation history (--tail N: the last N)
-  canary log -j ID                 the job's output (-e: its stderr)
-  canary log -j ID --tail 50       the last 50 lines of it
-  canary log -s LATEST             what canary logged for the latest session
-  canary log -j ID | grep REGEX    search the output; with several -j, lines start JOB:
+  canary log JOB                   the job's output (-e: its stderr)
+  canary log JOB --tail 50         the last 50 lines of it
+  canary log JOB@SESSION           its output in that session's run
+  canary log LATEST                what canary logged for the latest session
+  canary log JOB | grep REGEX      search the output; with several jobs, lines start JOB:
 
-Piped, the output is the file's bytes: no header, no pager.  A job's runs: canary info -j ID.
+Piped, the output is the file's bytes: no header, no pager.  A job's runs: canary info JOB.
 """
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``-e``, ``--tail``, ``--json``, and errors naming the replacement of each removed option."""
+        """Register the arguments, and errors naming the replacement of each removed option."""
         from .options import add_removed_option
-        from .scope import add_scope_arguments
+        from .scope import add_object_argument
 
-        add_scope_arguments(
-            parser,
-            job_help="Show JOB's output (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs from "
-            "stdin, one per line",
-            session_help="With -j, show the jobs' output from SESSION's run; alone, show what "
-            'canary logged for SESSION (a name, a unique prefix, or "LATEST")',
-        )
+        add_object_argument(parser, "Show the jobs' output, or what canary logged for the session")
         parser.add_argument(
             "-e",
             "--error",
             default=False,
             action="store_true",
-            help="With -j, show the job's stderr (when it is kept apart from stdout)",
+            help="Show the job's stderr (when it is kept apart from stdout)",
         )
         parser.add_argument(
             "--tail",
             metavar="N",
             type=int,
             default=None,
-            help="Show only the last N lines (with -j), records (with -s) or operations",
+            help="Show only the last N lines (of a job), records (of a session) or operations",
         )
         parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
         for flags, replacement, nargs in REMOVED_OPTIONS:
             add_removed_option(parser, *flags, replacement=replacement, nargs=nargs)
 
     def execute(self, args: argparse.Namespace) -> int:
-        """Dispatch on the scope: none, ``-j`` or ``-s``."""
+        """Dispatch on the scope: none, jobs or a session."""
         from ..app.scope import SessionScope
         from ..workspace.workspace import Workspace
-        from .scope import scope_from_namespace
+        from .scope import scope_from_objects
 
-        scope = scope_from_namespace(args, command="log")
+        scope = scope_from_objects(args.objects, "log")
         workspace = Workspace.load()
         if scope is None:
             if args.error:
-                return usage_error("canary log: -e needs -j JOB")
+                return usage_error("canary log: -e needs a JOB")
             return print_operation_history(workspace, args)
         if isinstance(scope, SessionScope):
             if args.error:
                 return usage_error(
-                    "canary log -s SESSION -e: not applicable; -e shows a job's stderr "
-                    "(canary log -j JOB -e)"
+                    "canary log SESSION -e: not applicable; -e shows a job's stderr "
+                    "(canary log JOB -e)"
                 )
             return print_session_log(workspace, scope.session, args)
         return print_job_output(workspace, list(scope.jobs), args, session=scope.session)
@@ -113,14 +108,14 @@ Piped, the output is the file's bytes: no header, no pager.  A job's runs: canar
 
 #: Options ``canary log`` no longer has, each with what to use instead.
 REMOVED_OPTIONS: list[tuple[tuple[str, ...], str, int]] = [
-    (("-l", "--lock"), "canary query -j ID (the lock's contents)", 0),
-    (("-f", "--file"), 'cat "$(canary location -j ID)/PATH"', 1),
-    (("--list",), "canary location -j ID --log", 0),
-    (("--events",), "canary log -s SESSION", 0),
-    (("--raw",), "canary log -s SESSION --json", 0),
-    (("--stat",), "canary info -j ID", 0),
-    (("--grep",), "canary log -j ID | grep REGEX", 1),
-    (("--context",), "canary log -j ID | grep -C N REGEX", 1),
+    (("-l", "--lock"), "canary query JOB (the lock's contents)", 0),
+    (("-f", "--file"), 'cat "$(canary location JOB)/PATH"', 1),
+    (("--list",), "canary location JOB --log", 0),
+    (("--events",), "canary log SESSION", 0),
+    (("--raw",), "canary log SESSION --json", 0),
+    (("--stat",), "canary info JOB", 0),
+    (("--grep",), "canary log JOB | grep REGEX", 1),
+    (("--context",), "canary log JOB | grep -C N REGEX", 1),
 ]
 
 
@@ -279,7 +274,7 @@ def print_job_output(
     *,
     session: str | None = None,
 ) -> int:
-    """``canary log -j JOB ...``: each job's stdout (``-e``: stderr), streamed: of its latest
+    """``canary log JOB ...``: each job's stdout (``-e``: stderr), streamed: of its latest
     run or, with *session*, of its run in that session.
 
     On a terminal each file gets a ``<path>:`` header and the whole is paged.  Otherwise
@@ -304,9 +299,7 @@ def print_job_output(
             failed = True
             continue
         if args.error and job.stderr is None:
-            logger.error(
-                f"{name}: has no separate stderr; it is in its output (canary log -j {name})"
-            )
+            logger.error(f"{name}: has no separate stderr; it is in its output (canary log {name})")
             failed = True
             continue
         file = job.stderr if args.error else job.stdout
@@ -350,7 +343,7 @@ def label(name: str, job: Any) -> str:
 
 
 def omitted_note(name: str) -> str:
-    return f"[... earlier lines omitted; canary log -j {name} without --tail shows them all ...]"
+    return f"[... earlier lines omitted; canary log {name} without --tail shows them all ...]"
 
 
 def stream_file(
@@ -384,7 +377,7 @@ def terminal_text(name: str, path: Path, tail: int | None) -> str:
 
 
 def print_session_log(workspace: "Workspace", session: str, args: argparse.Namespace) -> int:
-    """``canary log -s SESSION``: what canary logged for the session
+    """``canary log SESSION``: what canary logged for the session
     (:func:`~_canary.app.logs.session_log`), one record a line, or as JSON."""
     from collections.abc import Iterable
 
@@ -405,9 +398,7 @@ def print_session_log(workspace: "Workspace", session: str, args: argparse.Names
     omitted = False
     if args.tail is not None:
         records, omitted = log.tail(args.tail)
-    note = (
-        f"[... earlier records omitted; canary log -s {session} without --tail shows them all ...]"
-    )
+    note = f"[... earlier records omitted; canary log {session} without --tail shows them all ...]"
     if args.json:
         print(json.dumps(finite(list(records)), indent=2))
         return 0

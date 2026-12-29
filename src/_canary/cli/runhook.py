@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: MIT
 
 import argparse
+import os
 import typing
 from typing import TYPE_CHECKING
 
 from ..plugins.hookspec import hookimpl
+from ..stop import UsageError
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -27,9 +29,9 @@ class RunHook(CanarySubcommand):
         "[pad]canary runhook canary_runtest_finish\n\n"
         "[pad]canary runhook canary_runtest_finish --only failed\n\n"
         "[pad]canary runhook canary_runtest_finish -k fast\n\n"
-        "[pad]canary runhook canary_runtest_finish -j JOB\n\n"
-        "[pad]canary runhook canary_runtest_finish -j JOB -s 2026-11-11T16-21-16\n\n"
-        "[pad]canary runhook canary_session_finish -s LATEST"
+        "[pad]canary runhook canary_runtest_finish JOB\n\n"
+        "[pad]canary runhook canary_runtest_finish JOB@2026-11-11T16-21-16\n\n"
+        "[pad]canary runhook canary_session_finish LATEST"
     )
 
     def setup_parser(self, parser: "Parser") -> None:
@@ -38,6 +40,7 @@ class RunHook(CanarySubcommand):
         from ..app.runhook import StrategyType
         from ..core.when import check_keyword_expression
         from .options import argument_type
+        from .options import deprecated_action
 
         sub = parser.add_subparsers(dest="runhook_command", metavar="HOOK", required=True)
 
@@ -56,21 +59,13 @@ class RunHook(CanarySubcommand):
             choices=typing.get_args(StrategyType),
             help=description(app.RunHookOptions, "only"),
         )
-        from .scope import add_scope_arguments
-
-        add_scope_arguments(
-            finish,
-            job_help="Replay the hook on JOB (an ID prefix, a name, or a glob pattern); repeatable; - reads IDs "
-            "from stdin, one per line",
-            session_help="Replay it on the runs in SESSION (a name, a unique prefix, or "
-            '"LATEST") [default: LATEST]',
-            positional=False,
-        )
         finish.add_argument(
             "items",
             nargs="*",
-            metavar="PATH|TAG",
-            help="View paths or a tag naming the jobs [default: the jobs of the session]",
+            metavar="JOB|SESSION|PATH|TAG",
+            help="Replay the hook on these jobs, their runs in a session (JOB@SESSION), the runs "
+            "in SESSION, or the jobs of view paths or a tag; a JOB may be a glob pattern, and - "
+            "reads jobs from stdin, one per line [default: LATEST]",
         )
 
         sessionfinish = sub.add_parser(
@@ -78,11 +73,17 @@ class RunHook(CanarySubcommand):
         )
         sub.choices["canary_sessionfinish"] = sessionfinish  # its former name
         sessionfinish.add_argument(
-            "-s",
-            "--session",
-            default="LATEST",
+            "session",
+            nargs="?",
+            metavar="SESSION",
             help='The session to replay the hook on (a name, a unique prefix, or "LATEST") '
             "[default: LATEST]",
+        )
+        sessionfinish.add_argument(
+            "--session",
+            dest="flagged",
+            action=deprecated_action(argparse._StoreAction, "name it without the option"),
+            help=argparse.SUPPRESS,
         )
 
     def execute(self, args: argparse.Namespace) -> int:
@@ -90,12 +91,31 @@ class RunHook(CanarySubcommand):
         from .options import from_namespace
 
         if args.runhook_command == "canary_runtest_finish":
-            from .scope import scope_from_namespace
+            from ..app.scope import GLOB_CHARS
+            from ..app.scope import split_run
+            from ..core.note import parse_object
+            from .scope import scope_from_objects
 
-            scope = scope_from_namespace(args, command="runhook canary_runtest_finish")
-            args.session = getattr(scope, "session", None)
-            args.jobs = list(getattr(scope, "jobs", ()))
+            def is_scope(item: str) -> bool:
+                if os.path.exists(item):
+                    return False
+                return (
+                    item == "-"
+                    or bool(GLOB_CHARS.intersection(item))
+                    or parse_object(item) is not None
+                    or split_run(item)[1] is not None
+                )
+
+            args.session, args.jobs = None, []
+            if any(is_scope(item) for item in args.items):
+                scope = scope_from_objects(args.items, "runhook canary_runtest_finish")
+                args.session = getattr(scope, "session", None)
+                args.jobs = list(getattr(scope, "jobs", ()))
+                args.items = []
             return app.run_finish_hook(from_namespace(app.RunHookOptions, args))
         if args.runhook_command in ("canary_session_finish", "canary_sessionfinish"):
-            return app.run_sessionfinish_hook(args.session)
+            if args.session and args.flagged:
+                raise UsageError("name one SESSION")
+            session = args.session or args.flagged or "LATEST"
+            return app.run_sessionfinish_hook(session.removeprefix("session:"))
         return 0

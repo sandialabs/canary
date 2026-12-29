@@ -75,7 +75,7 @@ def test_measurements_from_inside_a_job(tmp_path):
     (tmp_path / "case.pyt").write_text(JOB)
     canary(tmp_path, "run", ".")
     (job,) = query_jobs(tmp_path)
-    assert job["status"]["outcome"] == "SUCCESS", canary(tmp_path, "log", "-j", job["id"]).stdout
+    assert job["status"]["outcome"] == "SUCCESS", canary(tmp_path, "log", job["id"]).stdout
     measured = {"max_stress": 412.5, "solver.iterations": 17, "mesh": {"h": [1, 2]}, "tried": 2}
     assert job["measurements"].items() >= measured.items()
     # A measurement of the job's own gets no note
@@ -214,7 +214,7 @@ def test_measurement_rejects_bad_arguments(tmp_path, args, returncode, error):
 def test_a_job_that_has_not_run_has_no_run_to_measure(tmp_path):
     (tmp_path / "case.pyt").write_text(PASS)
     canary(tmp_path, "add", ".")
-    spec = json.loads(canary(tmp_path, "info", "-j", "case", "--json").stdout)
+    spec = json.loads(canary(tmp_path, "info", "case", "--json").stdout)
     cp = canary(tmp_path, "measurement", f"job:{spec['id']}", '{"n": 1}')
     assert cp.returncode == 3 and "has no result" in cp.stderr, cp.stderr
 
@@ -227,28 +227,29 @@ def test_a_measurement_goes_on_the_run_in_a_session(tmp_path):
         p.name for p in (tmp_path / ".canary" / "sessions").iterdir() if p.is_dir()
     )
     job = "case"
-    cp = canary(tmp_path, "measurement", job, "-s", first, '{"v": "rejected"}', "--author", "ann")
+    cp = canary(tmp_path, "measurement", f"{job}@{first}", '{"v": "rejected"}', "--author", "ann")
     assert cp.returncode == 0, cp.stderr
     assert canary(tmp_path, "measurement", job, '{"v": "accepted"}').returncode == 0
     listed = {
-        s: json.loads(canary(tmp_path, "measurement", job, "-s", s).stdout) for s in (first, last)
+        s: json.loads(canary(tmp_path, "measurement", f"{job}@{s}").stdout) for s in (first, last)
     }
     assert (listed[first]["v"], listed[last]["v"]) == ("rejected", "accepted")
     authors = [(session, author) for _, author, session in notes_on(tmp_path, job_id(tmp_path))]
     assert authors == [(first, "ann"), (last, getpass.getuser())]
     for args, returncode, error in [
-        (("-s", "1999"), 3, "no matching session"),
         (("--author", "me"), 5, "--author needs JSON"),
         (("--replace",), 5, "--replace needs JSON"),
     ]:
         cp = canary(tmp_path, "measurement", job, *args)
         assert cp.returncode == returncode and error in cp.stderr, (args, cp.stderr)
-    cp = canary(tmp_path, "measurement", "--session", first, '{"v": 1}')
-    assert cp.returncode == 5 and "--session needs a JOB" in cp.stderr, cp.stderr
+    cp = canary(tmp_path, "measurement", f"{job}@1999")
+    assert cp.returncode == 3 and "no matching session" in cp.stderr, cp.stderr
+    cp = canary(tmp_path, "measurement", first, '{"v": 1}')
+    assert cp.returncode == 5 and "a measurement is on a job, not session" in cp.stderr, cp.stderr
 
 
 def job_id(cwd: Path, name: str = "case") -> str:
-    return json.loads(canary(cwd, "info", "-j", name, "--json").stdout)["id"]
+    return json.loads(canary(cwd, "info", name, "--json").stdout)["id"]
 
 
 def notes_on(cwd: Path, job_id: str) -> list[tuple[str, str, str | None]]:

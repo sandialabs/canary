@@ -53,7 +53,7 @@ in the snapshot: each process finds it from the job's path.  Its hookimpls that 
 ``case`` are wrapped to do nothing for jobs outside its directory.
 
 ``user_hook_modules()`` in :mod:`_canary.execution.runtest` lists the
-user-supplied modules a run loaded, and what canary logged for the session (``canary log -s SESSION``) lists them.
+user-supplied modules a run loaded, and what canary logged for the session (``canary log SESSION``) lists them.
 
 Plugins in worker processes and batches
 ---------------------------------------
@@ -82,7 +82,7 @@ Debugging hooks that do not run in a batch
 If a hook such as ``canary_runtest_finish`` does not seem to run in a batch job:
 
 #. Read the batch log.  Errors loading or calling the plugin are logged at ``ERROR``
-   level in the batch's JSON log, ``canary-events.log``: ``canary log -s SESSION`` prints it
+   level in the batch's JSON log, ``canary-events.log``: ``canary log SESSION`` prints it
    for the session the batch launched.
 #. Check that the plugin is importable with the batch's ``PYTHONPATH``:
    ``PYTHONPATH=src/hooks python -c "import my_plugin"``.
@@ -90,13 +90,13 @@ If a hook such as ``canary_runtest_finish`` does not seem to run in a batch job:
    The child rebuilds the plugin manager from the snapshot, and registrations made
    before that finishes are discarded.  Register from ``canary_addconfig``
    instead (:doc:`/developer/plugins/configuration`).
-#. Run with ``-d`` and print the batch's JSON log with ``canary log -s SESSION`` (the session
+#. Run with ``-d`` and print the batch's JSON log with ``canary log SESSION`` (the session
    the batch launched);
    it has debug records such as ``canary_runtest_start: begin``.
 
 ``logger.debug`` calls in hooks run in worker processes during ``canary run``.  They go
 to the JSON log, not the terminal, so they do not corrupt the live progress table.
-``canary log -s SESSION`` prints them.
+``canary log SESSION`` prints them.
 
 Hook order in a run
 -------------------
@@ -176,9 +176,9 @@ Per-job hooks run for the batch's job too; a hook can tell it by ``spec.launches
 Core knows nothing of batches: a launching job runs like any job but is reported as the latest
 runs of the jobs of the sessions it launched (``engine.jobs.expand_launching``) in the summary,
 reporters and the view, and the index's ``job_latest_results`` and ``results`` leave it
-out.  ``canary status -j <id>``, ``canary log -j <id>`` and ``canary query -j <id>`` find it like
-any job; ``canary status -j 'slurm-*'`` lists every Slurm batch, and ``canary info -s
-SESSION`` a session's batches with their jobs.  The plugin journals
+out.  ``canary status <id>``, ``canary log <id>`` and ``canary query <id>`` find it like
+any job; ``canary status 'slurm-*'`` lists every Slurm batch, and
+``canary info SESSION`` a session's batches with their jobs.  The plugin journals
 the jobs a batch never started.
 
 The distributed plugin batches the same way, with ids ``dist-…``, and runs each batch on

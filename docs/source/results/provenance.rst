@@ -9,7 +9,7 @@ Recording provenance
 
 A result is worth as much as what you know about how it was made: which version of the code under
 study, which inputs, which modules.  Canary already keeps the job's file (copied into its directory),
-its parameters, its environment (``canary query -j JOB_ID env``) and the run of each job it depended
+its parameters, its environment (``canary query JOB_ID env``) and the run of each job it depended
 on.  The rest only your project knows; say it in a :doc:`note </results/notes>`.
 
 :Commands: :ref:`canary annotate <canary-annotate>`

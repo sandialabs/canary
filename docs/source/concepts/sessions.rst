@@ -14,9 +14,9 @@ running at the same time do not affect each other's files.
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary info <canary-info>`, :ref:`canary query <canary-query>`, :ref:`canary gc <canary-gc>`, :ref:`canary rm <canary-rm>`
 :See also: :doc:`/concepts/workspaces`, :doc:`/running/rerun`, :doc:`/running/concurrent`
 
-``canary info`` lists the sessions, ``canary info -s SESSION`` shows one with its jobs, and
-``canary query -s SESSION`` reads its record.  ``canary status`` shows each job's latest result,
-whichever session it is from; ``canary status -s SESSION`` shows the results of one session.
+``canary info`` lists the sessions, ``canary info SESSION`` shows one with its jobs, and
+``canary query SESSION`` reads its record.  ``canary status`` shows each job's latest result,
+whichever session it is from; ``canary status SESSION`` shows the results of one session.
 
 Session directory
 -----------------
@@ -41,7 +41,7 @@ session.lock
 The ``session.lock`` file is the session's record.  It is written when the session is
 prepared, so it fixes what was asked for before any job runs, and rewritten as the
 session starts and ends.  Like ``testcase.lock`` for a job, it can be read on its own
-(``canary query -s LATEST``):
+(``canary query LATEST``):
 
 .. code-block:: json
 
@@ -106,7 +106,7 @@ sets only the batch's pool (see :ref:`the HPC execution model <hpc-config-layer>
 The latest session
 ------------------
 
-``LATEST``, as in ``canary query -s LATEST``, names the session that finished most recently.
+``LATEST``, as in ``canary query LATEST``, names the session that finished most recently.
 Sessions still running are skipped, and so are removed ones.
 
 .. _session-remove:
@@ -120,17 +120,17 @@ by removing its session:
 
 .. code-block:: console
 
-   $ canary rm -s 2026-12-20T05-36-34.025297
-   [info] Removed session 2026-12-20T05-36-34.025297 (canary rm -s 2026-12-20T05-36-34.025297 --undo restores it)
+   $ canary rm 2026-12-20T05-36-34.025297
+   [info] Removed session 2026-12-20T05-36-34.025297 (canary rm 2026-12-20T05-36-34.025297 --undo restores it)
 
 None of a removed session's runs is its job's latest result any more: ``canary status``,
 ``canary run --only`` and ``LATEST`` see each job's run before it, or none, in which case
 the job has not run.  The session stays recorded, in ``canary log`` and ``canary info``
 (marked *removed*), and its directory stays, so a later job that used its files still finds
 them.  The removal is a record in the journal, so it survives ``canary reindex``, and
-``canary rm -s SESSION --undo`` restores the session.
+``canary rm SESSION --undo`` restores the session.
 
-``canary rm -s SESSION --hard`` deletes the session instead: its journal, its runs in the
+``canary rm SESSION --hard`` deletes the session instead: its journal, its runs in the
 index, and its directory, with the links later sessions made to it.  It cannot be undone.
 It is refused while a later run used what the session ran (a job rerun alone, whose
 upstream's latest run was in the session): the refusal lists those runs, and ``--force``

@@ -69,7 +69,7 @@ on a job that already has the measurement.
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary run examples/canaryconf/study"}, {"args": "canary query -j solve measurements.max_stress"}]
+   :script: [{"args": "canary run examples/canaryconf/study"}, {"args": "canary query solve measurements.max_stress"}]
 
 ``canaryconf.py`` files can be nested, and their scoping and import rules are in
 :doc:`/writing/canaryconf`.  Hooks that run before jobs exist, such as the ones that add
@@ -137,10 +137,10 @@ on the results you already have instead of rerunning the jobs:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run examples/canaryconf/study"}]
-   :script: [{"args": "canary -p examples/plugins/summary.py runhook canary_session_finish"}, {"args": "canary query -s LATEST measurements.jobs_with_max_stress"}]
+   :script: [{"args": "canary -p examples/plugins/summary.py runhook canary_session_finish"}, {"args": "canary query LATEST measurements.jobs_with_max_stress"}]
 
 See :doc:`/running/runhook` for selecting which jobs to replay.  What a hook logs while
-jobs run goes to the JSON log, which ``canary log -s SESSION`` prints.
+jobs run goes to the JSON log, which ``canary log SESSION`` prints.
 
 Plugins loaded with ``-p``, from the configuration, or from an installed package also
 load in the worker processes that run the jobs, and in the batches of scheduler runs, so a

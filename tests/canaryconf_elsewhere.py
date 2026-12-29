@@ -36,14 +36,13 @@ def canary(cwd: Path, *args: str, **env: str) -> subprocess.CompletedProcess:
 def replay(root: Path, name: str, *jobs: str) -> subprocess.CompletedProcess:
     """``runhook canary_runtest_finish`` on *jobs* (``job``), recording the measurement
     *name*."""
-    scope = [arg for job in jobs or ("job",) for arg in ("-j", job)]
-    run = canary(root, "runhook", "canary_runtest_finish", *scope, MEASURE=name)
+    run = canary(root, "runhook", "canary_runtest_finish", *(jobs or ("job",)), MEASURE=name)
     assert run.returncode == 0, run.stderr
     return run
 
 
 def measurements(root: Path, job: str = "job") -> dict:
-    run = canary(root, "query", "-j", job, "measurements")
+    run = canary(root, "query", job, "measurements")
     assert run.returncode == 0, run.stderr
     return json.loads(run.stdout)
 

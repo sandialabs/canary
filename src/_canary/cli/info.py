@@ -9,13 +9,13 @@
    canary info                   The workspace (its root, specs, test roots and tags) and its
                                  sessions, those a batch launched under their own
    canary info -t TAG            The tag and the specs in it
-   canary info -s SESSION        The session and the tree of its jobs: a job that ran others
+   canary info SESSION           The session and the tree of its jobs: a job that ran others
                                  in sessions of its own (an HPC batch) has them under it
-   canary info -j JOB            The job (its file, keywords, parameters, timeout and
+   canary info JOB               The job (its file, keywords, parameters, timeout and
                                  dependencies, with their outcomes; when it was blocked,
                                  the failures upstream) and each of its runs, with the job
                                  that launched it; a batch's runs have its jobs under them
-   canary info -j JOB -s S       The job and its run in session S
+   canary info JOB@SESSION       The job and its run in that session
 
 Both list the staged inputs whose source is gone now.  ``--json`` prints the same as JSON.
 """
@@ -49,7 +49,7 @@ def canary_addcommand(parser: "Parser") -> None:
 
 
 class Info(CanarySubcommand):
-    """Print the workspace, a tag (``-t``), a session (``-s``) or a job (``-j``)."""
+    """Print the workspace, a tag (``-t``), a session or jobs."""
 
     name = "info"
     group = "results"
@@ -57,23 +57,17 @@ class Info(CanarySubcommand):
     epilog = (
         "Examples:\n\n"
         "[pad]canary info\n\n"
-        "[pad]canary info -s LATEST\n\n"
-        "[pad]canary info -j abc1234\n\n"
-        "[pad]canary info -j abc1234 -s 2026-11-11T16-21-16 --json"
+        "[pad]canary info LATEST\n\n"
+        "[pad]canary info abc1234\n\n"
+        "[pad]canary info abc1234@2026-11-11T16-21-16 --json"
     )
 
     def setup_parser(self, parser: "Parser") -> None:
-        """Register ``-j/-s`` (:func:`.scope.add_scope_arguments`), ``-t/--tag`` and
-        ``--json``."""
-        from .scope import add_scope_arguments
+        """Register the objects, ``-t/--tag`` and ``--json``."""
+        from .scope import add_object_argument
 
-        add_scope_arguments(
-            parser,
-            job_help="Show JOB (an ID prefix, a name, or a glob pattern) and its runs; repeatable; - reads IDs "
-            "from stdin, one per line",
-            session_help="With -j, the jobs' runs in SESSION only; alone, SESSION and the tree "
-            'of its jobs (a name, a unique prefix, or "LATEST")',
-            positional=False,
+        add_object_argument(
+            parser, "Show the jobs and their runs, or the session and the tree of its jobs"
         )
         parser.add_argument("-t", "--tag", help="Show the tag TAG and the specs in it")
         parser.add_argument(
@@ -88,15 +82,11 @@ class Info(CanarySubcommand):
         """Print what *args* names and return the exit code."""
         from ..app.scope import JobScope
         from ..workspace.workspace import Workspace
-        from .scope import scope_from_namespace
+        from .scope import scope_from_objects
 
-        try:
-            scope = scope_from_namespace(args, command="info")
-        except ValueError as e:
-            logger.error(str(e))
-            return USAGE_ERROR
+        scope = scope_from_objects(args.objects, "info")
         if scope is not None and args.tag:
-            logger.error("canary info: -t TAG cannot be combined with -j or -s")
+            logger.error("canary info: -t TAG cannot be combined with a job or a session")
             return USAGE_ERROR
         if scope is None:
             if args.tag:
@@ -228,7 +218,7 @@ def print_sessions(sessions: list[dict[str, Any]], workspace_dir: str) -> None:
 
 
 def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
-    """``canary info -s SESSION``: the session, then a row for each of its jobs, the jobs a
+    """``canary info SESSION``: the session, then a row for each of its jobs, the jobs a
     batch ran indented under it."""
     from ..app.info import session_info
 
@@ -247,7 +237,7 @@ def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
         fields.append(("Launched by", f"{short_id(parent['job'])} in {parent['session']}"))
     state = info["state"] + ("" if info["returncode"] is None else f", rc {info['returncode']}")
     if info["removed"]:
-        state += f"; removed (canary rm -s {info['name']} --undo restores it)"
+        state += f"; removed (canary rm {info['name']} --undo restores it)"
     fields.append(("State", state))
     fields.append(("Started", when(info["started_on"])))
     fields.append(("Finished", when(info["finished_on"])))
@@ -272,7 +262,7 @@ def print_session(workspace: "Workspace", session: str, *, json_: bool) -> int:
 
 
 def print_jobs(workspace: "Workspace", jobs: list[str], session: str | None, *, json_: bool) -> int:
-    """``canary info -j JOB``: each job, then a row for each of its runs (with *session*,
+    """``canary info JOB``: each job, then a row for each of its runs (with *session*,
     its run there), the jobs a batch's run ran indented under it."""
     from ..app.info import job_info
 

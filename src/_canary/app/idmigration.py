@@ -138,7 +138,7 @@ def apply(workspace: Workspace, migration: Plan) -> Path:
         n, session, attempt = migration.collisions[0]
         raise ValueError(
             f"jobs merging into {short_id(n)} both ran in session {session} (attempt "
-            f"{attempt}); delete that session first (canary rm -s {session} --hard)"
+            f"{attempt}); delete that session first (canary rm {session} --hard)"
         )
     journal_dir = Path(workspace.journal_dir)
     with inuse.removing(workspace.root, what="give the workspace's jobs new IDs"):

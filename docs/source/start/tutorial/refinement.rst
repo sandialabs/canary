@@ -73,7 +73,7 @@ Then compare the resolutions, and read the orders:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./refinement", "cwd": "examples"}]
-   :script: [{"args": "canary query -j poisson.n=8 -j poisson.n=16 -j poisson.n=32 -j poisson.n=64 measurements.fem1d.error_l2", "cwd": "examples"}, {"args": "canary query -j convergence measurements.fem1d.order_l2", "cwd": "examples"}, {"args": "canary annotate poisson.n=64", "cwd": "examples"}]
+   :script: [{"args": "canary query poisson.n=8 measurements.fem1d.error_l2", "cwd": "examples"}, {"args": "canary query poisson.n=16 measurements.fem1d.error_l2", "cwd": "examples"}, {"args": "canary query poisson.n=32 measurements.fem1d.error_l2", "cwd": "examples"}, {"args": "canary query poisson.n=64 measurements.fem1d.error_l2", "cwd": "examples"}, {"args": "canary query convergence measurements.fem1d.order_l2", "cwd": "examples"}, {"args": "canary annotate poisson.n=64", "cwd": "examples"}]
 
 After you change the post-processing, ``canary run convergence`` runs that step alone, on the solutions
 you have.  After you change the solver, ``canary run --only changed ./refinement`` runs the meshes and
@@ -91,7 +91,7 @@ Meshes and solutions are often too big to copy into every job that uses them.
   can have a symbolic link: ``os.symlink(mesh, "mesh.json")``.
 - Leave a large output in the job's directory, and record its path as a measurement, as the hook does
   for ``solution.bin``.  A path relative to the job's directory stays right when the workspace moves;
-  ``canary location -j JOB`` prints the directory.
+  ``canary location JOB`` prints the directory.
 - If the output has to go elsewhere, such as a scratch file system, have the job write it there and
   record the absolute path.  Canary does not manage that file: put the session (``CANARY_SESSION``) in its
   path, so that the next run does not overwrite it, and delete it yourself.
@@ -130,10 +130,10 @@ Without a scheduler at hand, ``--backend shell`` runs the batch here:
 
 .. doc-run::
    :before_script: [{"args": "cp -R $examples ."}]
-   :script: [{"args": "canary hpc run --backend shell --batch-spec atomic ./refinement", "cwd": "examples"}, {"args": "canary info -s LATEST", "cwd": "examples"}]
+   :script: [{"args": "canary hpc run --backend shell --batch-spec atomic ./refinement", "cwd": "examples"}, {"args": "canary info LATEST", "cwd": "examples"}]
 
-The results read the same as after a local run, with one catch: do not add ``-s LATEST`` when you name a
-job.  ``LATEST`` is the session that submitted the batch, and the jobs ran in the batch's own
+The results read the same as after a local run, with one catch: do not write ``JOB@LATEST``.
+``LATEST`` is the session that submitted the batch, and the jobs ran in the batch's own
 (:ref:`hpc-latest`).
 
 See also

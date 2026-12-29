@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""What canary logged for a session (``canary log -s SESSION``).
+"""What canary logged for a session (``canary log SESSION``).
 
 Each session keeps its own log: canary writes every record of the run, its job processes'
 included, to ``canary-events.log`` in the session's directory while it runs the session.
@@ -183,7 +183,7 @@ def read_tail(path: Path, tail: int | None) -> tuple[str, bool]:
 
 
 def output_entry(id: str, name: str, path: Path, tail: int | None) -> dict[str, Any]:
-    """A job's output as ``canary log -j JOB --json`` prints it: ``id``, ``name``, ``file``
+    """A job's output as ``canary log JOB --json`` prints it: ``id``, ``name``, ``file``
     (its path), ``text`` (all of it, or its last *tail* lines) and ``omitted`` (whether
     *tail* left lines out)."""
     text, omitted = read_tail(path, tail)

@@ -228,7 +228,7 @@ SESSION_SEALS = Table(
     rule="max",
     version=("t", "rid"),
 )
-#: Whether a session is removed (``canary rm -s``): its runs stay recorded, but none of them
+#: Whether a session is removed (``canary rm``): its runs stay recorded, but none of them
 #: is its job's latest result.  The latest record wins, so an undo is a later record.
 SESSION_REMOVALS = Table(
     "session_removals",
@@ -460,7 +460,7 @@ def session_seal(session: str, *, seal: str) -> dict[str, Any]:
 
 
 def session_remove(session: str, *, removed: bool = True, op: str | None = None) -> dict[str, Any]:
-    """Remove *session* from view (``canary rm -s``), or with *removed* false restore it; *op* names
+    """Remove *session* from view (``canary rm``), or with *removed* false restore it; *op* names
     the operation that did it."""
     return make_record(SESSION_REMOVE, {"removed": removed, "op": op}, session=session)
 

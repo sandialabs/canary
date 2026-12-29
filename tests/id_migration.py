@@ -106,7 +106,7 @@ def test_a_dry_run_lists_the_merges_and_changes_nothing(two_mounts):
         assert f"{id[:7]}  {outcome}" in run.stdout, run.stdout
     assert "build (" in run.stdout and "merges 2 jobs:" in run.stdout
     assert f"latest after: FAILED (session {two_mounts['session']}" in run.stdout
-    assert f"to set that run aside first: canary rm -s {two_mounts['session']}" in run.stdout
+    assert f"to set that run aside first: canary rm {two_mounts['session']}" in run.stdout
     assert sorted(p.name for p in (root / ".canary").rglob("*.jsonl")) == journal
     assert len(jobs(root)) == 4
 
@@ -118,7 +118,7 @@ def test_dry_run_needs_ids(two_mounts):
 
 def test_a_removed_session_is_shown_and_not_the_latest(two_mounts):
     root, session = two_mounts["root"], two_mounts["session"]
-    assert canary(root, "rm", "-s", session).returncode == 0
+    assert canary(root, "rm", session).returncode == 0
     run = canary(root, "reindex", "--ids", "--dry-run")
     assert "FAILED (removed)" in run.stdout, run.stdout
     assert "latest after: SUCCESS" in run.stdout and "FAILED (session" not in run.stdout
@@ -127,7 +127,7 @@ def test_a_removed_session_is_shown_and_not_the_latest(two_mounts):
 
 def test_migrating_merges_the_runs_of_each_file(two_mounts):
     root, session = two_mounts["root"], two_mounts["session"]
-    assert canary(root, "rm", "-s", session).returncode == 0
+    assert canary(root, "rm", session).returncode == 0
     run = canary(root, "reindex", "--ids")
     assert run.returncode == 0, run.stderr
     assert "Gave 4 job(s) new IDs; the old journal is in" in run.stderr
@@ -148,13 +148,13 @@ def test_runs_notes_and_old_ids_follow_the_new_id(two_mounts):
     assert canary(root, "reindex", "--ids").returncode == 0
     (build,) = [id for id, (name, _) in jobs(root).items() if name == "build"]
     for old, (name, _) in {**two_mounts["first"], **two_mounts["second"]}.items():
-        info = canary(root, "info", "-j", old[:7])
+        info = canary(root, "info", old[:7])
         assert info.returncode == 0, info.stderr
         assert info.stdout.startswith(f"{name} ("), info.stdout
         if name == "build":
             assert f"build ({build[:7]})" in info.stdout
             assert "SUCCESS" in info.stdout and "FAILED" in info.stdout
-    assert canary(root, "rm", "-s", two_mounts["session"]).returncode == 0
+    assert canary(root, "rm", two_mounts["session"]).returncode == 0
     smoke = two_mounts["smoke"]
     notes = canary(root, "annotate", f"job:{smoke[:7]}")
     assert notes.stdout.endswith(f"keep job:{smoke}\n"), notes.stderr  # its text is not rewritten
@@ -187,7 +187,7 @@ def test_no_jobs_to_move(tmp_path: Path):
 
 def test_a_name_of_two_jobs_lists_each_by_id_and_file(two_mounts):
     root = two_mounts["root"]
-    run = canary(root, "info", "-j", "build")
+    run = canary(root, "info", "build")
     assert run.returncode == 3, run.stderr
     builds = [id for id, (name, _) in jobs(root).items() if name == "build"]
     assert "build: ambiguous, names 2 jobs: " in run.stderr, run.stderr
@@ -323,8 +323,8 @@ def test_a_record_an_earlier_canary_wrote_does_not_stop_the_migration(two_mounts
     run = canary(root, "reindex", "--ids")
     assert run.returncode == 0, run.stderr
     assert "could not write the lock" not in run.stderr, run.stderr
-    assert canary(root, "rm", "-s", two_mounts["session"]).returncode == 0
-    status = canary(root, "query", "-j", smoke[:7], "status")
+    assert canary(root, "rm", two_mounts["session"]).returncode == 0
+    status = canary(root, "query", smoke[:7], "status")
     assert status.returncode == 0, status.stderr
 
 

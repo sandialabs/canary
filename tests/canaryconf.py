@@ -298,7 +298,7 @@ def test_canaryconf_import_side_effects_reach_no_job(tmp_path, caplog):
 
 
 def test_replaying_on_one_job_in_an_earlier_session(tmp_path):
-    """runhook -j JOB -s SESSION replays on that run only."""
+    """runhook JOB@SESSION replays on that run only."""
     write(tmp_path / "a" / "a.pyt", JOB)
     write(tmp_path / "b" / "b.pyt", JOB)
     write(tmp_path / "canaryconf.py", NOTES_HOOK)

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Deprecated forms in job files and plugins warn and still work."""
 
+import json
 import os
 import subprocess
 import sys
@@ -62,8 +63,26 @@ def test_run_s_is_a_deprecated_spelling_of_style(tmp_path):
 def test_query_prints_no_type_keys_with_or_without_clean(tmp_path):
     (tmp_path / "a.pyt").write_text('if __name__ == "__main__":\n    pass\n')
     canary(tmp_path, "run", ".")
-    record = canary(tmp_path, "query", "-j", "a")
+    record = canary(tmp_path, "query", "a")
     assert '"outcome": "SUCCESS"' in record.stdout and "__type__" not in record.stdout
-    assert "__type__" not in canary(tmp_path, "query", "-j", "a", "--list").stdout
-    cleaned = canary(tmp_path, "query", "-j", "a", "--clean")
+    assert "__type__" not in canary(tmp_path, "query", "a", "--list").stdout
+    cleaned = canary(tmp_path, "query", "a", "--clean")
     assert cleaned.stdout == record.stdout and f"--clean {REMOVED}" in cleaned.stderr
+
+
+def test_the_options_that_named_a_job_or_a_session(tmp_path):
+    (tmp_path / "a.pyt").write_text('if __name__ == "__main__":\n    pass\n')
+    canary(tmp_path, "run", ".")
+    session = json.loads(canary(tmp_path, "query", "LATEST", "name").stdout)
+    for old, new in [
+        (("query", "-j", "a", "status"), ("query", "a", "status")),
+        (("query", "--session", session[:4], "name"), ("query", "LATEST", "name")),
+        (("query", "-s", "latest"), ("query", "LATEST")),
+    ]:
+        run = canary(tmp_path, *old)
+        assert run.returncode == 0 and f"{old[1]} {REMOVED}" in run.stderr, run.stderr
+        assert run.stdout == canary(tmp_path, *new).stdout
+    run = canary(tmp_path, "runhook", "canary_sessionfinish", "--session", session)
+    assert run.returncode == 0 and f"--session {REMOVED}" in run.stderr, run.stderr
+    run = canary(tmp_path, "rm", "--session", session)
+    assert run.returncode == 0 and f"Removed session {session}" in run.stderr, run.stderr

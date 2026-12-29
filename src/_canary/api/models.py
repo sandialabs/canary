@@ -21,8 +21,8 @@ from pydantic import field_validator
 #
 # /canary/run, /canary/add and /canary/rebaseline take their app options dataclass; the
 # models in api/work.py, api/note.py and api/epic.py are beside their handlers.
-# A route that names jobs or a session has ``job`` (a list) and ``session``: ``-j`` and
-# ``-s``.  Paths are relative to the request's cwd.
+# A route that names jobs or a session has ``job`` (a list) and ``session``, as the
+# command line has ``JOB`` and ``SESSION``.  Paths are relative to the request's cwd.
 # ==============================================================================
 
 

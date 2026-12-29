@@ -10,6 +10,7 @@ from typing import Any
 from typing import Callable
 
 from ..core.logscan import WARNING_MEASUREMENT
+from ..core.note import LATEST
 from ..core.status import Outcome
 from ..util.query_data import parse_query
 from ..util.time import isotime
@@ -24,10 +25,6 @@ from .paths import source_remapper
 
 if TYPE_CHECKING:
     pass
-
-
-#: Names for the latest session; the lowercase one is undocumented.
-LATEST = ("LATEST", "latest")
 
 
 def resolve_session_dir(workspace: Workspace, session: str) -> Path:

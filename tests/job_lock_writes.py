@@ -51,7 +51,7 @@ def test_writes_from_inside_a_job_survive_the_parents_saves(tmp_path, ending, ou
     cp = canary(tmp_path, "status", "--json", "--outcome", "all")
     assert cp.returncode == 0, cp.stderr
     (job,) = json.loads(cp.stdout)
-    cp = canary(tmp_path, "query", "-j", job["id"])
+    cp = canary(tmp_path, "query", job["id"])
     assert cp.returncode == 0, cp.stderr
     doc = json.loads(cp.stdout)
 
@@ -101,7 +101,7 @@ def test_a_job_with_dependencies_writes_its_lock(tmp_path):
     assert cp.returncode == 0, cp.stdout + cp.stderr
     cp = canary(tmp_path, "status", "--json", "--outcome", "all")
     (down,) = [j for j in json.loads(cp.stdout) if j["name"] == "down"]
-    cp = canary(tmp_path, "query", "-j", down["id"])
+    cp = canary(tmp_path, "query", down["id"])
     assert json.loads(cp.stdout)["measurements"]["combined"] == 7
 
 
@@ -172,7 +172,7 @@ def test_a_finish_hook_finds_the_lock_of_a_job_whose_setup_failed(tmp_path):
     (job,) = [j for j in json.loads(cp.stdout) if j["name"] == "case"]
     assert job["status"]["outcome"] == "BROKEN"
     assert "canary_runtest_finish" not in job["status"]["reason"]
-    cp = canary(tmp_path, "query", "-j", job["id"])
+    cp = canary(tmp_path, "query", job["id"])
     assert json.loads(cp.stdout)["measurements"]["seen.outcome"] == "BROKEN"
 
 

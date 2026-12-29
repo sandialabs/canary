@@ -34,26 +34,27 @@ which marks the notes that Canary writes.
      - As ``canary run`` names it: its name (``rod.n=10``), a prefix of its ID (``3f1c9a2``) or
        its file.  ``job:`` may come before it.
    * - A session
-     - The session's name, ``2026-12-26T08-54-31.250525``.  ``session:`` may come before it.
+     - The session's name, ``2026-12-26T08-54-31.250525``, or ``LATEST``.  ``session:`` may come before it.
+   * - A job's run
+     - ``JOB@SESSION``, as in ``3f1c9a2@2026-12-26T08``.
    * - An epic
      - The epic's ID, ``e-91c04aa``.  ``epic:`` may come before it.
 
 A unique prefix of an ID or a session's name is enough.  A name two jobs share is an error that
 lists both.
 
-A note on a job goes on its latest finished run, or on the job if it has none.  ``-s SESSION`` (a
-name, a unique prefix or ``LATEST``) puts it on the job's run in that session, so the notes tell the
-story of the job's runs:
+A note on a job goes on its latest finished run, or on the job if it has none.  A note on
+``JOB@SESSION`` goes on that run, so the notes tell the story of the job's runs:
 
 .. code-block:: console
 
-   $ canary annotate 3f1c9a2 -s 2026-12-26T08 "diverged: the time step is too large"
+   $ canary annotate 3f1c9a2@2026-12-26T08 "diverged: the time step is too large"
    $ canary run job:3f1c9a2
    $ canary annotate 3f1c9a2 "converges with dt halved"
 
 The jobs of a batch run in a session of the batch's own, which ``LATEST`` does not name
-(:ref:`hpc-latest`).  Leave out ``-s`` for such a job's latest run, or take the session from
-``canary info -j JOB``.
+(:ref:`hpc-latest`).  Name the job alone for its latest run, or take the session from
+``canary info JOB``.
 
 Canary stores the text as you wrote it and never changes or removes a note.
 
@@ -157,7 +158,7 @@ A reference made once is seen from both ends, so cite, by ID, what a note is abo
   ``case.dependencies``.
 - A note is never edited, so to correct or answer one, add a note that cites it,
   ``OWNER#NOTEID``: ``e-91c04aa#4b7d2e0 was wrong: the mesh was 0.4 mm``.
-- Cite a job by its ID, not its name: a name in a note refers to nothing.  ``canary query -j NAME
+- Cite a job by its ID, not its name: a name in a note refers to nothing.  ``canary query NAME
   spec.id`` prints the ID, and ``canary status`` shows its first 7 characters.
 
 In reports
@@ -167,5 +168,5 @@ The HTML and Markdown reports (``canary html``, ``canary markdown``, or ``--html
 ``--markdown`` on ``canary run``) show a job's notes on its page, oldest first, each with its date,
 author and the session of its run, and then the notes elsewhere that refer to the job, each
 linked to its job's page.  A CDash report adds a job's notes to the test as its ``Notes``
-measurement.  ``canary json`` has them under each job's ``notes``.  ``canary query -j JOB notes``
+measurement.  ``canary json`` has them under each job's ``notes``.  ``canary query JOB notes``
 prints the notes on one run.

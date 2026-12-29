@@ -134,7 +134,7 @@ def test_the_user_canary_must_name_an_author(workspace, names, monkeypatch):
 
 
 def test_the_options_that_went_are_errors():
-    for option in ("-r", "-m", "-j", "-e"):
+    for option in ("-r", "-m", "-j", "-s", "-e"):
         canary_cmd("annotate", option, "x", returns=5)
     canary_cmd("epic", "annotate", "e-1", "x", returns=5)
 
@@ -153,7 +153,9 @@ def test_the_options_that_went_are_errors():
         ("2026-12-26 was a good day", None),
         ("2026-12-26T08-55-02.1234567", None),
         ("session:", None),
-        ("session:LATEST", None),
+        ("session:LATEST", ("session", "LATEST")),
+        ("LATEST", ("session", "LATEST")),
+        ("job:LATEST", ("job", "LATEST")),
         ("e-", None),
         ("e-xyz", None),
         ("epic:5ec", None),
@@ -218,7 +220,7 @@ def test_a_note_goes_on_the_run_in_a_session(tmp_path, monkeypatch):
     with canary.config.override():
         sessions = Workspace.load(tmp_path).sessions_dir.iterdir()
         first, last = sorted(p.name for p in sessions if p.is_dir())
-    canary_cmd("annotate", "plain", "-s", first, "did not work", "--author", "ann")
+    canary_cmd("annotate", f"plain@{first}", "did not work", "--author", "ann")
     canary_cmd("annotate", job[:7], "works now")
     with canary.config.override():
         notes = Workspace.load(tmp_path).db.notes("job", job)
@@ -227,13 +229,12 @@ def test_a_note_goes_on_the_run_in_a_session(tmp_path, monkeypatch):
         ("did not work", first, "ann"),
         ("works now", last, getpass.getuser()),
     ]
-    for args, returns, error in [
-        (("-s", "1999", "x"), 3, "no matching session"),
-        (("-s", last), 5, "--session needs a TEXT"),
-    ]:
-        assert error in canary_cmd("annotate", f"job:{job}", *args, returns=returns).stderr, args
+    listed = canary_cmd("annotate", f"plain@{first}").stdout
+    assert "did not work" in listed and "works now" not in listed and "before any run" not in listed
+    cp = canary_cmd("annotate", f"job:{job}@1999", "x", returns=3)
+    assert "no matching session" in cp.stderr
     epic = canary_cmd("epic", "create", "q").stdout.strip()
-    assert "needs a job" in canary_cmd("annotate", epic, "-s", last, "x", returns=5).stderr
+    assert "is not a job" in canary_cmd("annotate", f"{epic}@{last}", "x", returns=5).stderr
     assert "no problem" in canary_cmd("verify").stdout
 
 
@@ -269,7 +270,7 @@ def test_a_note_from_outside_is_never_on_an_unfinished_run(tmp_path, monkeypatch
             assert run.poll() is None and time.monotonic() < deadline
             time.sleep(0.05)
         first, running = sorted(p.name for p in Path(".canary/sessions").iterdir() if p.is_dir())
-        cp = canary_cmd("annotate", "gated", "-s", running, "too early", returns=3)
+        cp = canary_cmd("annotate", f"gated@{running}", "too early", returns=3)
         assert f"no finished run in session {running}" in cp.stderr
         canary_cmd("annotate", "gated", "on the finished run")
     finally:
@@ -288,12 +289,12 @@ def test_latest_is_the_latest_session_not_the_jobs_latest_run(tmp_path, monkeypa
     (tmp_path / "two.pyt").write_text("")
     monkeypatch.chdir(tmp_path)
     canary_cmd("add", ".")
-    canary_cmd("annotate", "one", "-s", "LATEST", "x", returns=3)  # no session yet
+    canary_cmd("annotate", "one@LATEST", "x", returns=3)  # no session yet
     canary_cmd("run", ".")
     canary_cmd("run", "--only", "all", "one.pyt")
-    canary_cmd("annotate", "one", "-s", "LATEST", "x")
-    assert "no finished run" in canary_cmd("annotate", "two", "-s", "LATEST", "x", returns=3).stderr
-    measure = ("measurement", "two", "-s", "LATEST")
+    canary_cmd("annotate", "one@LATEST", "x")
+    assert "no finished run" in canary_cmd("annotate", "two@LATEST", "x", returns=3).stderr
+    measure = ("measurement", "two@LATEST")
     assert "no run in session" in canary_cmd(*measure, '{"x": 1}', returns=3).stderr
     assert "no run in session" in canary_cmd(*measure, returns=3).stderr
 

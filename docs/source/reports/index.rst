@@ -34,7 +34,7 @@ The formats differ in what they say about a job besides its result:
      - No
      - No
 
-No report has the measurements of a session.  Read them with ``canary query -s SESSION measurements``, and
+No report has the measurements of a session.  Read them with ``canary query SESSION measurements``, and
 the notes on a job with ``canary annotate JOB``.
 
 .. toctree::

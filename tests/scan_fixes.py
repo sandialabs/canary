@@ -450,9 +450,9 @@ def measured(tmp_path_factory):
     "command",
     [
         ("status", "--json", "--outcome", "all"),
-        ("query", "-j", "job"),
-        ("query", "-j", "job", "env"),
-        ("info", "-j", "job", "--json"),
+        ("query", "job"),
+        ("query", "job", "env"),
+        ("info", "job", "--json"),
         ("report", "json", "create", "-o", "report.json"),
     ],
     ids=" ".join,
@@ -465,7 +465,7 @@ def test_json_output_is_json(measured, command):
 
 
 def test_a_value_json_or_utf8_cannot_hold_loses_no_other(measured):
-    found = strict_json(run_canary(measured, "query", "-j", "job", "measurements").stdout)
+    found = strict_json(run_canary(measured, "query", "job", "measurements").stdout)
     assert found["good"] == 1
     assert found["bad"] == {"nan": None, "inf": [None, 2.5]}
     assert found["text"] == "caf\ufffd"
@@ -642,7 +642,7 @@ def measure(root, measurements, job="sim"):
 
 
 def query(root, what, job="sim"):
-    return json.loads(run_canary(root, "query", "-j", job, what).stdout)
+    return json.loads(run_canary(root, "query", job, what).stdout)
 
 
 def stale(root):

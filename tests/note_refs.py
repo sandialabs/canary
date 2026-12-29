@@ -64,8 +64,7 @@ def study(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     canary_cmd("run", ".")
     ids = {
-        name: canary_cmd("query", "-j", name, "spec.id").strip().strip('"')
-        for name in ("solve", "post")
+        name: canary_cmd("query", name, "spec.id").strip().strip('"') for name in ("solve", "post")
     }
     epic = canary_cmd("epic", "create", "Why is the plug light?").strip()
     with canary.config.override():

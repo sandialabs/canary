@@ -210,7 +210,7 @@ alone, its jobs and summary from the jobs' rows.  A session that ran nothing is 
 with its journal.
 
 ``testcase.lock`` is rendered by ``Job.save()`` when the job has none (it is being set up)
-and when it is done; in between it is not rewritten, so ``canary query -j`` is the live
+and when it is done; in between it is not rewritten, so ``canary query JOB`` is the live
 answer.  It is a view: ``jobjournal.job_from_journal`` rebuilds a run, with the runs of its
 upstreams that it used (its ``upstreams``), from the journal alone, and
 ``tests/journal_render.py`` checks that what it renders is the lock.  A done job's lock shows
@@ -317,7 +317,7 @@ defines the kinds and a function that builds each:
    * - ``session.seal``
      - ``seal`` (see `Seals and verification`_).
    * - ``session.remove``
-     - ``removed`` (``true`` from ``canary rm -s``, ``false`` from ``--undo``) and the
+     - ``removed`` (``true`` from ``canary rm SESSION``, ``false`` from ``--undo``) and the
        ``op`` that wrote it.  Written into the session's own shard, which is then packed
        again.
    * - ``op.begin``, ``op.end``
@@ -330,7 +330,7 @@ defines the kinds and a function that builds each:
        ``file_path``, ``exec_dir``, ``options``, ``stdout``, ``assets``, ``source``,
        ``view``).  Filed under the operation that stored it (``op``).
    * - ``spec.alias``
-     - ``old`` and ``new``: an ID a job had before ``canary reindex --ids`` gave it ``new``.  ``-j OLD`` (a prefix too) resolves to ``new`` when no job has an ID
+     - ``old`` and ``new``: an ID a job had before ``canary reindex --ids`` gave it ``new``.  The old ID (a prefix too) resolves to ``new`` when no job has an ID
        starting with it.  Filed under ``op``.
    * - ``tag``
      - ``tag``, ``members`` (its spec ids, sorted, or ``null`` once deleted) and ``meta``
@@ -442,7 +442,7 @@ in the workspace beside ``results``:
    * - ``session_seals``
      - Each session's latest seal.
    * - ``session_removals``
-     - Whether each session that ``canary rm -s`` touched is removed.
+     - Whether each session that ``canary rm`` touched is removed.
    * - ``spec_aliases``
      - Each old ID's new one (``canary reindex --ids``).
    * - ``epics``
@@ -534,7 +534,7 @@ and :class:`~_canary.workspace.reconstruction.JobReconstructor` all read through
 
 Sessions are read from ``sessions`` and ``session_latest``, never from ``session.lock``:
 the latest finished session (``latest_session``), a session's parent and root (read for
-every session at once and kept, since they never change), ``canary log``, ``canary query -s``, the API, ``canary runhook canary_session_finish`` and the closers.  A
+every session at once and kept, since they never change), ``canary log``, ``canary query SESSION``, the API, ``canary runhook canary_session_finish`` and the closers.  A
 session's directory is still what names it on the command line.  ``canary log`` lists
 ``operations``, each with the sessions that name it, and sessions no operation or job
 prepared as operations of their own.

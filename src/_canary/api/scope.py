@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """``job`` and ``session``: the one way a request names jobs or a session.
 
-The CLI's ``-j/--job`` and ``-s/--session`` (:mod:`_canary.cli.scope`) are the body's
+The CLI's ``JOB``, ``SESSION`` and ``JOB@SESSION`` (:mod:`_canary.cli.scope`) are the body's
 ``job`` (a list) and ``session``.  An item of ``job`` is an ID prefix, a name, or a glob
 pattern (``rod.*``); with ``session``, the request is about the jobs' runs in that session
 (a name, a unique prefix, or ``LATEST``), and without ``job`` about the session.

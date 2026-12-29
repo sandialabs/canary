@@ -20,7 +20,6 @@ from ..util import logging
 from ..util.filesystem import other_host
 from ..util.json_helper import finite
 from ..util.returncode import NOT_FOUND
-from ..util.returncode import USAGE_ERROR
 from .base import CanarySubcommand
 
 if TYPE_CHECKING:
@@ -35,7 +34,7 @@ logger = logging.get_logger(__name__)
 #: The columns of the table, unless -o names others.
 _DEFAULT_COLS = "ID,Name,Status,Duration,Details"
 
-#: How many of the jobs that passed are listed, unless --outcome or -j says which jobs to:
+#: How many of the jobs that passed are listed, unless --outcome or a JOB says which:
 #: as many as canary run's table does (``console.MAX_PER_CATEGORY``, not imported here for
 #: what it would add to every command's start).
 MAX_PASSED = 10
@@ -55,7 +54,7 @@ class Status(CanarySubcommand):
 
     def setup_parser(self, parser: "Parser"):
         """Register ``--durations``, ``-o`` columns, ``--outcome``, ``--sort-by``, ``--json``,
-        ``--full-ids``, ``--group`` and ``-j/-s``."""
+        ``--full-ids``, ``--group`` and the objects."""
         parser.add_argument("-i", "--interactive", action="store_true", help="Interactive status")
         parser.add_argument(
             "--durations",
@@ -92,8 +91,8 @@ class Status(CanarySubcommand):
             help="Show the jobs of these outcomes or categories, as the Status column names "
             "them (SUCCESS, FAILED, DIFFED, TIMEOUT, SKIPPED, ...; PASS, FAIL, ABORTED, NOTRUN; "
             "RUNNING), or all [default: the first "
-            f"{MAX_PASSED} jobs that passed and every one that did not; with -j, the jobs named; with --json, the jobs that "
-            "did not pass]",
+            f"{MAX_PASSED} jobs that passed and every one that did not; if jobs are named, all of "
+            "them; with --json, the jobs that did not pass]",
         )
         # Kept, undocumented, through 2027: spells --outcome.
         parser.add_argument(
@@ -133,14 +132,12 @@ class Status(CanarySubcommand):
             help="Group the jobs that did not pass by the failure in their logs (the exception "
             "and the frame it came from), after the table; with --json, print the groups",
         )
-        from .scope import add_scope_arguments
+        from .scope import add_object_argument
 
-        add_scope_arguments(
+        add_object_argument(
             parser,
-            job_help="Show the status of JOB (an ID prefix, a name, or a glob pattern); "
-            "repeatable; - reads IDs from stdin, one per line",
-            session_help="Show the status of the jobs in SESSION instead of each job's latest "
-            '(a name, a unique prefix, or "LATEST"); with -j, of their runs there',
+            "Show the status of these jobs, or of the jobs in the session, instead of every "
+            "job's latest",
         )
 
     def execute(self, args: "argparse.Namespace") -> int:
@@ -167,13 +164,9 @@ class Status(CanarySubcommand):
         from ..app.scope import resolve_session
         from ..app.status import attach_stale
         from ..app.status import job_rows as status_job_rows
-        from .scope import scope_from_namespace
+        from .scope import scope_from_objects
 
-        try:
-            scope = scope_from_namespace(args, command="status")
-        except ValueError as e:
-            logger.error(str(e))
-            return USAGE_ERROR
+        scope = scope_from_objects(args.objects, "status")
         workspace = Workspace.load()
         db = workspace.db
         if getattr(args, "output_json", False):
@@ -303,8 +296,8 @@ def print_json(workspace: "Workspace", args: "argparse.Namespace", scope: "Scope
 
 
 def shown_outcomes(args: "argparse.Namespace", scope: "Scope" = None) -> list[str] | None:
-    """The ``--outcome`` names of the jobs to list: those given, else every job named with
-    ``-j`` (``["all"]``), else ``None``: every job, as :func:`limit_passed` limits them."""
+    """The ``--outcome`` names of the jobs to list: those given, else every job named
+    (``["all"]``), else ``None``: every job, as :func:`limit_passed` limits them."""
     from ..app.scope import JobScope
 
     if args.outcomes is not None:
@@ -351,7 +344,7 @@ def add_omitted_row(table: "Table", n: int, *, session: str | None = None) -> No
 
     command = "canary status"
     if session is not None:
-        command += f" -s {session}"
+        command += f" {session}"
     note = omitted_note(n, Category.PASS, f"{command} --outcome all")
     names = [str(column.header) for column in table.columns]
     cells = ["..."] + [""] * (len(names) - 1)
@@ -528,7 +521,7 @@ def _build_failure_summary(groups: list[dict]) -> str:
         lines.append(f"  [red]{count}[/red] {text}")
 
     hints = [
-        ("To view a job's output:", "[bold]canary log -j[/bold] [dim]<ID>[/dim]"),
+        ("To view a job's output:", "[bold]canary log[/bold] [dim]<ID>[/dim]"),
         ("To rerun failures:", "[bold]canary run --only failed[/bold]"),
     ]
     width = max(len(label) for label, _ in hints)

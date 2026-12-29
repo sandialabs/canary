@@ -43,8 +43,8 @@ Running ``canary info`` now reports the jobs and the tag:
    :before_script: [{"args": "cp -R $examples ."}, {"args": "canary init .", "cwd": "examples"}, {"args": "canary add ./basic", "cwd": "examples"}, {"args": "canary tag basic ./basic", "cwd": "examples"}]
    :script: [{"args": "canary info", "cwd": "examples"}]
 
-``canary info -s SESSION`` shows one session and the jobs that ran in it, and
-``canary info -j JOB`` shows a job and each of its runs (see :doc:`/results/query`).
+``canary info SESSION`` shows one session and the jobs that ran in it, and
+``canary info JOB`` shows a job and each of its runs (see :doc:`/results/query`).
 
 Running jobs
 ------------
@@ -102,7 +102,7 @@ commands:
    ├── sessions/              # One subdirectory per execution run
    │   └── {session_name}/
    │       ├── session.lock   # Session manifest
-   │       ├── canary-events.log  # What canary logged running it (canary log -s)
+   │       ├── canary-events.log  # What canary logged running it (canary log SESSION)
    │       └── {job_dirs}/    # Per-job execution directories
    └── tmp/                   # Temporary files (managed automatically)
 
@@ -172,14 +172,14 @@ First look at what it would do:
      2026-12-20T06-41-57.164773  f29c61f  SUCCESS
      2026-12-20T06-41-59.394642  fa23d98  FAILED
      latest after: FAILED (session 2026-12-20T06-41-59.394642, was fa23d98)
-     to set that run aside first: canary rm -s 2026-12-20T06-41-59.394642
+     to set that run aside first: canary rm 2026-12-20T06-41-59.394642
 
 A merged job's latest result is that of its latest run, whichever host ran it.  If that run should not
-count, as here, where the build ran again by mistake, remove its session with ``canary rm -s
-SESSION`` (see :ref:`session-remove`) and look again.
+count, as here, where the build ran again by mistake, remove its session with
+``canary rm SESSION`` (see :ref:`session-remove`) and look again.
 
 Then run ``canary reindex --ids``.  It keeps the old journal, as
-``var/lib/journal.before-ids-<time>``.  The old IDs still name the jobs: ``canary info -j f29c61f``
+``var/lib/journal.before-ids-<time>``.  The old IDs still name the jobs: ``canary info f29c61f``
 shows ``build (f6015eb)``.  The ``env.json`` of each run is not changed, so it has the old ID.
 
 The command refuses if a canary is running in the workspace, or if two of the jobs it would merge

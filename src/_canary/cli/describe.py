@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""canary describe: what a job file will make, before it runs (a job is ``canary info -j``)."""
+"""canary describe: what a job file will make, before it runs (a job is ``canary info JOB``)."""
 
 import argparse
 from typing import TYPE_CHECKING
@@ -43,7 +43,7 @@ class Describe(CanarySubcommand):
             action="append",
             help="Turn option(s) on, such as '-o dbg' or '-o intel'",
         )
-        parser.add_argument("file", help="The test file (a job: canary info -j JOB)")
+        parser.add_argument("file", help="The test file (a job: canary info JOB)")
 
     def execute(self, args: argparse.Namespace) -> int:
         """Describe the job file ``args.file`` and return 0, or 3 if no generator reads it."""
@@ -55,7 +55,7 @@ class Describe(CanarySubcommand):
             if gen := type.factory(args.file):
                 describe_generator(gen, on_options=args.on_options)
                 return 0
-        logger.error(f"canary describe: {args.file}: not a job file (a job: canary info -j JOB)")
+        logger.error(f"canary describe: {args.file}: not a job file (a job: canary info JOB)")
         return NOT_FOUND
 
 
