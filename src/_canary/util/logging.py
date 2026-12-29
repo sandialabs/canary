@@ -11,6 +11,7 @@ and helper functions ``get_logger``, ``set_level``, ``setup_logging``, and
 context managers ``suppress_stream_below``/``filter_warnings``.
 """
 
+import copy
 import datetime
 import json
 import logging as builtin_logging
@@ -55,9 +56,18 @@ class MuteConsoleFilter(builtin_logging.Filter):
 
 
 class QueueHandler(logging.handlers.QueueHandler):
-    """Re-exported ``logging.handlers.QueueHandler`` for canary use."""
+    """``logging.handlers.QueueHandler`` that sends a traceback apart from the message."""
 
-    pass
+    def prepare(self, record: builtin_logging.LogRecord) -> builtin_logging.LogRecord:
+        """*record*, ready to pickle.  The base class adds the traceback to the message, which
+        is rendered as markup: ``x[i]`` would lose its ``[i]``."""
+        record = copy.copy(record)
+        record.msg = record.message = record.getMessage()
+        record.args = None
+        if record.exc_info:
+            record.exc_text = builtin_logging.Formatter().formatException(record.exc_info)
+            record.exc_info = None
+        return record
 
 
 class QueueListener(logging.handlers.QueueListener):
@@ -154,8 +164,10 @@ class JsonFormatter(builtin_logging.Formatter):
             "time": isotime(record.created),
             "message": colorize(record.message, color=False),
         }
-        if record.exc_info:
-            log_record["exception"] = self.formatException(record.exc_info).replace("\n", " | ")
+        if record.exc_text:
+            log_record["exception"] = record.exc_text
+        elif record.exc_info:
+            log_record["exception"] = self.formatException(record.exc_info)
         if record.stack_info:
             log_record["stack"] = self.formatStack(record.stack_info).replace("\n", " | ")
         return json.dumps(log_record)

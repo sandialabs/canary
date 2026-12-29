@@ -137,10 +137,11 @@ def session_log(session: str, workspace: Workspace | None = None) -> SessionLog:
 
 
 def format_record(record: dict[str, Any]) -> str:
-    """*record* as one line of text: ``[time] LEVEL: message``."""
+    """*record* as text: ``[time] LEVEL: message``, then its traceback if it has one."""
     at = record_time(record)
     shown = at.replace(tzinfo=None).isoformat(" ", "milliseconds") if at else "?"
-    return f"[{shown}] {record.get('level', '?')}: {record.get('message', '')}"
+    text = f"[{shown}] {record.get('level', '?')}: {record.get('message', '')}"
+    return f"{text}\n{record['exception']}" if "exception" in record else text
 
 
 def record_time(record: dict[str, Any]) -> datetime.datetime | None:

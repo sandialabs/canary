@@ -131,6 +131,14 @@ While canary runs a session it writes every record, its job processes' too, to
 ``canary-events.log`` in the session's directory (``canary location SESSION``), as
 JSON lines; ``canary log SESSION`` prints that file.  ``-e`` does not apply to a session.
 
+When a job's setup or runner hook raises an error, the screen shows only its message;
+``canary log SESSION`` prints the traceback too.  If ``canary run`` stops before the session
+starts, the traceback is in the workspace's log, which all runs share (the last is the latest):
+
+.. code-block:: console
+
+   $ jq -r '.exception // empty' .canary/var/log/canary.0.log
+
 A session written by an older canary has no log of its own.  For one a batch launched,
 ``canary log SESSION`` prints the batch's ``canary-events.log`` instead; for any other, the
 records of the workspace log, ``canary.0.log``, written from the start of the operation
