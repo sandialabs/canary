@@ -89,6 +89,8 @@ change, and covers the breaking changes since 26.12.2:
 
 Other changes:
 
+- **Canary adds less overhead to each job**: a run of no-op jobs takes about 15% less time.  A test's
+  exit is noticed at once, not up to 50 ms later, and a job's files are written less often.
 - **A note refers to what it names, and an object lists the notes that mention it.**  A job is
   referred to by a prefix of its ID (`3f1c9a2`, 7 hex digits at least), an epic by its ID
   (`e-91c04aa`), a session by its whole name (`2026-12-26T08-54-31.250525`), and a note on any of

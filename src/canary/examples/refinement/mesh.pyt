@@ -17,7 +17,9 @@ canary_pyt.directives.link("fem1d.py")
 
 def test() -> int:
     n = canary.get_instance().parameters.n
-    subprocess.run([sys.executable, "fem1d.py", "mesh", "-n", str(n), "-o", "mesh.json"], check=True)
+    subprocess.run(
+        [sys.executable, "fem1d.py", "mesh", "-n", str(n), "-o", "mesh.json"], check=True
+    )
     return 0
 
 

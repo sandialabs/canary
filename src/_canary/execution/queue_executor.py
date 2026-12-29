@@ -297,6 +297,8 @@ class _MainWorker:
         config.load_snapshot(self.config_snapshot)
         global _LOADED_SNAPSHOT
         _LOADED_SNAPSHOT = self.config_snapshot
+        import psutil  # noqa: F401 - slow to import, and each job is forked from here
+
         try:
             if os.getppid() != self.parent_pid:
                 return

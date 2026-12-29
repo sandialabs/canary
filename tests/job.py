@@ -597,6 +597,19 @@ def test_a_done_jobs_lock_shows_what_its_processes_journaled(spec: JobSpec, spac
     ]
 
 
+def test_setup_empties_a_directory_left_with_files(spec: JobSpec, tmp_path):
+    from _canary.core.execspace import ExecutionSpace
+
+    root = tmp_path / "sessions" / "s1"
+    space = ExecutionSpace(root=root, path=Path("w1"), session="s1")
+    job = Job(spec=spec, workspace=space)
+    space.create(exist_ok=True)
+    (space.dir / "left-by-the-last-run.txt").write_text("stale")
+    job.setup()
+    assert not (space.dir / "left-by-the-last-run.txt").exists()
+    assert (space.dir / spec.file.name).is_file()
+
+
 def test_a_job_loaded_without_its_submission_takes_its_latest_run_in_the_session(
     spec: JobSpec, space, monkeypatch
 ):

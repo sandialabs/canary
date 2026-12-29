@@ -246,10 +246,13 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
     if out is None or not session:
         return
     attempt = attempt_of(job.timekeeper._submitted)
-    sent = _sent(job, attempt, out.directory)
+    written = _sent(job, attempt, out.directory)
+    sent: dict[str, Any] = {**written, "measurements": dict(written["measurements"])}
+    # Written together, since each write is a network round trip, and marked sent only then.
+    records: list[dict[str, Any]] = []
     if not sent["def_sha"]:
         spec = plain(job.spec)
-        out.append(jobrecords.definition(spec, session=session))
+        records.append(jobrecords.definition(spec, session=session))
         sent["def_sha"] = jobrecords.definition_sha(spec)
     # What the lock holds beyond the spec, set as the job is set up: written again when it
     # changes, the run's latest kept.
@@ -268,13 +271,13 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         **({"upstreams": upstreams} if (upstreams := upstreams_of(job)) else {}),
     }
     if (digest := _digest(created)) != sent["run"]:
-        out.append(
+        records.append(
             jobrecords.job_created(job.id, session, attempt, def_sha=sent["def_sha"], **created)
         )
         sent["run"] = digest
     allocation = plain(allocation_of(job))
     if (digest := _digest(allocation)) != sent["allocation"]:
-        out.append(jobrecords.job_allocation(job.id, session, attempt, allocation))
+        records.append(jobrecords.job_allocation(job.id, session, attempt, allocation))
         sent["allocation"] = digest
     for name, value in job.measurements.data.items():
         value = plain(value)
@@ -286,14 +289,21 @@ def _record_job(job: "Job", directory: str | os.PathLike | None) -> None:
         measurement = jobrecords.job_measurement(
             job.id, session, attempt, name, value, action=action
         )
-        out.append(measurement)
+        records.append(measurement)
         sent["measurements"][name] = digest
     current = state_of(job)
     key = tuple(current.values())
+    sync = False
     if key != sent["state"]:
         record = jobrecords.job_state(job.id, session, attempt, authority=authority(), **current)
-        out.append(record, sync=job.state.is_done())
+        records.append(record)
         sent["state"] = key
+        # A job's runner syncs when it closes its files, at the end of ``running``; any other
+        # process may keep its file open all session, so it syncs each done state.
+        sync = job.state.is_done() and _runner_of is None
+    if records:
+        out.extend(records, sync=sync)
+        written.update(sent)
 
 
 def record_additions(
