@@ -172,6 +172,9 @@ These tune or expose how Canary works.  They can change in any release.
 ``CANARY_EXECUTOR``
    ``forkserver`` selects the executor of that name (:doc:`/developer/executor`).
 
+``CANARY_FORKSERVER_SNAPSHOT``
+   Set by Canary for that executor's fork server: the file that holds its configuration.
+
 ``CANARY_WORKER_WATCHDOG_GRACE``
    Seconds past its limit at which a job is stopped by its worker, if its own timeout did not
    stop it (:doc:`/developer/executor`).

@@ -5,9 +5,10 @@
 
 :class:`~_canary.execution.queue_executor.ResourceQueueExecutor` keeps a long-lived
 spawned worker per concurrent job, and each worker forks a job process: two Python
-processes per running job.  Here a job's process is forked from Python's ``forkserver``
-(one clean interpreter with canary imported) and reports to the parent directly, so a
-running job costs one Python process.  Each job still gets a fresh process.
+processes per running job.  Here each session starts a fork server that loads its
+configuration and plugins (:mod:`~_canary.execution.forkserver_preload`) and runs no job.
+Each job is a fresh process forked from it that reports to the parent directly, so a
+running job costs one Python process.
 
 The parent loop is the base class's.  What a worker did moves to the parent:
 
@@ -35,34 +36,41 @@ before it could be.
 
 import multiprocessing
 import os
+import pickle  # nosec B403
 import signal
-import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from multiprocessing import forkserver
 from multiprocessing.connection import Connection
 from multiprocessing.connection import Pipe
-from multiprocessing.reduction import ForkingPickler
 from typing import Any
 from typing import cast
 
-from .. import config
 from ..core.job import BaseJob
 from ..core.jobspec import short_id
 from ..util import logging
 from ..util import procutil
+from . import forkserver_preload
+from . import queue_executor
 from .queue_executor import JobFunctor
 from .queue_executor import ResourceQueueExecutor
 from .queue_executor import watchdog_limits
 
 logger = logging.get_logger(__name__)
 
-#: Imported once by the fork server, so every forked job starts with them loaded.
-PRELOAD = ["_canary.execution.queue_executor", "_canary.execution.runtest", "canary"]
-
 
 def available() -> bool:
     return "forkserver" in multiprocessing.get_all_start_methods()
+
+
+def _stop_server() -> None:
+    """Stop this process's fork server without waiting for the processes forked from it."""
+    server: Any = forkserver._forkserver  # type: ignore[attr-defined]
+    if server._forkserver_pid is not None:
+        os.kill(server._forkserver_pid, signal.SIGKILL)
+    server._stop()
 
 
 class _SlotEvents:
@@ -88,44 +96,21 @@ def _watch_canary(alive: Connection) -> None:
     threading.Thread(target=watch, name="canary-alive", daemon=True).start()
 
 
-def _inherit(state: dict[str, Any]) -> None:
-    """Take on the session's environment, cwd and ``sys.path``.
-
-    A spawned worker inherits them when the session starts it.  The fork server is
-    started once per process, so what a job forked from it inherits is whatever held
-    when the first session of the process started it.
-    """
-    os.environ.clear()
-    os.environ.update(state["env"])
-    os.chdir(state["cwd"])
-    sys.path[:] = state["sys_path"]
-
-
 def _run_job(
     executor: Any,
-    job_bytes: bytes,
+    job: BaseJob,
     conn: Connection,
     wid: int,
     alive: Connection,
-    inherit: dict[str, Any],
     logging_queue: Any,
     config_snapshot: dict[str, Any],
     **kwargs: Any,
 ) -> None:
-    _inherit(inherit)
     _watch_canary(alive)
-    # Unpickled only once the snapshot has loaded the plugins: a job may hold an object of
-    # a plugin's class (its launcher), whose module is not imported before.
-    config.load_snapshot(config_snapshot)
-    job = ForkingPickler.loads(job_bytes)
-    JobFunctor()(
-        executor,
-        job,
-        cast(Any, _SlotEvents(conn, job.id, wid)),
-        logging_queue,
-        config_snapshot,
-        **kwargs,
-    )
+    events = cast(Any, _SlotEvents(conn, job.id, wid))
+    # Python restarts a fork server that died, without the configuration; the job loads it.
+    snapshot = queue_executor._LOADED_SNAPSHOT or config_snapshot
+    JobFunctor()(executor, job, events, logging_queue, snapshot, **kwargs)
 
 
 class _Dispatch:
@@ -147,13 +132,11 @@ class ForkServerExecutor(ResourceQueueExecutor):
     def __enter__(self) -> "ForkServerExecutor":
         super().__enter__()
         self._ctx = multiprocessing.get_context("forkserver")
-        # Ignored when the fork server already runs (an earlier session in this process).
-        self._ctx.set_forkserver_preload(PRELOAD)
+        self._start_server()
         self._child_conns: dict[int, Connection] = {}
         self._deadlines: dict[int, tuple[float, float]] = {}
         # Nothing is ever sent; the write end closing is the message.
         self._alive_r, self._alive_w = Pipe(duplex=False)
-        self._inherit = {"env": dict(os.environ), "cwd": os.getcwd(), "sys_path": list(sys.path)}
         return self
 
     def __exit__(self, *args: Any) -> None:
@@ -163,6 +146,21 @@ class ForkServerExecutor(ResourceQueueExecutor):
         self._child_conns.clear()
         self._alive_r.close()
         self._alive_w.close()
+        _stop_server()
+
+    def _start_server(self) -> None:
+        """Replace the process's fork server with one that loads this session's configuration."""
+        with tempfile.NamedTemporaryFile(prefix="canary-", delete=False) as file:
+            pickle.dump(self._store["config_snapshot"], file)
+        _stop_server()
+        # Each job imports __main__ again, unless the server did; Python before 3.13 leaves
+        # it out, so what canary's own __main__ imports is named too.
+        forkserver.set_forkserver_preload(["__main__", forkserver_preload.__name__, "_canary.main"])
+        os.environ[forkserver_preload.SNAPSHOT_ENV] = file.name
+        try:
+            forkserver.ensure_running()
+        finally:
+            del os.environ[forkserver_preload.SNAPSHOT_ENV]
 
     def _shutdown_workers(self) -> None:
         busy = [self.workers[w]["proc"] for w in self.busy_workers if self.workers[w]["proc"]]
@@ -198,11 +196,10 @@ class ForkServerExecutor(ResourceQueueExecutor):
             target=_run_job,
             args=(
                 self.executor,
-                bytes(ForkingPickler.dumps(job)),
+                job,
                 self._child_conns[wid],
                 wid,
                 self._alive_r,
-                self._inherit,
                 self._store["logging_queue"],
                 self._store["config_snapshot"],
             ),

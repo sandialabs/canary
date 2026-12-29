@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Defines launchers for individual test jobs"""
 
-import contextlib
 import os
 import shlex
 import signal
 import subprocess
+import threading
 import time
 from abc import ABC
 from abc import abstractmethod
@@ -110,8 +110,7 @@ class SubprocessLauncher(Launcher):
                         self.stop(mp)
                         raise TestTimedOut(f"Test exceeded timeout of {wall_limit:.1f} s")
 
-                    with contextlib.suppress(subprocess.TimeoutExpired):
-                        mp.wait(timeout=0.1)
+                    mp.wait_for_exit(timeout=0.1)
             finally:
                 # Whatever got us here (normal return, timeout, KeyboardInterrupt,
                 # SIGTERM converted to an exception, or an unexpected error), the
@@ -162,6 +161,7 @@ class MeasuredProcess:
         self._ps: "psutil.Process | None" = None
         self._start_time: float | None = None
         self.samples: list[dict[str, Any]] = []
+        self._waiter: threading.Thread | None = None
 
     # --- lifecycle ---------------------------------------------------------
 
@@ -195,6 +195,19 @@ class MeasuredProcess:
         if self.popen is None:
             raise RuntimeError("MeasuredProcess.wait() called before start()")
         return self.popen.wait(timeout=timeout)
+
+    def wait_for_exit(self, timeout: float) -> None:
+        """Return when the process exits or after *timeout* seconds, whichever is first.
+
+        Unlike ``Popen.wait(timeout=...)``, which polls with sleeps of up to 50 ms, this wakes
+        as soon as the process exits.
+        """
+        if self.popen is None:
+            raise RuntimeError("MeasuredProcess.wait_for_exit() called before start()")
+        if self._waiter is None:
+            self._waiter = threading.Thread(target=self.popen.wait, daemon=True)
+            self._waiter.start()
+        self._waiter.join(timeout)
 
     # --- termination -------------------------------------------------------
 
