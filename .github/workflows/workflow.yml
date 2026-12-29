@@ -109,11 +109,10 @@ jobs:
   forkserver:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest"]
         python-version: ["3.11", "3.14"]
     env:
       CANARY_EXECUTOR: forkserver
