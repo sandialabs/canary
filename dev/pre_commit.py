@@ -751,10 +751,10 @@ def write_example_index(path: Path, index: dict[str, dict[str, str]]) -> None:
 
 def load_latest_job_outcomes() -> dict[str, str]:
     """Query the latest Canary session and return ``fullname -> outcome``."""
-    cp = canary("status", "-s", "LATEST", "--json", "--outcome", "all")
+    cp = canary("status", "LATEST", "--json", "--outcome", "all")
     jobs = json.loads(cp.stdout)
     if not isinstance(jobs, list):
-        raise ValueError("canary status -s LATEST --json --outcome all did not return a list")
+        raise ValueError("canary status LATEST --json --outcome all did not return a list")
 
     outcomes: dict[str, str] = {}
     for job in jobs:
