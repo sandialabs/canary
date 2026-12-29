@@ -109,15 +109,11 @@ jobs:
   forkserver:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest"]
         python-version: ["3.11", "3.14"]
-    # GitHub often has no macOS runner free and gives up on the job after about 15 minutes.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
-    timeout-minutes: 10
     env:
       CANARY_EXECUTOR: forkserver
     steps:
