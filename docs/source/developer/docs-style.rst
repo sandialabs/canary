@@ -58,15 +58,12 @@ hpc`` or ``.vvt`` support lives in a separate package in the source tree.
 - Don't name hook functions (``canary_runtest_start`` and so on) except where the
   reader is writing a hook: ``canaryconf.py`` pages and ``automation/extending/``.
 - Name a module when the reader has to import it, and say no more about it.  A
-  ``.pyt`` file imports its directives from ``canary_pyt``::
+  ``.pyt`` file needs only ``canary``::
 
      import canary
-     import canary_pyt
 
-     canary_pyt.directives.keywords("fast")
+     canary.directives.keywords("fast")
 
-  That is the API; present it as the module ``.pyt`` files use.  Don't use
-  ``canary.directives``, which is kept only for backward compatibility.
 - The developer guide is where package layout, entry points, hookspecs, and the split
   between ``_canary``, ``canary`` and the ``canary_*`` packages are explained.
 
@@ -179,7 +176,7 @@ Markup
   within pages.  Give new labels specific names (``hpc-batch-timeouts``, not
   ``timeouts``).
 - Link to commands, directives, and API objects with the generated reference targets
-  (``:ref:`canary run <canary-run>```, ``:func:`canary_pyt.directives.parameterize```)
+  (``:ref:`canary run <canary-run>```, ``:func:`canary.directives.parameterize```)
   rather than repeating their option lists.
 - Use literal markup for commands, options, paths, environment variables, and values:
   ````canary run -k fast````.

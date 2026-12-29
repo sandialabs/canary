@@ -5,10 +5,9 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("parameterize")
-canary_pyt.directives.parameterize("a,b", [(1, 2), (5, 6)])
+canary.directives.keywords("parameterize")
+canary.directives.parameterize("a,b", [(1, 2), (5, 6)])
 
 
 def test():

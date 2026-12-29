@@ -6,10 +6,10 @@ import os
 import subprocess
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("measurements")
-canary_pyt.directives.copy("annotate.sh")
+canary.directives.keywords("measurements")
+canary.directives.copy("annotate.sh")
 
 
 def test():

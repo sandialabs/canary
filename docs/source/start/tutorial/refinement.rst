@@ -38,7 +38,7 @@ of its own resolution:
 
 .. literalinclude:: /examples/refinement/convergence.pyt
    :language: python
-   :start-at: canary_pyt.directives.keywords
+   :start-at: canary.directives.keywords
    :end-before: if __name__
 
 It is a test as well: it fails if an order is not the one the theory gives.  Print the graph before you
@@ -117,7 +117,7 @@ realistic ``timeout``.  A code that runs in parallel states what it needs as par
 
 .. code-block:: python
 
-   canary_pyt.directives.parameterize("n,cpus", [(8, 1), (16, 4), (32, 32), (64, 256)])
+   canary.directives.parameterize("n,cpus", [(8, 1), (16, 4), (32, 32), (64, 256)])
 
 and starts one rank for each CPU it was given:
 

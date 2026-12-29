@@ -25,9 +25,8 @@ Save this as `quadrature.pyt`. It is one job file that runs three times, once fo
 import math
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.parameterize("n", [10, 20, 40])
+canary.directives.parameterize("n", [10, 20, 40])
 
 
 def test():

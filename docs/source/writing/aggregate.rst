@@ -14,11 +14,11 @@ combine the results of a parameter study, for example to check that an error shr
 as a step size does.  Many tests are run in this execute-and-analyze pattern: the
 parameterized jobs execute, and the aggregate job analyzes.
 
-The :func:`~canary_pyt.directives.aggregate` directive adds the aggregate job to a
+The :func:`~canary.directives.aggregate` directive adds the aggregate job to a
 file.  Files written for older versions of Canary spell it ``analyze`` or
 ``generate_composite_base_case``, which remain as aliases.
 
-:Directives: :func:`~canary_pyt.directives.aggregate`, :func:`~canary_pyt.directives.parameterize`
+:Directives: :func:`~canary.directives.aggregate`, :func:`~canary.directives.parameterize`
 :See also: :doc:`/writing/parameterize`, :doc:`/writing/dependencies`, :doc:`/writing/instance`
 
 An example
@@ -54,7 +54,7 @@ parameterized jobs did, for example to summarize a study in which some jobs fail
 
 .. code-block:: python
 
-   canary_pyt.directives.aggregate(requires="always")
+   canary.directives.aggregate(requires="always")
 
 One script for both kinds of job
 --------------------------------
@@ -95,7 +95,7 @@ for each parameter name.  Consider this file:
 
 .. literalinclude:: /examples/aggregate/multi_parameter.pyt
     :language: python
-    :start-at: canary_pyt.directives.aggregate()
+    :start-at: canary.directives.aggregate()
     :end-at: parameterize("a,b"
 
 The values of ``cpus``, ``a``, and ``b`` for every dependency are then one
@@ -123,7 +123,7 @@ Options
 By default the aggregate job runs the same script as the other jobs.  Give
 ``flag="--name"`` to run the script with that argument for the aggregate job only, or
 ``script="other.py"`` to run a different script.  The argument list is in
-:func:`~canary_pyt.directives.aggregate`.
+:func:`~canary.directives.aggregate`.
 
 Running only the aggregate job
 ------------------------------

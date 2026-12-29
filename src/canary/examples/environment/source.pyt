@@ -6,12 +6,11 @@ import os
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("environment")
+canary.directives.keywords("environment")
 # Relative to this file's directory.  The script runs before the test body starts.
-canary_pyt.directives.source("setup-env.sh")
-canary_pyt.directives.link("setup-env.sh")
+canary.directives.source("setup-env.sh")
+canary.directives.link("setup-env.sh")
 
 
 def test():

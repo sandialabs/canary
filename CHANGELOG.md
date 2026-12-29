@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-Breaking changes.  [Moving from 26.x to 27.1](docs/source/release/migration-26.12-to-27.1.rst) says what to
-change, and covers the breaking changes since 26.12.2:
+Breaking changes.  [What's new in 2027](docs/source/release/whats-new-2027.rst) lists those on the
+command line since 26.12.2:
 
 - **A job is named `JOB`, a session `SESSION`, and a job's run in a session `JOB@SESSION`, without `-j` or
   `-s`**, in `canary log`, `location`, `status`, `info`, `query`, `annotate`, `measurement`, `runhook` and
@@ -24,8 +24,8 @@ change, and covers the breaking changes since 26.12.2:
 - **`canary.app` is removed.**  It was the layer behind canary's own commands.  Read results
   with `canary.Workspace.load().load_jobs()`, or the JSON of `canary status`, `canary info` and
   `canary query`.  To run jobs from a script, call `canary run`.
-- **`canary_pyt.directives.stages` and `canary.directives.stages` are removed.**  They did
-  nothing: a job file that called either stopped with an error when it was loaded.
+- **`canary.directives.stages` is removed.**  It did nothing: a job file that called it stopped
+  with an error when it was loaded.
 - **The `scratch` configuration section is removed.**  Canary never read it.  A
   configuration file that has one still loads; the section is ignored, as any unknown
   section is.
@@ -189,10 +189,10 @@ Other changes:
 - **The command reference shows each command's examples as code.**  The pages for `fetch`,
   `info`, `install-skills`, `query`, `rm` and `runhook` printed them as `[pad]canary info -s
   LATEST`.  `canary install-skills -h` printed `[pad]` before two of its targets too.
-- **`canary.directives`, `depends_on(result=...)` and `depends_on(expect=...)`, and the
-  `canary_subcommand` and `canary_generator` hooks say they go in January 2028.**  A job file
-  that used `canary.directives` got no warning; it now gets one, naming the file.  A plugin
-  that implements either hook is named in a warning on every command.
+- **`canary.directives` is no longer deprecated**, and has `description`, `setup` and `teardown`.
+- **`depends_on(result=...)` and `depends_on(expect=...)`, and the `canary_subcommand` and
+  `canary_generator` hooks say they go in January 2028.**  A plugin that implements either
+  hook is named in a warning on every command.
 - **`canary --cache-dir` is deprecated, and says so.**  It was accepted and ignored: the job
   cache stayed in `.canary/var/cache`.  It now warns, is hidden from help, and goes in
   January 2028.  Set the cache directory with `-c cache:dir:PATH`, the `cache:dir` setting,

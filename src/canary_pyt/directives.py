@@ -7,7 +7,7 @@ Before running a test, ``canary`` reads the test file looking for "test
 directives".   Test directives are instructions for how to setup and allocate
 resources needed by the test.  The ``.pyt`` and ``.vvt`` file types use
 different directive styles.  In the ``.pyt`` file type, directives are python
-commands contained in the ``canary_pyt.directives`` namespace.  In the ``.vvt`` file
+commands contained in the ``canary.directives`` namespace.  In the ``.vvt`` file
 type, text directives are preceded with ``#VVT:`` and ``canary`` will stop
 processing further ``#VVT:`` directives once the first non-comment
 non-whitespace line has been reached in the test script.
@@ -18,8 +18,8 @@ The general format for a directive is
 
 .. code-block:: python
 
-   import canary_pyt
-   canary_pyt.directives.directive_name(*args, **kwargs)
+   import canary
+   canary.directives.directive_name(*args, **kwargs)
 
 ``.vvt``:
 
@@ -57,23 +57,23 @@ when the directive is activated.  For example, to restrict a directive to be act
 
 .. code-block:: python
 
-   import canary_pyt
-   canary_pyt.directives.directive_name(*args, when='platforms=linux')
+   import canary
+   canary.directives.directive_name(*args, when='platforms=linux')
 
 or, to restrict processing to ``linux`` platforms and when the user has defined the ``opt`` option
 (by passing ``-o opt`` on the command line), add the following:
 
 .. code-block:: python
 
-   import canary_pyt
-   canary_pyt.directives.directive_name(*args, when='platforms=linux options=opt')
+   import canary
+   canary.directives.directive_name(*args, when='platforms=linux options=opt')
 
 ``when`` also accepts a ``dict``, so the previous example can be expressed equivalently as
 
 .. code-block:: python
 
-   import canary_pyt
-   canary_pyt.directives.directive_name(*args, when={"platforms": "linux", "options": "opt"})
+   import canary
+   canary.directives.directive_name(*args, when={"platforms": "linux", "options": "opt"})
 
 The ``when`` expression recognizes the following conditions:
 
@@ -121,8 +121,8 @@ def artifact(file: str, *, when: WhenType | None = None, save_on: str = "always"
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.artifact(file, *, when=..., save_on=...)
+       import canary
+       canary.directives.artifact(file, *, when=..., save_on=...)
 
     ``.vvt``:
 
@@ -153,8 +153,8 @@ def artifact(file: str, *, when: WhenType | None = None, save_on: str = "always"
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.artifact("file.txt", when="platforms='not darwin'", save_on="success")
+       import canary
+       canary.directives.artifact("file.txt", when="platforms='not darwin'", save_on="success")
     """
 
 
@@ -174,9 +174,9 @@ def baseline(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.baseline(src=..., dst=..., when=...)
-       canary_pyt.directives.baseline(flag=..., when=...)
+       import canary
+       canary.directives.baseline(src=..., dst=..., when=...)
+       canary.directives.baseline(flag=..., when=...)
 
     ``.vvt``:
 
@@ -208,8 +208,8 @@ def baseline(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.baseline(
+       import canary
+       canary.directives.baseline(
            src="file.exo", dst="file.base_exo", when="platforms='not darwin'"
        )
 
@@ -241,9 +241,9 @@ def copy(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.copy(*files, when=...)
-       canary_pyt.directives.copy(src=..., dst=..., when=...)
+       import canary
+       canary.directives.copy(*files, when=...)
+       canary.directives.copy(src=..., dst=..., when=...)
 
     ``.vvt``:
 
@@ -280,8 +280,8 @@ def copy(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.copy("input.txt", "helper.py")
+       import canary
+       canary.directives.copy("input.txt", "helper.py")
 
     .. code-block:: python
 
@@ -294,9 +294,9 @@ def copy(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.copy(src="file1.txt", dst="file1_copy.txt")
-       canary_pyt.directives.copy(src="file2.txt", dst="file2_copy.txt")
+       import canary
+       canary.directives.copy(src="file1.txt", dst="file1_copy.txt")
+       canary.directives.copy(src="file2.txt", dst="file2_copy.txt")
 
     .. code-block:: python
 
@@ -309,10 +309,10 @@ def copy(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.parameterize("breakfast", ("spam", "eggs"))
-       canary_pyt.directives.copy("spam.txt", when={"parameters": "breakfast=spam"})
-       canary_pyt.directives.copy("eggs.txt", when={"parameters": "breakfast=eggs"})
+       import canary
+       canary.directives.parameterize("breakfast", ("spam", "eggs"))
+       canary.directives.copy("spam.txt", when={"parameters": "breakfast=spam"})
+       canary.directives.copy("eggs.txt", when={"parameters": "breakfast=eggs"})
 
     .. code-block:: python
 
@@ -334,10 +334,10 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.depends_on(name, when=...)
-       canary_pyt.directives.depends_on({"job": name, "when": ..., "expects": ...}, when=...)
-       canary_pyt.directives.depends_on([{"job": name, "when": ..., "expects": ...}], when=...)
+       import canary
+       canary.directives.depends_on(name, when=...)
+       canary.directives.depends_on({"job": name, "when": ..., "expects": ...}, when=...)
+       canary.directives.depends_on([{"job": name, "when": ..., "expects": ...}], when=...)
 
     ``.vvt``:
 
@@ -381,8 +381,7 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
 
        # spam.pyt
        import canary
-       import canary_pyt
-       canary_pyt.directives.depends_on("baz")
+       canary.directives.depends_on("baz")
 
        def test():
            self = canary.get_instance()
@@ -411,8 +410,7 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
 
        # spam.pyt
        import canary
-       import canary_pyt
-       canary_pyt.directives.depends_on({"job": "baz", "when": "always"})
+       canary.directives.depends_on({"job": "baz", "when": "always"})
 
        def test():
            self = canary.get_instance()
@@ -441,8 +439,7 @@ def depends_on(*arg: DependencyType, when: WhenType | None = None, **kwargs) -> 
 
        # spam.pyt
        import canary
-       import canary_pyt
-       canary_pyt.directives.depends_on("baz.cpus=1")
+       canary.directives.depends_on("baz.cpus=1")
 
        def test():
            self = canary.get_instance()
@@ -475,8 +472,8 @@ def description(text: str) -> None:
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.description("This is the description")
+       import canary
+       canary.directives.description("This is the description")
 
     ``.vvt``:
 
@@ -502,8 +499,8 @@ def exclusive(*, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.exclusive(*, when=...)
+       import canary
+       canary.directives.exclusive(*, when=...)
 
     ``.vvt``:
 
@@ -530,8 +527,8 @@ def exclusive(*, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.exclusive(when="platforms='not darwin'")
+       import canary
+       canary.directives.exclusive(when="platforms='not darwin'")
     """
 
 
@@ -559,8 +556,8 @@ def aggregate(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.aggregate(*, flag=None, script=None, requires="success", when=...)
+       import canary
+       canary.directives.aggregate(*, flag=None, script=None, requires="success", when=...)
 
     ``.vvt``:
 
@@ -599,9 +596,9 @@ def aggregate(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.aggregate(flag="--base", when="platforms='not darwin'")
-       canary_pyt.directives.parameterize("a,b", [(1, 2), (3, 4)])
+       import canary
+       canary.directives.aggregate(flag="--base", when="platforms='not darwin'")
+       canary.directives.parameterize("a,b", [(1, 2), (3, 4)])
 
     .. code-block:: python
 
@@ -621,9 +618,9 @@ def aggregate(
        import argparse
        import sys
 
-       import canary_pyt
-       canary_pyt.directives.aggregate(flag="--base", when="platforms='not darwin'")
-       canary_pyt.directives.parameterize("a,b", [(1, 2), (3, 4)])
+       import canary
+       canary.directives.aggregate(flag="--base", when="platforms='not darwin'")
+       canary.directives.parameterize("a,b", [(1, 2), (3, 4)])
 
 
        def test() -> int:
@@ -661,8 +658,8 @@ def enable(*args: bool, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.enable(arg, when=...)
+       import canary
+       canary.directives.enable(arg, when=...)
 
     ``.vvt``:
 
@@ -690,8 +687,8 @@ def enable(*args: bool, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.enable(False)
+       import canary
+       canary.directives.enable(False)
 
     .. code-block:: python
 
@@ -703,8 +700,8 @@ def enable(*args: bool, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.enable(True, when="platforms='not ATS'")
+       import canary
+       canary.directives.enable(True, when="platforms='not ATS'")
 
     .. code-block:: python
 
@@ -716,19 +713,19 @@ def enable(*args: bool, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.enable(True, when="testname=foo platform='Darwin or Linux'")
-       canary_pyt.directives.enable(True, when="platform='not Windows' options='not debug'")
-       canary_pyt.directives.enable(False, when="testname=foo")
+       import canary
+       canary.directives.enable(True, when="testname=foo platform='Darwin or Linux'")
+       canary.directives.enable(True, when="platform='not Windows' options='not debug'")
+       canary.directives.enable(False, when="testname=foo")
 
     The above examples are equivalent to:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.enable(True, when={"testname": "foo", "platform": "Darwin or Linux"})
-       canary_pyt.directives.enable(True, when={"platform": "not Windows", "options": "not debug"})
-       canary_pyt.directives.enable(False, when={"testname": "foo"})
+       import canary
+       canary.directives.enable(True, when={"testname": "foo", "platform": "Darwin or Linux"})
+       canary.directives.enable(True, when={"platform": "not Windows", "options": "not debug"})
+       canary.directives.enable(False, when={"testname": "foo"})
 
     The ``vvt`` equivalent are
 
@@ -797,8 +794,8 @@ def keywords(*args: str, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.keywords(*args, when=...)
+       import canary
+       canary.directives.keywords(*args, when=...)
 
     ``.vvt``:
 
@@ -828,8 +825,8 @@ def keywords(*args: str, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.keywords("3D", "mhd", "circuit")
+       import canary
+       canary.directives.keywords("3D", "mhd", "circuit")
 
     .. code-block:: python
 
@@ -839,8 +836,8 @@ def keywords(*args: str, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.keywords("3D", "mhd", when="testname=spam parameters='cpus>1'")
+       import canary
+       canary.directives.keywords("3D", "mhd", when="testname=spam parameters='cpus>1'")
 
     .. code-block:: python
 
@@ -860,9 +857,9 @@ def link(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.link(*files, when=...)
-       canary_pyt.directives.link(src=..., dst=..., when=...)
+       import canary
+       canary.directives.link(*files, when=...)
+       canary.directives.link(src=..., dst=..., when=...)
 
     ``.vvt``:
 
@@ -899,8 +896,8 @@ def link(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.link("input.txt", "helper.py")
+       import canary
+       canary.directives.link("input.txt", "helper.py")
 
     .. code-block:: python
 
@@ -913,9 +910,9 @@ def link(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.link(src="file1.txt", dst="file1_link.txt")
-       canary_pyt.directives.link(src="file2.txt", dst="file2_link.txt")
+       import canary
+       canary.directives.link(src="file1.txt", dst="file1_link.txt")
+       canary.directives.link(src="file2.txt", dst="file2_link.txt")
 
     .. code-block:: python
 
@@ -934,8 +931,8 @@ def owners(*args: str) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.owners("name1", "name2", ...)
+       import canary
+       canary.directives.owners("name1", "name2", ...)
 
     ``.vvt``:
 
@@ -973,8 +970,8 @@ def parameterize(
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.parameterize(argnames, argvalues, when=..., type=...)
+       import canary
+       canary.directives.parameterize(argnames, argvalues, when=..., type=...)
 
 
     ``.vvt``:
@@ -1029,7 +1026,7 @@ def parameterize(
     .. code-block:: python
 
        # test1
-       canary_pyt.directives.parameterize("cpus", (4, 8, 12, 32))
+       canary.directives.parameterize("cpus", (4, 8, 12, 32))
 
     ``test1.vvt``:
 
@@ -1055,7 +1052,7 @@ def parameterize(
     .. code-block:: python
 
        # test1
-       canary_pyt.directives.parameterize("a,b", ((1, 2), (3, 4), (5, 6)))
+       canary.directives.parameterize("a,b", ((1, 2), (3, 4), (5, 6)))
 
     ``test1.vvt``:
 
@@ -1082,8 +1079,8 @@ def parameterize(
     .. code-block:: python
 
        # test1
-       canary_pyt.directives.parameterize("a,b", [("a1", "b1"), ("a2", "b2")])
-       canary_pyt.directives.parameterize("x", ["x1", "x2"])
+       canary.directives.parameterize("a,b", [("a1", "b1"), ("a2", "b2")])
+       canary.directives.parameterize("x", ["x1", "x2"])
 
     results in the following test invocations:
 
@@ -1108,8 +1105,8 @@ def cpus(arg: int, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.cpus(arg, when=...)
+       import canary
+       canary.directives.cpus(arg, when=...)
 
 
     ``.vvt``:
@@ -1152,8 +1149,8 @@ def nodes(arg: int, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.nodes(arg, when=...)
+       import canary
+       canary.directives.nodes(arg, when=...)
 
 
     ``.vvt``:
@@ -1196,8 +1193,8 @@ def gpus(arg: int, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.gpus(arg, when=...)
+       import canary
+       canary.directives.gpus(arg, when=...)
 
 
     ``.vvt``:
@@ -1240,8 +1237,8 @@ def preload(arg: str, *, when: WhenType | None = None, source: bool = False) -> 
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.preload(arg, *, when=..., source=False):
+       import canary
+       canary.directives.preload(arg, *, when=..., source=False):
 
     ``.vvt``:
 
@@ -1268,8 +1265,8 @@ def load_module(name: str, *, use: str | None = None, when: WhenType | None = No
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.load_module(name, when=..., use=...)
+       import canary
+       canary.directives.load_module(name, when=..., use=...)
 
     ``.vvt``:
 
@@ -1290,8 +1287,8 @@ def load_module(name: str, *, use: str | None = None, when: WhenType | None = No
     .. code:: python
 
        import sys
-       import canary_pyt
-       canary_pyt.directives.load_module("gcc")
+       import canary
+       canary.directives.load_module("gcc")
 
     will load the ``gcc`` module before the test is executed.
 
@@ -1308,8 +1305,8 @@ def source(name: str, *, when: WhenType | None = None) -> None:
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.source(name, when=...)
+       import canary
+       canary.directives.source(name, when=...)
 
     ``.vvt``:
 
@@ -1330,8 +1327,8 @@ def source(name: str, *, when: WhenType | None = None) -> None:
     .. code:: python
 
        import sys
-       import canary_pyt
-       canary_pyt.directives.source("setup-env.sh")
+       import canary
+       canary.directives.source("setup-env.sh")
 
     will source the ``setup-env.sh`` file before the test is executed.
 
@@ -1348,17 +1345,17 @@ def set_id(id: str, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.set_id("deadbeef")
+       import canary
+       canary.directives.set_id("deadbeef")
 
     For parameterized tests, the ID may be a template expanded with parameter
     values:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.parameterize("p", [1, 2])
-       canary_pyt.directives.set_id("deadbeef{p}")
+       import canary
+       canary.directives.parameterize("p", [1, 2])
+       canary.directives.set_id("deadbeef{p}")
 
     which generates IDs ``deadbeef1`` and ``deadbeef2``.
 
@@ -1383,8 +1380,8 @@ def set_id(id: str, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       canary_pyt.directives.set_id("deadbeef{p}")
-       canary_pyt.directives.set_id("deadbeef${P}")
+       canary.directives.set_id("deadbeef{p}")
+       canary.directives.set_id("deadbeef${P}")
 
     Parameter names are available in both their original and uppercase forms.
     For composite/analyze parent cases, parameter template values are expanded
@@ -1416,8 +1413,8 @@ def execution_path(path: str, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.execution_path(path, when=...)
+       import canary
+       canary.directives.execution_path(path, when=...)
 
     ``.vvt``:
 
@@ -1446,8 +1443,8 @@ def execution_path(path: str, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.execution_path("custom/exec/dir")
+       import canary
+       canary.directives.execution_path("custom/exec/dir")
 
     will run the job in ``custom/exec/dir`` instead of the default
     location.
@@ -1464,8 +1461,8 @@ def set_attribute(*, when: WhenType | None = None, **attributes: Any) -> None:
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.set_attribute(*, when=..., **attributes)
+       import canary
+       canary.directives.set_attribute(*, when=..., **attributes)
 
     ``.vvt``:
 
@@ -1485,8 +1482,8 @@ def set_attribute(*, when: WhenType | None = None, **attributes: Any) -> None:
     .. code:: python
 
        import sys
-       import canary_pyt
-       canary_pyt.directives.set_attribute(program="program_name")
+       import canary
+       canary.directives.set_attribute(program="program_name")
 
     will set the attribute ``program`` on the job with value "program_name".
 
@@ -1503,8 +1500,8 @@ def filter_warnings(arg: bool) -> None:
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.filter_warnings(arg)
+       import canary
+       canary.directives.filter_warnings(arg)
 
     ``.vvt``:
 
@@ -1529,8 +1526,8 @@ def filter_warnings(arg: bool) -> None:
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.filter_warnings(True)
+       import canary
+       canary.directives.filter_warnings(True)
 
     .. code:: python
 
@@ -1555,8 +1552,8 @@ def skipif(arg: bool, *, reason: str) -> None:
 
     .. code:: python
 
-       import canary_pyt
-       canary_pyt.directives.skipif(arg, *, reason)
+       import canary
+       canary.directives.skipif(arg, *, reason)
 
     ``.vvt``:
 
@@ -1582,8 +1579,8 @@ def skipif(arg: bool, *, reason: str) -> None:
     .. code:: python
 
        import sys
-       import canary_pyt
-       canary_pyt.directives.skipif(
+       import canary
+       canary.directives.skipif(
            sys.platform == "darwin", reason="Test does not run on macOS"
        )
 
@@ -1631,8 +1628,8 @@ def sources(*args: str, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.sources(file1, file2, ..., when=...)
+       import canary
+       canary.directives.sources(file1, file2, ..., when=...)
 
     ``.vvt``:
 
@@ -1654,8 +1651,8 @@ def sources(*args: str, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.sources("input.csv")
+       import canary
+       canary.directives.sources("input.csv")
 
     """
 
@@ -1671,8 +1668,8 @@ def testname(arg: str) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.testname(arg)
+       import canary
+       canary.directives.testname(arg)
 
     ``.vvt``:
 
@@ -1692,8 +1689,8 @@ def testname(arg: str) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.testname("spam")
+       import canary
+       canary.directives.testname("spam")
        ...
 
     a test instance with name "spam" would be created, even though the file is
@@ -1709,9 +1706,8 @@ def testname(arg: str) -> None:
     .. code:: python
 
        import canary
-       import canary_pyt
-       canary_pyt.directives.testname("foo")
-       canary_pyt.directives.testname("bar")
+       canary.directives.testname("foo")
+       canary.directives.testname("bar")
 
        def test():
            self = canary.get_instance()
@@ -1753,8 +1749,8 @@ def timeout(arg: str | float | int, *, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.timeout(arg, when=...)
+       import canary
+       canary.directives.timeout(arg, when=...)
 
     ``.vvt``:
 
@@ -1784,7 +1780,7 @@ def timeout(arg: str | float | int, *, when: WhenType | None = None) -> None:
 
     The timeout for a test is determined based on the following rules:
 
-    * if the test has an explicit timeout set by ``canary_pyt.directives.timeout``, use it;
+    * if the test has an explicit timeout set by ``canary.directives.timeout``, use it;
     * if the test has a keyword that appears in the ``timeout`` configuration section,
       use it;
     * otherwise, use the default timeout.
@@ -1802,8 +1798,8 @@ def xdiff(*, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.xdiff(when=...)
+       import canary
+       canary.directives.xdiff(when=...)
 
     Parameters
     ----------
@@ -1834,8 +1830,8 @@ def xfail(*, code: int = -1, when: WhenType | None = None) -> None:
 
     .. code-block:: python
 
-       import canary_pyt
-       canary_pyt.directives.xfail(code=-1, when=...)
+       import canary
+       canary.directives.xfail(code=-1, when=...)
 
     Parameters
     ----------
@@ -1867,9 +1863,9 @@ def setup(func: Callable[..., Any]) -> Callable[..., Any]:
 
     .. code:: python
 
-       import canary_pyt
+       import canary
 
-       @canary_pyt.directives.setup
+       @canary.directives.setup
        def my_setup(job):
            ...
 
@@ -1897,9 +1893,9 @@ def teardown(func: Callable[..., Any]) -> Callable[..., Any]:
 
     .. code:: python
 
-       import canary_pyt
+       import canary
 
-       @canary_pyt.directives.teardown
+       @canary.directives.teardown
        def my_teardown(job):
            ...
 

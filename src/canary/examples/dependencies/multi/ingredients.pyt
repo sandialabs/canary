@@ -3,10 +3,9 @@
 # SPDX-License-Identifier: MIT
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("dependencies")
-canary_pyt.directives.parameterize("type", ("eggs", "ham", "lettuce", "bacon", "tomato"))
+canary.directives.keywords("dependencies")
+canary.directives.parameterize("type", ("eggs", "ham", "lettuce", "bacon", "tomato"))
 
 
 def test():

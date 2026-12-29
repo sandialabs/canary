@@ -6,13 +6,12 @@ import os
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("directives")
-canary_pyt.directives.name("setup_teardown_example")
+canary.directives.keywords("directives")
+canary.directives.name("setup_teardown_example")
 
 
-@canary_pyt.directives.setup
+@canary.directives.setup
 def make_input(job: canary.Job) -> None:
     with open("input.txt", "w") as fh:
         fh.write("21\n")
@@ -27,7 +26,7 @@ def test() -> int:
     return 0
 
 
-@canary_pyt.directives.teardown
+@canary.directives.teardown
 def clean_up(job: canary.Job) -> None:
     # Teardown runs even when the body failed, so output.txt may be missing.
     if os.path.exists("output.txt"):

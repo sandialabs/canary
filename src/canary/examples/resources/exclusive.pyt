@@ -4,10 +4,10 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("resources")
-canary_pyt.directives.exclusive()
+canary.directives.keywords("resources")
+canary.directives.exclusive()
 
 
 def test():

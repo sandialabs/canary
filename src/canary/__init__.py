@@ -10,6 +10,7 @@
 
 import argparse
 import atexit
+import sys
 from pathlib import Path
 
 import _canary.config as config
@@ -51,10 +52,13 @@ from _canary.util import string
 from _canary.util import time
 from _canary.util.executable import Executable
 from _canary.util.query_data import load_query_data
+from canary_pyt import directives
 from canary_pyt import enums
 
-from . import directives
 from . import patterns
+
+# Keeps ``import canary.directives`` working: the module itself is in canary_pyt.
+sys.modules["canary.directives"] = directives
 
 get_logger = logging.get_logger
 

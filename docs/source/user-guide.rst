@@ -10,8 +10,8 @@ User guide
 The user guide explains how to write, run, and inspect Canary jobs.  Each section
 covers one part of the work, and each page links to the commands, directives, and
 configuration it uses in the :doc:`/reference/index`.  If you are new to Canary, work
-through the :doc:`/start/tutorial/index` first.  If you are moving from a 26.x release, read
-:doc:`/release/migration-26.12-to-27.1`.
+through the :doc:`/start/tutorial/index` first.  If you already use
+Canary, see :doc:`/release/whats-new-2027`.
 
 .. list-table::
    :header-rows: 1

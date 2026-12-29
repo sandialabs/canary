@@ -2,6 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("dependencies")
+canary.directives.keywords("dependencies")

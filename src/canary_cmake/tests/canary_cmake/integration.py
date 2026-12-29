@@ -72,9 +72,7 @@ def test_cmake_integration_no_default_link(tmpdir):
             ex.Executable("cmake")("..")
             with open("linked.pyt") as fh:
                 text = fh.read()
-                assert "import canary_pyt\n" in text
-                assert 'canary_pyt.directives.link("foo")' in text
-                assert "canary.directives" not in text
+                assert 'canary.directives.link("foo")' in text
             with open("unlinked.pyt") as fh:
                 assert "directives.link(" not in fh.read()
 

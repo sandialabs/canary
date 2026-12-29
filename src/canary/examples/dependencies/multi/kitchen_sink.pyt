@@ -5,10 +5,9 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("dependencies")
-canary_pyt.directives.depends_on("ingredients.type=*")
+canary.directives.keywords("dependencies")
+canary.directives.depends_on("ingredients.type=*")
 
 
 def blt() -> int:

@@ -4,10 +4,10 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("files", "artifacts")
-canary_pyt.directives.artifact("summary.txt", save_on="always")
+canary.directives.keywords("files", "artifacts")
+canary.directives.artifact("summary.txt", save_on="always")
 
 
 def test():

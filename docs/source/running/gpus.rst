@@ -13,7 +13,7 @@ variables.  Canary can read the GPUs of an NVIDIA or AMD machine from the vendor
 tools, or you can declare them yourself.
 
 :Commands: :ref:`canary config show <canary-config>`, :ref:`canary run <canary-run>`
-:Directives: :func:`canary_pyt.directives.gpus`, :func:`canary_pyt.directives.parameterize`
+:Directives: :func:`canary.directives.gpus`, :func:`canary.directives.parameterize`
 :Environment: ``CANARY_GPU_IDS``, ``CUDA_VISIBLE_DEVICES``, ``HIP_VISIBLE_DEVICES``, ``ROCR_VISIBLE_DEVICES``
 :See also: :doc:`/concepts/resources`, :doc:`/running/hpc/index`
 
@@ -24,15 +24,15 @@ Ask for GPUs with the ``gpus`` directive:
 
 .. code-block:: python
 
-   import canary_pyt
+   import canary
 
-   canary_pyt.directives.gpus(2)
+   canary.directives.gpus(2)
 
 or with a parameter named ``gpus``, which also lets one file cover several sizes:
 
 .. code-block:: python
 
-   canary_pyt.directives.parameterize("cpus,gpus", [(4, 1), (4, 2)])
+   canary.directives.parameterize("cpus,gpus", [(4, 1), (4, 2)])
 
 A job that asks for more GPUs than any node in the pool has is dropped at the start
 of the session, with a message saying so.  A job that asks for none gets none, and

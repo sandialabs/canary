@@ -6,12 +6,11 @@ import os
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("resources")
+canary.directives.keywords("resources")
 # Off unless the run turns it on with -o nodes; the pool needs two nodes (-r nodes=2).
-canary_pyt.directives.enable(when="options=nodes")
-canary_pyt.directives.nodes(2)
+canary.directives.enable(when="options=nodes")
+canary.directives.nodes(2)
 
 
 def test():

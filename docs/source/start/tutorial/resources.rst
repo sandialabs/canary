@@ -52,7 +52,7 @@ after a resource type in the pool is a request for that many instances, as
 
 .. code-block:: python
 
-   canary_pyt.directives.parameterize("cpus,gpus", [(4, 4)])
+   canary.directives.parameterize("cpus,gpus", [(4, 4)])
 
 A job that asks for more than the pool holds is left out of the session, and
 Canary prints why. A resource type the pool does not define is an ordinary parameter. To

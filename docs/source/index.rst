@@ -34,9 +34,9 @@ CPUs. Canary schedules each run when the CPUs it needs are available.
 
 .. code-block:: python
 
-   import canary_pyt
+   import canary
 
-   canary_pyt.directives.parameterize("cpus", [1, 2, 4])
+   canary.directives.parameterize("cpus", [1, 2, 4])
 
 
    def test():
@@ -93,7 +93,7 @@ What people use it for
       Record what each job ran with and what it measured, judge it, and draw
       a conclusion across jobs, without running them again.
 
-Moving from an earlier release? Read :doc:`/release/migration-26.12-to-27.1`.
+Already use Canary?  See :doc:`/release/whats-new-2027`.
 
 Why Canary
 ----------

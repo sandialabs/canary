@@ -4,10 +4,10 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("directives")
-canary_pyt.directives.owners("canary-developers")
+canary.directives.keywords("directives")
+canary.directives.owners("canary-developers")
 
 
 def test():

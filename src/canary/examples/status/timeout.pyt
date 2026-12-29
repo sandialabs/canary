@@ -5,10 +5,10 @@
 import sys
 import time
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("fast", "status")
-canary_pyt.directives.timeout(2.0)
+canary.directives.keywords("fast", "status")
+canary.directives.timeout(2.0)
 
 
 def test():

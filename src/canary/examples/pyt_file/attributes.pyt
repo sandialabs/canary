@@ -5,10 +5,9 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("directives")
-canary_pyt.directives.set_attribute(example=True)
+canary.directives.keywords("directives")
+canary.directives.set_attribute(example=True)
 
 
 def test():

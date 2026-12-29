@@ -17,18 +17,6 @@ def canary(cwd, *args, env=None):
     )
 
 
-def test_canary_directives_warn_once_per_file(tmp_path):
-    (tmp_path / "a.pyt").write_text(
-        "import canary\n"
-        'canary.directives.keywords("fast")\n'
-        "canary.directives.timeout(10)\n"
-        'if __name__ == "__main__":\n    pass\n'
-    )
-    run = canary(tmp_path, "run", ".")
-    assert run.returncode == 0, run.stderr
-    assert run.stderr.count(f"canary.directives (in {tmp_path / 'a.pyt'}) {REMOVED}") == 1
-
-
 def test_depends_on_result_and_expect_warn(tmp_path):
     (tmp_path / "a.pyt").write_text('if __name__ == "__main__":\n    pass\n')
     (tmp_path / "b.pyt").write_text(

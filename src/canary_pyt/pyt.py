@@ -761,10 +761,10 @@ class PYTAdapter:
     def _set_lifecycle(self, attr: str, role: str, func: Any) -> None:
         name = func if isinstance(func, str) else getattr(func, "__name__", None)
         if not name:
-            raise ValueError(f"@canary_pyt.directives.{role} requires a named function")
+            raise ValueError(f"@canary.directives.{role} requires a named function")
         existing = self.m.attributes.items
         if any(attr in dict(getattr(c, "value", {}) or {}) for c in existing):
-            raise ValueError(f"only one @canary_pyt.directives.{role} function is allowed per file")
+            raise ValueError(f"only one @canary.directives.{role} function is allowed per file")
         self.m.set_attributes(**{attr: name})
 
     def f_load_module(
@@ -1115,7 +1115,7 @@ class PYTLoader:
             canary_pyt.set_file_scanning(True)
             with monkeypatch.context() as mp:
                 mp.setattr(canary_pyt, "directives", recorder)
-                mp.setattr(canary, "directives", _LegacyDirectives(recorder, self.file))
+                mp.setattr(canary, "directives", recorder)
                 exec(code, {"__name__": "__load__", "__file__": self.file.as_posix()})  # nosec
         except BaseException as e:
             raise ParseError(f"Failed to parse {self.file}") from e
@@ -1129,23 +1129,6 @@ class PYTLoader:
                 f"{self.file}: scanned in {elapsed:.1f}s {how}".rstrip()
                 + "; imports at the top of the file run when it is collected"
             )
-
-
-class _LegacyDirectives:
-    """``canary.directives`` while a file is scanned: the recorder, with one warning."""
-
-    def __init__(self, recorder: DirectiveRecorder, file: Path) -> None:
-        self._recorder = recorder
-        self._file = file
-        self._warned = False
-
-    def __getattr__(self, name: str) -> Callable[..., Any]:
-        if name.startswith("_"):
-            raise AttributeError(name)
-        if not self._warned:
-            self._warned = True
-            deprecated(f"canary.directives (in {self._file})", "use canary_pyt.directives")
-        return getattr(self._recorder, name)
 
 
 def parse_dependencies(

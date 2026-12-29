@@ -5,10 +5,9 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("dependencies")
-canary_pyt.directives.depends_on("a")
+canary.directives.keywords("dependencies")
+canary.directives.depends_on("a")
 
 
 def depends_on_a():

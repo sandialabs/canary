@@ -127,7 +127,7 @@ def make_directives_docs(prefix: str) -> None:
     with open(dest / "index.rst", "w") as fh:
         fh.write(".. _test-directives:\n\n")
         fh.write("Test Directives\n===============\n\n")
-        fh.write(".. automodule:: canary_pyt.directives\n\n")
+        fh.write(".. automodule:: canary.directives\n\n")
         fh.write(".. toctree::\n   :maxdepth: 1\n\n")
         for name in names:
             fh.write(f"   {name}<{name}>\n")
@@ -135,7 +135,7 @@ def make_directives_docs(prefix: str) -> None:
         with open(dest / f"{name}.rst", "w") as fh:
             fh.write(f".. _directive-{name.replace('_', '-')}:\n\n")
             fh.write(f"{name}\n{'=' * len(name)}\n\n")
-            fh.write(f".. autofunction:: canary_pyt.directives.{name}\n")
+            fh.write(f".. autofunction:: canary.directives.{name}\n")
 
 
 @hookimpl
@@ -174,7 +174,7 @@ def _run_lifecycle(case: Any, attr: str) -> None:
     if not callable(func):
         raise RuntimeError(
             f"{case}: {source} does not define a callable {fn_name!r} "
-            f"named by @canary_pyt.directives.{attr.strip('_').removesuffix('_fn')}"
+            f"named by @canary.directives.{attr.strip('_').removesuffix('_fn')}"
         )
     with case.workspace.enter():
         func(case)

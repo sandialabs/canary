@@ -11,9 +11,9 @@ A baseline is a file of accepted output that a test compares its own output agai
 When a code change legitimately changes the output, the baseline has to be updated.
 :ref:`canary rebaseline <canary-rebaseline>` does that for the jobs you select, using
 the baseline instructions each test file declares with the
-:func:`~canary_pyt.directives.baseline` directive.
+:func:`~canary.directives.baseline` directive.
 
-:Directives: :func:`~canary_pyt.directives.baseline`, :func:`~canary_pyt.directives.copy`, :func:`~canary_pyt.directives.xdiff`
+:Directives: :func:`~canary.directives.baseline`, :func:`~canary.directives.copy`, :func:`~canary.directives.xdiff`
 :Commands: :ref:`canary rebaseline <canary-rebaseline>`
 :See also: :doc:`/writing/expected-status`, :doc:`/running/runhook`
 
@@ -51,9 +51,8 @@ when updating takes more than copying a file, such as several outputs or a conve
    import sys
 
    import canary
-   import canary_pyt
 
-   canary_pyt.directives.baseline(flag="--rebaseline")
+   canary.directives.baseline(flag="--rebaseline")
 
 
    def test() -> int:

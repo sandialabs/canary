@@ -5,11 +5,10 @@
 from pathlib import Path
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("baseline")
-canary_pyt.directives.copy("test.base.out")
-canary_pyt.directives.baseline(src="test.out", dst="test.base.out")
+canary.directives.keywords("baseline")
+canary.directives.copy("test.base.out")
+canary.directives.baseline(src="test.out", dst="test.base.out")
 
 
 def test():

@@ -20,7 +20,7 @@ expected runtime. Smaller jobs fill the resources that are left. See
 :doc:`/developer/resource-pool` for the details.
 
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary config show <canary-config>`
-:Directives: :func:`~canary_pyt.directives.cpus`, :func:`~canary_pyt.directives.gpus`, :func:`~canary_pyt.directives.nodes`, :func:`~canary_pyt.directives.exclusive`
+:Directives: :func:`~canary.directives.cpus`, :func:`~canary.directives.gpus`, :func:`~canary.directives.nodes`, :func:`~canary.directives.exclusive`
 :Configuration: :ref:`resource_pool <config-resource-pool>`
 :See also: :doc:`/running/gpus`, :doc:`/running/hpc/resources`, :doc:`/writing/parameterize`
 
@@ -97,7 +97,7 @@ of it. This job asks for 4 CPUs and 4 GPUs:
 
 .. code-block:: python
 
-  canary_pyt.directives.parameterize("cpus,gpus", [(4, 4)])
+  canary.directives.parameterize("cpus,gpus", [(4, 4)])
 
 A job asks for one CPU unless its ``cpus`` parameter says otherwise. A
 ``nodes`` parameter asks for that many whole nodes, and the job's other

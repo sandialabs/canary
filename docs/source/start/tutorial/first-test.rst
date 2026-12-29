@@ -20,7 +20,7 @@ file is executed:
 .. literalinclude:: /examples/basic/first/first.pyt
    :language: python
 
-:func:`canary_pyt.directives.keywords` labels the test so you can select it
+:func:`canary.directives.keywords` labels the test so you can select it
 later with ``-k``. Canary imports the file to read its directives, so keep the
 body inside a function and call it under ``if __name__ == "__main__"``.
 

@@ -14,19 +14,19 @@ Canary can load modules and source shell scripts for a job.  Do this with a
 directive, which applies to the whole job, or with a context manager, which applies to
 a block of the test.
 
-:Directives: :func:`~canary_pyt.directives.load_module`, :func:`~canary_pyt.directives.source`
+:Directives: :func:`~canary.directives.load_module`, :func:`~canary.directives.source`
 :Environment: ``CANARY_MODULE_TIMEOUT``, ``CANARY_RCFILE_TIMEOUT``
 :See also: :ref:`pyt-when`
 
 Loading modules
 ---------------
 
-Through the :func:`~canary_pyt.directives.load_module` directive:
+Through the :func:`~canary.directives.load_module` directive:
 
 .. code-block:: python
 
-   import canary_pyt
-   canary_pyt.directives.load_module("modulename", use="/path/to/modulefiles")
+   import canary
+   canary.directives.load_module("modulename", use="/path/to/modulefiles")
 
    def test():
        ...  # do work
@@ -56,12 +56,12 @@ A ``module`` command that takes longer than ``CANARY_MODULE_TIMEOUT`` seconds
 Sourcing rc files
 -----------------
 
-Through the :func:`~canary_pyt.directives.source` directive:
+Through the :func:`~canary.directives.source` directive:
 
 .. code-block:: python
 
-   import canary_pyt
-   canary_pyt.directives.source("setup-env.sh", when="platforms=linux")
+   import canary
+   canary.directives.source("setup-env.sh", when="platforms=linux")
 
    def test():
        ...  # do work

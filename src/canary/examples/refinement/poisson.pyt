@@ -9,13 +9,12 @@ import sys
 from pathlib import Path
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("refinement")
-canary_pyt.directives.parameterize("n", [8, 16, 32, 64])
-canary_pyt.directives.depends_on("mesh.n=${n}")
-canary_pyt.directives.link("fem1d.py")
-canary_pyt.directives.timeout("2m")
+canary.directives.keywords("refinement")
+canary.directives.parameterize("n", [8, 16, 32, 64])
+canary.directives.depends_on("mesh.n=${n}")
+canary.directives.link("fem1d.py")
+canary.directives.timeout("2m")
 
 
 def test() -> int:

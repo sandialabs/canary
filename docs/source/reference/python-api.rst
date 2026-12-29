@@ -35,7 +35,7 @@ Test scripts
    * - ``canary.TestTimedOut``
      - Raised when a job runs past its timeout.
    * - ``canary.directives``
-     - The ``.pyt`` directives; use ``canary_pyt.directives``.
+     - The ``.pyt`` :doc:`directives </reference/directives/index>`.
    * - ``canary.enums``
      - The ``parameterize(type=...)`` values as names.
    * - ``canary.centered_parameter_space``

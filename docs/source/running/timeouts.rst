@@ -12,7 +12,7 @@ comes from the test file, from the job's keywords, or from the configuration.  A
 have a limit of its own, for the whole session.
 
 :Commands: :ref:`canary run <canary-run>`
-:Directives: :func:`~canary_pyt.directives.timeout`, :func:`~canary_pyt.directives.keywords`
+:Directives: :func:`~canary.directives.timeout`, :func:`~canary.directives.keywords`
 :Configuration: :ref:`timeout <config-timeout>`
 :See also: :doc:`/running/hpc/timeouts`, :doc:`/running/flux/timeouts`
 
@@ -23,8 +23,8 @@ Set it in the test file, in seconds or as a string such as ``"20m"``:
 
 .. code-block:: python
 
-   import canary_pyt
-   canary_pyt.directives.timeout("20m")
+   import canary
+   canary.directives.timeout("20m")
 
 Without the directive, a job gets the timeout of its keywords: 2 minutes with ``fast``, 15
 minutes with ``long``, and 5 minutes with neither.  Change these for a project in a

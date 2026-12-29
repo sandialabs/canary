@@ -12,7 +12,7 @@ A job is one command that Canary runs in a directory of its own.  A
 :doc:`parameters </writing/parameterize>`.
 
 :Commands: :ref:`canary find <canary-find>`, :ref:`canary info <canary-info>`
-:Directives: :func:`~canary_pyt.directives.parameterize`, :func:`~canary_pyt.directives.testname`, :func:`~canary_pyt.directives.set_id`
+:Directives: :func:`~canary.directives.parameterize`, :func:`~canary.directives.testname`, :func:`~canary.directives.set_id`
 :See also: :doc:`/writing/instance`, :doc:`/writing/copy-and-link`, :doc:`/concepts/status`
 
 From file to job
