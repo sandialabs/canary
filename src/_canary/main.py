@@ -282,6 +282,7 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
         if config.safe_get("debug"):
             print_current_config()
         logger.error(e.args[0])
+        logger.debug("The command stopped on an error", exc_info=True)
         return 9
     except SessionTerminated as e:
         if reraise:
@@ -315,4 +316,5 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
         # if plugin := determine_plugin_from_tb(tb):
         #    err += f" (from plugin: {plugin})"
         logger.error(err)
+        logger.debug("The command stopped on an error", exc_info=True)
         return 3

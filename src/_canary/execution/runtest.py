@@ -328,6 +328,7 @@ class JobExecutor:
         def mark_broken(phase: str, exc: Exception) -> None:
             reason = f"{phase} failed: {exc.__class__.__name__}: {exc}"
             job.set_status(outcome="BROKEN", reason=reason)
+            logger.debug(f"{job.display_name()}: {phase} failed", exc_info=exc)
 
         submitted_at = time.time()
         job.timekeeper.open(at=submitted_at)
@@ -378,6 +379,7 @@ class JobExecutor:
                             outcome="ERROR",
                             reason=f"Test execution failed: {e.__class__.__name__}: {e}",
                         )
+                    logger.debug(f"{job.display_name()}: Test execution failed", exc_info=True)
                 finally:
                     stopped_at = time.time()
                     job.timekeeper.stop(at=stopped_at)
