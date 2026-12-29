@@ -800,6 +800,51 @@ class WorkspaceDatabase:
         ).fetchall()
         return [self._reconstruct_results(row[:-1]) | {"launches": row[-1] == 1} for row in rows]
 
+    def superseded_runs(self) -> list[dict[str, Any]]:
+        """The runs superseded by a later run of the same job that passed or failed.
+
+        Leaves out launching jobs (batches) and runs that a kept run used, directly or through
+        its upstreams.  A run in a removed session supersedes nothing.  Each has ``id``,
+        ``name``, ``session``, ``workspace`` and ``attempt``, and as ``latest`` the ``session``
+        and ``workspace`` of the run that superseded it.
+        """
+        from .journal_index import in_removed_session
+
+        self.catch_up()
+        rows = self.connection.execute(
+            "SELECT l.spec_id, json_extract(r.payload, '$.name'), l.session, r.exec_path, "  # nosec B608
+            "l.attempt, json_extract(r.payload, '$.upstreams'), "
+            # Of the failures, these say that the job could not run.
+            "l.category IN ('PASS', 'FAIL') AND l.status NOT IN ('BROKEN', 'INVALID') "
+            f"AND NOT {in_removed_session('l')} "
+            "FROM job_latest AS l JOIN job_runs AS r USING (spec_id, session, attempt) "
+            "WHERE r.launches IS NOT 1 ORDER BY l.attempt DESC"
+        )
+        latest: dict[str, dict[str, Any]] = {}
+        earlier: list[dict[str, Any]] = []
+        used: dict[tuple[str, str], list[tuple[str, str]]] = {}
+        keep: list[tuple[str, str]] = []
+        for id, name, session, workspace, attempt, upstreams, supersedes in rows:
+            # A job run in place reads ../UPSTREAM of its own session, whichever run was recorded.
+            used[id, session] = [
+                (up["id"], in_session)
+                for up in json.loads(upstreams or "[]")
+                for in_session in (up["session"], session)
+            ]
+            run = {"id": id, "name": name, "session": session, "workspace": workspace}
+            if id in latest:
+                earlier.append({**run, "attempt": attempt, "latest": latest[id]})
+            else:
+                keep.append((id, session))
+                if supersedes:
+                    latest[id] = run
+        kept: set[tuple[str, str]] = set()
+        while keep:
+            if (key := keep.pop()) not in kept:
+                kept.add(key)
+                keep.extend(used.get(key, []))
+        return [run for run in earlier if (run["id"], run["session"]) not in kept]
+
     def get_session_jobs(self, session: str) -> list[dict[str, Any]]:
         """The jobs that ran in *session* itself, ordered by spec name, each a result dict
         (see :meth:`_reconstruct_results`) with ``launches``: whether it is a launching job (a batch)

@@ -11,7 +11,7 @@ A session is one ``canary run``: the jobs it ran, the configuration they ran wit
 results.  Each run makes a new one in the :ref:`workspace <basics-workspace>`, and sessions
 running at the same time do not affect each other's files.
 
-:Commands: :ref:`canary run <canary-run>`, :ref:`canary info <canary-info>`, :ref:`canary query <canary-query>`, :ref:`canary rm <canary-rm>`
+:Commands: :ref:`canary run <canary-run>`, :ref:`canary info <canary-info>`, :ref:`canary query <canary-query>`, :ref:`canary gc <canary-gc>`, :ref:`canary rm <canary-rm>`
 :See also: :doc:`/concepts/workspaces`, :doc:`/running/rerun`, :doc:`/running/concurrent`
 
 ``canary info`` lists the sessions, ``canary info -s SESSION`` shows one with its jobs, and
@@ -137,3 +137,27 @@ upstream's latest run was in the session): the refusal lists those runs, and ``-
 deletes the session anyway.
 Either way the sessions the session's batches launched go with it, and a running session
 is refused.  ``canary rm PATH`` removes the whole workspace at ``PATH``.
+
+Freeing disk space
+------------------
+
+A job run many times can fill a disk.  ``canary gc`` removes the files of all but each job's
+latest run:
+
+.. code-block:: console
+
+   $ canary gc --dry-run
+   Would remove 2 files (3.0 GB) of solve.h=0.1 (93cbb4f) in session 2026-12-20T05-36-34.025297
+   Would remove 3.0 GB from 1 run
+
+An earlier run keeps its inputs, lock file and logs, so ``canary query`` and ``canary log`` still
+work on it.  A note on the job says what was removed.  This cannot be undone.
+
+A run keeps all its files if:
+
+* no later run of the job passed or failed: a rerun that was interrupted, or that could not run
+  (a missing input), does not count; or
+* another job's latest run used them.
+
+``canary gc`` is refused while another canary command is using the workspace; ``--dry-run`` is
+not.

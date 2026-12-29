@@ -98,6 +98,8 @@ Other changes:
   the HTML and Markdown reports show them on each job's page, and the server's new
   `/canary/annotate/mentions` returns them.  The references are read from the notes' text, so
   those already written are found once the database is rebuilt, which it is when first opened.
+- **`canary gc` removes the files of all but each job's latest run.**  An earlier run keeps its inputs,
+  lock and logs, and a note says what was removed.  `--dry-run` lists what would be removed.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
   which still work.
 - **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm
