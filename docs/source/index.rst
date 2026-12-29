@@ -93,7 +93,7 @@ What people use it for
       Record what each job ran with and what it measured, judge it, and draw
       a conclusion across jobs, without running them again.
 
-Moving from an earlier release? Read :doc:`/release/migration-26.12-to-27.1`.
+Already use Canary?  See :doc:`/release/whats-new-2027`.
 
 Why Canary
 ----------

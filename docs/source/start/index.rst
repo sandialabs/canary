@@ -9,8 +9,7 @@ Getting started
 
 Start here if you are new to Canary.  These pages say what Canary is, how to install it, and how to run a first test.  The tutorial then works through the rest of Canary one chapter at a time, using the examples that ship with it.
 
-If you already use Canary, :doc:`/release/migration-26.12-to-27.1` lists what to change when you move
-to 27.1.
+If you already use Canary, see :doc:`/release/whats-new-2027`.
 
 .. toctree::
    :maxdepth: 1

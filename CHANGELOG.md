@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-Breaking changes.  [Moving from 26.x to 27.1](docs/source/release/migration-26.12-to-27.1.rst) says what to
-change, and covers the breaking changes since 26.12.2:
+Breaking changes.  [What's new in 2027](docs/source/release/whats-new-2027.rst) lists those on the
+command line since 26.12.2:
 
 - **A job is named `JOB`, a session `SESSION`, and a job's run in a session `JOB@SESSION`, without `-j` or
   `-s`**, in `canary log`, `location`, `status`, `info`, `query`, `annotate`, `measurement`, `runhook` and
