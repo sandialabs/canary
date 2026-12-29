@@ -16,15 +16,23 @@ was run, what it showed, whether the result is accepted.  A job can leave notes 
 .. code-block:: console
 
    $ canary annotate 'rod.n=10' 'accepted for review'
+   3f1c9a2#9f3e2a1
    $ canary annotate 2026-12-26T08-54 'after the solver was rebuilt'
+   2026-12-26T08-54-31.250525#71c0b8e
    $ canary annotate e-91c04aa 'It diverges at any step' --author Claude
+   e-91c04aa#4b7d2e0
    $ canary annotate e-91c04aa - < conclusion.txt
+   e-91c04aa#c2a9e15
 
 The first argument says what the note is on, and the second is its text.  ``-`` reads the text from
 standard input.  ``--author`` names the person who writes it, by default you: ``CANARY_AUTHOR`` if it is
 set, else your login name.  Set it where canary runs under another account, in a container
 or for an agent, so notes name the person.  It cannot be ``canary``, which marks the notes
 that Canary writes.
+
+Adding a note prints how another note cites it: what it is on, ``#`` and a prefix of its ID
+(:ref:`note-references`).  A script that writes an answer and then a note that refers to it keeps
+that line.
 
 .. list-table::
    :header-rows: 1

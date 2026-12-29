@@ -16,6 +16,7 @@ from _canary.app import annotate
 from _canary.app import measurement
 from _canary.core.note import Mention
 from _canary.core.note import Note
+from _canary.core.note import reference
 
 from .dispatch import Context
 from .dispatch import EndpointRegistry
@@ -85,7 +86,7 @@ def list_mentions(request: NotesRequest, ctx: Context) -> list[Mention]:
 
 
 def add_note(request: AnnotateRequest, ctx: Context) -> dict[str, Any]:
-    """Add a note to a job, a session or an epic: ``{"note": {...}}``."""
+    """Add a note to a job, a session or an epic: ``{"note": {...}, "reference": "OWNER#NOTEID"}``."""
     with object_errors():
         on, on_id = annotate.resolve_object(ctx.workspace, request.object)
     if request.session is not None and on != "job":
@@ -101,7 +102,7 @@ def add_note(request: AnnotateRequest, ctx: Context) -> dict[str, Any]:
         raise RequestError(404, str(exc)) from None
     except ValueError as exc:  # no text, canary's name, or no such session
         raise RequestError(400, str(exc)) from None
-    return {"note": note}
+    return {"note": note, "reference": reference(note)}
 
 
 def list_measurements(request: MeasurementsRequest, ctx: Context) -> dict[str, Any]:

@@ -81,13 +81,14 @@ def finished_run(workspace: Workspace, job: str, session: str | None) -> tuple[s
     raise LookupError(f"job {short_id(job)} has no finished run in session {session}")
 
 
-def add_note_to_this_run(text: str, author: str | None = None) -> None:
+def add_note_to_this_run(text: str, author: str | None = None) -> Note:
     """Add a note to the run of the job this process is inside."""
     directory, session, job, attempt = this_run()
     note = make_note("job", job, text, person(author), session=session, attempt=attempt)
     out = jobjournal.writer(directory)
     assert out is not None  # given a directory
     jobjournal.extend(out, [jobrecords.note_record(note)])
+    return note
 
 
 def list_notes_on_this_run() -> list[Note]:

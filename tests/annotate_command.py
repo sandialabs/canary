@@ -102,6 +102,20 @@ def test_a_note_on_each_object_by_a_prefix_of_its_id(workspace, names):
     assert [note["text"] for note in workspace.db.notes("epic", epic)] == texts[6:]
 
 
+def test_adding_a_note_prints_how_to_cite_it(workspace, names):
+    job, session, epic = names
+    for on, on_id, owner in [
+        ("job", job, job[:7]),
+        ("session", session, session),
+        ("epic", epic, epic),
+    ]:
+        printed = canary_cmd("annotate", owner, "cite me").stdout.strip()
+        note = workspace.db.notes(on, on_id)[-1]
+        assert printed == f"{owner}#{note['id'][:7]}"
+    cited = canary_cmd("annotate", job[:7], f"see {printed}").stdout.strip()
+    assert f"job {cited}" in canary_cmd("annotate", epic).stdout.split("Mentioned in")[-1]
+
+
 def test_the_text_on_stdin_is_stored_as_written(workspace, names):
     epic = names[-1]
     canary_cmd("annotate", epic, "-", input="  a [bold]b[/bold]\n\nc\n")

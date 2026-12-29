@@ -51,6 +51,9 @@ command line since 26.12.2:
     `canary info JOB`.
   - Without the text, `canary annotate OBJECT` lists the notes, and without the JSON, `canary
     measurement JOB` lists the run's measurements.
+  - Adding a note prints how another note cites it, `OWNER#NOTEID` (`e-91c04aa#4b7d2e0`), and
+    the server's `/canary/annotate` returns it as `reference`.  A script that writes a note and then
+    one that answers it keeps that line, instead of listing the notes to find the new one.
   - The server's `/canary/annotate` takes `object`, `text`, `author` and `session`;
     `/canary/annotate/list`, `/canary/measurement` and `/canary/measurement/list` are new.
 
@@ -118,7 +121,6 @@ Other changes:
 - **`CANARY_AUTHOR` names the default author of notes and of measurements added to a job**, instead of
   the login name: for canary run in a container or by an agent for a person.  `--author` and `author=`
   still name another.
-
 - **The skills and the epics page show how to lay out a study**: one workspace, job files in one flat
   directory named for what they compute, the code revision as a build dependency, and an epic for
   each question, made before its jobs and run through.  A side finding gets its epic when found.
