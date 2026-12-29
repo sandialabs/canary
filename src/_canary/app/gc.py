@@ -51,10 +51,7 @@ def collect_garbage(workspace: Workspace) -> Iterator[Garbage]:
     Raises:
         WorkspaceInUseError: If a canary command or server is using the workspace.
     """
-    with (
-        inuse.removing(workspace.root, what="collect garbage"),
-        workspace.operation("gc") as op,
-    ):
+    with inuse.removing(workspace.root, what="collect garbage"), workspace.operation("gc") as op:
         op["jobs"] = 0
         for garbage in find_garbage(workspace):
             remove(garbage.files)
