@@ -22,7 +22,8 @@ class GarbageCollect(CanarySubcommand):
     group = "workspace"
     description = "Remove the files of all but each job's latest run"
     epilog = (
-        "An earlier run keeps its inputs, lock and logs, and gets a note of what was removed.  "
+        "An earlier run keeps its inputs, lock, logs and artifacts, and gets a note of what was "
+        "removed.  "
         "A rerun that was interrupted or could not run does not make the run before it an "
         "earlier one.  A run whose files another job's latest run used is kept whole."
     )

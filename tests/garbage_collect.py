@@ -92,20 +92,34 @@ def test_a_run_that_another_jobs_latest_run_used_is_kept(study):
     assert files(study, "solve")[:1] == before
 
 
-def test_what_is_not_the_runs_own_is_kept(tmp_path):
+def test_only_outputs_that_are_not_artifacts_are_removable(tmp_path):
     inputs = [("copy", "x/../data"), ("copy", "a.pyt"), ("baseline", "written.exo")]
     lock = {
-        "spec": {"stdout": "out.txt", "stderr": None},
+        "status": {"category": "PASS", "outcome": "SUCCESS", "reason": None, "exit_code": 0},
+        "spec": {
+            "stdout": "out.txt",
+            "stderr": None,
+            "artifacts": [
+                {"pattern": "*.csv", "when": "on_success"},
+                {"pattern": "plots", "when": "always"},
+                {"pattern": "latest.exo", "when": "always"},
+                {"pattern": "core*", "when": "on_failure"},
+            ],
+        },
         "measurements": {"inputs": [{"kind": kind, "dest": dest} for kind, dest in inputs]},
     }
-    names = ("a.pyt", "written.exo", "out.txt", "out.txt.1", "data/in.dat", "inner/testcase.lock")
+    own = ("a.pyt", "out.txt", "out.txt.1", "data/in.dat", "inner/testcase.lock")
+    names = (*own, "deep/table.csv", "plots/a.png", "step2.exo", "written.exo", "core.1")
     for name in names:
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).touch()
+    (tmp_path / "latest.exo").symlink_to("step2.exo")
     (tmp_path / "elsewhere").symlink_to(tmp_path / "inner")
     assert removable_files(tmp_path) == {}  # no lock
     (tmp_path / "testcase.lock").write_text(json.dumps(lock))
-    assert set(removable_files(tmp_path)) == {tmp_path / "elsewhere", tmp_path / "written.exo"}
+    assert set(removable_files(tmp_path)) == {
+        tmp_path / name for name in ("elsewhere", "written.exo", "core.1")
+    }
 
 
 def test_a_rerun_that_could_not_run_does_not_supersede(study):

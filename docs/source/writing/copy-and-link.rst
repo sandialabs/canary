@@ -95,4 +95,5 @@ log or an output file.  Name it relative to the job's directory:
 that time out), ``"success"``, or ``"failure"`` (a job that fails or diffs).  The
 artifact directive does nothing while the job runs.  A reporter that supports
 attachments, such as the CDash reporter (:doc:`/integrations/cdash/index`), saves the
-named files when it reports the job.
+named files when it reports the job.  ``canary gc`` keeps them, including those of a job that
+timed out.

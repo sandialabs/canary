@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import Any
 from typing import NamedTuple
 
+from ..core.jobspec import Artifact
 from ..core.note import CANARY
 from ..core.note import make_note
+from ..core.status import Status
 from ..workspace import inuse
 from ..workspace.workspace import Workspace
 from .query_helpers import row_exec_dir
@@ -63,7 +65,9 @@ def collect_garbage(workspace: Workspace) -> Iterator[Garbage]:
 
 
 def removable_files(directory: Path) -> dict[Path, int]:
-    """The files of the run in *directory* other than its inputs, lock, environment and logs."""
+    """The files of the run in *directory* other than its inputs, lock, environment, logs
+    and artifacts."""
+    top = os.path.realpath(directory)
     try:
         lock = json.loads((directory / LOCK).read_text())
         logs = [log for log in (lock["spec"]["stdout"], lock["spec"]["stderr"]) if log]
@@ -72,9 +76,18 @@ def removable_files(directory: Path) -> dict[Path, int]:
             for item in lock["measurements"]["inputs"]
             if item["kind"] != "baseline"  # a file the job writes
         }
-    except (OSError, ValueError, KeyError):
-        return {}  # without the lock, its inputs are unknown
-    keep = {Path(name) for name in (LOCK, "env.json", *logs)} | inputs
+        status = Status.from_dict({k: lock["status"][k] for k in ("category", "outcome")})
+        artifacts = {
+            Path(rel)
+            for a in lock["spec"]["artifacts"]
+            if Artifact(a["pattern"], a["when"]).active(status)
+            for path in directory.rglob(a["pattern"])
+            # An artifact may be a link to another output: keep both.
+            for rel in (path.relative_to(directory), os.path.relpath(os.path.realpath(path), top))
+        }
+    except (OSError, ValueError, KeyError, NotImplementedError):  # rglob: absolute pattern
+        return {}  # what to keep is unknown
+    keep = {Path(name) for name in (LOCK, "env.json", *logs)} | inputs | artifacts
 
     def kept(path: Path) -> bool:
         rel = path.relative_to(directory)

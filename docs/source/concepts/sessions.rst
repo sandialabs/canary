@@ -150,8 +150,10 @@ latest run:
    Would remove 2 files (3.0 GB) of solve.h=0.1 (93cbb4f) in session 2026-12-20T05-36-34.025297
    Would remove 3.0 GB from 1 run
 
-An earlier run keeps its inputs, lock file and logs, so ``canary query`` and ``canary log`` still
-work on it.  A note on the job says what was removed.  This cannot be undone.
+An earlier run keeps its inputs, lock file, logs and artifacts, so ``canary query`` and
+``canary log`` still work on it.  A note on the job says what was removed.  This cannot be undone.
+
+To keep an output, name it with the ``artifact`` directive before the job runs.
 
 A run keeps all its files if:
 
