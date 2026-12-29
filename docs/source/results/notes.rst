@@ -21,8 +21,10 @@ was run, what it showed, whether the result is accepted.  A job can leave notes 
    $ canary annotate e-91c04aa - < conclusion.txt
 
 The first argument says what the note is on, and the second is its text.  ``-`` reads the text from
-standard input.  ``--author`` names the person who writes it, by default you.  It cannot be ``canary``,
-which marks the notes that Canary writes.
+standard input.  ``--author`` names the person who writes it, by default you: ``CANARY_AUTHOR`` if it is
+set, else your login name.  Set it where canary runs under another account, in a container
+or for an agent, so notes name the person.  It cannot be ``canary``, which marks the notes
+that Canary writes.
 
 .. list-table::
    :header-rows: 1

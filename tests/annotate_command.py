@@ -303,3 +303,15 @@ def test_add_record_is_a_note_with_the_records_json(caplog):
     text = record_text("software", {"path": Path("/opt/x"), "sizes": (1, 2)})
     assert text == 'software: {"path": "/opt/x", "sizes": [1, 2]}'
     assert "add_record is deprecated and will be removed in January 2028" in caplog.text
+
+
+def test_canary_author_names_the_default_author(workspace, names, monkeypatch):
+    job, _, epic = names
+    monkeypatch.setenv("CANARY_AUTHOR", "scientist")
+    canary_cmd("annotate", job, "set by CANARY_AUTHOR")
+    canary_cmd("annotate", epic, "on the epic", "--author", "someone")
+    assert workspace.db.notes("job", job)[-1]["author"] == "scientist"
+    assert [n["author"] for n in workspace.db.notes("epic", epic)][-1] == "someone"
+    monkeypatch.setenv("CANARY_AUTHOR", "  ")
+    canary_cmd("annotate", job, "login name")
+    assert workspace.db.notes("job", job)[-1]["author"] == getpass.getuser()

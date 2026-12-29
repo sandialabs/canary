@@ -115,6 +115,9 @@ Other changes:
   setup or runner hook, still prints only its message, but its traceback is now logged.
 - **`canary gc` removes the files of all but each job's latest run.**  An earlier run keeps its inputs,
   lock, logs and artifacts, and a note says what was removed.  `--dry-run` lists what would be removed.
+- **`CANARY_AUTHOR` names the default author of notes and of measurements added to a job**, instead of
+  the login name: for canary run in a container or by an agent for a person.  `--author` and `author=`
+  still name another.
 - **The experimental fork-server executor (`CANARY_EXECUTOR=forkserver`) loads the configuration
   once per session**, not once per job.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,

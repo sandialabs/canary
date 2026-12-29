@@ -71,6 +71,11 @@ Command line and workspace
 ``CANARY_DISABLE_KB``
    ``1``, ``true``, ``yes`` or ``on`` does not read keys from the terminal during a run.
 
+``CANARY_AUTHOR``
+   The author of a note, or of the measurements ``canary measurement JOB`` adds, when none is
+   given, instead of the login name: for a container or a service account that runs canary for
+   a person (:doc:`/results/notes`).  Notes canary writes itself keep the author ``canary``.
+
 ``CANARY_EDITOR``
    The editor ``canary tui`` opens files in.  The default is ``vim``.
 
