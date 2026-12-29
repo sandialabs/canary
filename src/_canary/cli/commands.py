@@ -23,6 +23,7 @@ from . import edit
 from . import epic
 from . import fetch
 from . import find
+from . import gc
 from . import help
 from . import info
 from . import init
@@ -58,6 +59,7 @@ plugins = [
     epic,
     fetch,
     find,
+    gc,
     help,
     info,
     init,

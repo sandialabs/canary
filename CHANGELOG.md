@@ -100,6 +100,8 @@ Other changes:
   the HTML and Markdown reports show them on each job's page, and the server's new
   `/canary/annotate/mentions` returns them.  The references are read from the notes' text, so
   those already written are found once the database is rebuilt, which it is when first opened.
+- **`canary gc` removes the files of all but each job's latest run.**  An earlier run keeps its inputs,
+  lock, logs and artifacts, and a note says what was removed.  `--dry-run` lists what would be removed.
 - **The experimental fork-server executor (`CANARY_EXECUTOR=forkserver`) loads the configuration
   once per session**, not once per job.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
