@@ -118,6 +118,10 @@ Other changes:
 - **`CANARY_AUTHOR` names the default author of notes and of measurements added to a job**, instead of
   the login name: for canary run in a container or by an agent for a person.  `--author` and `author=`
   still name another.
+
+- **The skills and the epics page show how to lay out a study**: one workspace, job files in one flat
+  directory named for what they compute, the code revision as a build dependency, and an epic for
+  each question, made before its jobs and run through.  A side finding gets its epic when found.
 - **The experimental fork-server executor (`CANARY_EXECUTOR=forkserver`) loads the configuration
   once per session**, not once per job.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
