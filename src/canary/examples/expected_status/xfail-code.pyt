@@ -4,10 +4,10 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("fast", "expected_status", "status")
-canary_pyt.directives.xfail(code=23)
+canary.directives.keywords("fast", "expected_status", "status")
+canary.directives.xfail(code=23)
 
 
 def test():

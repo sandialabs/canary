@@ -5,11 +5,10 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("directives")
-canary_pyt.directives.testname("alpha")
-canary_pyt.directives.testname("beta")
+canary.directives.keywords("directives")
+canary.directives.testname("alpha")
+canary.directives.testname("beta")
 
 
 def test():

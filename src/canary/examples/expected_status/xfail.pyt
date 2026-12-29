@@ -5,10 +5,9 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("fast", "expected_status", "status")
-canary_pyt.directives.xfail()
+canary.directives.keywords("fast", "expected_status", "status")
+canary.directives.xfail()
 
 
 def test():

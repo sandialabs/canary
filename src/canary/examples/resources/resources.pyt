@@ -4,10 +4,10 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("resources")
-canary_pyt.directives.parameterize("cpus,gpus", [(1, 1), (4, 4), (1000, 1000)])
+canary.directives.keywords("resources")
+canary.directives.parameterize("cpus,gpus", [(1, 1), (4, 4), (1000, 1000)])
 
 
 def test():

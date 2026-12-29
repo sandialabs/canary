@@ -135,7 +135,7 @@ Platforms and options
 
 There is no command-line platform filter.  A test file restricts itself with the
 :ref:`enable <directive-enable>` directive, for example
-``canary_pyt.directives.enable(when="platforms='Darwin or Linux'")``, and Canary leaves
+``canary.directives.enable(when="platforms='Darwin or Linux'")``, and Canary leaves
 the job out of the selection on other platforms.  ``-o OPTION`` turns on an option that a
 job's ``when`` expression can test (``-o dbg``).
 

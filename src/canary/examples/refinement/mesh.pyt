@@ -8,11 +8,10 @@ import subprocess
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("refinement")
-canary_pyt.directives.parameterize("n", [8, 16, 32, 64])
-canary_pyt.directives.link("fem1d.py")
+canary.directives.keywords("refinement")
+canary.directives.parameterize("n", [8, 16, 32, 64])
+canary.directives.link("fem1d.py")
 
 
 def test() -> int:

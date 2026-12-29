@@ -8,11 +8,11 @@ Enabling and skipping jobs
 ==========================
 
 A test file can keep itself out of a run, either always or unless a condition holds.
-Use :func:`~canary_pyt.directives.enable` for conditions on the run, such as an
+Use :func:`~canary.directives.enable` for conditions on the run, such as an
 ``-o`` option, a platform, or a parameter value, and
-:func:`~canary_pyt.directives.skipif` for a condition you compute in Python.
+:func:`~canary.directives.skipif` for a condition you compute in Python.
 
-:Directives: :func:`~canary_pyt.directives.enable`, :func:`~canary_pyt.directives.skipif`
+:Directives: :func:`~canary.directives.enable`, :func:`~canary.directives.skipif`
 :Commands: :ref:`canary run <canary-run>`, :ref:`canary find <canary-find>`
 :See also: :ref:`pyt-when`, :doc:`/running/selecting`
 
@@ -43,8 +43,8 @@ with no ``when`` disables the job in every run.  The first argument defaults to
 
 .. code-block:: python
 
-   canary_pyt.directives.enable(True, when="platforms='linux or darwin' options='not debug'")
-   canary_pyt.directives.enable(False, when="parameters='size>1000'")
+   canary.directives.enable(True, when="platforms='linux or darwin' options='not debug'")
+   canary.directives.enable(False, when="parameters='size>1000'")
 
 A job that is disabled is left out when Canary generates the jobs, so it never gets a
 status.  To list which jobs were excluded and why, add ``--show-excluded-tests`` to
@@ -60,9 +60,9 @@ left out:
 .. code-block:: python
 
    import sys
-   import canary_pyt
+   import canary
 
-   canary_pyt.directives.skipif(sys.platform == "darwin", reason="does not run on macOS")
+   canary.directives.skipif(sys.platform == "darwin", reason="does not run on macOS")
 
 ``skipif`` has no ``when``, since its first argument can already say anything about
 the environment.  Compute it from the platform, from environment variables, or from
@@ -73,7 +73,7 @@ whether a module is importable:
    import importlib.util
 
    have_numpy = importlib.util.find_spec("numpy") is not None
-   canary_pyt.directives.skipif(not have_numpy, reason="numpy is not installed")
+   canary.directives.skipif(not have_numpy, reason="numpy is not installed")
 
 The reason appears in the ``--show-excluded-tests`` listing.
 

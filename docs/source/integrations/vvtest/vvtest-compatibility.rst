@@ -67,7 +67,7 @@ kinds of file, so you can convert one test at a time.  Run the suite after each 
 compare the results.
 
 Most ``#VVT:`` directives have a ``.pyt`` directive of the same name in
-``canary_pyt.directives``.  The exceptions are ``analyze``, which is ``aggregate``, and ``name``, which is ``testname``.
+``canary.directives``.  The exceptions are ``analyze``, which is ``aggregate``, and ``name``, which is ``testname``.
 A ``.vvt`` file:
 
 .. code-block:: text
@@ -80,11 +80,11 @@ becomes, in a ``.pyt`` file:
 
 .. code-block:: python
 
-   import canary_pyt
+   import canary
 
-   canary_pyt.directives.keywords("fast")
-   canary_pyt.directives.parameterize("size", [10, 20])
-   canary_pyt.directives.timeout("5m")
+   canary.directives.keywords("fast")
+   canary.directives.parameterize("size", [10, 20])
+   canary.directives.timeout("5m")
 
 See :doc:`/writing/pyt-file` for the file format and
 :doc:`/reference/directives/index` for each directive.

@@ -10,10 +10,9 @@ import sys
 from pathlib import Path
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("refinement")
-canary_pyt.directives.depends_on("poisson.n=*")
+canary.directives.keywords("refinement")
+canary.directives.depends_on("poisson.n=*")
 
 # Linear elements converge at second order in L2 and at first order in the H1 seminorm.
 EXPECTED = {"error_l2": 2.0, "error_h1": 1.0}

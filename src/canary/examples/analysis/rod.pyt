@@ -7,10 +7,9 @@ import math
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("analysis")
-canary_pyt.directives.parameterize("n", [10, 20, 40])
+canary.directives.keywords("analysis")
+canary.directives.parameterize("n", [10, 20, 40])
 
 
 def solve(n: int) -> float:

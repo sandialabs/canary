@@ -14,7 +14,7 @@ names, parameters, status and working directories.
 Depend on another test
 ----------------------
 
-:func:`canary_pyt.directives.depends_on` names the test to wait for:
+:func:`canary.directives.depends_on` names the test to wait for:
 
 .. literalinclude:: /examples/dependencies/basic/depends_on_a.pyt
    :language: python
@@ -67,7 +67,7 @@ Names may contain glob patterns, such as ``"ingredients.*"``. ``canary find
 Analyze all parameterizations together
 --------------------------------------
 
-:func:`canary_pyt.directives.aggregate` adds one more job that depends on every
+:func:`canary.directives.aggregate` adds one more job that depends on every
 parameterized job of the file. Here the same script both runs each case and,
 as the aggregate job (a :class:`canary.TestMultiInstance`), checks them all:
 

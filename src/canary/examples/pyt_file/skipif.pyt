@@ -4,10 +4,10 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("directives", "conditional")
-canary_pyt.directives.skipif(True, reason="intentional skipif example")
+canary.directives.keywords("directives", "conditional")
+canary.directives.skipif(True, reason="intentional skipif example")
 
 
 def test():

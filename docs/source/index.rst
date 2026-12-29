@@ -34,9 +34,9 @@ CPUs. Canary schedules each run when the CPUs it needs are available.
 
 .. code-block:: python
 
-   import canary_pyt
+   import canary
 
-   canary_pyt.directives.parameterize("cpus", [1, 2, 4])
+   canary.directives.parameterize("cpus", [1, 2, 4])
 
 
    def test():

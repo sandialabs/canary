@@ -4,10 +4,10 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("conditional")
-canary_pyt.directives.enable(when="options=enable")
+canary.directives.keywords("conditional")
+canary.directives.enable(when="options=enable")
 
 
 def test():

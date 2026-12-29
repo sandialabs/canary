@@ -8,13 +8,13 @@ Input files and artifacts
 =========================
 
 Each job runs in its own directory, so files the job needs from the source tree must
-be put there first.  The :func:`~canary_pyt.directives.copy` and
-:func:`~canary_pyt.directives.link` directives copy files, or link them, from their
+be put there first.  The :func:`~canary.directives.copy` and
+:func:`~canary.directives.link` directives copy files, or link them, from their
 source locations into the job's directory before the job starts.
-:func:`~canary_pyt.directives.artifact` goes the other way, naming files the job
+:func:`~canary.directives.artifact` goes the other way, naming files the job
 writes that reporters should keep.
 
-:Directives: :func:`~canary_pyt.directives.copy`, :func:`~canary_pyt.directives.link`, :func:`~canary_pyt.directives.artifact`
+:Directives: :func:`~canary.directives.copy`, :func:`~canary.directives.link`, :func:`~canary.directives.artifact`
 :Commands: :ref:`canary run <canary-run>`
 :See also: :doc:`/concepts/workspaces`, :doc:`/reports/index`
 
@@ -39,7 +39,7 @@ To give a file another name in the job's directory, or put it in a directory bel
 
 .. code-block:: python
 
-   canary_pyt.directives.copy(src="file1.txt", dst="file1_copy.txt")
+   canary.directives.copy(src="file1.txt", dst="file1_copy.txt")
 
 The positional form and the ``src``/``dst`` form cannot be mixed in one call.
 
@@ -58,8 +58,8 @@ example above copies ``copy_and_link.1.txt`` and ``copy_and_link.2.txt`` with
 
 .. code-block:: python
 
-   canary_pyt.directives.parameterize("breakfast", ("spam", "eggs"))
-   canary_pyt.directives.copy("${breakfast}.txt")
+   canary.directives.parameterize("breakfast", ("spam", "eggs"))
+   canary.directives.copy("${breakfast}.txt")
 
 Add ``when`` to copy or link a file only in some runs; see :ref:`pyt-when`.
 
@@ -77,7 +77,7 @@ can still import modules that sit beside it.
 Recording a file without copying it
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``canary_pyt.directives.sources("input.csv")`` notes that the job uses a file, without
+``canary.directives.sources("input.csv")`` notes that the job uses a file, without
 copying or linking it.  The job finds the list in ``instance.sources``.
 
 Artifacts
@@ -88,8 +88,8 @@ log or an output file.  Name it relative to the job's directory:
 
 .. code-block:: python
 
-   canary_pyt.directives.artifact("output.txt")
-   canary_pyt.directives.artifact("debug.log", save_on="failure")
+   canary.directives.artifact("output.txt")
+   canary.directives.artifact("debug.log", save_on="failure")
 
 ``save_on`` limits when the file is saved: ``"always"`` (the default, except for jobs
 that time out), ``"success"``, or ``"failure"`` (a job that fails or diffs).  The

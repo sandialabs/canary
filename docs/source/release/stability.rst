@@ -16,8 +16,8 @@ The promise covers:
 
 - the commands and options in the :doc:`command reference </reference/commands/index>`, the
   :doc:`exit codes </reference/exit-codes>`, and the keys of the JSON that commands print;
-- the directives of ``canary_pyt`` and the names in :doc:`/reference/python-api`, as ``.pyt`` files,
-  hooks and plugins use them;
+- the directives in ``canary.directives``, also as ``canary_pyt.directives``, and the names in
+  :doc:`/reference/python-api`, as ``.pyt`` files, hooks and plugins use them;
 - the hooks in :doc:`/developer/plugins/hooks`;
 - the settings in :doc:`/reference/configuration` and the variables in
   :doc:`/reference/environment-variables`;

@@ -286,10 +286,8 @@ changes what a session names:
 Test files
 ----------
 
-- ``canary.directives`` warns and will be removed in January 2028.  Import ``canary_pyt`` and use
-  ``canary_pyt.directives``.  The same goes for ``depends_on(result=...)`` and
-  ``depends_on(expect=...)``: use ``{"job": ..., "when": ..., "expects": ...}``
-  (:doc:`/writing/dependencies`).
+- ``depends_on(result=...)`` and ``depends_on(expect=...)`` warn and will be removed in January
+  2028.  Use ``{"job": ..., "when": ..., "expects": ...}`` (:doc:`/writing/dependencies`).
 - ``directives.stages`` is removed.  A file that called it did not load before either.
 - ``copy`` and ``link`` put a file at the ``dst`` given.  ``dst="sub/x.txt"`` used to make ``./x.txt``.
 - In a job on several nodes, ``CANARY_CPU_IDS`` and the like are grouped by node, as in ``0,1:0,1``, and

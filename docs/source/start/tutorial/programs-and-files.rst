@@ -46,8 +46,8 @@ directory. ``canary log`` prints it:
 Copy or link input files
 ------------------------
 
-:func:`canary_pyt.directives.link` symlinks a file into the working directory.
-:func:`canary_pyt.directives.copy` copies it, which you need when the test
+:func:`canary.directives.link` symlinks a file into the working directory.
+:func:`canary.directives.copy` copies it, which you need when the test
 modifies the file. Relative paths are relative to the test file, and
 ``${NAME}`` expands to the test's name:
 

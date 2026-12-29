@@ -4,9 +4,9 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("solver", "canaryconf", "hooks", "measurements")
+canary.directives.keywords("solver", "canaryconf", "hooks", "measurements")
 
 
 def test():

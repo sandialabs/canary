@@ -7,15 +7,14 @@ import subprocess
 import sys
 
 import canary
-import canary_pyt
 
 MPIEXEC = shutil.which("mpiexec") or shutil.which("mpirun")
 
-canary_pyt.directives.keywords("resources")
+canary.directives.keywords("resources")
 # Off unless the run turns it on with -o mpi, and skipped where MPI is not installed.
-canary_pyt.directives.enable(when="options=mpi")
-canary_pyt.directives.skipif(MPIEXEC is None, reason="mpiexec or mpirun not found on PATH")
-canary_pyt.directives.parameterize("cpus", [1, 2])
+canary.directives.enable(when="options=mpi")
+canary.directives.skipif(MPIEXEC is None, reason="mpiexec or mpirun not found on PATH")
+canary.directives.parameterize("cpus", [1, 2])
 
 # Each rank prints its rank, from Open MPI's or MPICH's environment.
 RANK = "import os; print(os.environ.get('OMPI_COMM_WORLD_RANK', os.environ.get('PMI_RANK')))"

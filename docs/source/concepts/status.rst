@@ -10,7 +10,7 @@ Statuses
 A job's status is the outcome of its last run.
 
 :Commands: :ref:`canary status <canary-status>`
-:Directives: :func:`~canary_pyt.directives.xfail`, :func:`~canary_pyt.directives.xdiff`, :func:`~canary_pyt.directives.skipif`
+:Directives: :func:`~canary.directives.xfail`, :func:`~canary.directives.xdiff`, :func:`~canary.directives.skipif`
 :See also: :doc:`/reference/exit-codes`, :doc:`/writing/expected-status`, :doc:`/results/status`
 
 It is one of these:
@@ -58,7 +58,7 @@ The job was running, or waiting to run, when the session was stopped by Ctrl-C o
 skipped
 -------
 
-The job skipped itself: it raised ``canary.TestSkipped`` or exited with code ``80``.  A job that ``canary_pyt.directives.skipif`` excludes is left out when jobs are generated, and has no status.
+The job skipped itself: it raised ``canary.TestSkipped`` or exited with code ``80``.  A job that ``canary.directives.skipif`` excludes is left out when jobs are generated, and has no status.
 
 .. _stat-diffed:
 

@@ -5,10 +5,9 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("basic", "second")
-canary_pyt.directives.link("add.py")
+canary.directives.keywords("basic", "second")
+canary.directives.link("add.py")
 
 
 def test():

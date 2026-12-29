@@ -5,10 +5,9 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("dependencies")
-canary_pyt.directives.depends_on({"job": "willfail", "when": "on_failure"})
+canary.directives.keywords("dependencies")
+canary.directives.depends_on({"job": "willfail", "when": "on_failure"})
 
 
 def depends_on_willfail() -> int:

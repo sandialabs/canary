@@ -7,12 +7,11 @@ import os
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("aggregate", "parameterize")
-canary_pyt.directives.aggregate()
-canary_pyt.directives.parameterize("cpus", (1, 2))
-canary_pyt.directives.parameterize("a,b", [(1, 2), (2, 3), (4, 5)])
+canary.directives.keywords("aggregate", "parameterize")
+canary.directives.aggregate()
+canary.directives.parameterize("cpus", (1, 2))
+canary.directives.parameterize("a,b", [(1, 2), (2, 3), (4, 5)])
 
 
 def test():

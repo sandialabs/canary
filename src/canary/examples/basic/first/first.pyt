@@ -4,9 +4,9 @@
 
 import sys
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("basic")
+canary.directives.keywords("basic")
 
 
 def add(a: int, b: int) -> int:

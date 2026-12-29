@@ -6,11 +6,10 @@ import os
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("aggregate", "parameterize")
-canary_pyt.directives.parameterize("a", [1, 2, 3])
-canary_pyt.directives.aggregate()
+canary.directives.keywords("aggregate", "parameterize")
+canary.directives.parameterize("a", [1, 2, 3])
+canary.directives.aggregate()
 
 
 def run_case(case: canary.TestInstance) -> None:

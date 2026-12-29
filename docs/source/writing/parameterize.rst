@@ -8,19 +8,19 @@ Parameterizing tests
 ====================
 
 A single test file can generate many jobs, each with different parameters, using the
-:func:`~canary_pyt.directives.parameterize` directive.  The test body reads the
+:func:`~canary.directives.parameterize` directive.  The test body reads the
 parameter names and values from its job instance and runs one variation.  For
 example
 
 .. code-block:: python
 
-    canary_pyt.directives.parameterize("odd,even", [(1, 2), (3, 4)])
+    canary.directives.parameterize("odd,even", [(1, 2), (3, 4)])
 
 creates two jobs: one with parameters ``odd=1`` and ``even=2``, and a second with
 ``odd=3`` and ``even=4``.  Each job runs in its own directory and reads its values
 from ``canary.get_instance().parameters``.
 
-:Directives: :func:`~canary_pyt.directives.parameterize`
+:Directives: :func:`~canary.directives.parameterize`
 :See also: :doc:`/writing/instance`, :doc:`/concepts/jobs`, :doc:`/writing/aggregate`
 
 Job names
@@ -39,8 +39,8 @@ The ``cpus`` and ``gpus`` parameters are the number of CPUs and GPUs the job nee
 A job that does not define them needs one CPU and no GPUs.  Because they are
 parameters, they appear in the job name, which makes ``parameterize("cpus", [1, 2, 4])``
 the way to write a scaling study.  To give every job the same requirement without
-changing its name, use the :func:`~canary_pyt.directives.cpus` and
-:func:`~canary_pyt.directives.gpus` directives instead.
+changing its name, use the :func:`~canary.directives.cpus` and
+:func:`~canary.directives.gpus` directives instead.
 
 .. admonition:: vvtest compatibility
 
@@ -171,8 +171,8 @@ normally, and four, one for each ``mode``, when you run ``canary run -o full``:
 
 .. code-block:: python
 
-    canary_pyt.directives.parameterize("size", [10, 20])
-    canary_pyt.directives.parameterize("mode", ["fast", "slow"], when="options=full")
+    canary.directives.parameterize("size", [10, 20])
+    canary.directives.parameterize("mode", ["fast", "slow"], when="options=full")
 
 The conditions are described in :ref:`pyt-when`.
 
@@ -180,5 +180,5 @@ Running a job over its parameters afterward
 -------------------------------------------
 
 To run one more job after all of a file's parameterized jobs, to compare or combine
-their results, add the :func:`~canary_pyt.directives.aggregate` directive.  See
+their results, add the :func:`~canary.directives.aggregate` directive.  See
 :doc:`/writing/aggregate`.

@@ -7,11 +7,10 @@ import os
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.aggregate()
-canary_pyt.directives.keywords("centered_space", "parameterize", "aggregate")
-canary_pyt.directives.parameterize("a,b", [(0, 5, 2), (0, 1, 2)], type="centered")
+canary.directives.aggregate()
+canary.directives.keywords("centered_space", "parameterize", "aggregate")
+canary.directives.parameterize("a,b", [(0, 5, 2), (0, 1, 2)], type="centered")
 
 
 def test():

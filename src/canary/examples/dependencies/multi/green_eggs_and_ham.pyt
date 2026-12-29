@@ -5,11 +5,10 @@
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("dependencies")
-canary_pyt.directives.depends_on("ingredients.type=eggs")
-canary_pyt.directives.depends_on("ingredients.type=ham")
+canary.directives.keywords("dependencies")
+canary.directives.depends_on("ingredients.type=eggs")
+canary.directives.depends_on("ingredients.type=ham")
 
 
 def green_eggs_and_ham() -> int:

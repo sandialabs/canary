@@ -7,7 +7,7 @@
 3. Parameterizing a test
 ========================
 
-One test file can produce many jobs. :func:`canary_pyt.directives.parameterize`
+One test file can produce many jobs. :func:`canary.directives.parameterize`
 gives the file a parameter and its values, and Canary creates one job spec per
 value.
 

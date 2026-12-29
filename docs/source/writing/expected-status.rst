@@ -7,13 +7,13 @@
 Marking a test expected to diff or fail
 =======================================
 
-The :func:`~canary_pyt.directives.xdiff` and :func:`~canary_pyt.directives.xfail`
+The :func:`~canary.directives.xdiff` and :func:`~canary.directives.xfail`
 directives mark tests that you expect to diff or to fail.  Use them for a known bug
 or for a platform where a result is known to differ, so that the run still reports a
 clean result while the problem is open, and so that the day the test starts to pass
 you are told.
 
-:Directives: :func:`~canary_pyt.directives.xdiff`, :func:`~canary_pyt.directives.xfail`
+:Directives: :func:`~canary.directives.xdiff`, :func:`~canary.directives.xfail`
 :See also: :doc:`/concepts/status`, :doc:`/writing/rebaseline`
 
 How a job reports a result
@@ -66,7 +66,7 @@ the job is considered a failure.  There is no separate "unexpected pass" status:
 Specifying a nonzero exit code
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-If you expect a particular exit code, use ``canary_pyt.directives.xfail(code=N)``.
+If you expect a particular exit code, use ``canary.directives.xfail(code=N)``.
 Any other exit code, including ``0``, is then a failure.  Without ``code``, any
 non-zero exit code is expected.
 
@@ -85,8 +85,8 @@ some parameters only (see :ref:`pyt-when`):
 
 .. code-block:: python
 
-   canary_pyt.directives.xfail(when="platforms=darwin")
-   canary_pyt.directives.xdiff(when="parameters='cpus>4'")
+   canary.directives.xfail(when="platforms=darwin")
+   canary.directives.xdiff(when="parameters='cpus>4'")
 
 A file can have one expected status for a job.  When several calls apply, the last
 one wins.

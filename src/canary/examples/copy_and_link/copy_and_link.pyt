@@ -4,12 +4,12 @@
 
 import os
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("files")
-canary_pyt.directives.copy("copy.txt")
-canary_pyt.directives.link("link.txt")
-canary_pyt.directives.copy("${NAME}.*.txt")
+canary.directives.keywords("files")
+canary.directives.copy("copy.txt")
+canary.directives.link("link.txt")
+canary.directives.copy("${NAME}.*.txt")
 
 
 def test():

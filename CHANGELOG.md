@@ -189,10 +189,12 @@ Other changes:
 - **The command reference shows each command's examples as code.**  The pages for `fetch`,
   `info`, `install-skills`, `query`, `rm` and `runhook` printed them as `[pad]canary info -s
   LATEST`.  `canary install-skills -h` printed `[pad]` before two of its targets too.
-- **`canary.directives`, `depends_on(result=...)` and `depends_on(expect=...)`, and the
-  `canary_subcommand` and `canary_generator` hooks say they go in January 2028.**  A job file
-  that used `canary.directives` got no warning; it now gets one, naming the file.  A plugin
-  that implements either hook is named in a warning on every command.
+- **`canary.directives` is the documented name of the `.pyt` directives, and is no longer
+  deprecated.**  `canary_pyt.directives` is the same module and works without a warning.
+  `canary.directives` gains `description`, `setup` and `teardown`.
+- **`depends_on(result=...)` and `depends_on(expect=...)`, and the `canary_subcommand` and
+  `canary_generator` hooks say they go in January 2028.**  A plugin that implements either
+  hook is named in a warning on every command.
 - **`canary --cache-dir` is deprecated, and says so.**  It was accepted and ignored: the job
   cache stayed in `.canary/var/cache`.  It now warns, is hidden from help, and goes in
   January 2028.  Set the cache directory with `-c cache:dir:PATH`, the `cache:dir` setting,

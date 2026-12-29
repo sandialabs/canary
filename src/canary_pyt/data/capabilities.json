@@ -3,7 +3,7 @@
   "namespace": "pyt",
   "capabilities": {
     "overview": {
-      "summary": ".pyt files are Canary's reference Python-based job definition format; directives come from `import canary_pyt`.",
+      "summary": ".pyt files are Canary's reference Python-based job definition format; directives come from `canary.directives`.",
       "file_patterns": [
         "*.pyt"
       ],
@@ -15,7 +15,7 @@
     },
     "authoring": {
       "minimal_pattern": [
-        "Place canary_pyt or canary directives at module scope.",
+        "Place directives (canary.directives.NAME(...)) at module scope.",
         "Place executable test logic in functions.",
         "Guard runtime execution with if __name__ == '__main__'.",
         "Read the running job (its parameters, name, working directory) from canary.get_instance(), a read-only snapshot. canary.get_job() is for extensions and hooks, not test bodies.",
@@ -24,10 +24,9 @@
       "minimal_example": [
         "import sys",
         "import canary",
-        "import canary_pyt",
         "",
-        "canary_pyt.directives.keywords('smoke')",
-        "canary_pyt.directives.parameterize('a,b', [(1, 2), (3, 4)])",
+        "canary.directives.keywords('smoke')",
+        "canary.directives.parameterize('a,b', [(1, 2), (3, 4)])",
         "",
         "def test() -> int:",
         "    p = canary.get_instance().parameters  # p['a'] or p.a",
@@ -40,24 +39,24 @@
     "lifecycle": {
       "summary": "A .pyt file may declare a per-file setup and/or teardown function via bare decorators. They run in the worker process that executes the job, wrapping the test body.",
       "decorators": {
-        "canary_pyt.directives.setup": "Registers a per-file setup function. Runs before the test body via the canary_runtest_start hook. If it raises, the job is marked broken and the body does not run. One per file.",
-        "canary_pyt.directives.teardown": "Registers a per-file teardown function. Runs after the test body via the canary_runtest_finish hook, regardless of the body's outcome. One per file."
+        "canary.directives.setup": "Registers a per-file setup function. Runs before the test body via the canary_runtest_start hook. If it raises, the job is marked broken and the body does not run. One per file.",
+        "canary.directives.teardown": "Registers a per-file teardown function. Runs after the test body via the canary_runtest_finish hook, regardless of the body's outcome. One per file."
       },
       "behavior": [
         "During scanning the decorator records the function name onto the job spec attributes (__setup_fn__ / __teardown_fn__); at run time it is an identity decorator so the function stays defined.",
-        "At run time canary_pyt imports the job's .pyt in-process and calls the recorded function with the live canary.Job as its sole argument, inside the job workspace.",
+        "At run time Canary imports the job's .pyt in-process and calls the recorded function with the live canary.Job as its sole argument, inside the job workspace.",
         "Setup/teardown are not separate jobs; they wrap the single test's execution."
       ],
       "example": [
-        "import canary_pyt",
+        "import canary",
         "",
-        "canary_pyt.directives.name('t')",
+        "canary.directives.name('t')",
         "",
-        "@canary_pyt.directives.setup",
+        "@canary.directives.setup",
         "def my_setup(job):",
         "    ...",
         "",
-        "@canary_pyt.directives.teardown",
+        "@canary.directives.teardown",
         "def my_teardown(job):",
         "    ..."
       ]
@@ -126,22 +125,22 @@
       },
       "examples": {
         "depends_on": [
-          "canary_pyt.directives.depends_on('setup')                     # one job, by name",
-          "canary_pyt.directives.depends_on('solve.n=*')                 # a pattern, matched after parameter expansion",
-          "canary_pyt.directives.depends_on({'job': 'solve.n=*', 'when': 'on_success', 'expects': 3})",
-          "canary_pyt.directives.depends_on({'job': 'build', 'when': 'always'})  # run whatever build's result"
+          "canary.directives.depends_on('setup')                     # one job, by name",
+          "canary.directives.depends_on('solve.n=*')                 # a pattern, matched after parameter expansion",
+          "canary.directives.depends_on({'job': 'solve.n=*', 'when': 'on_success', 'expects': 3})",
+          "canary.directives.depends_on({'job': 'build', 'when': 'always'})  # run whatever build's result"
         ],
         "copy": [
-          "canary_pyt.directives.copy('input.yaml', 'mesh.exo')          # into the job's working directory",
-          "canary_pyt.directives.copy(src='inputs/big.yaml', dst='input.yaml')  # under another name"
+          "canary.directives.copy('input.yaml', 'mesh.exo')          # into the job's working directory",
+          "canary.directives.copy(src='inputs/big.yaml', dst='input.yaml')  # under another name"
         ],
         "artifact": [
-          "canary_pyt.directives.artifact('result.json')                 # kept by reporters (e.g. CDash) always",
-          "canary_pyt.directives.artifact('debug.log', save_on='failure')  # success | failure | always"
+          "canary.directives.artifact('result.json')                 # kept by reporters (e.g. CDash) always",
+          "canary.directives.artifact('debug.log', save_on='failure')  # success | failure | always"
         ],
         "skipif": [
-          "canary_pyt.directives.skipif(shutil.which('mpirun') is None, reason='needs mpirun')",
-          "canary_pyt.directives.skipif(sys.platform == 'darwin', reason='not on macOS')"
+          "canary.directives.skipif(shutil.which('mpirun') is None, reason='needs mpirun')",
+          "canary.directives.skipif(sys.platform == 'darwin', reason='not on macOS')"
         ]
       }
     },
@@ -178,9 +177,9 @@
       "example": [
         "# convergence.pyt: runs after every solve.n=* job passed",
         "import json, os, sys",
-        "import canary, canary_pyt",
+        "import canary",
         "",
-        "canary_pyt.directives.depends_on({'job': 'solve.n=*', 'when': 'on_success', 'expects': 3})",
+        "canary.directives.depends_on({'job': 'solve.n=*', 'when': 'on_success', 'expects': 3})",
         "",
         "def test() -> int:",
         "    for dep in canary.get_instance().dependencies:",

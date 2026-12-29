@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-import canary_pyt
+import canary
 
-canary_pyt.directives.keywords("dependencies")
-canary_pyt.directives.parameterize("dish", ("eggs", "ham", "spam"))
+canary.directives.keywords("dependencies")
+canary.directives.parameterize("dish", ("eggs", "ham", "spam"))

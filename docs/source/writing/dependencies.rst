@@ -13,7 +13,7 @@ instances, and gives it the status ``blocked`` when the outcome of a dependency 
 not allow it to run.  Together, all of the dependencies form a directed acyclic graph
 that fixes the order of execution.
 
-:Directives: :func:`~canary_pyt.directives.depends_on`, :func:`~canary_pyt.directives.aggregate`
+:Directives: :func:`~canary.directives.depends_on`, :func:`~canary.directives.aggregate`
 :Commands: :ref:`canary find <canary-find>`, :ref:`canary describe <canary-describe>`
 :See also: :doc:`/writing/aggregate`, :doc:`/start/tutorial/dependencies`, :doc:`/writing/instance`
 
@@ -24,9 +24,9 @@ Name the job to run first:
 
 .. code-block:: python
 
-   import canary_pyt
+   import canary
 
-   canary_pyt.directives.depends_on("setup")
+   canary.directives.depends_on("setup")
 
 At run time the dependency's instance is in the job's ``dependencies`` list:
 
@@ -48,9 +48,9 @@ separated by whitespace, are alternatives.
 
 .. code-block:: python
 
-   canary_pyt.directives.depends_on("breakfast.dish=spam")   # one job
-   canary_pyt.directives.depends_on("ingredients.type=*")    # every job of a family
-   canary_pyt.directives.depends_on("setup_db setup_cache")  # two jobs
+   canary.directives.depends_on("breakfast.dish=spam")   # one job
+   canary.directives.depends_on("ingredients.type=*")    # every job of a family
+   canary.directives.depends_on("setup_db setup_cache")  # two jobs
 
 A pattern must match at least one job, or Canary stops with an error naming the
 pattern.  Use ``expects`` (below) to change how many matches are acceptable.
@@ -60,8 +60,8 @@ each job of a parameterized file depends on the matching job of another:
 
 .. code-block:: python
 
-   canary_pyt.directives.parameterize("size", ["small", "large"])
-   canary_pyt.directives.depends_on("setup.size=${size}")
+   canary.directives.parameterize("size", ["small", "large"])
+   canary.directives.depends_on("setup.size=${size}")
 
 Here ``use.size=small`` depends on ``setup.size=small``, and ``use.size=large`` on
 ``setup.size=large``.  Print the resulting graph with ``canary find -g``:
@@ -78,7 +78,7 @@ To say more than a name, pass a mapping with the key ``job`` and any of ``when``
 
 .. code-block:: python
 
-   canary_pyt.directives.depends_on({"job": "build", "when": "always", "expects": 1})
+   canary.directives.depends_on({"job": "build", "when": "always", "expects": 1})
 
 ``when`` is the outcome of the dependency that lets this job run:
 

@@ -6,12 +6,11 @@ import os
 import sys
 
 import canary
-import canary_pyt
 
-canary_pyt.directives.keywords("resources")
+canary.directives.keywords("resources")
 # Off unless the run turns it on with -o gpus; the pool also needs GPUs (-r gpus=N).
-canary_pyt.directives.enable(when="options=gpus")
-canary_pyt.directives.parameterize("gpus", [1, 2])
+canary.directives.enable(when="options=gpus")
+canary.directives.parameterize("gpus", [1, 2])
 
 
 def test():
