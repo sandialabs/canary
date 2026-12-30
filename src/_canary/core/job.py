@@ -61,6 +61,9 @@ if TYPE_CHECKING:
 
 logger = logging.get_logger(__name__)
 
+#: Starts the last line Canary writes to a job's log before the test's own output.
+BEGIN_EXECUTING = "Begin executing"
+
 
 class BaselineError(Exception):
     """A job's baseline was not updated: its baseline script failed."""
@@ -1042,7 +1045,7 @@ class Job(BaseJob):
                 self.timekeeper.start()
                 with self.workspace.openfile(self.stdout, "a") as fh:
                     prefix = datetime.datetime.now().strftime("%Y-%m-%d-%H:%M:%S.%f")
-                    fh.write(f"[{prefix}] Begin executing {self.spec.fullname}\n")
+                    fh.write(f"[{prefix}] {BEGIN_EXECUTING} {self.spec.fullname}\n")
                 with self.workspace.enter():
                     self.state.phase = JobPhase.RUNNING
                     self.save()

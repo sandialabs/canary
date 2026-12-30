@@ -180,6 +180,34 @@ set_tests_properties(test1 PROPERTIES  PASS_REGULAR_EXPRESSION "^This test shoul
 
 
 @pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_regular_expressions_do_not_match_canary_log_lines(tmpdir):
+    """Canary writes the test's name to the log before the test starts."""
+    with working_dir(tmpdir.strpath, create=True):
+        with open("CTestTestfile.cmake", "w") as fh:
+            fh.write(
+                """\
+add_test(pass_name "false")
+set_tests_properties(pass_name PROPERTIES PASS_REGULAR_EXPRESSION "pass_name")
+add_test(fail_name "true")
+set_tests_properties(fail_name PROPERTIES FAIL_REGULAR_EXPRESSION "fail_name")
+add_test(skip_name "true")
+set_tests_properties(skip_name PROPERTIES SKIP_REGULAR_EXPRESSION "skip_name")
+"""
+            )
+        specs = CTestTestGenerator(os.getcwd(), "CTestTestfile.cmake").lock()
+        runner = JobRunner()
+        codes = {}
+        with canary.config.override():
+            for spec in specs:
+                mkdirp(spec.name)
+                job = Job(spec=spec, workspace=ExecutionSpace(Path.cwd(), Path(spec.name)))
+                runner(job)
+                assert spec.name in job.read_output()
+                codes[spec.name] = job.status.code
+    assert codes == {"pass_name": 65, "fail_name": 0, "skip_name": 0}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
 def test_fixtures(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         for f in (

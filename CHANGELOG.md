@@ -318,6 +318,8 @@ CTest:
 - **Tests that share a name are all run**: those of two directories, and those such as `a/b`
   and `a_b` whose names canary makes the same.  Only the last was.  Of two in one directory,
   the one renamed gets a suffix.
+- **`PASS_`, `FAIL_` and `SKIP_REGULAR_EXPRESSION` no longer search the lines canary writes
+  before the test starts.**  Those include the test's name, so a failed test could pass (#395).
 - **`TIMEOUT 0` is a week, not 0 seconds.**  CTest takes it for no limit.
 - **A session whose jobs all have a timeout of 0 runs.**  It stopped with a division by zero.
 
