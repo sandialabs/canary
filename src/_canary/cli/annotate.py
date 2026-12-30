@@ -50,8 +50,9 @@ The notes on a job include those on its runs.  canary measurement stores a value
 A note refers to a job by a prefix of its ID (3f1c9a2, 7 hex digits at least), to an epic by its
 ID (e-91c04aa), to a session by its whole name (2026-12-26T08-54-31.250525), and to a note on any
 of them with # and a prefix of the note's ID (3f1c9a2#9f3e2a1).  Text in backticks refers to
-nothing.  A listed note begins with a prefix of its ID, and the listing of an object ends with
-the notes elsewhere that refer to it, each after the reference that cites it."""
+nothing.  Adding a note prints how to cite it (e-91c04aa#4b7d2e0).  A listed note begins with a
+prefix of its ID, and the listing of an object ends with the notes elsewhere that refer to it,
+each after the reference that cites it."""
 
     def setup_parser(self, parser: "Parser") -> None:
         parser.add_argument(
@@ -74,6 +75,7 @@ the notes elsewhere that refer to it, each after the reference that cites it."""
         from ..app.scope import split_run
         from ..core.job import JOB_ID_ENV
         from ..core.note import parse_object
+        from ..core.note import reference
         from ..workspace.workspace import Workspace
 
         object, text = args.object, args.text
@@ -105,14 +107,15 @@ the notes elsewhere that refer to it, each after the reference that cites it."""
             if text == "-":
                 text = sys.stdin.read()
             if object is None:
-                annotate.add_note_to_this_run(text, args.author)
+                note = annotate.add_note_to_this_run(text, args.author)
             else:
                 workspace = Workspace.load()
                 on, on_id = annotate.resolve_object(workspace, object)
                 if on == "job":
-                    annotate.add_note_to_job(workspace, on_id, text, session, args.author)
+                    note = annotate.add_note_to_job(workspace, on_id, text, session, args.author)
                 else:
-                    annotate.add_note(workspace, on, on_id, text, args.author)
+                    note = annotate.add_note(workspace, on, on_id, text, args.author)
+            print(reference(note))
         except UsageError:
             raise
         except (ValueError, LookupError, FileNotFoundError) as e:
@@ -131,8 +134,7 @@ def print_mentions(mentions: list["Mention"]) -> None:
     from rich.console import Console
     from rich.text import Text
 
-    from ..core.jobspec import short_id
-    from ..core.note import REF_MIN
+    from ..core.note import reference
     from .info import when
 
     if not mentions:
@@ -142,8 +144,7 @@ def print_mentions(mentions: list["Mention"]) -> None:
     for mention in mentions:
         note = mention["note"]
         text = note["text"].rstrip("\n")
-        owner = short_id(note["on_id"]) if note["on"] == "job" else note["on_id"]
-        where = f"{note['on']} {owner}#{note['id'][:REF_MIN]}"
+        where = f"{note['on']} {reference(note)}"
         also = "  (ambiguous: also begins another job's ID)" if mention["ambiguous"] else ""
         line = f"  {where}  {when(note['date'])}  {note['author']}{also}  {text}"
         console.print(Text(line), soft_wrap=True)

@@ -94,3 +94,25 @@ it showed; ``canary run`` adds none.  A note is never changed or removed.
 ``canary epic add``, ``rm`` and ``edit`` add a note of what they changed, whose author is ``canary``.  It
 names each job by its full ID, shortened here.  ``canary epic show`` dims these notes and cuts them at 200
 characters; ``--json`` prints every note whole.
+
+A study, question first
+-----------------------
+
+An epic is most use when it comes before its jobs.  A study is one workspace with its job files in one
+flat directory, one file per input deck or variant family, named for what it computes.  The epics,
+not directories, say which question each job answers:
+
+.. code-block:: console
+
+   $ canary epic create 'Is thermal softening the lever?'
+   e-ba2952a
+   $ canary annotate e-ba2952a 'Plan: lower the melt temperature; follows e-c9cce9d#e497f15'
+   $ canary add runs/thermal_softening.pyt
+   $ canary epic add e-ba2952a thermal_softening.TJO=1800 thermal_softening.TJO=900
+   $ canary epic jobs e-ba2952a | canary run --only not_pass -
+   $ canary annotate e-ba2952a 'A real lever, at a threshold: 9916274 and 0952a97 give vr 28 and 76 m/s'
+
+Before the run the epic shows ``0/2``; the plan is on it, and each job lists the answer under
+"Mentioned in" once it cites them.  A side finding gets its epic when it is found: add the jobs that
+show it, which may have run already, and the new ones that explore it.  Put it under the study's epic
+and cite it from the epics it revisits: an epic inside two parents counts its jobs in both.

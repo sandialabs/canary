@@ -233,7 +233,9 @@ def attempt_of(submitted: float) -> int:
 
 
 def default_author() -> str:
-    """Who adds a record when no author is given: the user running canary."""
+    """Who adds a note when no author is given: ``CANARY_AUTHOR``, else the user running canary."""
+    if author := os.getenv("CANARY_AUTHOR", "").strip():
+        return author
     try:
         return getpass.getuser()
     except Exception:  # no USER/LOGNAME and no passwd entry (some containers)

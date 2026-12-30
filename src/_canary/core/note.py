@@ -171,3 +171,11 @@ def refs(text: str) -> list[Ref]:
         kind = next(k for k in ("session", "epic", "job") if match[k])
         found[Ref(kind, match[kind])] = None  # ty: ignore[invalid-argument-type]
     return list(found)
+
+
+def reference(note: "Note") -> str:
+    """How another note cites *note*: its owner, ``#`` and a prefix of its ID (``e-91c04aa#4b7d2e0``)."""
+    from .jobspec import short_id
+
+    owner = short_id(note["on_id"]) if note["on"] == "job" else note["on_id"]
+    return f"{owner}#{note['id'][:REF_MIN]}"

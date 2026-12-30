@@ -102,6 +102,20 @@ def test_a_note_on_each_object_by_a_prefix_of_its_id(workspace, names):
     assert [note["text"] for note in workspace.db.notes("epic", epic)] == texts[6:]
 
 
+def test_adding_a_note_prints_how_to_cite_it(workspace, names):
+    job, session, epic = names
+    for on, on_id, owner in [
+        ("job", job, job[:7]),
+        ("session", session, session),
+        ("epic", epic, epic),
+    ]:
+        printed = canary_cmd("annotate", owner, "cite me").stdout.strip()
+        note = workspace.db.notes(on, on_id)[-1]
+        assert printed == f"{owner}#{note['id'][:7]}"
+    cited = canary_cmd("annotate", job[:7], f"see {printed}").stdout.strip()
+    assert f"job {cited}" in canary_cmd("annotate", epic).stdout.split("Mentioned in")[-1]
+
+
 def test_the_text_on_stdin_is_stored_as_written(workspace, names):
     epic = names[-1]
     canary_cmd("annotate", epic, "-", input="  a [bold]b[/bold]\n\nc\n")
@@ -303,3 +317,15 @@ def test_add_record_is_a_note_with_the_records_json(caplog):
     text = record_text("software", {"path": Path("/opt/x"), "sizes": (1, 2)})
     assert text == 'software: {"path": "/opt/x", "sizes": [1, 2]}'
     assert "add_record is deprecated and will be removed in January 2028" in caplog.text
+
+
+def test_canary_author_names_the_default_author(workspace, names, monkeypatch):
+    job, _, epic = names
+    monkeypatch.setenv("CANARY_AUTHOR", "scientist")
+    canary_cmd("annotate", job, "set by CANARY_AUTHOR")
+    canary_cmd("annotate", epic, "on the epic", "--author", "someone")
+    assert workspace.db.notes("job", job)[-1]["author"] == "scientist"
+    assert [n["author"] for n in workspace.db.notes("epic", epic)][-1] == "someone"
+    monkeypatch.setenv("CANARY_AUTHOR", "  ")
+    canary_cmd("annotate", job, "login name")
+    assert workspace.db.notes("job", job)[-1]["author"] == getpass.getuser()

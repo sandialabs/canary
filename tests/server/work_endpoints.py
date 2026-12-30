@@ -367,6 +367,7 @@ def test_notes_are_listed_while_work_runs(root, serving):
     added = _do(root, "n1", "/canary/annotate", object=id, text="see job:1", author="Claude")
     note = added["data"]["note"]
     assert (note["on"], note["on_id"], note["author"]) == ("epic", id, "Claude")
+    assert added["data"]["reference"] == f"{id}#{note['id'][:7]}"
     drop(root, "busy", run(["slow"]))
     wait_for(lambda: status(root, "busy").get("state") == "running")
     assert _do(root, "l", "/canary/annotate/list", object=id[:6])["data"] == [note]

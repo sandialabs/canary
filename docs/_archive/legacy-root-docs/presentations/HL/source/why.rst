@@ -7,7 +7,7 @@ Setting the stage
 
 .. container:: clutter-grid
 
-   .. figure:: _static/alegra.png
+   .. figure:: _static/application.png
 
    .. figure:: _static/comp-sim-sm.png
 
