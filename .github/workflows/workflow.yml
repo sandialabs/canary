@@ -106,28 +106,6 @@ jobs:
           pip install /tmp/canary-yaml
           pytest /tmp/canary-yaml/src/canary_yaml/tests
 
-  forkserver:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.14"]
-    env:
-      CANARY_EXECUTOR: forkserver
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Pytest with the experimental fork-server executor
-        run: |
-          pip install .[dev]
-          pytest -n auto tests/forkserver_executor.py tests/fail_fast.py tests/job_lock_writes.py \
-            tests/process_cleanup_integration.py tests/repeat_hooks.py tests/runtest_finish.py \
-            tests/runtime_deps_integration.py tests/session_config.py
-
   slurm:
     needs: changes
     if: needs.changes.outputs.code == 'true'

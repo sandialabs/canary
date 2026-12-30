@@ -100,11 +100,21 @@ command line since 26.12.2:
   `num_threads`, `samples` and `warning`.  A job's own `duration` used to replace Canary's.  The warning
   is on the console even when a job's script added the value; it was in the job's log alone.  A note by
   `canary` on the run says what was ignored.
+- **`PYTSpecGenerator` is in `canary_pyt.generator`, not `canary_pyt`.**  Import it from
+  `canary_pyt.generator`.
+- **`canary.get_instance()` no longer loads `canaryconf.py` files in the test's process.**  Their
+  hooks still run in canary's process.  A test that relied on something a `canaryconf.py` did when it
+  was imported, such as a monkeypatch, should import a module that does it.
 
 Other changes:
 
 - **Canary adds less overhead to each job**: a run of no-op jobs takes about 15% less time.  A test's
   exit is noticed at once, not up to 50 ms later, and a job's files are written less often.
+- **A `.pyt` test's process spends about 115 ms in canary, not 370 ms, to import it and read its
+  instance.**  `import canary` loads `canary.directives` and `canary.get_instance` and nothing else;
+  every other name in `canary` is imported the first time it is used, and editors and type checkers
+  still see all of them.  `canary.get_instance()` reads the job's lock without starting canary's
+  configuration or its plugins.
 - **A note refers to what it names, and an object lists the notes that mention it.**  A job is
   referred to by a prefix of its ID (`3f1c9a2`, 7 hex digits at least), an epic by its ID
   (`e-91c04aa`), a session by its whole name (`2026-12-26T08-54-31.250525`), and a note on any of
@@ -127,8 +137,10 @@ Other changes:
 - **The skills and the epics page show how to lay out a study**: one workspace, job files in one flat
   directory named for what they compute, the code revision as a build dependency, and an epic for
   each question, made before its jobs and run through.  A side finding gets its epic when found.
-- **The experimental fork-server executor (`CANARY_EXECUTOR=forkserver`) loads the configuration
-  once per session**, not once per job.
+- **The experimental fork-server executor is removed.**  It ran no faster than the default
+  executor on 1,000-job runs, and canary keeps one execution model.  `CANARY_EXECUTOR=forkserver`
+  has no effect: jobs run on the default executor, as they did where the fork-server start method
+  was missing.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
   which still work.
 - **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm

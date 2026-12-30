@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 
 import dataclasses
+import functools
 import io
+import json as rawjson
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -174,7 +176,7 @@ class LockWriter:
         else:
             # Not under canary's runner: the lock, rendered at setup, says which run this is.
             lockfile = Path(self.instance.lockfile).absolute()
-            job: "Job" = json.loads(lockfile.read_text())
+            job = read_lock(lockfile.read_text())
             if not (path := Path(job.workspace.path)).is_absolute():
                 job.workspace.root = lockfile.parents[len(path.parts)]
             directory, job_id, session = jobjournal.journal_dir(job), job.id, job.workspace.session
@@ -297,9 +299,50 @@ def load_instance(
         file = Path(env)
     if not file.exists():
         raise LockFileNotFoundError(file.as_posix())
-    job = json.loads(file.read_text())
+    _set_up_test_process()
+    job = read_lock(file.read_text())
     resolve_spaces(job, file)
     return from_job(job)
+
+
+@functools.cache
+def _set_up_test_process() -> None:
+    """Do in this process what loading the configuration did for a test before
+    :func:`read_lock`, which does not load it.
+
+    Under canary, the snapshot a job inherits gives the parent's ``sys.path`` and log level,
+    without the plugins.  A test run by hand has no snapshot and loads the configuration,
+    which also sets the environment its ``environment`` section names.
+    """
+    from .. import config
+    from ..config.config import apply_snapshot_basics
+
+    if not config.is_loaded() and not apply_snapshot_basics():
+        config.ensure_loaded()
+
+
+#: The ``__type__`` tags of a lock's job and of the upstream jobs in its ``upstream`` table.
+_JOB_TYPES = ("_canary.core.job::Job", "_canary.core.job::_UpstreamJob")
+
+
+def read_lock(text: str) -> "Job":
+    """The job in a lock file's *text*, and its upstreams, as :class:`~.job.StoredJob`.
+
+    Only the jobs are built differently: every other object in the lock is read as
+    ``json_helper.loads`` reads it.  A ``Job`` would load the job's ``canaryconf.py`` and
+    start the plugins to find its launcher, which in a test's process is most of the time
+    ``canary.get_instance()`` takes.
+    """
+    from .job import StoredJob
+
+    def object_hook(d: dict[str, Any]) -> Any:
+        if d.get("__type__") in _JOB_TYPES:
+            payload = dict(d)
+            del payload["__type__"]
+            return StoredJob.__deserialize__(payload)
+        return json.object_hook(d)
+
+    return rawjson.loads(text, object_hook=object_hook)
 
 
 def resolve_spaces(job: "Job", lockfile: Path) -> None:

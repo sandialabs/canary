@@ -522,9 +522,7 @@ class Job(BaseJob):
         # depends on the live resource pool (available slots per node), which is
         # transient during a run and would otherwise raise spuriously.
         self.rparameters = spec.rparameters if rparameters is None else rparameters
-        canaryconf.load_for_spec(config.pluginmanager, spec)
-        pm = config.pluginmanager.hook
-        self.launcher: "Launcher" = pm.canary_runtest_launcher(case=self)
+        self.launcher: "Launcher" = self._find_launcher()
         self._mask: Mask | None = None
 
         # Resources assigned to this test during execution
@@ -537,6 +535,11 @@ class Job(BaseJob):
         #: Whether this run continues the last one, in its directory, and what it keeps of it.
         self.in_place = False
         self.last_measurements: dict[str, Any] = {}
+
+    def _find_launcher(self) -> "Launcher":
+        """The launcher the plugins give this job, once its ``canaryconf.py`` files are loaded."""
+        canaryconf.load_for_spec(config.pluginmanager, self.spec)
+        return config.pluginmanager.hook.canary_runtest_launcher(case=self)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Job):
@@ -1322,6 +1325,18 @@ class Job(BaseJob):
                 out.write("\nCaptured stderr:\n")
                 out.write(file.read_text(errors="ignore"))
         return out.getvalue()
+
+
+class StoredJob(Job):
+    """A job as its lock file stores it, read in its test's process (``canary.get_instance()``).
+
+    It has no launcher and loads no ``canaryconf.py``: finding them starts the configuration
+    and every plugin, which a test reading its parameters and files does not need.  Use it
+    only to read a job, never to run one.
+    """
+
+    def _find_launcher(self) -> "Launcher":
+        return cast("Launcher", None)
 
 
 def expand_placeholders(value: str, variables: Mapping[str, str]) -> str:
