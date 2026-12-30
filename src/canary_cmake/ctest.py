@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import canary
+from _canary.core.job import BEGIN_EXECUTING
+from _canary.core.status import Outcome
 from _canary.core.status import Status
 from _canary.generation.generator import AbstractTestGenerator
 from _canary.util.schema import validate
@@ -479,8 +481,14 @@ def resource_groups_vars(job: canary.Job) -> dict[str, str]:
     return variables
 
 
+def read_test_output(job: "canary.Job") -> str:
+    """The job's log after the lines Canary writes before the test starts, if it started."""
+    _, _, output = job.read_output().partition(f"] {BEGIN_EXECUTING} {job.spec.fullname}\n")
+    return output
+
+
 def finish_ctest(job: "canary.Job") -> None:
-    output = job.read_output()
+    output = read_test_output(job)
 
     if job.status.is_skipped() or job.status.is_cancelled():
         return
@@ -489,6 +497,10 @@ def finish_ctest(job: "canary.Job") -> None:
 
     if job.spec.attributes.get("ctest_command") is None:
         job.set_status(outcome="INVALID", reason="CMake could not find the test's executable")
+        return
+
+    if job.status.outcome in (Outcome.ERROR, Outcome.BROKEN):
+        # Canary could not run the test, so there is no result to match or invert.
         return
 
     # ctest checks the skip code before any regular expression or WILL_FAIL.

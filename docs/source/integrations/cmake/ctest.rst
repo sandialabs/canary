@@ -263,8 +263,9 @@ After a test's command exits, Canary decides its status in this order:
 
 Because the fail expressions are checked after the pass expressions, a test whose output
 matches both ``PASS_REGULAR_EXPRESSION`` and ``FAIL_REGULAR_EXPRESSION`` fails.  Canary
-searches the output with Python's ``re`` module in multiline mode, so ``^`` and ``$``
-match at line boundaries.  A job that times out keeps the status ``timeout``.
+searches the log with Python's ``re`` module in multiline mode, so ``^`` and ``$`` match
+at line boundaries.  The lines Canary writes before the test starts are not searched.  A
+job that ends in ``timeout``, ``error`` or ``broken`` keeps that status.
 
 Limitations
 -----------
