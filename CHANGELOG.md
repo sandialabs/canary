@@ -125,8 +125,10 @@ Other changes:
   setup or runner hook, still prints only its message, but its traceback is now logged.
 - **`canary gc` removes the files of all but each job's latest run.**  An earlier run keeps its inputs,
   lock, logs and artifacts, and a note says what was removed.  `--dry-run` lists what would be removed.
-- **The experimental fork-server executor (`CANARY_EXECUTOR=forkserver`) loads the configuration
-  once per session**, not once per job.
+- **The experimental fork-server executor is removed.**  It ran no faster than the default
+  executor on 1,000-job runs, and canary keeps one execution model.  `CANARY_EXECUTOR=forkserver`
+  has no effect: jobs run on the default executor, as they did where the fork-server start method
+  was missing.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
   which still work.
 - **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm
