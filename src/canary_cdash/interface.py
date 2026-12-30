@@ -720,7 +720,7 @@ def find_build_type(configure, build):
     if " opt " in buildname:
         return "Release"
 
-    m = re.search(r"AlegraNevada\/(?P<x>\w+)", buildname)
+    m = re.search(r"/(?P<x>Debug|Release|RelWithDebInfo|MinSizeRel)\b", buildname)
     if m:
         return m.group("x")
 
@@ -834,27 +834,27 @@ def test_build_type():
     assert bt == "Debug"
 
     c = {"command": "-DFOOBAR=BAZ"}
-    b = {"buildname": "alegra opt spam"}
+    b = {"buildname": "application opt spam"}
     bt = find_build_type(c, b)
     assert bt == "Release"
 
     c = {"command": "-DFOOBAR=BAZ"}
-    b = {"buildname": "alegra dbg spam"}
+    b = {"buildname": "application dbg spam"}
     bt = find_build_type(c, b)
     assert bt == "Debug"
 
     c = {"command": "-DFOOBAR=BAZ"}
-    b = {"buildname": "AlegraNevada/Release Stuff"}
+    b = {"buildname": "Application/Release Stuff"}
     bt = find_build_type(c, b)
     assert bt == "Release"
 
     c = {"command": "-DFOOBAR=BAZ"}
-    b = {"buildname": "AlegraNevada/Debug Stuff"}
+    b = {"buildname": "Application/Debug Stuff"}
     bt = find_build_type(c, b)
     assert bt == "Debug"
 
     c = {"command": "-DFOOBAR=BAZ"}
-    b = {"buildname": "AlegraNevada Stuff"}
+    b = {"buildname": "Application Stuff"}
     bt = find_build_type(c, b)
     assert bt == "RelWithDebInfo"
     print("Passed")

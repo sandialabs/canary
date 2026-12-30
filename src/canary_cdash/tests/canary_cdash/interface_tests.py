@@ -221,8 +221,10 @@ def test_find_build_type_dbg_opt():
     assert find_build_type({}, {"buildname": "my opt build"}) == "Release"
 
 
-def test_find_build_type_nevada_path():
-    assert find_build_type({}, {"buildname": "AlegraNevada/Release foo"}) == "Release"
+def test_find_build_type_from_a_path():
+    assert find_build_type({}, {"buildname": "Application/Release foo"}) == "Release"
+    assert find_build_type({}, {"buildname": "Application/MinSizeRel"}) == "MinSizeRel"
+    assert find_build_type({}, {"buildname": "Application/Stuff"}) == "RelWithDebInfo"
 
 
 def test_find_build_type_buildtype_key():
