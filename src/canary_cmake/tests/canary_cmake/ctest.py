@@ -208,6 +208,22 @@ set_tests_properties(skip_name PROPERTIES SKIP_REGULAR_EXPRESSION "skip_name")
 
 
 @pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+@pytest.mark.parametrize("prop", ["WILL_FAIL TRUE", 'PASS_REGULAR_EXPRESSION "Traceback"'])
+def test_a_test_that_cannot_be_launched_is_an_error(tmpdir, prop):
+    with working_dir(tmpdir.strpath, create=True):
+        too_long = "x" * 3_000_000  # over the limit on Linux and macOS
+        with open("CTestTestfile.cmake", "w") as fh:
+            fh.write(f'add_test(test1 "echo" "{too_long}")\n')
+            fh.write(f"set_tests_properties(test1 PROPERTIES {prop})\n")
+        [spec] = CTestTestGenerator(os.getcwd(), "CTestTestfile.cmake").lock()
+        mkdirp("./foo")
+        with canary.config.override():
+            job = Job(spec=spec, workspace=ExecutionSpace(Path.cwd(), Path("foo")))
+            JobRunner()(job)
+        assert job.status.is_error()
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
 def test_fixtures(tmpdir):
     with working_dir(tmpdir.strpath, create=True):
         for f in (

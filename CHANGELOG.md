@@ -320,6 +320,8 @@ CTest:
   the one renamed gets a suffix.
 - **`PASS_`, `FAIL_` and `SKIP_REGULAR_EXPRESSION` no longer search the lines canary writes
   before the test starts.**  Those include the test's name, so a failed test could pass (#395).
+- **A test that ends in `error` or `broken` keeps that status.**  `WILL_FAIL` made it pass, and so
+  could `PASS_REGULAR_EXPRESSION`, which searched canary's own traceback.
 - **`TIMEOUT 0` is a week, not 0 seconds.**  CTest takes it for no limit.
 - **A session whose jobs all have a timeout of 0 runs.**  It stopped with a division by zero.
 

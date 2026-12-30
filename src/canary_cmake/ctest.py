@@ -15,6 +15,7 @@ from typing import Any
 
 import canary
 from _canary.core.job import BEGIN_EXECUTING
+from _canary.core.status import Outcome
 from _canary.core.status import Status
 from _canary.generation.generator import AbstractTestGenerator
 from _canary.util.schema import validate
@@ -496,6 +497,10 @@ def finish_ctest(job: "canary.Job") -> None:
 
     if job.spec.attributes.get("ctest_command") is None:
         job.set_status(outcome="INVALID", reason="CMake could not find the test's executable")
+        return
+
+    if job.status.outcome in (Outcome.ERROR, Outcome.BROKEN):
+        # Canary could not run the test, so there is no result to match or invert.
         return
 
     # ctest checks the skip code before any regular expression or WILL_FAIL.
