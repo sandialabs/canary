@@ -99,9 +99,9 @@ command line since 26.12.2:
   `canary` on the run says what was ignored.
 - **`PYTSpecGenerator` is in `canary_pyt.generator`, not `canary_pyt`.**  Import it from
   `canary_pyt.generator`.
-- **A `.pyt` test's process no longer imports the `canaryconf.py` files above it.**  Their hooks
-  still run in canary's process, as before, but code a `canaryconf.py` runs when it is imported, such
-  as a monkeypatch, no longer reaches the test.  Put what the test needs in a module it imports.
+- **`canary.get_instance()` no longer loads `canaryconf.py` files in the test's process.**  Their
+  hooks still run in canary's process.  A test that relied on something a `canaryconf.py` did when it
+  was imported, such as a monkeypatch, should import a module that does it.
 
 Other changes:
 

@@ -40,6 +40,25 @@ and no need to check ``case.name`` inside the hook.
 
 The hook runs for ``follow_up`` and never for ``baseline``.
 
+Hooks and the job's process
+---------------------------
+
+Unlike pytest, Canary runs each job in its own process and the hooks in Canary's.  A
+``canaryconf.py`` has no fixtures, and a monkeypatch in it does not reach the job.  To
+give the job a value, set an environment variable for it:
+
+.. code-block:: python
+
+   @canary.hookimpl
+   def canary_runtest_start(case):
+       case.variables["MESH_DIR"] = "/data/meshes"
+
+Do not import a ``canaryconf.py`` from a test file: many directories have one, so the
+name is ambiguous.  Put code that test files and hooks share in a module with its own name.
+
+Changes a ``canaryconf.py`` makes to ``os.environ``, ``sys.path`` or the working directory
+when it is imported are undone, with a warning.
+
 Shared tools and case-specific hooks
 ------------------------------------
 
