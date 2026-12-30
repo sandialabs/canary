@@ -18,6 +18,7 @@ import os
 from importlib import resources
 from pathlib import Path
 from typing import Any
+from typing import Mapping
 from typing import TextIO
 
 import canary
@@ -63,9 +64,9 @@ class HTMLReportRequest:
     jobs: list[canary.Job]
     output_dir: Path
     #: The notes on each job, by its ID, oldest first.
-    notes: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+    notes: dict[str, list[Any]] = dataclasses.field(default_factory=dict)
     #: The notes elsewhere that refer to each job, by its ID, oldest first.
-    mentions: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+    mentions: dict[str, list[Any]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -310,8 +311,8 @@ document.addEventListener("DOMContentLoaded", () => {
         job: canary.Job,
         fh: TextIO,
         *,
-        notes: list[dict[str, Any]] | None = None,
-        mentions: list[dict[str, Any]] | None = None,
+        notes: list[Any] | None = None,
+        mentions: list[Any] | None = None,
         reported: set[str] | None = None,
     ) -> None:
         fh.write("<!doctype html>\n<html>\n")
@@ -390,7 +391,7 @@ document.addEventListener("DOMContentLoaded", () => {
         fh.write("</div>\n")
         fh.write("</details>\n")
 
-    def write_notes_panel(self, notes: list[dict[str, Any]], fh: TextIO) -> None:
+    def write_notes_panel(self, notes: list[Any], fh: TextIO) -> None:
         """The notes on the job, oldest first, each with its date, author and run's session."""
         if not notes:
             return
@@ -403,9 +404,7 @@ document.addEventListener("DOMContentLoaded", () => {
         fh.write("</div>\n")
         fh.write("</details>\n")
 
-    def write_mentions_panel(
-        self, mentions: list[dict[str, Any]], fh: TextIO, *, reported: set[str]
-    ) -> None:
+    def write_mentions_panel(self, mentions: list[Any], fh: TextIO, *, reported: set[str]) -> None:
         """The notes elsewhere that refer to the job, oldest first; one on a job in the report
         links to its page."""
         if not mentions:
@@ -936,7 +935,7 @@ def artifact_path(workspace_dir: Path, relpath: Path) -> Path | None:
     return workspace_dir / relpath
 
 
-def job_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+def job_notes(jobs: list[canary.Job]) -> dict[str, list[Any]]:
     """The notes on each of *jobs*, by ID, from their workspace; none if it cannot be read."""
     if not jobs:
         return {}
@@ -948,14 +947,14 @@ def job_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
         return {}
 
 
-def note_heading(note: dict[str, Any]) -> str:
+def note_heading(note: Mapping[str, Any]) -> str:
     """Who wrote *note* and when: ``2026-12-26 08:54  ann  (session ...)``."""
     date = str(note.get("date") or "").replace("T", " ")[:16]
     session = f"  (session {note['session']})" if note.get("session") else ""
     return f"{date}  {note.get('author', '')}{session}"
 
 
-def job_mentions(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+def job_mentions(jobs: list[canary.Job]) -> dict[str, list[Any]]:
     """The notes elsewhere that refer to each of *jobs*, by ID; none if they cannot be read."""
     if not jobs:
         return {}
@@ -967,7 +966,7 @@ def job_mentions(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
         return {}
 
 
-def owner_label(note: dict[str, Any]) -> str:
+def owner_label(note: Mapping[str, Any]) -> str:
     """What *note* is on: ``job 3f1c9a2``, ``epic e-91c04aa`` or ``session NAME``."""
     on, id = note.get("on", ""), str(note.get("on_id", ""))
     return f"{on} {id[:7] if on == 'job' else id}"

@@ -11,6 +11,7 @@ import time
 import xml.dom.minidom as xdom
 from typing import IO
 from typing import Any
+from typing import Mapping
 
 import canary
 from _canary.stop import UsageError
@@ -444,7 +445,7 @@ def add_measurement(parent: xdom.Element, arg: str, **attrs: str) -> None:
     parent.appendChild(measurement)
 
 
-def canary_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
+def canary_notes(jobs: list[canary.Job]) -> dict[str, list[Any]]:
     """The notes on each of *jobs*, by ID, from their workspace; none if it cannot be read."""
     if not jobs:
         return {}
@@ -456,10 +457,10 @@ def canary_notes(jobs: list[canary.Job]) -> dict[str, list[dict[str, Any]]]:
         return {}
 
 
-def notes_text(notes: list[dict[str, Any]]) -> str:
+def notes_text(notes: list[Any]) -> str:
     """*notes*, oldest first, each under its date, author and run's session."""
 
-    def heading(note: dict[str, Any]) -> str:
+    def heading(note: Mapping[str, Any]) -> str:
         date = str(note.get("date") or "").replace("T", " ")[:16]
         session = f"  (session {note['session']})" if note.get("session") else ""
         return f"{date}  {note.get('author', '')}{session}"

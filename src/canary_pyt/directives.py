@@ -98,15 +98,20 @@ The ``when`` expression recognizes the following conditions:
 # the particular test.                                                                            #
 # ----------------------------------------------------------------------------------------------- #
 
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 from typing import Sequence
+from typing import TypeAlias
 
-from _canary.core.jobspec_ir import DependencySelector
 from canary_pyt.paramset import ParameterSpaceType
 
+if TYPE_CHECKING:
+    # Only for annotations: every .pyt test imports this module, and _canary.core is heavy.
+    from _canary.core.jobspec_ir import DependencySelector
+
 WhenType = str | dict[str, str]
-DependencyType = str | dict[str, Any] | DependencySelector
+DependencyType: TypeAlias = "str | dict[str, Any] | DependencySelector"
 
 
 def artifact(file: str, *, when: WhenType | None = None, save_on: str = "always") -> None:

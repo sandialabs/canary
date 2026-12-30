@@ -4,15 +4,10 @@
 
 """The ``import canary`` startup-latency contract.
 
-Every ``.pyt``/``.vvt`` test runs in a subprocess that does ``import canary``,
-so that import must stay cheap: the heavy CLI, execution, and persistence
-modules are loaded lazily (via ``canary.__getattr__`` / ``_LAZY_IMPORTS``), not
-eagerly.  ``canary/__init__.py`` maintains this split deliberately.
-
-This test pins the split so the Phase 7 reorganization of ``_canary`` cannot
-silently pull a heavy module onto the eager path and regress subprocess startup.
-If a module legitimately moves eager/lazy, update the relevant set here together
-with the change.
+Every ``.pyt`` test runs in a subprocess that does ``import canary``, so that import
+loads only what a test uses: ``canary.directives`` and ``canary.get_instance()``.
+Every other public name is imported on first use (``canary/__init__.py``).  These tests
+keep heavy modules from creeping back onto that path.
 """
 
 import importlib
@@ -37,17 +32,20 @@ LAZY_ONLY_MODULES = frozenset(
     }
 )
 
-# Modules a test script relies on at import time; these are expected eager so the
-# lazy machinery never adds per-name overhead on the hot path.
-EAGER_RUNTIME_MODULES = frozenset(
+# The only _canary modules ``import canary`` may load: the package, the logging setup
+# its ``__init__`` does, and the hook decorator canary_pyt's hooks are marked with.
+IMPORT_CANARY_LOADS = frozenset(
     {
-        "_canary.config",
-        "_canary.core.status",
+        "_canary",
+        "_canary.core",
         "_canary.core.error",
-        "_canary.core.job",
-        "_canary.core.jobspec",
-        "_canary.core.testinst",
+        "_canary.core.status",
+        "_canary.plugins",
         "_canary.plugins.hookspec",
+        "_canary.util",
+        "_canary.util.logging",
+        "_canary.util.rich",
+        "_canary.util.time",
     }
 )
 
@@ -81,11 +79,26 @@ def test_heavy_modules_stay_off_the_eager_import_path():
     assert not leaked, f"import canary eagerly loaded lazy-only modules: {leaked}"
 
 
-def test_runtime_modules_are_eager():
-    """The in-script runtime modules must load with ``canary`` (no lazy penalty)."""
-    loaded = _fresh_import_canary()
-    missing = sorted(EAGER_RUNTIME_MODULES - loaded)
-    assert not missing, f"expected eager runtime modules were not imported: {missing}"
+def _loaded_by(code: str) -> list[str]:
+    """The modules of ours, and the heavy third-party ones, that *code* leaves loaded."""
+    import json
+    import subprocess
+
+    probe = (
+        f"{code}\nimport json, sys\n"
+        "ours = ('_canary', 'canary', 'jsonschema', 'yaml', 'psutil', 'pluggy')\n"
+        "print(json.dumps(sorted(m for m in sys.modules if m.split('.')[0] in ours)))\n"
+    )
+    cp = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    return json.loads(cp.stdout)
+
+
+def test_import_canary_loads_only_what_a_test_uses():
+    """``import canary`` and the directives load no _canary module beyond the allowlist."""
+    loaded = _loaded_by("import canary\ncanary.directives.cpus(1)")
+    extra = sorted(m for m in loaded if m.startswith("_canary") and m not in IMPORT_CANARY_LOADS)
+    assert not extra, f"import canary loaded {extra}; import them where they are used"
+    assert "jsonschema" not in loaded
 
 
 def test_loading_the_plugins_does_not_import_the_application_layer():
