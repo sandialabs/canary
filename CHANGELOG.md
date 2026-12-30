@@ -97,6 +97,11 @@ command line since 26.12.2:
   `num_threads`, `samples` and `warning`.  A job's own `duration` used to replace Canary's.  The warning
   is on the console even when a job's script added the value; it was in the job's log alone.  A note by
   `canary` on the run says what was ignored.
+- **`PYTSpecGenerator` is in `canary_pyt.generator`, not `canary_pyt`.**  Import it from
+  `canary_pyt.generator`.
+- **A `.pyt` test's process no longer imports the `canaryconf.py` files above it.**  Their hooks
+  still run in canary's process, as before, but code a `canaryconf.py` runs when it is imported, such
+  as a monkeypatch, no longer reaches the test.  Put what the test needs in a module it imports.
 
 Other changes:
 
@@ -106,8 +111,7 @@ Other changes:
   instance.**  `import canary` loads `canary.directives` and `canary.get_instance` and nothing else;
   every other name in `canary` is imported the first time it is used, and editors and type checkers
   still see all of them.  `canary.get_instance()` reads the job's lock without starting canary's
-  configuration or its plugins.  `PYTSpecGenerator` is now in `canary_pyt.generator`, not
-  `canary_pyt`.
+  configuration or its plugins.
 - **A note refers to what it names, and an object lists the notes that mention it.**  A job is
   referred to by a prefix of its ID (`3f1c9a2`, 7 hex digits at least), an epic by its ID
   (`e-91c04aa`), a session by its whole name (`2026-12-26T08-54-31.250525`), and a note on any of

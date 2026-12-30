@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from _canary.core.rules import RuleOutcome
     from _canary.core.rules import RuntimeRule
     from _canary.core.status import Status
+    from _canary.core.testinst import LockFileNotFoundError
     from _canary.core.testinst import MissingTestInstance
     from _canary.core.testinst import TestInstance
     from _canary.core.testinst import TestMultiInstance
@@ -135,6 +136,7 @@ _LAZY: dict[str, tuple[str, str | None]] = {
     "RuleOutcome": ("_canary.core.rules", "RuleOutcome"),
     "RuntimeRule": ("_canary.core.rules", "RuntimeRule"),
     "Status": ("_canary.core.status", "Status"),
+    "LockFileNotFoundError": ("_canary.core.testinst", "LockFileNotFoundError"),
     "MissingTestInstance": ("_canary.core.testinst", "MissingTestInstance"),
     "TestInstance": ("_canary.core.testinst", "TestInstance"),
     "TestMultiInstance": ("_canary.core.testinst", "TestMultiInstance"),

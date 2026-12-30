@@ -256,10 +256,7 @@ class Config:
 
     @staticmethod
     def _set_log_level(config: "Config") -> None:
-        levelno = logging.get_levelno(config.get("log_level"))
-        if config.get("debug"):
-            levelno = min(levelno, logging.DEBUG)
-        logging.set_level(levelno, only="stream")
+        _set_stream_level(config.get("log_level"), config.get("debug"))
 
     def dump(self, file: IO[Any]) -> None:
         file.write(json.dumps(self.snapshot(), indent=2))
@@ -561,6 +558,33 @@ def _nested(path: str, value: Any) -> dict[str, Any]:
     for key in reversed(process_config_path(path)):
         data = {key: data}
     return data
+
+
+def _set_stream_level(log_level: Any, debug: Any) -> None:
+    levelno = logging.get_levelno(log_level)
+    if debug:
+        levelno = min(levelno, logging.DEBUG)
+    logging.set_level(levelno, only="stream")
+
+
+def apply_snapshot_basics() -> bool:
+    """Give this process the ``sys.path`` and log level of the snapshot in its environment,
+    as loading the configuration from it would, without loading it or its plugins.
+
+    For a test's process (``canary.get_instance()``): its ``-p`` plugins' helper modules stay
+    importable, and ``-d`` and ``-q`` reach its loggers.  False if the environment holds no
+    snapshot.
+    """
+    if file := os.getenv(CONFIG_ENV_FILENAME):
+        snapshot = read_snapshot_file(file)
+    elif envcfg := os.getenv(CONFIG_ENV_CFG64):
+        snapshot = deserialize(envcfg)
+    else:
+        return False
+    Config._restore_sys_path(snapshot.get("sys_path", []))
+    data = snapshot.get("data") or {}
+    _set_stream_level(data.get("log_level") or "INFO", data.get("debug"))
+    return True
 
 
 def read_snapshot_file(path: "str | os.PathLike[str]") -> dict[str, Any]:

@@ -2,11 +2,12 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""``canary.get_instance()`` reads the lock without building a ``Job`` (``read_lock``).
+"""``canary.get_instance()`` reads the lock with ``read_lock``, which builds each job in it as
+a ``StoredJob``.
 
 The instance it gives must be the one a full ``Job`` read of the same lock gives, for every
-kind of job and for locks from before the ``upstream`` table, and reading it must not start
-the configuration or the plugins in the test's process.
+kind of job and for locks from before the ``upstream`` table, and in a process canary
+started, reading it must not start the configuration or the plugins.
 """
 
 import dataclasses
@@ -145,6 +146,12 @@ def test_get_instance_starts_neither_the_configuration_nor_the_plugins(locks):
     )
     env = os.environ.copy()
     env.pop("CANARY_LOCKFILE", None)
+    env.pop("CANARYCFGFILE", None)
+    # canary gives a job's process its configuration this way (Job.set_runtime_env)
+    snapshot = "from _canary import config; config.ensure_loaded(); print(config.serialize())"
+    env["CANARYCFG64"] = subprocess.run(
+        [sys.executable, "-c", snapshot], capture_output=True, text=True, check=True, env=env
+    ).stdout.strip()
     cp = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True, env=env
     )

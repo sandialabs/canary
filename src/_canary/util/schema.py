@@ -20,8 +20,8 @@ if TYPE_CHECKING:
     from jsonschema import FormatChecker
     from jsonschema.exceptions import ValidationError
 
-# jsonschema is imported where a value is validated, not here: it is about 100 ms, and
-# every ``import canary`` (each .pyt job's process, each command) reaches this module.
+# jsonschema is imported where a value is validated, not here: it is about 100 ms, and every
+# process that loads canary's configuration reaches this module, most without validating.
 
 FALSE_WORDS = ("0", "off", "false", "no")
 TRUE_WORDS = ("1", "on", "true", "yes")

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import dataclasses
+import functools
 import io
 import json as rawjson
 import os
@@ -298,9 +299,26 @@ def load_instance(
         file = Path(env)
     if not file.exists():
         raise LockFileNotFoundError(file.as_posix())
+    _set_up_test_process()
     job = read_lock(file.read_text())
     resolve_spaces(job, file)
     return from_job(job)
+
+
+@functools.cache
+def _set_up_test_process() -> None:
+    """Do in this process what loading the configuration did for a test before
+    :func:`read_lock`, which does not load it.
+
+    Under canary, the snapshot a job inherits gives the parent's ``sys.path`` and log level,
+    without the plugins.  A test run by hand has no snapshot and loads the configuration,
+    which also sets the environment its ``environment`` section names.
+    """
+    from .. import config
+    from ..config.config import apply_snapshot_basics
+
+    if not config.is_loaded() and not apply_snapshot_basics():
+        config.ensure_loaded()
 
 
 #: The ``__type__`` tags of a lock's job and of the upstream jobs in its ``upstream`` table.
