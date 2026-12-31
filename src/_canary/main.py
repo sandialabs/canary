@@ -311,7 +311,11 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
             print_current_config()
         if reraise:
             raise
+        from .persistence.database import is_corrupt
+
         err = str(e)
+        if is_corrupt(e):
+            err += "; to rebuild it: canary reindex"
         # tb = traceback.extract_tb(e.__traceback__)
         # if plugin := determine_plugin_from_tb(tb):
         #    err += f" (from plugin: {plugin})"

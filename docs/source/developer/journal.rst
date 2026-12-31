@@ -512,7 +512,9 @@ read the index as it stands.  Writing the index keeps a
 transaction writes its pages to the database and its rollback journal before committing,
 which on NFS made a reindex of 100,000 jobs take 68 s instead of 42 s.
 
-Deleting ``workspace.sqlite3`` rebuilds it from the journal on the next command.
+Deleting ``workspace.sqlite3`` rebuilds it from the journal on the next command.  If SQLite
+reports the file corrupt, ``canary reindex`` deletes it and makes a new one.  Another command that
+meets the damage says to run ``canary reindex``; one that does not read that part works as usual.
 
 ``journal_meta`` stores the projection version, ``PROJECTION_VERSION``.  The index is a
 cache, so when a table, a column or a rule changes, bump the version instead of writing a

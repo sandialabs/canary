@@ -273,8 +273,13 @@ class WorkspaceDatabase:
                     "Another canary process is writing the workspace's index; "
                     "what is shown may be a few seconds behind"
                 )
-        except Exception:
-            logger.warning("Failed to index the journal", exc_info=True)
+        except Exception as e:
+            if is_corrupt(e):
+                logger.warning(
+                    f"Failed to index the journal: {e}; to rebuild the index: canary reindex"
+                )
+            else:
+                logger.warning("Failed to index the journal", exc_info=True)
 
     @contextlib.contextmanager
     def _temp_ids(self, ids: "Collection[str]") -> Generator[sqlite3.Connection, None, None]:
@@ -1404,10 +1409,23 @@ class WorkspaceDatabase:
         return JournalIndex(self.path, self.journal_dir).remove_session(session)
 
     def reindex(self) -> "CatchUp":
-        """Drop the index and fold the whole journal into it again."""
+        """Drop the index and fold the whole journal into it again.
+
+        A corrupt database is deleted and made anew: the caller must hold the workspace's
+        exclusive lock.
+        """
         from .journal_index import JournalIndex
 
-        return JournalIndex(self.path, self.journal_dir).reindex()
+        index = JournalIndex(self.path, self.journal_dir)
+        try:
+            return index.reindex()
+        except sqlite3.DatabaseError as e:
+            if not is_corrupt(e):
+                raise
+            logger.warning(f"Replacing {self.path}: {e}")
+        self.close()
+        self.path.unlink()
+        return index.reindex()
 
     def stale_runs(self) -> set[tuple[str, str]]:
         """The last run, as ``(spec_id, session)``, of each job that has an upstream job,
@@ -1661,6 +1679,12 @@ def prefix_upper_bound(prefix: str) -> str:
 def is_operation_error(e: BaseException) -> bool:
     """Return ``True`` if *e* is a :class:`sqlite3.OperationalError`."""
     return isinstance(e, sqlite3.OperationalError)
+
+
+def is_corrupt(e: BaseException) -> bool:
+    """Return ``True`` if *e* is SQLite's report that a database file is damaged."""
+    code = getattr(e, "sqlite_errorcode", 0) & 0xFF  # low byte: the primary error code
+    return code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 
 
 class NotASelection(Exception):

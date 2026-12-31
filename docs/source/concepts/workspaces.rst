@@ -131,8 +131,8 @@ Key files and directories:
   and ``selections``) and dependencies (``spec_deps``).  Read it with ``canary status`` and
   ``canary query``.  Do not edit it.
 
-  It can always be made again from the journal.  ``canary reindex`` does so, even after the file
-  is deleted, and a newer canary does it by itself when its tables have changed.  ``canary
+  It can always be made again from the journal.  ``canary reindex`` does so, even if the file
+  is corrupt or deleted, and a newer canary does it by itself when its tables have changed.  ``canary
   verify`` checks the journal, the index and each session's seal.
 
 ``var/cache/``
