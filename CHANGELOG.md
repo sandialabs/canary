@@ -279,6 +279,11 @@ Workspaces:
 
 Dependencies:
 
+- **A job's `testcase.lock` holds only the jobs it depends on directly**, not those further
+  upstream.  For 200 jobs, one that depends on them all, and 200 that depend on that one, the
+  workspace takes 60 MB instead of 233 MB.  `upstream` in `canary json` and `canary query JOB` is
+  shorter in the same way.  In a job, `dependencies` still works at any depth: an upstream's are
+  read from its own lock when asked for (#401).
 - **Each dependency says what brought it**: `glob=PATTERN` for a pattern, or `job=NAME`.
   `canary info JOB --json` shows it as `labels`.  A `DependencySelector`'s `label` must be
   written that way.

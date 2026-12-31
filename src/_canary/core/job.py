@@ -99,18 +99,27 @@ class AnyMatcher:
 
 
 @dataclass(frozen=True, slots=True)
+class UpstreamRef:
+    """The ID of an upstream job that the lock file read does not hold; its own lock file does."""
+
+    id: str
+
+
+@dataclass(frozen=True, slots=True)
 class Dependency:
     job: "Job"
     when: str | None
 
     def __serialize__(self) -> dict[str, Any]:
-        # The upstream job is stored once, in the ``upstream`` table of the job being
-        # saved (Job.__serialize__): nested here, it was repeated on every path to it.
+        # Only the ID: Job.__serialize__ stores the direct upstream jobs, in its ``upstream`` table.
         return {"job": {"id": self.job.id}, "when": self.when}
 
     @classmethod
     def __deserialize__(cls, d: dict) -> "Dependency":
-        return cls(**d)
+        job = d["job"]
+        if isinstance(job, Mapping):  # Job.__deserialize__ puts the job here if its table has it
+            job = cast("Job", UpstreamRef(job["id"]))
+        return cls(job=job, when=d["when"])
 
     def is_satisfied(self) -> bool:
         from .status import Category
@@ -499,12 +508,12 @@ class _UpstreamJob:
 
 
 def _resolve(dep: Dependency, table: Mapping[str, "Job"]) -> Dependency:
-    """*dep* with its upstream taken from *table*, if it holds only the upstream's id.
+    """*dep* with its upstream job taken from *table*, if it is there.
 
-    Lock files written before the ``upstream`` table nest the whole upstream job.
+    A lock file from before the ``upstream`` table nests the job in *dep*, which is kept.
     """
-    if isinstance(dep.job, Mapping):
-        return Dependency(job=table[dep.job["id"]], when=dep.when)
+    if isinstance(dep.job, UpstreamRef) and dep.job.id in table:
+        return Dependency(job=table[dep.job.id], when=dep.when)
     return dep
 
 
@@ -556,7 +565,8 @@ class Job(BaseJob):
         return self.spec.display_name()
 
     def __serialize__(self) -> dict[str, Any]:
-        upstream = {job.id: _UpstreamJob(job) for job in self.upstream_jobs()}
+        # Direct dependencies only: with every job upstream, a suite's locks grow quadratically.
+        upstream = {job.id: _UpstreamJob(job) for job in self.upstreams}
         return self._fields() | {"upstream": upstream}
 
     def _fields(self) -> dict[str, Any]:
@@ -651,7 +661,10 @@ class Job(BaseJob):
         return [d.job for d in self.dependencies]
 
     def upstream_jobs(self) -> list["Job"]:
-        """Every job this one depends on, directly or not, each once."""
+        """Every job this one depends on, directly or not, each once.
+
+        Not for a job loaded from its lock file, which holds only the direct ones.
+        """
         seen: dict[str, Job] = {}
         stack = list(self.upstreams)
         while stack:

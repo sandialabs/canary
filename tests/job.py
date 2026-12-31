@@ -15,6 +15,7 @@ from _canary.core.job import Job
 from _canary.core.job import JobPhase
 from _canary.core.job import JobState
 from _canary.core.job import Measurements
+from _canary.core.job import UpstreamRef
 from _canary.core.jobspec import JobSpec
 from _canary.core.jobspec import Mask
 from _canary.core.jobspec import SpecDependency
@@ -349,7 +350,7 @@ def test_dependency_json_holds_only_the_upstream_id(spec: JobSpec, space):
     dep = Dependency(job=j, when="on_success")
     out = json.loads(json.dumps(dep))
     assert out.when == dep.when
-    assert out.job == {"id": j.id}
+    assert out.job == UpstreamRef(j.id)
 
 
 def test_job_roundtrip_json_includes_base_state(spec: JobSpec, space):
@@ -442,13 +443,13 @@ def _chain(repo: Path, space, families: str, *, diamond: bool = False) -> list[J
 def test_a_shared_upstream_is_stored_once_and_loaded_as_one_job(repo: Path, space):
     *_, last = _chain(repo, space, "abcd", diamond=True)  # c and d both reach b and a
     stored = rawjson.loads(json.dumps(last))
-    assert sorted(stored["upstream"]) == ["a" * 64, "b" * 64, "c" * 64]
+    assert sorted(stored["upstream"]) == ["b" * 64, "c" * 64]
     assert stored["dependencies"][0]["job"] == {"id": "b" * 64}
     out = json.loads(json.dumps(last))
     b_via_d, c_via_d = (d.job for d in out.dependencies)
     a_via_c, b_via_c = (d.job for d in c_via_d.dependencies)
     assert b_via_d is b_via_c
-    assert a_via_c is b_via_c.dependencies[0].job
+    assert a_via_c == UpstreamRef("a" * 64)
 
 
 def test_a_shared_upstream_is_one_test_instance(repo: Path, space):
@@ -459,11 +460,16 @@ def test_a_shared_upstream_is_one_test_instance(repo: Path, space):
     assert c.dependencies[1] is b
 
 
-def test_lock_size_grows_linearly_with_the_upstream_jobs(repo: Path, space):
-    jobs = _chain(repo, space, "abcdefghijklmnop", diamond=True)
-    sizes = [len(json.dumps(job)) for job in jobs]
-    steps = [b - a for a, b in zip(sizes, sizes[1:])]
-    assert max(steps) < 2 * min(steps), sizes
+def test_lock_size_depends_only_on_the_direct_dependencies(repo: Path, space):
+    _, _, *jobs = _chain(repo, space, "abcdefghijklmnop")
+    assert len({len(json.dumps(job)) for job in jobs}) == 1
+
+
+def test_a_loaded_job_is_written_back_as_it_was(repo: Path, space):
+    """``canary measurement`` rewrites the lock of a finished job."""
+    *_, last = _chain(repo, space, "abcd", diamond=True)
+    text = json.dumps(last)
+    assert rawjson.loads(json.dumps(json.loads(text))) == rawjson.loads(text)
 
 
 def test_a_lock_nesting_its_upstream_jobs_still_loads(repo: Path, space, monkeypatch):
@@ -481,21 +487,32 @@ def test_a_lock_nesting_its_upstream_jobs_still_loads(repo: Path, space, monkeyp
     assert [d.job.id for d in b.dependencies] == ["a" * 64]
 
 
-def test_a_job_reaches_its_upstreams_upstream_from_its_lock(tmp_path):
+def test_a_job_reaches_its_upstreams_at_any_depth(tmp_path):
     from _canary.testing import CanaryCommand
     from _canary.util.filesystem import working_dir
 
-    (tmp_path / "a.pyt").write_text("")
-    (tmp_path / "b.pyt").write_text("import canary_pyt\ncanary_pyt.directives.depends_on('a')\n")
-    (tmp_path / "c.pyt").write_text(
-        "import canary, canary_pyt\n"
-        "canary_pyt.directives.depends_on('b')\n"
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "a.pyt").write_text(
+        "import canary\n"
+        "canary.directives.parameterize('n', [1, 2])\n"
+        "canary.directives.aggregate()\n"
+    )
+    for name, upstream in ("b", "sub/a"), ("c", "b"):
+        (tmp_path / f"{name}.pyt").write_text(
+            f"import canary\ncanary.directives.depends_on({upstream!r})\n"
+        )
+    (tmp_path / "d.pyt").write_text(
+        "import canary\n"
+        "canary.directives.depends_on('c')\n"
         "if __name__ == '__main__':\n"
-        "    [b] = canary.get_instance().dependencies\n"
-        "    assert [d.name for d in b.dependencies] == ['a']\n"
+        "    [c] = canary.get_instance().dependencies\n"
+        "    [a] = c.get_dependency('b').dependencies\n"
+        "    assert a.parameters.n == (1, 2)\n"
+        "    assert [d.name for d in a.dependencies] == ['a.n=1', 'a.n=2']\n"
     )
     with working_dir(str(tmp_path)):
-        cp = CanaryCommand("run")("-w", ".", check=False)
+        assert CanaryCommand("run")("-w", ".", check=False).returncode == 0
+        cp = CanaryCommand("run")("--only", "all", "d.pyt", check=False)
     assert cp.returncode == 0, cp.stderr
 
 
