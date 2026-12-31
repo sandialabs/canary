@@ -109,7 +109,7 @@ def workspace_root(where: str, *, wipe: bool = False) -> Path:
     there.  *wipe* removes only the workspace located exactly at *where*, never an
     enclosing one, and never one a live server owns, and creates a fresh one.
     """
-    from _canary.workspace.workspace import NotAWorkspaceError
+    from _canary.app.add import open_workspace
     from _canary.workspace.workspace import Workspace
 
     if wipe:
@@ -121,15 +121,7 @@ def workspace_root(where: str, *, wipe: bool = False) -> Path:
             )
         Workspace.detach(where)
         return Workspace.create(path=where).root
-    from _canary.workspace.workspace import note_enclosing_workspace
-
-    try:
-        root = Workspace.load(start=where).root
-        note_enclosing_workspace(root, where)
-        return root
-    except NotAWorkspaceError:
-        logger.info(f"[bold]Creating[/] a canary workspace in {os.path.abspath(where)}")
-        return Workspace.create(path=where).root
+    return open_workspace(where).root
 
 
 class ServerRunningError(Exception):

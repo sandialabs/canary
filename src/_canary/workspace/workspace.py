@@ -390,6 +390,10 @@ class Workspace:
 
         Returns:
             The newly created Workspace instance.
+
+        Raises:
+            WorkspaceExistsError: If there is a workspace at *path*, or another process creates
+                one there first.
         """
         path = Path.cwd() if path is None else Path(path).absolute()
         if path.stem == workspace_path:
@@ -402,8 +406,7 @@ class Workspace:
         self: Workspace = object.__new__(cls)
         self.initialize_properties(anchor=path)
         if self.root.exists():
-            logger.error("workspace already exists")
-            raise WorkspaceExistsError(path)
+            raise WorkspaceExistsError(f"workspace already exists: {path}")
         path.mkdir(parents=True, exist_ok=True)
         tmp_root = path / f".{workspace_path}.tmp-{os.getpid()}-{int(time.time() * 1000)}"
         tmp_root.mkdir()
@@ -430,8 +433,14 @@ class Workspace:
             ]
         config_mod.write_config_file(file, {"canary": cfg})
 
-        os.replace(tmp_root, self.root)
         tmp_db.close()
+        try:
+            os.replace(tmp_root, self.root)
+        except OSError:
+            force_remove(tmp_root)
+            if self.root.exists():
+                raise WorkspaceExistsError(f"workspace already exists: {path}") from None
+            raise
         self.db = WorkspaceDatabase.create(self.root)
 
         return self
@@ -1189,7 +1198,7 @@ def load_job_from_file(arg: Path | str | None) -> Job:
 
 
 class WorkspaceExistsError(Exception):
-    """Raised when attempting to create a workspace in a directory that already exists."""
+    """Raised when creating a workspace in a directory that already has one."""
 
     pass
 

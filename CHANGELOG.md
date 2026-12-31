@@ -271,6 +271,9 @@ Workspaces:
   change to them meant that the workspace was refused.  Files that move are moved by steps
   run while no other canary uses the workspace.  An older canary still refuses a workspace
   a newer one has changed.
+- **Several `canary run` or `canary add` commands can start at once in a directory with no
+  workspace.**  One creates it and the others use it.  Before, all but the first could stop with
+  `Directory not empty` and leave a `..canary.tmp-*` directory behind (#404).
 - **NaN and infinite measurements are `null` in JSON output** and in the database.  They were
   written as `NaN` and `Infinity`, which are not JSON; SQLite before 3.42 refused them, and
   with them `canary status`.  The journal keeps them.

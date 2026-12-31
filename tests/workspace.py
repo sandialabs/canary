@@ -10,8 +10,10 @@ from pathlib import Path
 import pytest
 
 import _canary.workspace.workspace as _workspace_module
+from _canary.app.add import open_workspace
 from _canary.cli.archive import Archive
 from _canary.cli.rm import RemoveWorkspace
+from _canary.config import config as config_mod
 from _canary.util import layout
 from _canary.util.filesystem import working_dir
 from _canary.workspace.view import ResultsView
@@ -110,6 +112,19 @@ def test_create_twice_raises(chdir_tmp):
     Workspace.create(root)
     with pytest.raises(WorkspaceExistsError):
         Workspace.create(root)
+
+
+def test_canaries_that_start_together_share_the_workspace_one_creates(chdir_tmp, monkeypatch):
+    write_config_file = config_mod.write_config_file
+
+    def create_another_first(*args):
+        monkeypatch.setattr(config_mod, "write_config_file", write_config_file)
+        Workspace.create(chdir_tmp)
+        write_config_file(*args)
+
+    monkeypatch.setattr(config_mod, "write_config_file", create_another_first)
+    assert open_workspace(str(chdir_tmp)).root == chdir_tmp / ".canary"
+    assert os.listdir(chdir_tmp) == [".canary"]
 
 
 def test_find_anchor_none(chdir_tmp):
