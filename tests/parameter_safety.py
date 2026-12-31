@@ -53,9 +53,10 @@ def test_unsafe_exec_and_view_paths_rejected(testfile, path):
         _ir(testfile, view_path=path)
 
 
-def test_nested_relative_exec_path_allowed(testfile):
-    spec = _ir(testfile, exec_path="custom/exec/dir").finalize({})
-    assert spec.exec_path == Path("custom/exec/dir")
+@pytest.mark.parametrize("path", ["custom/exec/dir", "T:300/dir"])
+def test_nested_relative_exec_path_allowed(testfile, path):
+    spec = _ir(testfile, exec_path=path).finalize({})
+    assert spec.exec_path == Path(path)
 
 
 def test_unsafe_family_rejected(testfile):

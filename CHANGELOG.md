@@ -330,6 +330,9 @@ Running jobs:
 - **A job named by the directory it ran in runs there again.**  Only missing files are added;
   measurements and records are kept.  Before, the view's directory was deleted, and a session's
   started a new session.
+- **A job whose directory starts with a letter and a colon, such as `T:300`, can be run by name.**
+  It was taken for a Windows drive, and once it had run, `canary run JOB`, `canary tag`, `canary
+  junit` and others failed for every job of the workspace (#400).
 - **`canary status` marks a job stale if a job it depends on ran again after it.**
 - **`canary run FAILED` runs the jobs that failed.**  Every outcome is such a tag, as is
   `STALE`, and they combine with yours: `canary run nightly and STALE`.  `canary run .` says how many

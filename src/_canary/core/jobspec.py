@@ -247,7 +247,7 @@ def validate_relative_path(what: str, path: "Path | str", *, family: str | None 
     p = path if isinstance(path, Path) else Path(path)
     where = f" (test {family!r})" if family else ""
     text = str(path)
-    if p.is_absolute() or text.startswith(("/", "\\")) or (len(text) > 1 and text[1] == ":"):
+    if p.is_absolute() or text.startswith(("/", "\\")):
         raise UnsafeParameterError(f"Invalid {what} {text!r}{where}: must be a relative path")
     parts = p.parts
     if ".." in parts or ("\\" in text and ".." in Path(text.replace("\\", "/")).parts):
