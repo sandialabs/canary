@@ -391,9 +391,10 @@ Plugins and environment:
   on.  The former names still work, with no warning: for implementations (their own name, a
   `specname`, in a `canaryconf.py`), for calls through `pluginmanager.hook`, and for
   `canary runhook canary_sessionfinish`.  A plugin that defines both is called once.
-- **`sys.exit()` is an error like any other in a `canary_session_finish` hook, in a hook that
-  `canary runhook` replays, and while a `canaryconf.py` loads.**  Canary exited with the code it
-  gave, so `sys.exit(0)` exited 0 with failed jobs, or before any job ran (#396, #397).
+- **`sys.exit()` is an error like any other in a `canary_session_start`, `canary_session_finish` or
+  `canary_runtest_finish` hook, and while a `canaryconf.py` loads.**  Canary exited with the code
+  it gave, so `sys.exit(0)` exited 0 with failed jobs, or before any job ran.  In
+  `canary_runtest_finish` it went unreported (#396, #397).
 - **The hooks `canary_resource_pool_count`, `canary_resource_pool_count_per_node`,
   `canary_resource_pool_types` and `canary_resource_pool_describe` are removed.**  Canary
   never called them.  A plugin that implements one still loads.

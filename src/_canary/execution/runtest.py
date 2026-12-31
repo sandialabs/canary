@@ -388,7 +388,7 @@ class JobExecutor:
                 with job.workspace.enter() if job.workspace.exists() else nullcontext():
                     pm.canary_runtest_finish(case=job)
                 logger.debug("canary_runtest_finish: end   [%s]", job.short_id)
-            except Exception as e:
+            except (Exception, SystemExit) as e:
                 # A finish/teardown hook failure is not the test's: a job that passed
                 # still passes (PASS_WITH_ERRORS), and any other keeps its outcome.
                 # Either way the reason says what failed (see _record_finish_failure).
@@ -437,7 +437,7 @@ def _record_log_scan(job: "Job") -> None:
         logger.exception("Failed to scan the logs of job %s", job.short_id)
 
 
-def _record_finish_failure(job: "Job", exc: Exception) -> None:
+def _record_finish_failure(job: "Job", exc: BaseException) -> None:
     """Record a ``canary_runtest_finish`` hook failure in the job's status and output file.
 
     The hook is not the test: a job that succeeded becomes ``PASS_WITH_ERRORS`` (still a
