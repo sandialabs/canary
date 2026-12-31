@@ -56,3 +56,13 @@ def test_writer_creates_parent_directories(workspace, tmp_path):
     output = tmp_path / "nested" / "junit.xml"
     JunitReporter().write(JunitReportRequest(jobs=jobs, output=output))
     assert output.exists()
+
+
+def test_a_report_to_a_symlink_updates_the_file_it_names(workspace, tmp_path):
+    link = tmp_path / "link.xml"
+    link.symlink_to("report.xml")
+    with canary.filesystem.working_dir(workspace):
+        cp = canary.CanaryCommand("junit", in_process=True)("-o", str(link))
+    assert cp.returncode == 0, cp.stderr
+    assert link.is_symlink()
+    assert "one" in case_names(tmp_path / "report.xml")

@@ -382,6 +382,11 @@ Command line and output:
 - **`canary config set --global` creates `~/.config`** if need be.
 - **`canary tui` shows each job's status, and whether it is stale, before its name.**  A dot
   marks the rows selected.  Passes in the HTML report have a check.
+- **`canary json -o` and `canary junit -o` write to the path given**, so a symlink, a FIFO or
+  `/dev/stdout` works.  Before, a new file replaced the symlink or FIFO (#405).  If canary is killed
+  while it writes, the disk fills, or two canaries write the file at once, it no longer keeps
+  the previous report, and may hold part of one.
+- **`canary junit` writes UTF-8 in every locale.**
 - **`canary run --show-capture` shows logs as written.**  A `[/path]` in one stopped it there.
 - **The tables of excluded tests show their reasons styled**, not with `[bold]` in them.
 - **`canary run > FILE` from a terminal writes no escape codes to the file**,
