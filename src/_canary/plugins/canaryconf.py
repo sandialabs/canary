@@ -90,7 +90,7 @@ def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec", *, warn: bool = T
             continue
         try:
             module = import_canaryconf(path, warn=warn)
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             error = f"{path} failed to load: {e.__class__.__name__}: {e}"
             logger.error(error)
             _load_errors[path] = error

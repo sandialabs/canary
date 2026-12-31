@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import canary
+from _canary.app.runhook import run_sessionfinish_hook
 from _canary.core import jobjournal
 from _canary.core.execspace import ExecutionSpace
 from _canary.core.job import Job
@@ -136,7 +137,8 @@ def test_execute_prepared_session(tmp_path):
     assert view is not None and view.dir.exists()
 
 
-def test_raising_sessionfinish_hook_leaves_the_session_intact(tmp_path):
+@pytest.mark.parametrize("error", [RuntimeError("boom"), SystemExit(0)])
+def test_raising_sessionfinish_hook_leaves_the_session_intact(tmp_path, error):
     workspace, specs = make_workspace(tmp_path, "a")
     (tmp_path / "a.pyt").write_text(PASSING.replace("pass", "return 1"))
 
@@ -144,13 +146,14 @@ def test_raising_sessionfinish_hook_leaves_the_session_intact(tmp_path):
         @canary.hookimpl(tryfirst=True)
         def canary_session_finish(self, session):
             session.add_measurement("seen", 1)
-            raise RuntimeError("boom")
+            raise error
 
     with working_dir(tmp_path), canary.config.override():
         canary.config.pluginmanager.register(Raises(), name="test.raising.sessionfinish")
         try:
             runner = Engine(workspace)
             session = runner.execute(runner.prepare(list(specs.values()), only="all"))
+            assert run_sessionfinish_hook(session.name, workspace) == 1
         finally:
             canary.config.pluginmanager.unregister(name="test.raising.sessionfinish")
     assert session.returncode != 0

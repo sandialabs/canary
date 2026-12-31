@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 import canary
 from _canary.app.runhook import RunHookOptions
 from _canary.app.runhook import run_finish_hook
@@ -157,12 +159,13 @@ def test_replaying_the_finish_hook_adds_its_notes_to_the_run(tmp_path):
     assert {n["session"] for n in notes} == {job.workspace.session}
 
 
-def test_runhook_returns_1_however_many_jobs_the_hook_failed_for(tmp_path):
+@pytest.mark.parametrize("statement", ["1 / 0", "raise SystemExit(0)"])
+def test_runhook_returns_1_however_many_jobs_the_hook_failed_for(tmp_path, statement):
     write(tmp_path / "a.pyt", JOB)
     write(tmp_path / "b.pyt", JOB)
     write(
         tmp_path / "canaryconf.py",
-        "import canary\n\n@canary.hookimpl\ndef canary_runtest_finish(case):\n    1 / 0\n",
+        f"import canary\n\n@canary.hookimpl\ndef canary_runtest_finish(case):\n    {statement}\n",
     )
     with working_dir(tmp_path):
         with canary.config.override():
@@ -173,10 +176,19 @@ def test_runhook_returns_1_however_many_jobs_the_hook_failed_for(tmp_path):
             assert run_finish_hook(RunHookOptions(only="all")) == 1
 
 
-def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(tmp_path, caplog):
+@pytest.mark.parametrize(
+    "statement, error",
+    [
+        ("raise RuntimeError('boom')", "RuntimeError: boom"),
+        ("raise SystemExit(0)", "SystemExit: 0"),
+    ],
+)
+def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(
+    tmp_path, caplog, statement, error
+):
     write(tmp_path / "a" / "a.pyt", JOB)
     write(tmp_path / "b" / "b.pyt", JOB)
-    write(tmp_path / "a" / "canaryconf.py", "raise RuntimeError('boom')\n")
+    write(tmp_path / "a" / "canaryconf.py", f"{statement}\n")
     with working_dir(tmp_path), canary.config.override():
         workspace = Workspace.create(tmp_path)
         specs = Engine(workspace).collect({str(tmp_path): []})
@@ -184,10 +196,10 @@ def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(tmp_path, c
         jobs = {job.name: job for job in workspace.load_jobs()}
 
     assert session.returncode == 0
-    errors = [r.getMessage() for r in caplog.records if "boom" in r.getMessage()]
+    errors = [r.getMessage() for r in caplog.records if error in r.getMessage()]
     assert len(errors) == 1
     assert jobs["a"].status.outcome.name == "PASS_WITH_ERRORS"
-    assert "canaryconf.py failed to load: RuntimeError: boom" in jobs["a"].status.reason
+    assert f"canaryconf.py failed to load: {error}" in jobs["a"].status.reason
     assert jobs["b"].status.outcome.name == "SUCCESS"
 
 
