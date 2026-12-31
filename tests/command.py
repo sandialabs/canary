@@ -7,6 +7,7 @@ import datetime
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -436,6 +437,49 @@ def test_reindex_and_a_deleted_database_give_the_same_status(pass_and_fail):
         assert status() == before
         (Path(".canary") / "var/lib/workspace.sqlite3").unlink()
         assert status() == before
+
+
+@pytest.mark.parametrize("keep", [0, 8192], ids=["not a database", "damaged"])
+def test_reindex_replaces_a_corrupt_database(pass_and_fail, monkeypatch, keep):
+    monkeypatch.delenv("GITLAB_CI", raising=False)  # if set, errors are re-raised
+    database = pass_and_fail / ".canary/var/lib/workspace.sqlite3"
+    database.write_bytes(database.read_bytes()[:keep] + b"garbage " * 1024)
+    with working_dir(pass_and_fail):
+        cp = CanaryCommand("status")(capture_output=True, text=True)
+        assert cp.returncode != 0
+        assert "to rebuild it: canary reindex" in cp.stdout + cp.stderr
+        assert CanaryCommand("reindex")(capture_output=True).returncode == 0
+        cp = CanaryCommand("status")("--json", "--outcome", "all", capture_output=True, text=True)
+    assert sorted(job["name"] for job in json.loads(cp.stdout)) == ["bad", "good"]
+
+
+def test_a_corrupt_index_table_is_reported_with_the_fix(tmp_path, caplog):
+    db = Workspace.create(tmp_path).db
+    db.catch_up()
+    page = db.connection.execute(
+        "SELECT rootpage FROM sqlite_master WHERE name = 'journal_meta'"
+    ).fetchone()[0]
+    size = db.connection.execute("PRAGMA page_size").fetchone()[0]
+    db.close()
+    with open(db.path, "r+b") as fh:
+        fh.seek((page - 1) * size)
+        fh.write(b"\xff" * size)
+    db.catch_up()
+    assert "to rebuild the index: canary reindex" in caplog.text
+
+
+def test_reindex_keeps_a_database_it_cannot_lock(tmp_path, monkeypatch):
+    workspace = Workspace.create(tmp_path)
+    workspace.db.connect()
+    inode = workspace.db.path.stat().st_ino
+
+    def locked(self):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(JournalIndex, "reindex", locked)
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        workspace.reindex()
+    assert workspace.db.path.stat().st_ino == inode
 
 
 def test_status_of_a_job_name_shows_its_history_and_of_an_unknown_one_fails(pass_and_fail):

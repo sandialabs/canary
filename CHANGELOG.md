@@ -276,6 +276,9 @@ Workspaces:
   with them `canary status`.  The journal keeps them.
 - **Text that is not UTF-8 is recorded**, with U+FFFD for what cannot be encoded.  One such
   measurement lost those recorded with it, and `/canary/query` of a job's `env` never answered.
+- **`canary reindex` replaces a corrupt database.**  Before, it failed with SQLite's error, `file is
+  not a database` or `database disk image is malformed`.  Other commands that fail with that error
+  now say to run `canary reindex` (#403).
 
 Dependencies:
 
