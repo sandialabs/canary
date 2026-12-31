@@ -14,6 +14,7 @@ from ..engine.engine import Engine
 from ..util import logging
 from ..workspace.workspace import NotAWorkspaceError
 from ..workspace.workspace import Workspace
+from ..workspace.workspace import WorkspaceExistsError
 from ..workspace.workspace import note_enclosing_workspace
 from .options import field
 from .options import request_record
@@ -89,7 +90,10 @@ def open_workspace(work_tree: str) -> Workspace:
         workspace = Workspace.load(start=work_tree)
     except NotAWorkspaceError:
         logger.trace(f"no workspace at or above {work_tree}; creating one")
-        return Workspace.create(path=work_tree)
+        try:
+            return Workspace.create(path=work_tree)
+        except WorkspaceExistsError:  # another canary has just created it
+            return Workspace.load(start=work_tree)
     note_enclosing_workspace(workspace.root, work_tree)
     return workspace
 
