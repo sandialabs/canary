@@ -183,6 +183,20 @@ def test_sys_exit_in_a_session_start_hook_is_an_error(tmp_path):
             canary.config.pluginmanager.unregister(name="test.exiting.sessionstart")
 
 
+def test_a_job_cannot_run_itself(tmp_path, monkeypatch):
+    workspace, specs = make_workspace(tmp_path, "a", "b")
+    monkeypatch.setenv("CANARY_JOB_ID", specs["a"].id)
+    monkeypatch.setenv("CANARY_JOURNAL", str(workspace.journal_dir))
+    with working_dir(tmp_path), canary.config.override():
+        engine = Engine(workspace)
+        with pytest.raises(ValueError, match="a started this canary: a job cannot run itself"):
+            engine.prepare(list(specs.values()), only="all")
+        assert [job.name for job in engine.prepare([specs["b"]], only="all").jobs] == ["b"]
+        # The same job in another workspace is another job.
+        monkeypatch.setenv("CANARY_JOURNAL", str(tmp_path / "elsewhere"))
+        assert [job.name for job in engine.prepare([specs["a"]], only="all").jobs] == ["a"]
+
+
 class _FinishRecorder:
     def __init__(self, interrupt: bool = False) -> None:
         self.calls: list[str] = []

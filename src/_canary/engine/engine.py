@@ -299,8 +299,8 @@ class Engine:
             parent: The job of this workspace that launched the session.
 
         Raises:
-            ValueError: If a session named *name* exists, or *inplace* is asked of jobs that
-                run in batches.
+            ValueError: If a session named *name* exists, *inplace* is asked of jobs that run
+                in batches, or the job that started this canary would run.
         """
         ws = self.workspace
         session_name = name or new_session_name()
@@ -314,6 +314,7 @@ class Engine:
             for job in jobs:
                 job.continue_last_run()  # before selecting, which resets them
         self._select(jobs, only=only)
+        self._refuse_own_job(jobs)
         ready = self._retarget(jobs, session_dir)
         for job in ready:
             job.workspace.parent = dict(parent) if parent else None
@@ -491,6 +492,20 @@ class Engine:
             s.save()
         except Exception:
             logger.exception("Failed to save session %s", s.name)
+
+    def _refuse_own_job(self, jobs: list[Job]) -> None:
+        """Raise if *jobs* would run the job that started this canary, which would start it again."""
+        journal = os.getenv(jobjournal.JOURNAL_ENV)
+        # A copy of the job in another workspace has the same ID.
+        if not journal or Path(journal).resolve() != self.workspace.journal_dir.resolve():
+            return
+        own_id = os.getenv(JOB_ID_ENV)
+        for job in jobs:
+            if job.id == own_id and not job.mask:
+                raise ValueError(
+                    f"{job.display_name()} started this canary: a job cannot run itself; name "
+                    "other jobs, or use a directory outside the workspace"
+                )
 
     def _select(self, jobs: list[Job], *, only: str) -> None:
         """Apply runtime selection rules; masks jobs in place and resets unmasked ones."""

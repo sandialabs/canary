@@ -107,6 +107,8 @@ In place:
 - The last run's log is renamed ``canary-out.txt.1``.
 - ``--include-downstream`` runs the jobs downstream in place too.
 - Only a job's last run can be run in place, and not in batches.
+- A job cannot run itself.  In its directory, or one below it, ``.`` is the job: a test that runs
+  ``canary run .`` must first change to a directory outside the workspace.
 
 .. warning::
 

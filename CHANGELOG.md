@@ -338,6 +338,8 @@ Running jobs:
 - **A job whose directory starts with a letter and a colon, such as `T:300`, can be run by name.**
   It was taken for a Windows drive, and once it had run, `canary run JOB`, `canary tag`, `canary
   junit` and others failed for every job of the workspace (#400).
+- **`canary run` in a job stops with an error if it would run that job.**  `canary run .` in
+  the job's directory ran the job again, which ran it again, until it timed out (#402).
 - **`canary status` marks a job stale if a job it depends on ran again after it.**
 - **`canary run FAILED` runs the jobs that failed.**  Every outcome is such a tag, as is
   `STALE`, and they combine with yours: `canary run nightly and STALE`.  `canary run .` says how many
