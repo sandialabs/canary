@@ -27,6 +27,7 @@ from .job import LOCKFILE_ENV
 from .job import SESSION_ENV
 from .job import SESSIONS_DIR_ENV
 from .job import JobState
+from .job import UpstreamRef
 from .job import find_dependency
 from .jobjournal import JOURNAL_ENV
 from .jobspec import BaselineAction
@@ -67,7 +68,7 @@ class TestInstance:
     id: str
     returncode: int
     variables: dict[str, str]
-    dependencies: list["TestInstance"]
+    dependencies: list["TestInstance"] = dataclasses.field(repr=False)
     ofile: str
     efile: str | None
     lockfile: str
@@ -131,6 +132,33 @@ class TestInstance:
         """The dependency named *name* (name or family) whose parameters include *params*."""
         candidates = [(d, (d.name, d.family), d.parameters.asdict()) for d in self.dependencies]
         return find_dependency(self.name, candidates, name, params)
+
+
+class _ReadFromLock:
+    """A field that, if stored as ``None``, is read from the job's own lock file when first
+    asked for.
+
+    A lock holds only the job's direct dependencies, so an upstream's ``dependencies``, and the
+    ``parameters`` an aggregate job takes from them, come from the upstream's lock.
+    """
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __get__(self, instance: TestInstance | None, owner: type) -> Any:
+        if instance is None:
+            return self
+        if instance.__dict__[self.name] is None:
+            instance.__dict__[self.name] = getattr(load_instance(instance.lockfile), self.name)
+        return instance.__dict__[self.name]
+
+    def __set__(self, instance: TestInstance, value: Any) -> None:
+        instance.__dict__[self.name] = value
+
+
+# Set after the class is made: in its body, @dataclass would take them as field defaults.
+for _name in ("dependencies", "parameters"):
+    setattr(TestInstance, _name, _ReadFromLock(_name))
 
 
 class LockWriter:
@@ -221,26 +249,31 @@ def get_parameters(spec: "JobSpec") -> dict[str, Any]:
     return params
 
 
+def _multi_parameters(job: "Job") -> MultiParameters:
+    """The parameters of an aggregate job: for each name, its dependencies' values in order."""
+    columns: dict[str, list[Any]] = {}
+    for key in get_parameters(job.dependencies[0].job.spec):
+        col = columns.setdefault(key, [])
+        for dep in job.dependencies:
+            sp = dep.job.spec
+            col.append(sp.parameters[key] if key in sp.parameters else sp.meta_parameters[key])
+    return MultiParameters(**columns)
+
+
 def from_job(job: "Job", _made: dict[str, TestInstance] | None = None) -> TestInstance:
     made: dict[str, TestInstance] = {} if _made is None else _made
     if job.id in made:  # an upstream reached by more than one path
         return made[job.id]
-    dependencies: list[TestInstance] = [from_job(dep.job, made) for dep in job.dependencies]
+    in_own_lock = any(isinstance(dep.job, UpstreamRef) for dep in job.dependencies)
+    dependencies: list[TestInstance] | None = None
+    if not in_own_lock:
+        dependencies = [from_job(dep.job, made) for dep in job.dependencies]
 
-    parameters: Parameters
+    parameters: Parameters | None
     cls: Type[TestInstance]
     if job.spec.attributes.get("multicase"):
         cls = TestMultiInstance
-        columns: dict[str, list[Any]] = {}
-        p = get_parameters(job.dependencies[0].job.spec)
-        keys = set(p)
-        for key in keys:
-            col = columns.setdefault(key, [])
-            for dep in job.dependencies:
-                sp = dep.job.spec
-                val = sp.parameters[key] if key in sp.parameters else sp.meta_parameters[key]
-                col.append(val)
-        parameters = MultiParameters(**columns)
+        parameters = None if in_own_lock else _multi_parameters(job)
     else:
         cls = TestInstance
         parameters = Parameters(**get_parameters(job.spec))
@@ -262,7 +295,7 @@ def from_job(job: "Job", _made: dict[str, TestInstance] | None = None) -> TestIn
         family=job.spec.family,
         attributes=job.spec.attributes,
         keywords=job.spec.keywords,
-        parameters=parameters,
+        parameters=parameters,  # ty: ignore[invalid-argument-type]
         timeout=job.spec.timeout,
         baseline=job.spec.baseline,
         sources=sources,
@@ -275,7 +308,7 @@ def from_job(job: "Job", _made: dict[str, TestInstance] | None = None) -> TestIn
         id=job.spec.id,
         returncode=job.status.code,
         variables={key: var for key, var in job.variables.items() if var is not None},
-        dependencies=dependencies,
+        dependencies=dependencies,  # ty: ignore[invalid-argument-type]
         ofile=job.stdout,
         efile=job.stderr,
         lockfile=str(job.workspace.dir / "testcase.lock"),
@@ -326,7 +359,7 @@ _JOB_TYPES = ("_canary.core.job::Job", "_canary.core.job::_UpstreamJob")
 
 
 def read_lock(text: str) -> "Job":
-    """The job in a lock file's *text*, and its upstreams, as :class:`~.job.StoredJob`.
+    """The job in a lock file's *text*, and the upstreams stored with it, as :class:`~.job.StoredJob`.
 
     Only the jobs are built differently: every other object in the lock is read as
     ``json_helper.loads`` reads it.  A ``Job`` would load the job's ``canaryconf.py`` and
@@ -363,7 +396,7 @@ def resolve_spaces(job: "Job", lockfile: Path) -> None:
 
     def rebase_upstreams(job: "Job") -> None:
         for dep in job.dependencies:
-            if dep.job.id in seen:
+            if isinstance(dep.job, UpstreamRef) or dep.job.id in seen:
                 continue
             seen.add(dep.job.id)
             if dep.job.workspace.session == session:

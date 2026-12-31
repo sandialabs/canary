@@ -58,7 +58,9 @@ Attributes
 ``dependencies``
    The instances of the jobs this job depends on, in the order they are declared.
    Each has the same attributes, including ``working_directory``, ``parameters``,
-   ``status``, and ``returncode``.
+   ``status``, and ``returncode``.  A dependency's own ``dependencies`` are the jobs it
+   depends on, and so on to any depth.  They are read from that dependency's lock file, so
+   the session it ran in must still exist.
 ``attributes``
    The values set with ``set_attribute``.
 ``status``, ``state``, ``returncode``, ``start``, ``stop``

@@ -139,9 +139,9 @@ Measurements added after the fact also get a note, by the user or ``--author``, 
 with the value each replaced, so a value that someone added later is told apart from one the job
 produced: ``added measurements: verdict = "rejected" (was "accepted")``.
 
-Canary records the run of each upstream job a job used, as the session that produced its result
-(an earlier session when only the downstream job is rerun), with the run itself; the job's lock
-shows it under ``upstream``.
+Canary records the run of each job that a job depends on directly, as the session that produced
+its result (an earlier session when only the downstream job is rerun), with the run itself; the
+job's lock shows it under ``upstream``.
 
 .. _canary-measurements:
 
