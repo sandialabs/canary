@@ -343,7 +343,10 @@ class Engine:
         s.excluded = dict(Counter(job.mask.reason or "masked" for job in jobs if job.mask))
         s.only = only
         if parent is None:
-            config.pluginmanager.hook.canary_session_start(session=s)
+            try:
+                config.pluginmanager.hook.canary_session_start(session=s)
+            except SystemExit as e:
+                raise RuntimeError(f"canary_session_start hook exited: {e}") from e
         s.save()
         return s
 

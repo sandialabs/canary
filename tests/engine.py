@@ -166,6 +166,23 @@ def test_raising_sessionfinish_hook_leaves_the_session_intact(tmp_path, error):
     assert saved["measurements"] == {"seen": 1}
 
 
+def test_sys_exit_in_a_session_start_hook_is_an_error(tmp_path):
+    workspace, specs = make_workspace(tmp_path, "a")
+
+    class Exits:
+        @canary.hookimpl
+        def canary_session_start(self, session):
+            raise SystemExit(0)
+
+    with working_dir(tmp_path), canary.config.override():
+        canary.config.pluginmanager.register(Exits(), name="test.exiting.sessionstart")
+        try:
+            with pytest.raises(RuntimeError, match="canary_session_start hook exited: 0"):
+                Engine(workspace).prepare(list(specs.values()), only="all")
+        finally:
+            canary.config.pluginmanager.unregister(name="test.exiting.sessionstart")
+
+
 class _FinishRecorder:
     def __init__(self, interrupt: bool = False) -> None:
         self.calls: list[str] = []
