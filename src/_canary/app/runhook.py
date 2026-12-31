@@ -103,7 +103,7 @@ def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str
             with job.workspace.enter():
                 config.pluginmanager.hook.canary_runtest_finish(case=job)
             job.save()
-        except Exception:
+        except (Exception, SystemExit):
             failures += 1
             logger.exception("%s failed for %s", FINISH, job.short_id)
 
@@ -128,7 +128,7 @@ def _run_sessionfinish_hook(workspace: Workspace, session: str, op: dict[str, An
         config.pluginmanager.hook.canary_session_finish(session=stored)
         stored.save()
         _seal_and_pack(workspace, {stored.name})
-    except Exception:
+    except (Exception, SystemExit):
         logger.exception("%s failed for session %s", SESSIONFINISH, stored.name)
         return 1
 

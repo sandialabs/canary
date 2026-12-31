@@ -482,7 +482,7 @@ class Engine:
         if s.parent is None:
             try:
                 config.pluginmanager.hook.canary_session_finish(session=s)
-            except Exception:
+            except (Exception, SystemExit):
                 logger.exception("canary_session_finish failed for session %s", s.name)
         try:
             s.save()
