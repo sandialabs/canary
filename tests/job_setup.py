@@ -29,3 +29,19 @@ def test_setup_copies_the_test_file_and_keeps_its_directory_importable(tmp_path)
     copied = Path(job.workspace.dir) / "uses_helper.pyt"
     assert copied.is_file() and not copied.is_symlink()
     assert job.measurements.data["inputs"][0]["kind"] == "copy"
+
+
+def test_a_copied_directory_leaves_out_the_workspace_and_the_view(tmp_path):
+    (tmp_path / "t.pyt").write_text("import canary\ncanary.directives.copy(src='.', dst='copy')\n")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "input.txt").write_text("input")
+    with working_dir(tmp_path):
+        for _ in range(2):  # the second run finds a results view
+            cp = canary.CanaryCommand("run", in_process=True)("--only=all", ".")
+            assert cp.returncode == 0, cp.stdout
+    [job] = Workspace.load(tmp_path).load_jobs()
+    copied = Path(job.workspace.dir) / "copy"
+    assert sorted(p.name for p in copied.iterdir()) == ["data", "t.pyt"]
+    assert (copied / "data" / "input.txt").read_text() == "input"
+    [_, record] = job.measurements.data["inputs"]
+    assert record["size"] == sum(p.stat().st_size for p in copied.rglob("*") if p.is_file())

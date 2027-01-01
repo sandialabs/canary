@@ -41,6 +41,9 @@ To give a file another name in the job's directory, or put it in a directory bel
 
    canary.directives.copy(src="file1.txt", dst="file1_copy.txt")
 
+A directory is copied with everything in it, except any canary workspace (``.canary``) or
+results view (``TestResults`` by default).
+
 The positional form and the ``src``/``dst`` form cannot be mixed in one call.
 
 Patterns and names

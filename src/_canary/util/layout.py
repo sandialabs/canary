@@ -16,6 +16,8 @@ from pathlib import Path
 DIRECTORY = ".canary"
 #: The file that marks :data:`DIRECTORY` as a workspace.
 TAG = "WORKSPACE.TAG"
+#: The file that marks a directory as a results view.
+VIEW_TAG = ".canary-view.json"
 
 #: The layout's version, in the workspace's ``VERSION`` file.  A workspace of an earlier major
 #: version is brought to this one when it is opened, if ``workspace.migration`` has the steps;

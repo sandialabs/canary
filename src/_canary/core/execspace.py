@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Generator
 
+from ..util import layout
 from ..util import logging
 from ..util.filesystem import force_remove
 
@@ -22,6 +23,12 @@ logger = logging.get_logger(__name__)
 
 key_type = tuple[str, ...] | str
 index_type = tuple[int, ...] | int
+
+
+def workspaces_and_views(directory: str, names: list[str]) -> list[str]:
+    """Those of *names*, in *directory*, that are canary workspaces or results views."""
+    tags = (layout.TAG, layout.VIEW_TAG)
+    return [n for n in names if any(os.path.exists(os.path.join(directory, n, t)) for t in tags)]
 
 
 @dataclasses.dataclass
@@ -133,13 +140,17 @@ class ExecutionSpace:
         shutil.copy(src, target)
 
     def copytree(self, src: Path, dst: Path | str | None = None) -> None:
-        """Copy the directory at ``src`` to ``dst`` in this workspace (default: its name)."""
+        """Copy the directory at ``src`` to ``dst`` in this workspace (default: its name).
+
+        Canary workspaces and results views in ``src`` are left out, as the copy
+        could be inside one.
+        """
         target = self._destination(src, dst)
         if target.is_dir():
             shutil.rmtree(target)
         else:
             target.unlink(missing_ok=True)
-        shutil.copytree(src, target)
+        shutil.copytree(src, target, ignore=workspaces_and_views)
 
     def link(self, src: Path, dst: Path | str | None = None) -> None:
         """Symlink the file at ``src`` to ``dst`` in this workspace (default: its name)"""

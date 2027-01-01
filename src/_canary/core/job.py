@@ -39,6 +39,7 @@ from .error import TestDiffed
 from .error import TestFailed
 from .error import TestSkipped
 from .error import TestTimedOut
+from .execspace import workspaces_and_views
 from .expression import Expression
 from .jobspec import BaselineCopyAction
 from .jobspec import BaselineScriptAction
@@ -1400,4 +1401,10 @@ def _file_sha256(path: Path) -> str:
 
 
 def _tree_size(path: Path) -> int:
-    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+    """The size of the files in *path*, without the workspaces and views, which are not copied."""
+    size = 0
+    for root, dirs, files in os.walk(path):
+        skip = workspaces_and_views(root, dirs)
+        dirs[:] = [d for d in dirs if d not in skip]
+        size += sum(p.stat().st_size for f in files if (p := Path(root, f)).is_file())
+    return size

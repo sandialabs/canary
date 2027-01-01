@@ -338,6 +338,9 @@ CTest:
 
 Running jobs:
 
+- **`canary.directives.copy(".")` no longer copies the workspace into itself.**  A directory is
+  copied without the canary workspaces and results views in it.  Before, the copy nested until a
+  path was too long, and the job was `broken` (#407).
 - **A job named by the directory it ran in runs there again.**  Only missing files are added;
   measurements and records are kept.  Before, the view's directory was deleted, and a session's
   started a new session.
