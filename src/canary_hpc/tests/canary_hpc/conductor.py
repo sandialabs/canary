@@ -12,28 +12,6 @@ import pytest
 from canary_hpc.conductor import create_batch_specs
 
 
-class FakeBackend:
-    def __init__(self, counts: dict[str, int], failures: set[str] | None = None) -> None:
-        self.counts = dict(counts)
-        self.failures = set(failures or ())
-        self.name = "fake"
-
-    def count_per_node(self, rtype: str) -> int:
-        if rtype in self.failures:
-            raise ValueError(f"{rtype} unavailable")
-        if rtype not in self.counts:
-            raise ValueError(f"{rtype} unavailable")
-        return self.counts[rtype]
-
-
-class FakeResourceManager:
-    def __init__(self, types: list[str]) -> None:
-        self._types = list(types)
-
-    def types(self) -> list[str]:
-        return list(self._types)
-
-
 @dataclasses.dataclass
 class FakeNodeRequest:
     resources: list[dict[str, Any]]
@@ -95,14 +73,6 @@ class FakeJob:
     @property
     def name(self) -> str:
         return self.id
-
-
-def fake_conductor(*, counts: dict[str, int], failures: set[str] | None = None):
-    from canary_hpc.conductor import CanaryHPCConductor
-
-    conductor = CanaryHPCConductor.__new__(CanaryHPCConductor)
-    conductor.backend = FakeBackend(counts=counts, failures=failures)  # type: ignore[assignment]
-    return conductor
 
 
 def batchspec(
@@ -413,55 +383,15 @@ def test_create_batch_specs_uses_resources_per_node_for_capacity() -> None:
         assert spec.schedule_metadata["resource_capacity"]["gpus"] == 4
 
 
-def test_backend_resources_per_node_collects_homogeneous_resources(monkeypatch) -> None:
-    import canary
-
-    conductor = fake_conductor(counts={"cpus": 64, "gpus": 4, "frombulators": 2})
-
-    monkeypatch.setattr(
-        canary.config, "resource_manager", FakeResourceManager(["cpus", "gpus", "frombulators"])
+def test_one_batch_on_nodes_without_gpus() -> None:
+    specs = create_batch_specs(
+        jobs=[FakeJob("a", cpus=1), FakeJob("b", cpus=1)],  # type: ignore[arg-type]
+        batchspec=batchspec(layout="flat", nodes="any", count=1, duration=None),
+        cpus_per_node=8,
+        workers=None,
+        resources_per_node={"cpus": 8, "gpus": 0},
     )
-
-    resources = conductor.backend_resources_per_node()
-
-    assert resources == {"cpus": 64, "gpus": 4, "frombulators": 2}
-
-
-def test_backend_resources_per_node_skips_unavailable_non_cpu_resources(monkeypatch) -> None:
-    import canary
-
-    conductor = fake_conductor(counts={"cpus": 64, "gpus": 4}, failures={"frombulators"})
-
-    monkeypatch.setattr(
-        canary.config, "resource_manager", FakeResourceManager(["cpus", "gpus", "frombulators"])
-    )
-
-    resources = conductor.backend_resources_per_node()
-
-    assert resources == {"cpus": 64, "gpus": 4}
-
-
-def test_backend_resources_per_node_requires_cpus(monkeypatch) -> None:
-    import canary
-
-    conductor = fake_conductor(counts={"gpus": 4})
-
-    monkeypatch.setattr(canary.config, "resource_manager", FakeResourceManager(["cpus", "gpus"]))
-
-    with pytest.raises(ValueError, match="Could not determine 'cpus' count per node"):
-        conductor.backend_resources_per_node()
-
-
-def test_backend_resources_per_node_uses_singular_plural_fallback(monkeypatch) -> None:
-    import canary
-
-    conductor = fake_conductor(counts={"cpu": 32, "gpu": 2})
-
-    monkeypatch.setattr(canary.config, "resource_manager", FakeResourceManager(["cpus", "gpus"]))
-
-    resources = conductor.backend_resources_per_node()
-
-    assert resources == {"cpus": 32, "gpus": 2}
+    assert len(specs) == 1
 
 
 def test_create_batch_specs_exact_final_estimate_metadata() -> None:

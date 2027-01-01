@@ -39,6 +39,9 @@ command line since 26.12.2:
 - **A timeout can be `inf`, for no limit**, in a `.pyt` file, the `timeout` settings and `--timeout`.
   It was an invalid duration.  For a job, `inf` is a week, because a batch must ask the scheduler for
   a finite time.  `multiplier` cannot be `inf`.
+- **`canary flux run` on nodes that differ takes each to have the fewest CPUs and GPUs of any, and
+  warns (#431).**  It took each to have 1 CPU and no GPU, and did not say so.
+- **`canary -d` no longer shows a traceback for a batch backend without GPUs.**
 - **A timeout of `nan` is an error.**  `canary.directives.timeout(float("nan"))` was accepted, and the
   job had no timeout.
 - **`canary junit` writes `time="0.0"` for a job that did not start (#432).**  If it was cancelled or

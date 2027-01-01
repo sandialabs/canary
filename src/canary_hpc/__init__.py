@@ -17,6 +17,8 @@ from _canary.util.rich import bold
 from .argparsing import CANARY_HPC_ALLOW_HYPERTHREADING_ENV
 from .argparsing import CanaryHPCBatchSpec
 from .argparsing import env_flag
+from .topology import resources_per_node
+from .topology import warn_if_nodes_differ
 
 if TYPE_CHECKING:
     import hpc_connect
@@ -320,12 +322,6 @@ def fill_hpc_resource_pool(b: str) -> dict[str, Any]:
 
     backend: hpc_connect.Backend = hpc_connect.get_backend(b, **backend_options())
 
-    def _canonical_resource_type(rtype: str) -> str:
-        return rtype if rtype.endswith("s") else f"{rtype}s"
-
-    def _singular_resource_type(rtype: str) -> str:
-        return rtype[:-1] if rtype.endswith("s") else rtype
-
     def _resource_specs(count: int, *, rtype: str) -> list[dict[str, Any]]:
         specs: list[dict[str, Any]] = []
         for j in range(count):
@@ -335,22 +331,12 @@ def fill_hpc_resource_pool(b: str) -> dict[str, Any]:
             specs.append(spec)
         return specs
 
-    def _count_per_node(arg: str) -> int:
-        nonlocal backend
-        try:
-            return backend.count_per_node(arg)
-        except ValueError:
-            try:
-                return backend.count_per_node(_singular_resource_type(arg))
-            except ValueError:
-                return 0
-
-    resource_types = {_canonical_resource_type(rtype) for rtype in backend.resource_types()}
-    resource_types.update({"cpus", "gpus"})
-    resources: dict[str, list[dict[str, Any]]] = {}
-    for rtype in sorted(resource_types):
-        resources[rtype] = _resource_specs(_count_per_node(rtype), rtype=rtype)
-    # One entry for the backend's identical nodes; the pool has one node per id.
+    warn_if_nodes_differ(backend)
+    resources = {
+        rtype: _resource_specs(count, rtype=rtype)
+        for rtype, count in resources_per_node(backend).items()
+    }
+    # One entry for all nodes, which are taken to be alike; the pool has one node per id.
     ids = [str(i) for i in range(backend.node_count)]
     nodes: list[dict[str, Any]] = [{"id": ids, "resources": resources}] if ids else []
     props = {"hpc_backend": backend.name, "source": "canary hpc", "node_count": backend.node_count}
