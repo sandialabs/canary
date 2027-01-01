@@ -26,6 +26,12 @@ command line since 26.12.2:
   `canary query`.  To run jobs from a script, call `canary run`.
 - **The jobs of a `canaryconf.py` that does not load are `broken` and do not run (#412).**  They ran
   without its hooks, and one that passed was `PASS_WITH_ERRORS`, so `canary run` exited 0.
+- **`canary flux run` asks for one hour unless told otherwise (#424).**  The documentation said so, but
+  the allocation was requested with no time limit.  For a suite that needs longer, give `--timeout
+  allocation=T`; for no limit, give `--alloc-arg=--time-limit=0`.  Jobs that have not started when the
+  time is up are skipped, which does not change the exit code.
+- **`--timeout allocation=T` wins over a `--time-limit` in `--alloc-arg`**, as documented (#424).  Flux
+  was given the other one last.
 - **Resource counts and timeouts that are too small are errors (#408).**
   - `canary.directives.timeout(T)` in a `.pyt` file must be greater than 0.  Otherwise `T` was
     ignored, and the job got the timeout of its keywords or the default.  For that, leave the

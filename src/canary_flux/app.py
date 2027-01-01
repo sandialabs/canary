@@ -28,15 +28,15 @@ class FluxOptions:
 
     flux_nodes: int | None = field(
         default=None,
-        description="Minimum number of nodes to request for the Flux allocation [default: auto]",
+        description="Number of nodes to request for the Flux allocation [default: every node Flux reports]",
     )
     flux_submit_args: list[str] = field(
         default_factory=list,
-        description="Additional argument passed to inner Flux/hpc_connect job submission; may be repeated",
+        description="Argument for each job's flux run (or flux alloc); may be repeated",
     )
     flux_alloc_args: list[str] = field(
         default_factory=list,
-        description="Additional argument passed to Flux/hpc_connect allocation request; may be repeated",
+        description="Argument for the flux alloc that requests the allocation; may be repeated",
     )
 
 

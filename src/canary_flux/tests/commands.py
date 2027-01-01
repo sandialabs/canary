@@ -6,6 +6,7 @@ import argparse
 
 import pytest
 
+import canary
 import canary_flux
 from _canary.cli.argparsing import Parser
 
@@ -71,3 +72,39 @@ def test_flux_run_parser_defaults_and_time_parsing(monkeypatch):
     assert args.workers == 7
     assert args.flux_submit_args == ["--foo", "--bar"]
     assert args.paths == ["some/path"]
+
+
+@pytest.mark.parametrize(
+    "timeouts,alloc_args,seconds",
+    [
+        ({}, [], 3600),
+        ({"session": 7200}, [], 7200),
+        ({"session": 7200}, ["--time-limit=30"], 1800),
+        ({"session": 7200}, ["--time-limit=0"], 0),
+        ({"session": 7200, "allocation": 60}, ["--time-limit=30"], 60),
+    ],
+)
+def test_the_allocation_time_limit_is_the_first_that_is_set(timeouts, alloc_args, seconds):
+    with canary.config.override():
+        for name, value in timeouts.items():
+            canary.config.set(f"timeout:{name}", value)
+        canary.config.options.flux_alloc_args = alloc_args
+        assert canary_flux.allocation_time_limit() == seconds
+
+
+def test_timeout_allocation_wins_over_a_time_limit_in_alloc_arg(monkeypatch):
+    class Allocation:
+        def __init__(self, nodes):
+            pass
+
+        def open(self, args, timeout):
+            raise RuntimeError(args)
+
+    monkeypatch.setattr("hpcc_flux.allocation.FluxAllocation", Allocation)
+    monkeypatch.setattr(canary_flux, "allocation_node_count", lambda jobs: 1)
+    with canary.config.override():
+        canary.config.set("timeout:allocation", 7200)
+        canary.config.options.flux_alloc_args = ["--time-limit=30", "--queue=batch"]
+        with pytest.raises(RuntimeError) as e:
+            canary_flux.FluxConductor().canary_runtests(argparse.Namespace(jobs=[]))
+    assert e.value.args[0] == ["--time-limit=30", "--queue=batch", "--time-limit=120"]

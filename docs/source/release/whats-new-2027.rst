@@ -55,6 +55,8 @@ or are gone:
      - ``submit.sh`` in the batch's directory (:ref:`hpc-rerun-batch`)
    * - ``--timeout KEY=T`` with ``T`` zero or negative, ``-r cpus=0``
      - An error, except ``--timeout session=-1`` (no limit)
+   * - ``canary flux run`` with no time limit given
+     - Asks for one hour; it asked for no limit.  For more time, give ``--timeout allocation=T``
    * - Exit code 2 for a usage error or Ctrl-C
      - 5 for a usage error, 130 for Ctrl-C (:doc:`/reference/exit-codes`)
 

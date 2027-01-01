@@ -24,10 +24,10 @@ it, and then runs the session as ``canary run`` does, inside it.  When the last 
 finishes, Canary closes the allocation.  Each job is set up and finished by Canary as
 under ``canary run``; only its command runs in the allocation, as
 ``flux run --nodes=1 --ntasks=1 --cores-per-task=C [--gpus-per-task=G] -- COMMAND``, or,
-for a job that needs several nodes, ``flux alloc --nodes=N`` so that the command runs once
-on all of them.  The command line is the job's ``command_line`` measurement.  The
-command's processes are Flux's, not Canary's, so a job's resource measurements (its
-memory and CPU use) are those of the ``flux run`` client.
+for a job that needs several nodes, ``flux alloc --nodes=N``, which runs the command once, on
+the first node, and lets it launch on all of them.  The command line is the job's
+``command_line`` measurement.  The command's processes are Flux's, not Canary's, so a job's
+resource measurements (its memory and CPU use) are those of the ``flux`` client.
 File formats, parameters, dependencies and results are unchanged.  ``canary flux run``
 does not batch.
 
@@ -38,8 +38,8 @@ Options
 ``--fail-fast``, ``--view``, and so on) and these:
 
 ``--nodes N``
-   Minimum number of nodes to request.  The default is the number of nodes the Flux
-   backend reports.
+   Number of nodes to request.  The default is every node Flux reports, free or not, so give
+   it on a shared system.
 
 ``--alloc-arg ARG``
    Pass ``ARG`` to the allocation request.  May be repeated.
@@ -62,15 +62,14 @@ Options
 .. code-block:: console
 
    canary flux run --nodes 4 --workers 16 ./tests
-   canary flux run --alloc-arg="--queue=batch" --submit-arg="--setattr=system.bank=abc" ./tests
+   canary flux run --alloc-arg="--queue=batch" --alloc-arg="--bank=abc" ./tests
    canary flux run --timeout queue=30m --timeout allocation=2h -k fast ./tests
 
 Limitations
 -----------
 
-- Flux must be the resource manager.  Canary reaches it through the same backend layer
-  that ``canary hpc run --backend=flux`` uses, and ``canary flux run`` fails if that
-  backend is unavailable.
+- Flux must be the resource manager.  Canary runs the ``flux`` command, which must be on
+  ``PATH``.
 - The resource pool comes from Flux.  ``-r``, ``--resource-pool-file`` and
   ``--oversubscribe`` are not accepted (see :doc:`/running/flux/resources`).
 - There is no batching, so a suite of many short jobs makes many Flux submissions.
