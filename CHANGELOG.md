@@ -429,6 +429,8 @@ Command line and output:
 - **A second Ctrl-C no longer cuts short the cleanup of `canary run`.**  After one, tests that
   ignore SIGTERM could be left running, and `canary verify` could report from then on that the
   session's jobs changed (#406).
+- **Ctrl-C no longer leaves tests of a `-b scheduler=shell` run behind.**  Those that ignore SIGTERM
+  were left running (#421).
 - **Names, failure reasons and tracebacks are shown as they are (#409).**  Parts of them were read as
   styles and emoji codes: `x[i]` in a traceback was shown as `x`, and `canary run ./a:b` named
   `./a🅱`.

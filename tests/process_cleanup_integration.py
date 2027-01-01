@@ -137,12 +137,20 @@ def test_repeated_sigints_leave_a_session_that_verifies(tmp_path):
     assert verify.returncode == 0
 
 
-def test_a_second_ctrl_c_reaps_test_processes_that_ignore_sigterm(tmp_path):
-    ignore_sigterm = """pass
+IGNORE_SIGTERM = """pass
 else:
     import signal
     signal.signal(signal.SIGTERM, signal.SIG_IGN)"""
-    _run_scenario(tmp_path, "repeated Ctrl-C", extra=ignore_sigterm)
+
+
+def test_a_second_ctrl_c_reaps_test_processes_that_ignore_sigterm(tmp_path):
+    _run_scenario(tmp_path, "repeated Ctrl-C", extra=IGNORE_SIGTERM)
+
+
+def test_ctrl_c_reaps_a_batch_whose_test_processes_ignore_sigterm(tmp_path):
+    _, root = _run_scenario(tmp_path, "SIGINT", ["-b", "scheduler=shell"], extra=IGNORE_SIGTERM)
+    (lock,) = (root / ".canary" / "sessions").glob("**/t/testcase.lock")
+    assert json.loads(lock.read_text())["status"]["outcome"] == "INTERRUPTED"
 
 
 def test_sigterm_reaps_test_processes(tmp_path):
