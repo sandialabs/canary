@@ -33,6 +33,7 @@ from .batchspec import BatchSpec
 from .batchspec import automatic_wall_limit
 from .batchspec import batch_job
 from .batchspec import launch_in_sessions
+from .topology import resources_per_node
 
 global_lock = threading.Lock()
 logger = canary.get_logger(__name__)
@@ -257,7 +258,7 @@ def create_batch_specs(
         width = node_count * cpus_per_node
         resource_capacity: dict[str, int] | None = None
         if resources_per_node is not None:
-            resource_capacity = {k: v * node_count for k, v in resources_per_node.items()}
+            resource_capacity = {k: v * node_count for k, v in resources_per_node.items() if v > 0}
             resource_capacity.setdefault("cpus", width)
 
         single_spec = dataclasses.replace(
@@ -343,77 +344,6 @@ class CanaryHPCConductor:
 
         return backend_options()
 
-    def backend_count_per_node(self, rtype: str) -> int:
-        """Return homogeneous backend resource count per node.
-
-        Tries both plural and singular resource type spellings.
-        """
-        candidates = [rtype]
-
-        if rtype.endswith("s"):
-            candidates.append(rtype[:-1])
-        else:
-            candidates.append(f"{rtype}s")
-
-        errors: list[str] = []
-
-        for candidate in candidates:
-            try:
-                count = int(self.backend.count_per_node(candidate))
-            except Exception as e:
-                errors.append(f"{candidate}: {e}")
-                continue
-
-            if count <= 0:
-                raise ValueError(
-                    f"Backend {self.backend.name!r} reports non-positive "
-                    f"{candidate}_per_node={count}"
-                )
-
-            return count
-
-        details = "; ".join(errors)
-        raise ValueError(
-            f"Could not determine {rtype!r} count per node for backend "
-            f"{self.backend.name!r}: {details}"
-        )
-
-    def backend_resources_per_node(self) -> dict[str, int]:
-        """Return homogeneous resource capacities per backend node.
-
-        CPU capacity is required.  Other resource types are included when they
-        are available and homogeneous across backend nodes.
-        """
-        resources: dict[str, int] = {}
-
-        resources["cpus"] = self.backend_count_per_node("cpus")
-
-        # Prefer resource-manager types because they include plugin-provided
-        # resources known to Canary.
-        rtypes: set[str] = set()
-        try:
-            rtypes.update(canary.config.resource_manager.types())
-        except Exception:
-            logger.debug("Could not query Canary resource manager types", exc_info=True)
-
-        # Ensure common resource types are considered.
-        rtypes.update({"cpus", "gpus"})
-
-        for rtype in sorted(rtypes):
-            if rtype in ("cpu", "cpus"):
-                continue
-
-            try:
-                count = self.backend_count_per_node(rtype)
-            except Exception:
-                logger.debug("Skipping backend resource type %r", rtype, exc_info=True)
-                continue
-
-            if count > 0:
-                resources[rtype] = int(count)
-
-        return resources
-
     @canary.hookimpl
     def canary_session_jobs(
         self, jobs: list["canary.Job"], session_dir: Path
@@ -432,9 +362,9 @@ class CanaryHPCConductor:
             len(jobs),
             self.backend.name,
         )
-        resources_per_node = self.backend_resources_per_node()
-        cpus_per_node = resources_per_node["cpus"]
-        logger.trace(f"hpc: resources per node {resources_per_node}, batch workers={workers}")
+        per_node = resources_per_node(self.backend)
+        cpus_per_node = per_node["cpus"]
+        logger.trace(f"hpc: resources per node {per_node}, batch workers={workers}")
         if not jobs:
             return []
 
@@ -443,7 +373,7 @@ class CanaryHPCConductor:
             batchspec=batchspec,
             cpus_per_node=cpus_per_node,
             workers=workers,
-            resources_per_node=resources_per_node,
+            resources_per_node=per_node,
             exact_final_estimate=bool(canary.config.getoption("hpc_batch_exact_estimate")),
         )
 
@@ -454,7 +384,7 @@ class CanaryHPCConductor:
             backend=self.backend.name,
             batchspec=batchspec,
             workers=workers,
-            resources_per_node=resources_per_node,
+            resources_per_node=per_node,
         )
 
 

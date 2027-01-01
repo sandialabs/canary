@@ -19,6 +19,8 @@ from _canary.plugins.user_execspace import add_exec_prefix_option
 from _canary.util import procutil
 from _canary.util.rich import bold
 from _canary.util.time import time_in_seconds
+from canary_hpc.topology import resources_per_node
+from canary_hpc.topology import warn_if_nodes_differ
 
 if TYPE_CHECKING:
     from _canary.cli.argparsing import Parser
@@ -131,21 +133,20 @@ class FluxConductor:
 
     @hookimpl(tryfirst=True)
     def canary_resource_pool_fill(self, config: "CanaryConfig") -> dict[str, Any] | None:
-        """Create a Canary resource pool from the root Flux/hpc_connect backend.
-
-        This is independent of canary_hpc.
-        """
+        """Create a Canary resource pool from the root Flux/hpc_connect backend."""
         import hpc_connect
 
         # The shell backend asks the flux command, so canary's Python need not be able to
         # import Flux's bindings, which are built for the Python Flux was built with.
         backend = hpc_connect.get_backend("flux:sh")
-        resources_per_node = _flux_resources_per_node(backend)
+        warn_if_nodes_differ(backend)
+        per_node = resources_per_node(backend)
+        per_node["cpus"] = max(1, per_node["cpus"])
         nodes: list[dict[str, Any]] = []
         node_count: int = int(config.getoption("flux_nodes") or backend.node_count)
         for i in range(node_count):
             resources: dict[str, list[dict[str, Any]]] = {}
-            for rtype, count in sorted(resources_per_node.items()):
+            for rtype, count in sorted(per_node.items()):
                 resources[rtype] = _resource_specs(count, rtype=rtype)
             nodes.append({"id": str(i), "resources": resources})
         pool = {
@@ -154,7 +155,7 @@ class FluxConductor:
                 "source": "canary_flux",
                 "backend": backend.name,
                 "node_count": node_count,
-                **{f"{rtype}_per_node": count for rtype, count in resources_per_node.items()},
+                **{f"{rtype}_per_node": count for rtype, count in per_node.items()},
             },
             "nodes": nodes,
         }
@@ -290,58 +291,6 @@ def allocation_node_count(jobs: list["canary.Job"]) -> int:
         if job_node_count > node_count:
             raise ValueError(f"{job=} requires more nodes than exist in this flux resource pool")
     return node_count
-
-
-def _flux_resources_per_node(backend: Any) -> dict[str, int]:
-    """
-    Best-effort per-node resource discovery from hpc_connect.
-    """
-    rtypes: set[str] = {"cpus", "gpus"}
-    try:
-        rtypes.update(_canonical_resource_type(rtype) for rtype in backend.resource_types())
-    except Exception:
-        logger.debug("Flux backend did not report resource_types()", exc_info=True)
-    resources: dict[str, int] = {}
-    for rtype in sorted(rtypes):
-        count = _backend_count_per_node(backend, rtype)
-        if rtype == "cpus" and count <= 0:
-            count = 1
-        if count > 0:
-            resources[rtype] = count
-    resources.setdefault("cpus", 1)
-    resources.setdefault("gpus", 0)
-    return resources
-
-
-def _backend_count_per_node(backend: Any, rtype: str) -> int:
-    candidates = [rtype]
-
-    singular = _singular_resource_type(rtype)
-    plural = _canonical_resource_type(rtype)
-
-    for candidate in (singular, plural):
-        if candidate not in candidates:
-            candidates.append(candidate)
-
-    for candidate in candidates:
-        count = 0
-        try:
-            count = int(backend.count_per_node(candidate))
-        except Exception as e:
-            logger.debug("Flux backend count_per_node(%r) failed: %s", candidate, e)
-
-        if count > 0:
-            return count
-
-    return 0
-
-
-def _canonical_resource_type(rtype: str) -> str:
-    return rtype if rtype.endswith("s") else f"{rtype}s"
-
-
-def _singular_resource_type(rtype: str) -> str:
-    return rtype[:-1] if rtype.endswith("s") else rtype
 
 
 def _resource_specs(count: int, *, rtype: str) -> list[dict[str, Any]]:

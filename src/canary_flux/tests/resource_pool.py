@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-import types
 from typing import Any
 from typing import cast
 
@@ -19,34 +18,26 @@ class FakeConfig:
         return self.options.get(name, default)
 
 
-class FakeBackend:
-    name = "flux"
+@pytest.fixture
+def fill_pool(monkeypatch):
+    """Returns the pool made when Flux reports nodes with these numbers of CPUs and GPUs."""
 
-    def __init__(self, counts=None, resource_types=None, node_count=2):
-        self._counts = counts or {"cpus": 8, "gpus": 2}
-        self._resource_types = resource_types or ["cpus", "gpus"]
-        self._node_count = node_count
+    def fill(*nodes: tuple[int, int]) -> dict[str, Any]:
+        info = [
+            {
+                "type": "node",
+                "count": 1,
+                "resources": [{"type": "cpu", "count": cpus}, {"type": "gpu", "count": gpus}],
+            }
+            for cpus, gpus in nodes
+        ]
+        monkeypatch.setattr("hpcc_flux.shell.backend.shutil.which", lambda name: name)
+        monkeypatch.setattr("hpcc_flux.shell.backend.read_resource_info", lambda: info)
+        pool = canary_flux.FluxConductor().canary_resource_pool_fill(cast(Any, FakeConfig({})))
+        assert pool is not None
+        return pool
 
-    @property
-    def node_count(self) -> int:
-        return self._node_count
-
-    def resource_types(self):
-        return list(self._resource_types)
-
-    def count_per_node(self, rtype):
-        if rtype in self._counts:
-            return self._counts[rtype]
-        if rtype.endswith("s") and rtype[:-1] in self._counts:
-            return self._counts[rtype[:-1]]
-        if not rtype.endswith("s") and f"{rtype}s" in self._counts:
-            return self._counts[f"{rtype}s"]
-        raise ValueError(rtype)
-
-    def count(self, rtype):
-        if rtype in ("node", "nodes"):
-            return self._node_count
-        raise ValueError(rtype)
+    return fill
 
 
 def test_resource_pool_fill_is_only_on_the_run_conductor():
@@ -56,21 +47,12 @@ def test_resource_pool_fill_is_only_on_the_run_conductor():
     assert not hasattr(canary_flux, "canary_runtests")
 
 
-def test_resource_pool_fill_uses_fake_hpc_connect(monkeypatch):
-    backend = FakeBackend(counts={"cpus": 16, "gpus": 4}, node_count=3)
+def test_the_pool_has_the_resources_of_each_node(fill_pool):
+    pool = fill_pool((16, 4), (16, 4), (16, 4))
 
-    fake_hpc_connect = types.SimpleNamespace(get_backend=lambda name: backend)
-
-    monkeypatch.setitem(__import__("sys").modules, "hpc_connect", fake_hpc_connect)
-
-    config = FakeConfig({})
-
-    pool = canary_flux.FluxConductor().canary_resource_pool_fill(cast(Any, config))
-
-    assert pool is not None
     assert pool["allow_multinode"] is True
     assert pool["additional_properties"]["source"] == "canary_flux"
-    assert pool["additional_properties"]["backend"] == "flux"
+    assert pool["additional_properties"]["backend"] == "flux.sh"
     assert pool["additional_properties"]["node_count"] == 3
     assert pool["additional_properties"]["cpus_per_node"] == 16
     assert pool["additional_properties"]["gpus_per_node"] == 4
@@ -84,11 +66,12 @@ def test_resource_pool_fill_uses_fake_hpc_connect(monkeypatch):
         assert node["resources"]["gpus"][0]["properties"]["vendor"] == "UNKNOWN"
 
 
-def test_resource_helpers_pluralization():
-    assert canary_flux._canonical_resource_type("cpu") == "cpus"
-    assert canary_flux._canonical_resource_type("cpus") == "cpus"
-    assert canary_flux._singular_resource_type("gpus") == "gpu"
-    assert canary_flux._singular_resource_type("gpu") == "gpu"
+def test_nodes_that_differ_are_taken_to_have_the_fewest_of_any(fill_pool, caplog):
+    pool = fill_pool((64, 4), (128, 0))
+    for node in pool["nodes"]:
+        assert len(node["resources"]["cpus"]) == 64
+        assert len(node["resources"]["gpus"]) == 0
+    assert "The nodes of flux.sh differ" in caplog.text
 
 
 def test_allocation_node_count_uses_resource_manager_node_count(monkeypatch):

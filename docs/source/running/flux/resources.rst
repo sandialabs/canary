@@ -19,6 +19,10 @@ that many ``cpus`` and ``gpus`` (plus any other type the backend reports).  A ba
 reports no CPUs gives one CPU per node, and one that reports no GPUs gives none.  Jobs may
 span nodes.  ``--nodes N`` overrides the node count.
 
+If the nodes differ, each is taken to have the fewest of each type on any node, and Canary
+warns.  Flux chooses the nodes, so a job must fit on every one.  If some nodes have no GPU,
+the pool has none, and jobs that need one are left out.
+
 Because the pool describes the allocation, the options that change the local pool
 (``-r``, ``--resource-pool-file``, ``--oversubscribe``) are not available.  A job that
 needs more than the pool has is left out of the session, with the reason.
