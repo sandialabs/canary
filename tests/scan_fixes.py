@@ -543,6 +543,65 @@ def test_ctest_timeout_of_zero_is_no_limit(tmp_path):
     assert list(jobs.values()) == ["SUCCESS"], cp.stderr
 
 
+@needs_ctest
+def test_ctest_exit_codes_have_no_canary_meaning(tmp_path):
+    tests = {
+        "diff": ("exit 64", ""),
+        "timeout": ("exit 68", ""),
+        "skip": ("exit 80", ""),
+        "skip_code": ("exit 68", "SKIP_RETURN_CODE 68"),
+        "pass_regex": ("echo ok; exit 80", "PASS_REGULAR_EXPRESSION ok"),
+        "will_fail": ("exit 80", "WILL_FAIL 1"),
+        "really_times_out": ("sleep 9", "TIMEOUT 1"),
+    }
+    with open(tmp_path / "CTestTestfile.cmake", "w") as fh:
+        for name, (script, properties) in tests.items():
+            fh.write(f'add_test({name} "{shutil.which("sh")}" "-c" "{script}")\n')
+            if properties:
+                fh.write(f"set_tests_properties({name} PROPERTIES {properties})\n")
+    jobs, cp = ctest_jobs(tmp_path)
+    assert {name: outcome for (_, name), outcome in jobs.items()} == {
+        "diff": "FAILED",
+        "timeout": "FAILED",
+        "skip": "FAILED",
+        "skip_code": "SKIPPED",
+        "pass_regex": "SUCCESS",
+        "will_fail": "SUCCESS",
+        "really_times_out": "TIMEOUT",
+    }, cp.stderr
+
+
+@needs_ctest
+def test_a_ctest_test_that_times_out_when_repeated_is_a_timeout(tmp_path):
+    script = f"test -e {tmp_path}/ran && sleep 9; touch {tmp_path}/ran; exit 68"
+    (tmp_path / "CTestTestfile.cmake").write_text(
+        f'add_test(t "{shutil.which("sh")}" "-c" "{script}")\n'
+        "set_tests_properties(t PROPERTIES TIMEOUT 1)\n"
+    )
+    cp = run_canary(tmp_path, "run", "--repeat-after-timeout=1", "CTestTestfile.cmake")
+    assert "Test exceeded timeout of 1.0 s" in cp.stdout + cp.stderr
+
+
+@needs_ctest
+def test_ctest_required_files(tmp_path):
+    (tmp_path / "wd").mkdir()
+    (tmp_path / "wd" / "here").touch()
+    (tmp_path / "CTestTestfile.cmake").write_text(
+        f'add_test(found "{shutil.which("true")}")\n'
+        "set_tests_properties(found PROPERTIES"
+        f' REQUIRED_FILES "here" WORKING_DIRECTORY "{tmp_path}/wd")\n'
+        f'add_test(missing "{shutil.which("false")}")\n'
+        f'set_tests_properties(missing PROPERTIES REQUIRED_FILES "{tmp_path}/wd/here;gone"'
+        " WILL_FAIL 1)\n"
+    )
+    jobs, cp = ctest_jobs(tmp_path)
+    assert {name: outcome for (_, name), outcome in jobs.items()} == {
+        "found": "SUCCESS",
+        "missing": "BROKEN",
+    }
+    assert "gone: required file not found" in cp.stdout + cp.stderr
+
+
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="needs cmake")
 def test_a_ctest_test_added_by_a_script_loads(tmp_path):
     (tmp_path / "CMakeLists.txt").write_text(
