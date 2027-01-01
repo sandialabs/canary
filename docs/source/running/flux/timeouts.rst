@@ -32,8 +32,9 @@ Allocation time limit
    3. ``--timeout session=T``, unless it is ``-1``
    4. one hour
 
-   ``--alloc-arg=--time-limit=0`` asks Flux for no limit, though a site's default limit, if it
-   has one, then applies.  A site can also set a maximum; Flux rejects a request above it.
+   ``--alloc-arg=--time-limit=0``, or ``=inf``, asks Flux for no limit, though a site's default
+   limit, if it has one, then applies.  A site can also set a maximum; Flux rejects a request
+   above it.
 
 Job timeout
    Each job's timeout, as under ``canary run`` (the ``timeout`` directive and

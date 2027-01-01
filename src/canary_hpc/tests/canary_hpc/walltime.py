@@ -31,8 +31,8 @@ from canary_hpc.walltime import pinned_wall_seconds
         # unit-suffixed / compound durations
         (["--time=5m"], 300.0),
         (["--time=1h30m"], 5400.0),
-        # Flux --time-limit: bare number is seconds (FSD)
-        (["--time-limit=3600"], 3600.0),
+        # Flux --time-limit
+        (["--time-limit=90"], 5400.0),
         (["--time-limit=90m"], 5400.0),
         (["--time-limit=1.5h"], 5400.0),
         # Combined / quoted / last wins

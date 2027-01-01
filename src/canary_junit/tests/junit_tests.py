@@ -81,3 +81,12 @@ def test_a_job_that_was_cancelled_or_interrupted_is_a_failure(workspace, tmp_pat
     assert failure.getAttribute("message") == f"{status.outcome.name}: Why"
     (testsuites,) = report.getElementsByTagName("testsuites")
     assert testsuites.getAttribute("failures") == "1"
+
+
+def test_a_job_that_did_not_start_took_no_time(workspace, tmp_path):
+    job = canary.Workspace.load(workspace).load_jobs()[0]
+    job.timekeeper.reset()
+    output = tmp_path / "junit.xml"
+    JunitReporter().write(JunitReportRequest(jobs=[job], output=output))
+    (testcase,) = xdom.parse(str(output)).getElementsByTagName("testcase")
+    assert testcase.getAttribute("time") == "0.0"

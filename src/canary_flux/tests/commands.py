@@ -83,6 +83,7 @@ def test_flux_run_parser_defaults_and_time_parsing(monkeypatch):
         ({"session": 7200}, [], 7200),
         ({"session": 7200}, ["--time-limit=30"], 1800),
         ({"session": 7200}, ["--time-limit=0"], 0),
+        ({"session": 7200}, ["--time-limit=inf"], 0),
         ({"session": 7200, "allocation": 60}, ["--time-limit=30"], 60),
     ],
 )
