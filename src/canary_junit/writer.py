@@ -50,15 +50,7 @@ class JunitReporter:
 
         output = request.output
         canary.filesystem.mkdirp(output.parent)
-        tmp = output.with_name(f".{output.name}.tmp-{os.getpid()}")
-
-        try:
-            with open(tmp, "w") as fh:
-                fh.write(doc.toprettyxml(indent="  ", newl="\n"))
-            os.replace(tmp, output)
-        except Exception:
-            tmp.unlink(missing_ok=True)
-            raise
+        output.write_text(doc.toprettyxml(indent="  ", newl="\n"), encoding="utf-8")
 
         rel = os.path.relpath(output, canary.config.invocation_dir)
         logger.info(f"JUnit report written to {rel}")

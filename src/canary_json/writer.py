@@ -33,8 +33,6 @@ class JsonReporter:
         output = request.output
         canary.filesystem.mkdirp(output.parent)
 
-        tmp = output.with_name(f".{output.name}.tmp-{os.getpid()}")
-
         data: dict[str, object] = {}
         for job in request.jobs:
             record = canary.serialize(job, strict=True)
@@ -42,14 +40,7 @@ class JsonReporter:
                 record["notes"] = request.notes.get(job.id, [])
             data[job.id] = record
 
-        try:
-            with open(tmp, "w") as fh:
-                json.dump(data, fh, indent=2)
-                fh.write("\n")
-            os.replace(tmp, output)
-        except Exception:
-            tmp.unlink(missing_ok=True)
-            raise
+        output.write_text(json.dumps(data, indent=2) + "\n")
 
         rel = os.path.relpath(output, canary.config.invocation_dir)
         logger.info(f"JSON report written to {rel}")

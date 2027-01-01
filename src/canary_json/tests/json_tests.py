@@ -87,3 +87,13 @@ def test_a_report_leaves_out_notes_it_cannot_read(workspace, monkeypatch, caplog
     assert len(records) == len(jobs)
     assert not any("notes" in record for record in records.values())
     assert "leaves out the jobs' notes: unreadable" in caplog.text
+
+
+def test_a_report_to_a_symlink_updates_the_file_it_names(workspace, tmp_path):
+    link = tmp_path / "link.json"
+    link.symlink_to("report.json")
+    with canary.filesystem.working_dir(workspace):
+        cp = canary.CanaryCommand("json", in_process=True)("-o", str(link))
+    assert cp.returncode == 0, cp.stderr
+    assert link.is_symlink()
+    assert "one" in job_names(tmp_path / "report.json")
