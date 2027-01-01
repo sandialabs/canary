@@ -143,6 +143,9 @@ _FORK_PARENT_PID: int | None = None
 
 
 def _raise_interrupt(signum: int, frame: Any) -> None:
+    # Only once: a second signal would cut short the cleanup that kills the test.
+    signals = [signal.SIGINT, *procutil.termination_signals()]
+    procutil.install_termination_handlers(signals, lambda *_: None)
     raise KeyboardInterrupt(f"Received signal {signum}")
 
 
@@ -151,8 +154,8 @@ def _inner_process_setup() -> None:
 
     * Close inherited copies of the worker's event pipe (fork only) so a dead
       worker is detected immediately.
-    * Convert SIGTERM into :class:`KeyboardInterrupt` so the launcher's cleanup
-      (which reaps the test's process group) runs when the worker terminates us.
+    * Convert the first SIGTERM, SIGHUP or SIGINT into :class:`KeyboardInterrupt`, so that the
+      launcher's cleanup (which reaps the test's process group) runs to its end.
     * Ask the kernel to SIGTERM us if the worker dies (Linux), and bail out if
       it already has.
     """
@@ -163,7 +166,10 @@ def _inner_process_setup() -> None:
         except Exception:  # nosec B110
             pass
     _FORK_INHERITED_CONNS = []
-    procutil.install_termination_handlers(procutil.termination_signals(), _raise_interrupt)
+    signals = procutil.termination_signals()
+    if signal.getsignal(signal.SIGINT) != signal.SIG_IGN:
+        signals.append(signal.SIGINT)
+    procutil.install_termination_handlers(signals, _raise_interrupt)
     procutil.set_parent_death_signal(signal.SIGTERM)
     if _FORK_PARENT_PID is not None and os.getppid() != _FORK_PARENT_PID:
         raise SystemExit(1)
@@ -452,7 +458,8 @@ class _MainWorker:
                 if self._proc.is_alive():
                     # Still running (interrupted, terminated, or stuck): never
                     # abandon it -- reap the inner process and the test's group.
-                    self.kill_job_tree()
+                    # Longer than the grace it gives the test, after which it saves the status.
+                    self.kill_job_tree(grace=procutil.kill_grace_period() + 2.0)
                 if not self._proc.is_alive():
                     self._proc.close()
             except Exception as e:
