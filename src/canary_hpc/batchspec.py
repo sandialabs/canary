@@ -636,9 +636,6 @@ class BatchJob(BaseJob):
         self.backend_name = getattr(backend, "name", None)
 
         try:
-            import hpc_connect
-
-            hpc_connect.config.export()
             logger.debug(
                 "Submitting batch %s  est_runtime=%.1fs  deps=%d",
                 self.short_id,
