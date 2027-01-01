@@ -83,7 +83,7 @@ def test_flux_run_parser_defaults_and_time_parsing(monkeypatch):
         ({"session": 7200}, [], 7200),
         ({"session": 7200}, ["--time-limit=30"], 1800),
         ({"session": 7200}, ["--time-limit=0"], 0),
-        ({"session": 7200}, ["--time-limit=inf"], 0),
+        ({"session": 7200}, ["--time-limit=inf"], float("inf")),
         ({"session": 7200, "allocation": 60}, ["--time-limit=30"], 60),
     ],
 )
@@ -95,19 +95,37 @@ def test_the_allocation_time_limit_is_the_first_that_is_set(timeouts, alloc_args
         assert canary_flux.allocation_time_limit() == seconds
 
 
-def test_timeout_allocation_wins_over_a_time_limit_in_alloc_arg(monkeypatch):
+@pytest.fixture
+def request_allocation(monkeypatch):
+    """Returns what the conductor asks for: the arguments and the queue timeout."""
+
     class Allocation:
         def __init__(self, nodes):
             pass
 
         def open(self, args, timeout):
-            raise RuntimeError(args)
+            raise RuntimeError(args, timeout)
+
+    def request():
+        with pytest.raises(RuntimeError) as e:
+            canary_flux.FluxConductor().canary_runtests(cast(Any, argparse.Namespace(jobs=[])))
+        return e.value.args
 
     monkeypatch.setattr("hpcc_flux.allocation.FluxAllocation", Allocation)
     monkeypatch.setattr(canary_flux, "allocation_node_count", lambda jobs: 1)
+    return request
+
+
+def test_timeout_allocation_wins_over_a_time_limit_in_alloc_arg(request_allocation):
     with canary.config.override():
         canary.config.set("timeout:allocation", 7200)
         canary.config.options.flux_alloc_args = ["--time-limit=30", "--queue=batch"]
-        with pytest.raises(RuntimeError) as e:
-            canary_flux.FluxConductor().canary_runtests(cast(Any, argparse.Namespace(jobs=[])))
-    assert e.value.args[0] == ["--time-limit=30", "--queue=batch", "--time-limit=120"]
+        args, _ = request_allocation()
+    assert args == ["--time-limit=30", "--queue=batch", "--time-limit=120"]
+
+
+def test_an_allocation_with_no_limit_and_no_queue_timeout(request_allocation):
+    with canary.config.override():
+        canary.config.set("timeout", {"allocation": "inf", "queue": "inf"})
+        canary.config.options.flux_alloc_args = []
+        assert request_allocation() == (["--time-limit=0"], None)

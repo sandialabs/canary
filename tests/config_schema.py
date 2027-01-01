@@ -21,6 +21,8 @@ from _canary.util.schema import validate
         ({"timeout": {"fast": 0}}, "timeout: fast must be > 0, got 0"),
         ({"timeout": {"multiplier": -1}}, "timeout: multiplier must be > 0, got -1"),
         ({"timeout": {"session": 0}}, "timeout: session must be > 0, got 0"),
+        ({"timeout": {"multiplier": "inf"}}, "timeout: multiplier must be finite"),
+        ({"timeout": {"fast": float("nan")}}, "timeout: Invalid duration nan"),
         ({"debug": "maybe"}, "debug: 'maybe' is not a boolean"),
         ({"log_level": "loud"}, "log_level: 'loud' is not a log level"),
         ({"workspace": {"view": {"mode": "bogus"}}}, "workspace:view:mode: 'bogus' is not one of"),

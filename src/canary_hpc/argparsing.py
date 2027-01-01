@@ -5,6 +5,7 @@
 """argparse.Action subclasses for canary_hpc batch options"""
 
 import argparse
+import math
 import os
 import re
 import shlex
@@ -153,8 +154,8 @@ class CanaryHPCBatchSpec(argparse.Action):
 
             elif match := re.search(r"^duration[:=](.*)$", lowered):
                 duration = time_in_seconds(match.group(1))
-                if duration <= 0:
-                    raise ValueError("batch duration <= 0")
+                if not 0 < duration < math.inf:
+                    raise ValueError("batch duration must be > 0 and finite")
                 spec["duration"] = duration
 
             else:

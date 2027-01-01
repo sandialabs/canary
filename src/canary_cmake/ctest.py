@@ -6,6 +6,7 @@ import copy
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shlex
@@ -21,10 +22,6 @@ from _canary.generation.generator import AbstractTestGenerator
 from _canary.util.schema import validate
 
 warning_cache: set[str] = set()
-
-#: The timeout, in seconds, of a test whose ``TIMEOUT`` is 0, which ctest takes for no limit.
-#: Canary needs one, if only to size batches: a week.
-NO_TIMEOUT = 7 * 86400.0
 
 logger = canary.get_logger(__name__)
 
@@ -319,7 +316,7 @@ def create_ir(
         attributes["required_files"] = required_files
 
     if timeout is not None:
-        kwargs["timeout"] = float(timeout) or NO_TIMEOUT
+        kwargs["timeout"] = float(timeout) or math.inf  # ctest takes 0 for no limit
     elif var := canary.config.getoption("canary_cmake_test_timeout"):
         kwargs["timeout"] = float(var)
     elif var := os.getenv("CTEST_TEST_TIMEOUT"):

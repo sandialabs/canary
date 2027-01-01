@@ -97,3 +97,14 @@ def test_text_between_units_is_an_error(text):
     queue timeout to 2h30m and dropped the run key."""
     with pytest.raises(DurationError, match="Invalid duration"):
         time_in_seconds(text)
+
+
+@pytest.mark.parametrize("arg", ["inf", "INF", "infinity", float("inf")])
+def test_an_infinite_duration(arg):
+    assert time_in_seconds(arg) == float("inf")
+
+
+@pytest.mark.parametrize("arg", ["nan", float("nan")])
+def test_nan_is_not_a_duration(arg):
+    with pytest.raises(DurationError, match="Invalid duration nan"):
+        time_in_seconds(arg)

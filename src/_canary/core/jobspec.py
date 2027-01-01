@@ -5,6 +5,7 @@
 import dataclasses
 import hashlib
 import itertools
+import math
 import os
 import re
 import stat
@@ -26,6 +27,7 @@ from ..util import cpu_count
 from ..util import layout
 from ..util import logging
 from ..util.string import stringify
+from ..util.time import time_in_seconds
 
 if TYPE_CHECKING:
     from .status import Status
@@ -317,8 +319,7 @@ class JobSpec:
             self.view_path = self._default_job_path()
         else:
             self.view_path = validate_relative_path("view_path", self.view_path, family=self.family)
-        if self.timeout < 0:
-            self.timeout = default_timeout(self.keywords)
+        self.timeout = job_timeout(self.timeout, self.keywords)
 
     def with_file(self, file_root: Path, file_path: Path) -> "JobSpec":
         """This spec with its file named from *file_root*; default exec and view paths follow."""
@@ -883,6 +884,19 @@ def validate_options(options: Iterable[str] | None, *, family: str | None = None
                 f"Invalid option {option!r}{where}: '+' is not allowed because options "
                 "name the directory the job runs under (+a+b)"
             )
+
+
+#: The timeout, in seconds, of a job whose timeout is ``inf``: a week.  The batch or Flux job
+#: that runs it must ask for a finite time.
+NO_TIMEOUT = 7 * 86400.0
+
+
+def job_timeout(timeout: float, keywords: list[str]) -> float:
+    """*timeout*, or the default for *keywords* if it is negative; ``inf`` is a week."""
+    timeout = time_in_seconds(timeout)
+    if timeout < 0:
+        timeout = default_timeout(keywords)
+    return NO_TIMEOUT if timeout == math.inf else timeout
 
 
 def default_timeout(keywords: list[str]) -> float:
