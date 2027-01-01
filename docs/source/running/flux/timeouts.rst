@@ -48,6 +48,5 @@ Job timeout
    canary flux run --timeout queue=30m --timeout allocation=4h ./tests
 
 Set the allocation time limit longer than the work you expect.  A job is given no more
-time than the allocation has left, and a job not started before it ends is skipped with
-the reason "Flux allocation expired".  Skipped jobs do not change the exit code, so look for
-that reason in the results.
+time than the allocation has left, and a job not started before it ends is ``cancelled``
+with the reason "Flux allocation expired", which adds 16 to the exit code.

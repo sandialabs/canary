@@ -138,7 +138,7 @@ class Outcome(IntEnum):
         BROKEN: Internal error; job state is inconsistent (FAIL category).
         TIMEOUT: Job exceeded its allotted wall-clock budget (FAIL category).
         INVALID: Job specification is invalid and could not be run (FAIL category).
-        CANCELLED: Job was explicitly cancelled by the user (CANCEL category).
+        CANCELLED: Job was cancelled, usually before it started (ABORTED category).
         INTERRUPTED: Job was interrupted by a signal (CANCEL category).
         SKIPPED: Job was filtered out before execution (NOTRUN category).
         BLOCKED: Job cannot run because an upstream dependency did not satisfy

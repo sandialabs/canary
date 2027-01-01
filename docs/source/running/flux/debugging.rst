@@ -35,7 +35,7 @@ The run fails while waiting for the allocation
 Jobs stop at a fixed time
    The allocation time limit, one hour by default, was reached.  Raise it with
    ``--timeout allocation=T`` (:doc:`/running/flux/timeouts`).  The jobs that were running
-   fail, and the ones that had not started are skipped.
+   fail, and the ones that had not started are ``cancelled``.
 
 A job fails with ``timeout``
    The job exceeded its own timeout.  The time limit of its Flux job is 60 seconds longer,

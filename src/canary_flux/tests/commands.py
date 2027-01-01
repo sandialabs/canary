@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 import argparse
+from typing import Any
+from typing import cast
 
 import pytest
 
@@ -106,5 +108,5 @@ def test_timeout_allocation_wins_over_a_time_limit_in_alloc_arg(monkeypatch):
         canary.config.set("timeout:allocation", 7200)
         canary.config.options.flux_alloc_args = ["--time-limit=30", "--queue=batch"]
         with pytest.raises(RuntimeError) as e:
-            canary_flux.FluxConductor().canary_runtests(argparse.Namespace(jobs=[]))
+            canary_flux.FluxConductor().canary_runtests(cast(Any, argparse.Namespace(jobs=[])))
     assert e.value.args[0] == ["--time-limit=30", "--queue=batch", "--time-limit=120"]

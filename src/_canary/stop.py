@@ -14,7 +14,7 @@ These are *not* test outcomes; they steer the executor and the CLI:
 * :class:`SessionTerminated` -- the process received SIGTERM or SIGHUP.
 
 Test-outcome exceptions (``TestFailed``/``TestDiffed``/``TestSkipped``/
-``TestTimedOut``) and the outcome ``excepthook`` live in
+``TestCancelled``/``TestTimedOut``) and the outcome ``excepthook`` live in
 :mod:`_canary.core.error`.
 """
 

@@ -26,6 +26,7 @@ skip_exit_status = status.Outcome.SKIPPED.value
 diff_exit_status = status.Outcome.DIFFED.value
 fail_exit_status = status.Outcome.FAILED.value
 timeout_exit_status = status.Outcome.TIMEOUT.value
+cancelled_exit_status = status.Outcome.CANCELLED.value
 exception_exit_status = status.Outcome.ERROR.value
 
 del status
@@ -69,6 +70,12 @@ class TestSkipped(MyException):
     """Raised by a test script to signal that the test should be skipped."""
 
     exit_code = skip_exit_status
+
+
+class TestCancelled(MyException):
+    """Raised by a launcher that can no longer start the job's command."""
+
+    exit_code = cancelled_exit_status
 
 
 class TestTimedOut(MyException):

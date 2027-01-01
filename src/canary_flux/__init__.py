@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import canary
-from _canary.core.error import TestSkipped
+from _canary.core.error import TestCancelled
 from _canary.execution.launcher import MeasuredProcess
 from _canary.execution.launcher import SubprocessLauncher
 from _canary.execution.runtest import default_runtests
@@ -226,7 +226,7 @@ class FluxLauncher(SubprocessLauncher):
         if self.deadline is not None:
             remaining = math.floor(self.deadline - time.time())
             if remaining <= 0:
-                raise TestSkipped("Flux allocation expired")
+                raise TestCancelled("Flux allocation expired")
             wall_limit = min(wall_limit, remaining)
         if nodes == 1:
             args = ["flux", "run", "--nodes=1", "--ntasks=1", f"--cores-per-task={job.cpus}"]

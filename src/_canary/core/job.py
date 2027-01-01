@@ -35,6 +35,7 @@ from ..util import json_helper as json
 from ..util import logging
 from ..util.executable import Executable
 from ..util.string import SimpleTemplate
+from .error import TestCancelled
 from .error import TestDiffed
 from .error import TestFailed
 from .error import TestSkipped
@@ -1088,6 +1089,8 @@ class Job(BaseJob):
             self.status.set(outcome=stat, reason=default_reason if not e.args else e.args[0])
         except TestSkipped as e:
             self.status.set(outcome="SKIPPED", reason=None if not e.args else e.args[0])
+        except TestCancelled as e:
+            self.status.set(outcome="CANCELLED", reason=None if not e.args else e.args[0])
         except TestTimedOut as e:
             self.status.set(outcome="TIMEOUT", reason=None if not e.args else e.args[0])
         except BaseException as e:
