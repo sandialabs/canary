@@ -229,6 +229,8 @@ def requested_pool(requests: dict[str, int], *, hyperthreads: bool) -> dict[str,
     if nodes < 1:
         errors.append("Resource pool must contain at least one node")
     counts.setdefault("cpus", _detected_cpus(hyperthreads=hyperthreads))
+    if counts["cpus"] < 1:
+        errors.append("Resource pool must contain at least one CPU")
     counts.setdefault("gpus", _testing_gpus())
     resources = {rtype: _resource_specs(count) for rtype, count in counts.items()}
     for rtype, count in slots.items():

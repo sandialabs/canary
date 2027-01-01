@@ -49,6 +49,8 @@ Set test timeouts based on :ref:`keywords<directive-keywords>`.  The ``fast`` an
     multiplier: X  # (number) default: 1, scales every test timeout
     session: T  # (number or str) default: -1 (no limit), for the whole session
 
+Every value must be greater than 0, except ``session: -1``.
+
 A test's timeout is ``timeout:all`` if it is set, else the timeout of the test's first
 keyword that has one, else ``timeout:default``.  A ``CANARY_TIMEOUT_<KEY>`` environment
 variable sets ``timeout:<key>``, for example ``CANARY_TIMEOUT_DEFAULT=10m``, and

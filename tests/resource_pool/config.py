@@ -83,6 +83,8 @@ def test_dash_r_nodes_and_slots_per_type():
         (["-r", "slots_per_nodes=2"], "nodes do not have slots"),
         (["-r", "slots_per_fpgas=2"], "fpgas is not a defined resource pool member"),
         (["-r", "nodes=0"], "at least one node"),
+        (["-r", "cpus=0"], "at least one CPU"),
+        (["-c", "resource_pool:cpus:-1"], "at least one CPU"),
     ],
 )
 def test_bad_dash_r_requests(argv, error):

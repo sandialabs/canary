@@ -24,6 +24,16 @@ command line since 26.12.2:
 - **`canary.app` is removed.**  It was the layer behind canary's own commands.  Read results
   with `canary.Workspace.load().load_jobs()`, or the JSON of `canary status`, `canary info` and
   `canary query`.  To run jobs from a script, call `canary run`.
+- **Resource counts and timeouts that are too small are errors (#408).**
+  - `canary.directives.timeout(T)` in a `.pyt` file must be greater than 0.  Otherwise `T` was
+    ignored, and the job got the timeout of its keywords or the default.  For that, leave the
+    directive out.
+  - `--timeout`, the `timeout` settings and `CANARY_TIMEOUT_<KEY>` must be greater than 0.  A
+    negative job timeout or multiplier timed jobs out at once, and zero was ignored.  For the
+    session, `-1` is still no limit, but other negative values no longer are.
+  - `cpus` and `nodes` must be at least 1, and `gpus` at least 0, in a `.pyt` file's
+    `parameterize`, as in the directives of those names.
+  - `-r cpus=0` gave the pool every CPU.
 - **`canary.directives.stages` is removed.**  It did nothing: a job file that called it stopped
   with an error when it was loaded.
 - **The `scratch` configuration section is removed.**  Canary never read it.  A
