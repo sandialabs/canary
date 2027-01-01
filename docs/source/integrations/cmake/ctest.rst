@@ -193,7 +193,9 @@ Canary supports these `CTest test properties
    * - ``TIMEOUT``
      - The job's timeout
    * - ``WORKING_DIRECTORY``
-     - The directory the command runs in
+     - The directory the command runs in.  A relative path is taken from the directory of the
+       top ``CTestTestfile.cmake``, as when ``ctest`` runs there.  If it does not exist when the job starts, the
+       command is not run and the job is ``broken``.
 
 These properties are not supported: ``COST``, ``GENERATED_RESOURCE_SPEC_FILE``,
 ``MEASUREMENT``, ``PROCESSOR_AFFINITY``, ``RESOURCE_LOCK``, ``TIMEOUT_AFTER_MATCH``,

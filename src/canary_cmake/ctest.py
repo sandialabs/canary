@@ -261,7 +261,8 @@ def create_ir(
 
     sh = canary.filesystem.which("sh", required=True)
     exec_dir = attributes["binary_dir"] if working_directory is None else working_directory
-    exec_dir = os.path.abspath(exec_dir)
+    # A relative one starts from the directory ctest is run in.
+    exec_dir = os.path.abspath(os.path.join(file_root, os.path.dirname(file_path), exec_dir))
     if command is None:
         message = shlex.quote(f"Unable to find executable for ctest test {family!r}")
         kwargs["command"] = [sh, "-c", f"echo {message} >&2; exit 1"]
@@ -423,8 +424,11 @@ def apply_env_mods(
 
 
 def setup_ctest(job: canary.Job):
+    exec_dir = job.spec.attributes["ctest_exec_dir"]
+    if not os.path.isdir(exec_dir):
+        raise NotADirectoryError(f"{exec_dir}: working directory not found")
     for file in job.spec.attributes.get("required_files") or []:
-        if not os.path.exists(os.path.join(job.spec.attributes["ctest_exec_dir"], file)):
+        if not os.path.exists(os.path.join(exec_dir, file)):
             raise FileNotFoundError(f"{file}: required file not found")
     variables = resource_groups_vars(job)
     job.add_variables(**variables)

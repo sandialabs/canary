@@ -29,7 +29,7 @@
       },
       "post_processing": {
         "finish_ctest": "Applies pass, fail, skip, skip return code, and WILL_FAIL logic after job execution.",
-        "setup_ctest": "Checks that REQUIRED_FILES exist and sets CTEST_RESOURCE_GROUP_* variables for jobs with resource groups."
+        "setup_ctest": "Checks that WORKING_DIRECTORY and REQUIRED_FILES exist and sets CTEST_RESOURCE_GROUP_* variables for jobs with resource groups."
       }
     },
     "cmake_module": {
