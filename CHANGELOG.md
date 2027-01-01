@@ -31,6 +31,8 @@ command line since 26.12.2:
   allocation=T`; for no limit, give `--alloc-arg=--time-limit=0`.
 - **Jobs that had not started when a Flux allocation ended are `cancelled` (#424).**  They were
   `skipped`, so a run that had not run them all could exit 0.
+- **`cancelled` and `interrupted` jobs are failures in JUnit reports (#424).**  They were written as
+  a bare `<testcase>`, which is a pass.
 - **`--timeout allocation=T` wins over a `--time-limit` in `--alloc-arg`**, as documented (#424).  Flux
   was given the other one last.
 - **Resource counts and timeouts that are too small are errors (#408).**

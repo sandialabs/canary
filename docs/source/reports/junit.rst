@@ -28,15 +28,15 @@ The root ``testsuites`` element is named ``Canary Session``.  Under GitLab CI it
 Each ``testsuite`` holds the jobs whose test files are in one directory.  Its name is the name of that directory, or the job's ``classname`` attribute if the job sets one.  ``testsuites`` and ``testsuite`` carry the same attributes:
 
 ``tests``, ``failures``, ``skipped``
-   The number of jobs, jobs that failed (including ``timeout`` and ``diffed``), and jobs that were skipped.
+   The number of jobs, jobs that failed (including ``timeout``, ``diffed``, ``cancelled`` and ``interrupted``), and jobs that were skipped.
 
 ``errors``
-   The number of jobs that did not finish.
+   The number of jobs that have not finished and have no result yet.
 
 ``time``, ``timestamp``
    Seconds from the first job's start to the last job's end, and the first start in ISO 8601 form (``NA`` if no job ran).
 
-Each ``testcase`` has the attributes ``name`` (the job's display name), ``classname`` (the suite name), ``time`` (seconds the job ran), and ``file`` (the test file's path).  A job that failed adds ``failure`` with ``type`` set to its outcome and ``message`` set to the outcome and reason, and ``system-out`` with the job's output.  A job that was skipped adds ``skipped`` with the reason as its message:
+Each ``testcase`` has the attributes ``name`` (the job's display name), ``classname`` (the suite name), ``time`` (seconds the job ran), and ``file`` (the test file's path).  A job counted in ``failures`` adds ``failure`` with ``type`` set to its outcome and ``message`` set to the outcome and reason, and ``system-out`` with the job's output.  A job that was skipped adds ``skipped`` with the reason as its message:
 
 .. code-block:: xml
 

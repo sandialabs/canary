@@ -122,7 +122,7 @@ class JunitDocument(xdom.Document):
         testcase.setAttribute("time", str(job.timekeeper.running()))
         xmlsafe.set_attribute(testcase, "file", getattr(job, "relpath", str(job.spec.file_path)))
 
-        if job.status.is_failure():
+        if job.status.is_failure() or job.status.is_cancelled():
             failure = self.create_element("failure")
             failure.setAttribute("message", f"Test job status: {job.status.outcome.name}")
             failure.setAttribute("type", job.status.outcome.name)
@@ -160,7 +160,7 @@ def gather_statistics(jobs: list[canary.Job]) -> SimpleNamespace:
     for job in jobs:
         stats.num_tests += 1
 
-        if job.status.is_failure():
+        if job.status.is_failure() or job.status.is_cancelled():
             stats.num_failed += 1
         elif job.status.is_skipped():
             stats.num_skipped += 1

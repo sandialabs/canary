@@ -66,3 +66,17 @@ def test_a_report_to_a_symlink_updates_the_file_it_names(workspace, tmp_path):
     assert cp.returncode == 0, cp.stderr
     assert link.is_symlink()
     assert "one" in case_names(tmp_path / "report.xml")
+
+
+@pytest.mark.parametrize(
+    "status", [canary.Status.CANCELLED("Why"), canary.Status.INTERRUPTED("Why")]
+)
+def test_a_job_that_was_cancelled_or_interrupted_is_a_failure(workspace, tmp_path, status):
+    job = canary.Workspace.load(workspace).load_jobs()[0]
+    job.status = status
+    output = tmp_path / "junit.xml"
+    JunitReporter().write(JunitReportRequest(jobs=[job], output=output))
+    report = xdom.parse(str(output))
+    (failure,) = report.getElementsByTagName("failure")
+    assert failure.getAttribute("message") == f"{status.outcome.name}: Why"
+    assert report.documentElement.getAttribute("failures") == "1"
