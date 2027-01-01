@@ -387,6 +387,9 @@ Command line and output:
   while it writes, the disk fills, or two canaries write the file at once, it no longer keeps
   the previous report, and may hold part of one.
 - **`canary junit` writes UTF-8 in every locale.**
+- **A second Ctrl-C no longer cuts short the cleanup of `canary run`.**  After one, tests that
+  ignore SIGTERM could be left running, and `canary verify` could report from then on that the
+  session's jobs changed (#406).
 - **`canary run --show-capture` shows logs as written.**  A `[/path]` in one stopped it there.
 - **The tables of excluded tests show their reasons styled**, not with `[bold]` in them.
 - **`canary run > FILE` from a terminal writes no escape codes to the file**,

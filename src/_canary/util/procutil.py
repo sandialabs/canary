@@ -10,6 +10,7 @@ test automatically when canary (or one of its worker processes) goes away; the
 helpers here make sure every termination path reaps the whole tree.
 """
 
+import contextlib
 import os
 import signal
 import sys
@@ -17,6 +18,7 @@ import threading
 import time
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Generator
 from typing import Iterable
 
 from . import logging
@@ -213,6 +215,27 @@ def install_termination_handlers(signums: Iterable[int], handler: Any) -> dict[i
         except (ValueError, OSError):  # pragma: no cover - unsupported signal
             continue
     return previous
+
+
+@contextlib.contextmanager
+def single_interrupt() -> Generator[None, None, None]:
+    """Let only the first SIGINT raise :class:`KeyboardInterrupt`, so that a second one does not
+    cut short the cleanup after the first.
+
+    Changes nothing off the main thread, or if SIGINT is ignored or has another handler.
+    """
+
+    def interrupt(signum: int, frame: Any) -> None:
+        # Not SIG_IGN, which the programs started during the cleanup would inherit.
+        signal.signal(signal.SIGINT, lambda *_: None)
+        raise KeyboardInterrupt
+
+    default = signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    previous = install_termination_handlers([signal.SIGINT] if default else [], interrupt)
+    try:
+        yield
+    finally:
+        restore_handlers(previous)
 
 
 def restore_handlers(previous: dict[int, Any]) -> None:

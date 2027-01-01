@@ -99,10 +99,10 @@ Raise the timeout of one job with the ``timeout`` directive, or for one run:
 Interrupted sessions
 --------------------
 
-After Ctrl-C, the jobs that were running or waiting are ``interrupted``.  After a
-``--timeout session=T`` expiry, the running jobs are ``timeout`` and the ones that had not
-started are ``cancelled``.  Rerunning with the default ``--only not_pass``
-runs them, and leaves the jobs that passed alone:
+After Ctrl-C, the jobs that were running or waiting are ``interrupted``.  Pressing it again
+while canary stops does nothing.  After a ``--timeout session=T`` expiry, the running jobs are
+``timeout`` and the ones that had not started are ``cancelled``.  Rerunning with the default
+``--only not_pass`` runs them, and leaves the jobs that passed alone:
 
 .. code-block:: console
 
