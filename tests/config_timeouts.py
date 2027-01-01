@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import argparse
+from pathlib import Path
 
 import canary
 from _canary.config import timeout_multiplier
@@ -77,3 +78,28 @@ def test_workspace_run_uses_session_timeout_from_config_when_cli_timeout_missing
     session_rules = [rule for rule in captured if isinstance(rule, SessionTimeoutRule)]
     assert len(session_rules) == 1
     assert session_rules[0].timeout == 13.0
+
+
+def test_a_job_with_an_infinite_timeout_gets_a_week(tmp_path):
+    (tmp_path / "a.pyt").write_text("import canary\ncanary.directives.timeout('inf')\n")
+    (tmp_path / "b.pyt").write_text("import canary\ncanary.directives.keywords('long')\n")
+    with canary.filesystem.working_dir(tmp_path):
+        run = canary.CanaryCommand("run")("-b", "scheduler=shell", "--timeout", "long=inf", ".")
+        assert run.returncode == 0
+        jobs = Workspace.load(tmp_path).load_jobs()
+    assert [job.timeout for job in jobs] == [7 * 86400.0] * 2
+
+
+def test_a_spec_made_by_a_plugin_with_an_infinite_timeout_gets_a_week(tmp_path):
+    with canary.config.override():
+        canary.config.set("timeout:all", "inf")
+        spec = canary.JobSpec(file_root=tmp_path, file_path=Path("a.txt"))
+    assert spec.timeout == 7 * 86400.0
+
+
+def test_a_run_with_no_session_or_queue_timeout(tmp_path):
+    (tmp_path / "a.pyt").write_text("")
+    with canary.filesystem.working_dir(tmp_path):
+        timeouts = ["--timeout", "session=inf", "--timeout", "queue=inf"]
+        run = canary.CanaryCommand("run")("-b", "scheduler=shell", *timeouts, ".")
+    assert run.returncode == 0

@@ -174,6 +174,8 @@ class FluxConductor:
         node_count = allocation_node_count(runner.jobs)
         queue_timeout = allocation_queue_timeout()
         time_limit = allocation_time_limit()
+        if time_limit == math.inf:
+            time_limit = 0.0
         logger.info(
             "[bold]Starting[/] Flux allocation for %d jobs: nodes=%d, "
             "queue_timeout=%.1fs, time_limit=%.1fs",
@@ -190,7 +192,10 @@ class FluxConductor:
         pm = logger.progress_monitor("[bold]Waiting[/] for Flux allocation")
         try:
             # Sets FLUX_URI for the workers, whose launchers submit into the allocation.
-            allocation.open(alloc_args, timeout=queue_timeout)
+            allocation.open(
+                alloc_args,
+                timeout=None if queue_timeout == math.inf else queue_timeout,  # ty: ignore[invalid-argument-type]
+            )
         except BaseException:
             pm.done(status="failed")
             raise
@@ -261,7 +266,7 @@ def allocation_queue_timeout() -> float:
 
 
 def allocation_time_limit() -> float:
-    """The time limit of the allocation in seconds; 0 is no limit."""
+    """The time limit of the allocation in seconds; 0 and ``inf`` are no limit."""
     if t := canary.config.get_timeout("allocation"):
         return float(t)
     if alloc_args := canary.config.getoption("flux_alloc_args"):
@@ -269,10 +274,8 @@ def allocation_time_limit() -> float:
         p.add_argument("--time-limit", "-t", dest="qtime")
         a, _ = p.parse_known_args(alloc_args)
         if a.qtime:
-            if a.qtime.lower() in ("inf", "infinity"):
-                return 0.0
             try:
-                return float(a.qtime) * 60.0
+                return time_in_seconds(float(a.qtime) * 60.0)
             except ValueError:
                 return time_in_seconds(a.qtime)
     if (t := canary.config.get_timeout("session")) and t > 0:  # -1, the default, is no limit

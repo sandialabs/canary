@@ -10,6 +10,7 @@ value (durations to seconds, defaults filled in) that :func:`validate_config` ap
 
 import copy
 import dataclasses
+import math
 import os
 import re
 from collections.abc import Callable
@@ -118,6 +119,8 @@ def _timeout(value: dict[str, Any]) -> dict[str, float]:
     for key, t in timeouts.items():
         if t <= 0 and not (key == "session" and t == -1):
             raise ValueError(f"{key} must be > 0, got {value[key]}")
+    if timeouts.get("multiplier") == math.inf:
+        raise ValueError("multiplier must be finite")
     return timeouts
 
 

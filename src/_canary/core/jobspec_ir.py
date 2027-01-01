@@ -35,7 +35,7 @@ from .jobspec import JobSpec
 from .jobspec import Mask
 from .jobspec import SpecDependency
 from .jobspec import build_spec_id
-from .jobspec import default_timeout
+from .jobspec import job_timeout
 from .jobspec import normalize_options
 from .jobspec import validate_parameter_component
 from .jobspec import validate_parameters
@@ -263,9 +263,7 @@ class JobSpecIR:
         self.assets = self.assets or []
         self.artifacts: list[Artifact] = artifacts or []
         self.exclusive = exclusive
-        if timeout < 0:
-            timeout = default_timeout(self.keywords)
-        self.timeout: float = timeout
+        self.timeout: float = job_timeout(timeout, self.keywords)
         if "runtime" not in self.meta_parameters:
             self.meta_parameters["runtime"] = self.timeout
         self.xstatus: int = xstatus

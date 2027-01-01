@@ -36,6 +36,11 @@ command line since 26.12.2:
 - **`canary hpc run` reads a `--submit-arg=--time-limit=90` as 90 minutes, as Flux does (#430).**  It
   sized and timed the batch for 90 seconds.
 - **`canary flux run --alloc-arg=--time-limit=inf` asks for no limit (#429).**  It crashed.
+- **A timeout can be `inf`, for no limit**, in a `.pyt` file, the `timeout` settings and `--timeout`.
+  It was an invalid duration.  For a job, `inf` is a week, because a batch must ask the scheduler for
+  a finite time.  `multiplier` cannot be `inf`.
+- **A timeout of `nan` is an error.**  `canary.directives.timeout(float("nan"))` was accepted, and the
+  job had no timeout.
 - **`canary junit` writes `time="0.0"` for a job that did not start (#432).**  If it was cancelled or
   interrupted, that was `-1.0`.
 - **`--timeout allocation=T` wins over a `--time-limit` in `--alloc-arg`**, as documented (#424).  Flux

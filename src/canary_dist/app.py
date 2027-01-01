@@ -9,6 +9,7 @@ jobs and runs the batches on the pool's machines, then runs the session as ``can
 does (:func:`_canary.app.run.run`).
 """
 
+import math
 import os
 from dataclasses import dataclass
 from typing import Any
@@ -88,8 +89,8 @@ class DistOptions(DistServerOptions):
             )
         if count is not None and int(count) <= 0:
             raise UsageError("canary dist: --batch-count must be > 0")
-        if duration is not None and float(duration) <= 0:
-            raise UsageError("canary dist: --batch-duration must be > 0")
+        if duration is not None and not 0 < float(duration) < math.inf:
+            raise UsageError("canary dist: --batch-duration must be > 0 and finite")
 
 
 @dataclass

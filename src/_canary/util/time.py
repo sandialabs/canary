@@ -10,6 +10,7 @@ Provides ``Duration`` (Go-style duration string parsing/formatting),
 ``strftimestamp``/``timestamp`` helpers.
 """
 
+import math
 import re
 import time
 from datetime import datetime
@@ -66,8 +67,8 @@ def timestamp(local: bool = True) -> float:
 def time_in_seconds(arg: int | float | str) -> float:
     """Coerce a time value to seconds as a float.
 
-    Accepts numeric types directly, or a duration string parseable by
-    ``Duration.from_str``.
+    Accepts numeric types directly, ``inf`` or ``infinity``, or a duration string parseable
+    by ``Duration.from_str``.  A NaN is a :class:`DurationError`.
 
     Args:
         arg: Numeric seconds or a duration string (e.g. ``"1h30m"``).
@@ -76,7 +77,11 @@ def time_in_seconds(arg: int | float | str) -> float:
         Duration in seconds.
     """
     if isinstance(arg, (float, int)):
+        if math.isnan(arg):
+            raise DurationError(f"Invalid duration {arg}")
         return float(arg)
+    if arg.lower() in ("inf", "infinity"):
+        return math.inf
     duration = Duration.from_str(arg)
     return duration.total_seconds()
 

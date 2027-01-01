@@ -43,6 +43,9 @@ or for one run with ``--timeout``:
 
    canary run --timeout fast=60s --timeout default=10m .
 
+``inf`` is for a job with no limit.  Canary gives it a week, since a batch must ask the scheduler
+for a finite time.
+
 ``--timeout all=T`` gives every job the same timeout.  Any keyword can have one of its own; see
 :ref:`config-timeout`.
 
@@ -71,5 +74,6 @@ When the time is up, the jobs still running end ``timeout`` and those that have 
 end ``cancelled``.
 
 A job whose own timeout, with the multiplier, is not shorter than the session's is left out,
-with the reason ``runtime of job exceeds session timeout``.  The default job timeout is 5
-minutes, so with ``--timeout session=1m`` no job runs unless its timeout is shorter.
+with the reason ``runtime of job exceeds session timeout``.  That includes a job whose timeout
+is ``inf``, unless the session's is longer than a week.  The default job timeout is 5 minutes,
+so with ``--timeout session=1m`` no job runs unless its timeout is shorter.
