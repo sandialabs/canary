@@ -10,6 +10,9 @@ from typing import cast
 import pytest
 
 import canary
+from _canary.core import error
+from _canary.util.filesystem import working_dir
+from _canary.workspace.workspace import Workspace
 from canary_flux import FluxLauncher
 
 
@@ -82,5 +85,27 @@ def test_a_job_is_given_no_more_time_than_the_allocation_has_left():
 def test_no_job_is_started_once_the_allocation_has_ended():
     launcher = FluxLauncher()
     launcher.deadline = time.time() - 1
-    with pytest.raises(canary.TestSkipped, match="Flux allocation expired"):
+    with pytest.raises(error.TestCancelled, match="Flux allocation expired"):
         launcher.command(cast(canary.Job, fake_job()))
+
+
+def test_a_job_not_started_before_the_allocation_ended_is_cancelled_and_reruns(tmp_path):
+    (tmp_path / "a.pyt").write_text("if __name__ == '__main__':\n    pass\n")
+    expired = tmp_path / "canaryconf.py"
+    expired.write_text("""\
+import canary
+import canary_flux
+
+@canary.hookimpl
+def canary_runtest_launcher(case):
+    launcher = canary_flux.FluxLauncher()
+    launcher.deadline = 1.0
+    return launcher
+""")
+    with working_dir(tmp_path):
+        assert canary.CanaryCommand("run")("a.pyt").returncode == 16
+        (job,) = Workspace.load(tmp_path).load_jobs()
+        assert job.status.outcome.name == "CANCELLED"
+        assert job.status.reason == "Flux allocation expired"
+        expired.unlink()
+        assert canary.CanaryCommand("run")("a").returncode == 0

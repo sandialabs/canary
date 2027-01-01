@@ -51,7 +51,8 @@ its wall limit.
 To pin the wall limit instead, give the scheduler's time flag in ``--submit-arg``:
 ``--time``, ``-t``, or ``--time-limit``.  The last one given wins.  The value is
 ``HH:MM:SS``, ``MM:SS``, or a duration such as ``2h``.  A bare number is minutes for
-``--time`` and ``-t``, and seconds for ``--time-limit``.
+``--time`` and ``-t``, and seconds for ``--time-limit``.  Flux reads a bare ``--time-limit`` as
+minutes and takes only one unit, so give it as ``90m``, not ``90`` or ``1h30m``.
 
 .. code-block:: console
 

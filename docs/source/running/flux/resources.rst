@@ -20,8 +20,8 @@ reports no CPUs gives one CPU per node, and one that reports no GPUs gives none.
 span nodes.  ``--nodes N`` overrides the node count.
 
 Because the pool describes the allocation, the options that change the local pool
-(``-r``, ``--resource-pool-file``, ``--oversubscribe``) are not available.  A job that asks
-for more nodes than the pool has is an error before the allocation is requested.
+(``-r``, ``--resource-pool-file``, ``--oversubscribe``) are not available.  A job that
+needs more than the pool has is left out of the session, with the reason.
 
 Each job's own request (its ``cpus``, ``gpus``, and ``nodes`` parameters) becomes the resource
 request of its Flux job.

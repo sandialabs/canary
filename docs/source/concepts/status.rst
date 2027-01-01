@@ -43,7 +43,8 @@ cancelled
 ---------
 
 The job had not started when the session timed out (``--timeout session=T``).  The jobs
-running at that moment end ``timeout``.
+running at that moment end ``timeout``.  In ``canary flux run``, the jobs that had not started
+when the allocation ended are ``cancelled`` too.
 
 .. _stat-interrupted:
 
@@ -157,7 +158,7 @@ result yet has the category ``NONE``.
      - Canary could not run the job, its state is inconsistent, or its specification is invalid
    * - ``ABORTED``
      - ``CANCELLED``
-     - Job was cancelled by the user or the session
+     - Job was cancelled by the user, the session or the end of a Flux allocation
    * - ``ABORTED``
      - ``INTERRUPTED``
      - Job was interrupted by a signal

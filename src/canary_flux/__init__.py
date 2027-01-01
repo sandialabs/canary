@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import canary
-from _canary.core.error import TestSkipped
+from _canary.core.error import TestCancelled
 from _canary.execution.launcher import MeasuredProcess
 from _canary.execution.launcher import SubprocessLauncher
 from _canary.execution.runtest import default_runtests
@@ -109,9 +109,8 @@ class FluxRun:
             "--timeout",
             help=f"""%(orig)s\n\n\n
 Flux timeout types:\n\n
-• type={bold("queue")}, maximum time to wait for the Flux allocation or submitted Flux job to
-      start before treating it as timed out.\n\n
-• type={bold("allocation")}, walltime requested for the outer Flux allocation.
+• type={bold("queue")}, maximum time to wait for the Flux allocation [default: 4h].\n\n
+• type={bold("allocation")}, time limit of the Flux allocation [default: 1h].
 """,
         )
 
@@ -183,9 +182,10 @@ class FluxConductor:
             queue_timeout,
             time_limit,
         )
-        alloc_args: list[str] = [f"--time-limit={minutes(time_limit)}"]
-        if extra_alloc_args := canary.config.getoption("flux_alloc_args"):
-            alloc_args.extend(extra_alloc_args)
+        alloc_args: list[str] = [
+            *(canary.config.getoption("flux_alloc_args") or []),
+            f"--time-limit={minutes(time_limit)}",  # last, so that Flux uses it
+        ]
         allocation = FluxAllocation(nodes=node_count)
         pm = logger.progress_monitor("[bold]Waiting[/] for Flux allocation")
         try:
@@ -226,7 +226,7 @@ class FluxLauncher(SubprocessLauncher):
         if self.deadline is not None:
             remaining = math.floor(self.deadline - time.time())
             if remaining <= 0:
-                raise TestSkipped("Flux allocation expired")
+                raise TestCancelled("Flux allocation expired")
             wall_limit = min(wall_limit, remaining)
         if nodes == 1:
             args = ["flux", "run", "--nodes=1", "--ntasks=1", f"--cores-per-task={job.cpus}"]
@@ -261,7 +261,7 @@ def allocation_queue_timeout() -> float:
 
 
 def allocation_time_limit() -> float:
-    # Return the allocation time limit in seconds
+    """The time limit of the allocation in seconds; 0 is no limit."""
     if t := canary.config.get_timeout("allocation"):
         return float(t)
     if alloc_args := canary.config.getoption("flux_alloc_args"):
@@ -273,7 +273,7 @@ def allocation_time_limit() -> float:
                 return float(a.qtime) * 60.0
             except ValueError:
                 return time_in_seconds(a.qtime)
-    if t := canary.config.get_timeout("session"):
+    if (t := canary.config.get_timeout("session")) and t > 0:  # -1, the default, is no limit
         return float(t)
     return 3600.0
 
