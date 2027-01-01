@@ -79,4 +79,5 @@ def test_a_job_that_was_cancelled_or_interrupted_is_a_failure(workspace, tmp_pat
     report = xdom.parse(str(output))
     (failure,) = report.getElementsByTagName("failure")
     assert failure.getAttribute("message") == f"{status.outcome.name}: Why"
-    assert report.documentElement.getAttribute("failures") == "1"
+    (testsuites,) = report.getElementsByTagName("testsuites")
+    assert testsuites.getAttribute("failures") == "1"
