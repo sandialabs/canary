@@ -208,6 +208,59 @@ set_tests_properties(skip_name PROPERTIES SKIP_REGULAR_EXPRESSION "skip_name")
 
 
 @pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_test_without_its_working_directory_is_not_run(tmp_path):
+    """No property can turn it into a pass or a skip, as in ctest."""
+    properties = {
+        "plain": "",
+        "will_fail": "WILL_FAIL TRUE",
+        "pass_regex": 'PASS_REGULAR_EXPRESSION "missing"',
+        "skip_regex": 'SKIP_REGULAR_EXPRESSION "missing"',
+        "skip_code": "SKIP_RETURN_CODE 2",
+        "fixture": "WILL_FAIL TRUE FIXTURES_SETUP F",
+    }
+    lines = [
+        f'add_test({name} "true")\n'
+        f"set_tests_properties({name} PROPERTIES WORKING_DIRECTORY missing {prop})\n"
+        for name, prop in properties.items()
+    ]
+    lines.append('add_test(needs_fixture "true")\n')
+    lines.append("set_tests_properties(needs_fixture PROPERTIES FIXTURES_REQUIRED F)\n")
+    (tmp_path / "CTestTestfile.cmake").write_text("".join(lines))
+    with working_dir(tmp_path):
+        assert CanaryCommand("run")(".").returncode != 0
+        outcomes = {j.name: j.status.outcome.name for j in Workspace.load(tmp_path).load_jobs()}
+    assert outcomes == {**dict.fromkeys(properties, "BROKEN"), "needs_fixture": "BLOCKED"}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_relative_working_directory_is_from_the_top_directory(tmp_path):
+    """As in ctest, whatever directory the test is added in and canary is run from."""
+    test = 'add_test({0} "true")\nset_tests_properties({0} PROPERTIES WORKING_DIRECTORY rel)\n'
+    for directory in ("build/rel", "build/sub", "elsewhere"):
+        (tmp_path / directory).mkdir(parents=True)
+    (tmp_path / "build/CTestTestfile.cmake").write_text(test.format("a") + "subdirs(sub)\n")
+    (tmp_path / "build/sub/CTestTestfile.cmake").write_text(test.format("b"))
+    with working_dir(tmp_path / "elsewhere"):
+        assert CanaryCommand("run")("../build").returncode == 0
+        jobs = Workspace.load(tmp_path / "elsewhere").load_jobs()
+    assert len(jobs) == 2
+    assert {job.spec.attributes["ctest_exec_dir"] for job in jobs} == {str(tmp_path / "build/rel")}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_an_earlier_test_can_make_the_working_directory(tmp_path):
+    (tmp_path / "CTestTestfile.cmake").write_text(
+        f"""\
+add_test(make "mkdir" "{tmp_path}/made")
+add_test(use "true")
+set_tests_properties(use PROPERTIES WORKING_DIRECTORY "{tmp_path}/made" DEPENDS make)
+"""
+    )
+    with working_dir(tmp_path):
+        assert CanaryCommand("run")(".").returncode == 0
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
 @pytest.mark.parametrize("prop", ["WILL_FAIL TRUE", 'PASS_REGULAR_EXPRESSION "Traceback"'])
 def test_a_test_that_cannot_be_launched_is_an_error(tmpdir, prop):
     with working_dir(tmpdir.strpath, create=True):

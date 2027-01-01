@@ -374,6 +374,11 @@ CTest:
   too, not `diffed` and `timeout`.
 - **A test is `broken` if one of its `REQUIRED_FILES` does not exist (#399).**  The property was
   ignored, without the warning the documentation promised.
+- **A test is `broken` if its `WORKING_DIRECTORY` does not exist (#439).**  It failed when the shell
+  could not enter the directory, and `WILL_FAIL`, `PASS_REGULAR_EXPRESSION`, `SKIP_REGULAR_EXPRESSION`
+  and `SKIP_RETURN_CODE` could turn that into a pass or a skip.
+- **A relative `WORKING_DIRECTORY` is taken from the top directory of the tests**, as CTest takes it,
+  not from the directory canary is run from.
 - **`TIMEOUT 0` is a week, not 0 seconds.**  CTest takes it for no limit.
 - **A session whose jobs all have a timeout of 0 runs.**  It stopped with a division by zero.
 
