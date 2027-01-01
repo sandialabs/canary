@@ -39,6 +39,7 @@ from typing import cast
 
 from .. import config
 from ..core.job import Job
+from ..util import layout
 from ..util import logging
 from ..util.filesystem import force_remove
 
@@ -249,7 +250,7 @@ class ResultsView:
     @staticmethod
     def exists_at(p: Path) -> bool:
         """Return ``True`` if *p* contains a ``.canary-view.json`` manifest."""
-        return (p / ".canary-view.json").exists()
+        return (p / layout.VIEW_TAG).exists()
 
     def __serialize__(self) -> dict[str, Any]:
         # root is intentionally omitted — it is always recomputed from the live
@@ -270,7 +271,7 @@ class ResultsView:
         return (self.root / self.settings.name).resolve()
 
     def exists(self) -> bool:
-        return self.dir.exists() and (self.dir / ".canary-view.json").exists()
+        return self.dir.exists() and (self.dir / layout.VIEW_TAG).exists()
 
     def make(self, exist_ok: bool = False) -> None:
         """Create the view directory, optionally tolerating an existing one.
@@ -282,7 +283,7 @@ class ResultsView:
             ValueError: If the directory exists but is not owned by this view,
                 or if it already exists and ``exist_ok`` is ``False``.
         """
-        tag = self.dir / ".canary-view.json"
+        tag = self.dir / layout.VIEW_TAG
         if self.dir.exists():
             if not tag.exists():
                 raise ValueError("Cannot create view in non-owning directory")
@@ -306,7 +307,7 @@ class ResultsView:
             if not missing_ok:
                 raise ValueError(f"View does not exist at {self.dir}")
             return
-        tag = self.dir / ".canary-view.json"
+        tag = self.dir / layout.VIEW_TAG
         if self.dir.exists() and not tag.exists():
             raise ValueError("Cannot remove non-owning directory")
         force_remove(self.dir)
@@ -393,7 +394,7 @@ class ResultsView:
 
     @property
     def manifest_file(self) -> Path:
-        return self.dir / ".canary-view.json"
+        return self.dir / layout.VIEW_TAG
 
     def load_manifest(self) -> ViewManifest:
         """Load and return the view manifest, or an empty one if it does not exist."""
