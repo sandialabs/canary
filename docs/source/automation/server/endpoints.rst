@@ -213,6 +213,8 @@ request's ``cwd``.  ``keywords``, a list, filters them.
 
 The answer is ``{"rebaselined": N}``.  If a baseline script fails, the others still run.  The
 request then fails with ``500``, and its ``error`` names the jobs that were not rebaselined.
+If a job file differs from its source, or a ``canaryconf.py`` of the jobs does not load, none
+is rebaselined, and the request fails with ``500``.
 
 ``/canary/annotate``
 ~~~~~~~~~~~~~~~~~~~~

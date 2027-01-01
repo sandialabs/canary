@@ -202,6 +202,30 @@ def test_the_jobs_of_a_canaryconf_that_does_not_load_are_broken(tmp_path, caplog
     assert jobs["b"].status.outcome.name == "SUCCESS"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["runhook", "canary_runtest_finish"],
+        ["runhook", "canary_session_finish"],
+        ["rebaseline", "a", "b"],
+    ],
+)
+def test_a_command_on_past_jobs_does_nothing_if_a_canaryconf_does_not_load(tmp_path, command):
+    for name in "ab":
+        job = f"import canary\ncanary.directives.baseline(src='{name}.out', dst='{name}.base')\n"
+        write(tmp_path / name / f"{name}.pyt", job + f"open('{name}.out', 'w').close()\n")
+    with working_dir(tmp_path):
+        assert canary.CanaryCommand("run")(".").returncode == 0
+        write(tmp_path / "b" / "canaryconf.py", "raise RuntimeError('boom')\n")
+        cp = canary.CanaryCommand(command[0])(*command[1:], capture_output=True, text=True)
+    output = cp.stderr + cp.stdout
+    assert cp.returncode == 3
+    assert "nothing done" in output
+    assert "canaryconf.py failed to load: RuntimeError: boom" in output
+    assert "Running hook" not in output
+    assert not list(tmp_path.glob("*/*.base"))
+
+
 def test_a_start_hook_that_fails_too_does_not_hide_the_load_error(tmp_path):
     write(tmp_path / "canaryconf.py", "raise RuntimeError('outer')\n")
     write(

@@ -91,6 +91,7 @@ def _run_finish_hook(workspace: Workspace, options: RunHookOptions, op: dict[str
             "hooks of its jobs do not run; if it is elsewhere, say where with paths:remap in "
             ".canary/etc/config.json (see 'Moving a workspace' in the docs)"
         )
+    canaryconf.require_loaded(config.pluginmanager, (job.spec for job in jobs))
     failures = 0
     for job in jobs:
         logger.info(
@@ -123,6 +124,7 @@ def run_sessionfinish_hook(session: str = "LATEST", workspace: Workspace | None 
 def _run_sessionfinish_hook(workspace: Workspace, session: str, op: dict[str, Any]) -> int:
     stored = _load_stored_session(workspace, session)
     op["jobs"] = len(stored.jobs)
+    canaryconf.require_loaded(config.pluginmanager, (job.spec for job in stored.jobs))
     logger.info(f"[bold]Running hook[/] {SESSIONFINISH} on session {stored.name}")
     try:
         config.pluginmanager.hook.canary_session_finish(session=stored)

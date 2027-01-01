@@ -141,6 +141,8 @@ A ``canaryconf.py`` is imported when a job under it is built or starts in a work
 reruns, ``canary runhook``, ``canary rebaseline``, reports and HPC batch children load it
 the same way a fresh run does.  A file that fails to import is reported as an error.  The
 jobs it governs do not run: they are ``broken``, with the import error as their reason.
+If a file of the jobs they select fails to import, ``canary runhook`` and ``canary
+rebaseline`` stop before they do anything to any job.
 
 .. note::
 
