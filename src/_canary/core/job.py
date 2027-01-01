@@ -548,6 +548,8 @@ class Job(BaseJob):
         #: Whether this run continues the last one, in its directory, and what it keeps of it.
         self.in_place = False
         self.last_measurements: dict[str, Any] = {}
+        #: What the job's command exited with, ``None`` if it did not exit by itself.  Not saved.
+        self.exit_code: int | None = None
 
     def _find_launcher(self) -> "Launcher":
         """The launcher the plugins give this job, once its ``canaryconf.py`` files are loaded."""
@@ -1054,6 +1056,7 @@ class Job(BaseJob):
 
         code: int
         xstatus = self.spec.xstatus
+        self.exit_code = None
         try:
             if self.is_runnable():
                 self.timekeeper.start()
@@ -1063,7 +1066,7 @@ class Job(BaseJob):
                 with self.workspace.enter():
                     self.state.phase = JobPhase.RUNNING
                     self.save()
-                    code = self.launcher.run(job=self)
+                    self.exit_code = code = self.launcher.run(job=self)
                     self.update_status_from_exit_code(code=code)
                 self.timekeeper.stop()
         except KeyboardInterrupt:

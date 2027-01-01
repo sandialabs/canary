@@ -22,13 +22,14 @@
         "FIXTURES_CLEANUP": "Used to resolve fixture cleanup dependencies.",
         "LABELS": "Converted into keywords.",
         "PROCESSORS": "Converted into cpus parameter.",
+        "REQUIRED_FILES": "Checked before the command runs; the job is BROKEN if one is missing.",
         "RUN_SERIAL": "Converted into exclusive execution.",
         "TIMEOUT": "Converted into job timeout.",
         "WILL_FAIL": "Inverts success/failure handling."
       },
       "post_processing": {
         "finish_ctest": "Applies pass, fail, skip, skip return code, and WILL_FAIL logic after job execution.",
-        "setup_ctest": "Sets CTEST_RESOURCE_GROUP_* variables for jobs with resource groups."
+        "setup_ctest": "Checks that REQUIRED_FILES exist and sets CTEST_RESOURCE_GROUP_* variables for jobs with resource groups."
       }
     },
     "cmake_module": {

@@ -183,6 +183,9 @@ Canary supports these `CTest test properties
      - The number of CPUs the job needs.  Without it, Canary reads the process count
        from an MPI launcher in the command (``mpiexec -n 4``, ``srun -n 4``, ...) and
        otherwise uses 1.
+   * - ``REQUIRED_FILES``
+     - If one does not exist when the job starts, the command is not run and the job is
+       ``broken``.  A relative path is taken from the directory the command runs in.
    * - ``RESOURCE_GROUPS``
      - The job's resource requirements
    * - ``RUN_SERIAL``
@@ -193,8 +196,8 @@ Canary supports these `CTest test properties
      - The directory the command runs in
 
 These properties are not supported: ``COST``, ``GENERATED_RESOURCE_SPEC_FILE``,
-``MEASUREMENT``, ``PROCESSOR_AFFINITY``, ``REQUIRED_FILES``, ``RESOURCE_LOCK``,
-``TIMEOUT_AFTER_MATCH``, ``TIMEOUT_SIGNAL_GRACE_PERIOD``, and ``TIMEOUT_SIGNAL_NAME``.
+``MEASUREMENT``, ``PROCESSOR_AFFINITY``, ``RESOURCE_LOCK``, ``TIMEOUT_AFTER_MATCH``,
+``TIMEOUT_SIGNAL_GRACE_PERIOD``, and ``TIMEOUT_SIGNAL_NAME``.
 Canary warns once for each unsupported property it finds and ignores it.
 
 Dependencies and fixtures
@@ -247,7 +250,9 @@ operation is ignored with a warning.
 Status from output and return code
 ----------------------------------
 
-After a test's command exits, Canary decides its status in this order:
+After a test's command exits, its status is ``success`` if the return code is 0 and ``failed``
+if not.  The codes that mean a skip (80), a diff (64) or a timeout (68) in other tests are
+failures here, as in CTest.  Canary then checks, in this order:
 
 1. If ``SKIP_RETURN_CODE`` is set and the return code equals it, the status is
    ``skipped`` and nothing below is checked.

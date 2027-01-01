@@ -43,6 +43,9 @@ exiting with the code:
 
 ``.vvt`` files read the same codes from ``vvtest_util.skip_exit_status`` and ``vvtest_util.diff_exit_status``.  vvtest's own skip code, ``63``, is a failure in Canary.
 
+In a CTest test, every nonzero code is a failure unless the test's properties say otherwise; see
+:doc:`/integrations/cmake/ctest`.
+
 .. _run-exit-codes:
 
 Exit codes of ``canary run``

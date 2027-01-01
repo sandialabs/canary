@@ -426,6 +426,9 @@ def apply_env_mods(
 
 
 def setup_ctest(job: canary.Job):
+    for file in job.spec.attributes.get("required_files") or []:
+        if not os.path.exists(os.path.join(job.spec.attributes["ctest_exec_dir"], file)):
+            raise FileNotFoundError(f"{file}: required file not found")
     variables = resource_groups_vars(job)
     job.add_variables(**variables)
 
@@ -488,6 +491,12 @@ def read_test_output(job: "canary.Job") -> str:
 
 
 def finish_ctest(job: "canary.Job") -> None:
+    if job.exit_code:
+        # To ctest any nonzero code is a failure; canary took 80 for a skip, and read_output()
+        # does not return the log of a skipped job.
+        reason = job.reason_from_log(None) or f"Test exited with exit code = {job.exit_code}"
+        job.status = Status.FAILED(reason=reason, code=job.exit_code)
+
     output = read_test_output(job)
 
     if job.status.is_skipped() or job.status.is_cancelled():

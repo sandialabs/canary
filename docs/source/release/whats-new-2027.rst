@@ -14,9 +14,10 @@ What's new in 2027
   ``JOB@SESSION`` for a job's run in one session.
 - ``canary install-skills`` teaches a coding agent to use Canary.
 
-Existing test files need no changes, unless one sets a timeout or a CPU count of zero or less, and
-``canary run PATH`` works as before.  Workspaces made by 26.x cannot be opened: start a new one
-with ``canary run -w PATH``, which deletes the old one, or move ``.canary`` aside first to keep it.
+Existing test files need no changes, unless one sets a timeout or a CPU count of zero or less, or a
+CTest test exits with 80 to be skipped (set ``SKIP_RETURN_CODE 80``).  ``canary run PATH`` works as
+before.  Workspaces made by 26.x cannot be opened: start a new one with ``canary run -w PATH``,
+which deletes the old one, or move ``.canary`` aside first to keep it.
 
 Command line changes
 --------------------
