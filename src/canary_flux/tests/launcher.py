@@ -103,9 +103,9 @@ def canary_runtest_launcher(case):
     return launcher
 """)
     with working_dir(tmp_path):
-        assert canary.CanaryCommand("run", in_process=True)("a.pyt").returncode == 16
+        assert canary.CanaryCommand("run")("a.pyt").returncode == 16
         (job,) = Workspace.load(tmp_path).load_jobs()
         assert job.status.outcome.name == "CANCELLED"
         assert job.status.reason == "Flux allocation expired"
         expired.unlink()
-        assert canary.CanaryCommand("run", in_process=True)("a").returncode == 0
+        assert canary.CanaryCommand("run")("a").returncode == 0
