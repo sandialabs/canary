@@ -321,7 +321,6 @@ def create_batch_specs(
 
 class CanaryHPCConductor:
     def __init__(self, *, backend: str) -> None:
-        hpc_connect.config.export()
         options = self._backend_options()
         self.backend: hpc_connect.Backend = hpc_connect.get_backend(backend, **options)
         pool = canary.config.resource_manager.get_pool()
@@ -331,7 +330,7 @@ class CanaryHPCConductor:
                 f"canary hpc run: the resource pool was not built by the {self.backend.name!r} "
                 f"backend (its source: {source}).  The backend defines the pool; run "
                 "without -r/--resource-pool, --resource-pool-file and a configured "
-                "resource_pool, and configure CPUs, GPUs and nodes in the hpc_connect backend"
+                "resource_pool"
             )
 
     def register(self, pluginmanager: canary.CanaryPluginManager) -> None:
