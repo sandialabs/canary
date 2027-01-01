@@ -26,6 +26,8 @@ command line since 26.12.2:
   `canary query`.  To run jobs from a script, call `canary run`.
 - **The jobs of a `canaryconf.py` that does not load are `broken` and do not run (#412).**  They ran
   without its hooks, and one that passed was `PASS_WITH_ERRORS`, so `canary run` exited 0.
+- **`canary runhook` and `canary rebaseline` do nothing and fail if a `canaryconf.py` of their jobs does
+  not load (#438).**  They went on without its hooks and exited 0.
 - **`canary flux run` asks for one hour unless told otherwise (#424).**  The documentation said so, but
   the allocation was requested with no time limit.  For a suite that needs longer, give `--timeout
   allocation=T`; for no limit, give `--alloc-arg=--time-limit=0`.

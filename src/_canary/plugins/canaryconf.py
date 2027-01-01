@@ -101,6 +101,12 @@ def load_for_spec(pm: "pluggy.PluginManager", spec: "JobSpec", *, warn: bool = T
     return errors
 
 
+def require_loaded(pm: "pluggy.PluginManager", specs: "Iterable[JobSpec]") -> None:
+    """Raise if any ``canaryconf.py`` governing *specs* failed to load."""
+    if errors := {error for spec in specs for error in load_for_spec(pm, spec)}:
+        raise RuntimeError(f"nothing done: {'; '.join(sorted(errors))}")
+
+
 #: What :func:`_placer` keys on: the current directory, ``CANARY_DIR`` and the
 #: ``paths:remap`` rules, which decide the workspace and where its paths go.
 _Key = tuple[Path, str | None, str]
