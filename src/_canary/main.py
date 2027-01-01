@@ -236,6 +236,13 @@ def console_main() -> int:
     return run_entry_point(main)
 
 
+def log_error(text: str) -> None:
+    """Log *text* as an error, as it is: a ``[red]`` in it is not a style."""
+    from rich.markup import escape
+
+    logging.get_logger(__name__).error(escape(text))
+
+
 def run_entry_point(entry: "Callable[[], int]") -> int:
     """Run *entry*, the body of a canary program, and return its exit code.
 
@@ -269,19 +276,19 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
         if e.exit_code == 0:
             logger.info(e.message)
         else:
-            logger.error(e.message)
+            log_error(e.message)
         return e.exit_code
     except (ConfigError, UsageError) as e:
         if reraise and config.safe_get("debug"):
             raise
-        logger.error(str(e))
+        log_error(str(e))
         return USAGE_ERROR
     except TimeoutError as e:
         if reraise:
             raise
         if config.safe_get("debug"):
             print_current_config()
-        logger.error(e.args[0])
+        log_error(e.args[0])
         logger.debug("The command stopped on an error", exc_info=True)
         return 9
     except SessionTerminated as e:
@@ -304,7 +311,7 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
             traceback.print_exc()
         if isinstance(e.code, int):
             return e.code
-        logger.error(str(e.code))
+        log_error(str(e.code))
         return 1
     except Exception as e:
         if config.safe_get("debug"):
@@ -319,6 +326,6 @@ def run_entry_point(entry: "Callable[[], int]") -> int:
         # tb = traceback.extract_tb(e.__traceback__)
         # if plugin := determine_plugin_from_tb(tb):
         #    err += f" (from plugin: {plugin})"
-        logger.error(err)
+        log_error(err)
         logger.debug("The command stopped on an error", exc_info=True)
         return 3

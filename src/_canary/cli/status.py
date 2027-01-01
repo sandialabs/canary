@@ -199,7 +199,7 @@ class Status(CanarySubcommand):
         # Inject the resolved column choice so get_status_table_from_rows picks it up.
         args.format_cols = args.format_cols or _DEFAULT_COLS
 
-        console = Console()
+        console = Console(emoji=False)
 
         if total == 0:
             console.print("[dim]No results found in workspace.[/dim]")

@@ -410,7 +410,7 @@ class _LiveConsoleHandler(logging.builtin_logging.Handler):
 class LiveReporter(Reporter):
     def __init__(self, executor: ReporterExecutorProtocol, **kwargs: Any) -> None:
         super().__init__(executor, **kwargs)
-        console = Console(file=sys.stdout, force_terminal=True)
+        console = Console(file=sys.stdout, force_terminal=True, emoji=False)
         self.live = Live(refresh_per_second=1, console=console, transient=True, auto_refresh=False)
         self._filter = logging.MuteConsoleFilter()
         self._stream_handlers: list[logging.builtin_logging.StreamHandler] = []
@@ -681,7 +681,7 @@ class EventReporter(Reporter):
         text = self.render_event_line(slot, event, result=result, reason=reason)
         if detail:
             text.append(f" {detail}")
-        logger.info(text.plain, extra={"prefix": ""})
+        logger.info(escape(text.plain), extra={"prefix": ""})
 
     def log_progress(self, *, force: bool = False) -> None:
         now = time.time()

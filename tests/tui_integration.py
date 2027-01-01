@@ -19,6 +19,7 @@ from _canary.app import queries
 from _canary.events import get_event_bus
 from _canary.testing import CanaryCommand
 from _canary.tui import views
+from _canary.tui.render import render_log
 from _canary.util.filesystem import working_dir
 
 PYT_BODY = """\
@@ -222,9 +223,11 @@ def test_model_open_selected_log_escapes_markup_in_title(tmp_path):
         model = tui.ExplorerModel()
         model.refresh()
         assert model.state.selected is not None
-        model.state.selected["name"] = "bad[/]title["
+        model.state.selected["name"] = "bad[/]title:b:["
         model.open_selected_log()
     assert model.state.mode == "log"
+    panel, _ = render_log(model.state).renderables
+    assert "bad[/]title:b:[" in panel.title.plain
 
 
 def test_model_refresh_log_follows_a_running_jobs_output(tmp_path):

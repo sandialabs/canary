@@ -9,8 +9,6 @@ import io
 import sys
 from typing import TYPE_CHECKING
 
-import rich
-
 from .. import config
 from ..util import glyphs
 from ..util import logging
@@ -29,7 +27,7 @@ def print_session_summary(session: "Session") -> None:
     At most 10 rows per status category are shown; an ellipsis row notes any remainder and
     points to ``canary status``.  With ``--debug`` a one-line footer follows the table.
     """
-    from rich import print as rprint
+    from rich.console import Console
 
     from ..execution.console import build_final_table
 
@@ -38,7 +36,7 @@ def print_session_summary(session: "Session") -> None:
         duration = (session.finished_on - session.started_on).total_seconds()
     jobs = session.ran or session.jobs
     footer = _build_footer_text(jobs, duration=duration, returncode=session.returncode)
-    rprint(build_final_table(jobs, footer_text=footer))
+    Console(emoji=False).print(build_final_table(jobs, footer_text=footer))
     if config.get("debug"):
         print_footer(jobs, "Session done", duration=duration)
 
@@ -102,6 +100,8 @@ def print_footer(jobs: list["Job"], title: str, *, duration: float) -> None:
 
 
 def print_durations(jobs: list["Job"], N: int) -> None:
+    from rich.console import Console
+
     jobs.sort(key=lambda x: x.timekeeper.duration())
     ix = list(range(len(jobs)))
     if N > 0:
@@ -116,4 +116,4 @@ def print_durations(jobs: list["Job"], N: int) -> None:
         name = jobs[i].display_name(style="rich")
         id = jobs[i].short_id
         fp.write("  %6.2f   %s %s\n" % (duration, id, name))
-    rich.print(fp.getvalue().strip(), file=sys.stderr)
+    Console(file=sys.stderr, emoji=False).print(fp.getvalue().strip())

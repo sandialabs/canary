@@ -543,7 +543,7 @@ def run(
     Returns:
         Process exit code (``0``).
     """
-    console = console or Console(stderr=True)
+    console = console or Console(stderr=True, emoji=False)
     model = ExplorerModel()
     model.subscribe(get_event_bus())
 

@@ -51,7 +51,7 @@ def test_a_name_is_not_matched_to_a_job_whose_name_holds_a_wildcard(tmp_path: Pa
     parameterize = "import canary_pyt\ncanary_pyt.directives.parameterize('x', ['*'])\n"
     (tmp_path / "t.pyt").write_text(parameterize)
     canary(tmp_path, "add", ".")
-    assert "not a valid test identifier" in canary(tmp_path, "run", "--dry-run", "t.x=1").stderr
+    assert "no such file, job or tag" in canary(tmp_path, "run", "--dry-run", "t.x=1").stderr
 
 
 @pytest.mark.parametrize("name", ["down", "tagged"])

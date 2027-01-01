@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING
 from rich.console import Console
 from rich.console import Group
 from rich.console import RenderableType
-from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -213,18 +212,10 @@ def render_log(state: "ExplorerState") -> Group:
     footer.append(f"lines {state.log_top + 1}-{shown_end}/{total}", style="dim")
     footer.append("   ")
     footer.append(Text.from_markup(_LOG_HELP))
-    title = state.log_title or "log"
-    safe_title = escape(title)
+    title = Text(state.log_title or "log")
     if state.log_follow:
-        return Group(
-            Panel(
-                body,
-                title=Text.from_markup(f"{safe_title}  [green]● live[/green]"),
-                title_align="left",
-            ),
-            footer,
-        )
-    return Group(Panel(body, title=Text(safe_title), title_align="left"), footer)
+        title.append("  ").append("● live", style="green")
+    return Group(Panel(body, title=title, title_align="left"), footer)
 
 
 def render_run_progress(progress: "RunProgressView") -> Panel:

@@ -318,7 +318,7 @@ def test_a_job_beside_a_testpaths_file_is_an_error_that_names_both(named, tmp_pa
         resolve_pathspec([named["base"], "nope"], "list.json")
     assert str(e.value).splitlines() == [
         f"Cannot mix paths (-f list.json) with jobs ({named['base']}): name only one kind",
-        "nope: not a valid test identifier",
+        "nope: no such file, job or tag",
     ]
 
 
