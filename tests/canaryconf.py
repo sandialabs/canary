@@ -183,9 +183,7 @@ def test_runhook_returns_1_however_many_jobs_the_hook_failed_for(tmp_path, state
         ("raise SystemExit(0)", "SystemExit: 0"),
     ],
 )
-def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(
-    tmp_path, caplog, statement, error
-):
+def test_the_jobs_of_a_canaryconf_that_does_not_load_are_broken(tmp_path, caplog, statement, error):
     write(tmp_path / "a" / "a.pyt", JOB)
     write(tmp_path / "b" / "b.pyt", JOB)
     write(tmp_path / "a" / "canaryconf.py", f"{statement}\n")
@@ -195,12 +193,31 @@ def test_broken_canaryconf_is_reported_and_its_jobs_pass_with_errors(
         session = Engine(workspace).run(specs, only="all")
         jobs = {job.name: job for job in workspace.load_jobs()}
 
-    assert session.returncode == 0
+    assert session.returncode != 0
     errors = [r.getMessage() for r in caplog.records if error in r.getMessage()]
     assert len(errors) == 1
-    assert jobs["a"].status.outcome.name == "PASS_WITH_ERRORS"
+    assert jobs["a"].status.outcome.name == "BROKEN"
+    assert "Begin executing" not in jobs["a"].read_output()
     assert f"canaryconf.py failed to load: {error}" in jobs["a"].status.reason
     assert jobs["b"].status.outcome.name == "SUCCESS"
+
+
+def test_a_start_hook_that_fails_too_does_not_hide_the_load_error(tmp_path):
+    write(tmp_path / "canaryconf.py", "raise RuntimeError('outer')\n")
+    write(
+        tmp_path / "a" / "canaryconf.py",
+        "import canary\n\n@canary.hookimpl\ndef canary_runtest_start(case):\n    1 / 0\n",
+    )
+    write(tmp_path / "a" / "a.pyt", JOB)
+    with working_dir(tmp_path), canary.config.override():
+        workspace = Workspace.create(tmp_path)
+        specs = Engine(workspace).collect({str(tmp_path): []})
+        Engine(workspace).run(specs, only="all")
+        (job,) = workspace.load_jobs()
+
+    assert (
+        "canaryconf.py failed to load: RuntimeError: outer; Test setup failed" in job.status.reason
+    )
 
 
 HELPER_HOOK = """\
@@ -227,7 +244,7 @@ def test_canaryconf_directory_is_not_on_sys_path(tmp_path):
         (job,) = workspace.load_jobs()
 
     assert sys.path == path_before
-    assert job.status.outcome.name == "PASS_WITH_ERRORS"
+    assert job.status.outcome.name == "BROKEN"
     assert "No module named 'cc_beside_helpers'" in job.status.reason
 
 

@@ -24,6 +24,8 @@ command line since 26.12.2:
 - **`canary.app` is removed.**  It was the layer behind canary's own commands.  Read results
   with `canary.Workspace.load().load_jobs()`, or the JSON of `canary status`, `canary info` and
   `canary query`.  To run jobs from a script, call `canary run`.
+- **The jobs of a `canaryconf.py` that does not load are `broken` and do not run (#412).**  They ran
+  without its hooks, and one that passed was `PASS_WITH_ERRORS`, so `canary run` exited 0.
 - **Resource counts and timeouts that are too small are errors (#408).**
   - `canary.directives.timeout(T)` in a `.pyt` file must be greater than 0.  Otherwise `T` was
     ignored, and the job got the timeout of its keywords or the default.  For that, leave the

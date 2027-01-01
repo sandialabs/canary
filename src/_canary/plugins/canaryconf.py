@@ -22,8 +22,8 @@ imported is undone, with a warning: the session's canary imports the files of al
 jobs, and every job's process inherits those from it.  Changes meant for a file's jobs
 belong in a hook that takes the job.
 
-A file that fails to import is reported once and skipped; jobs it governs still run, and
-the job executor adds the import error to their status (see :func:`load_for_spec`).
+A file that fails to import is reported once and skipped.  The job executor does not run the
+jobs it governs: they are ``BROKEN``, with the import error as the reason.
 
 Files are found when a :class:`~_canary.core.job.Job` is built and again when one
 starts in a worker, walking from the job's directory up to its workspace, or to its
