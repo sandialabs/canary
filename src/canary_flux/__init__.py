@@ -193,7 +193,8 @@ class FluxConductor:
         try:
             # Sets FLUX_URI for the workers, whose launchers submit into the allocation.
             allocation.open(
-                alloc_args, timeout=None if queue_timeout == math.inf else queue_timeout
+                alloc_args,
+                timeout=None if queue_timeout == math.inf else queue_timeout,  # ty: ignore[invalid-argument-type]
             )
         except BaseException:
             pm.done(status="failed")
