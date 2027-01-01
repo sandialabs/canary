@@ -766,7 +766,7 @@ def test_a_result_names_the_jobs_that_have_it(chain):
     assert would_run(chain, "FAILED", "or", "BLOCKED") == ["a", "b", "c"]
     run_canary(chain, "tag", "-k", "a or b", "mine")
     assert would_run(chain, "mine and BLOCKED") == ["b"]
-    assert "not a valid" in run_canary(chain, "run", "failed").stderr
+    assert "no such file, job or tag" in run_canary(chain, "run", "failed").stderr
 
 
 def test_stale_names_jobs_that_passed_and_a_run_says_it_skips_them(chain):
