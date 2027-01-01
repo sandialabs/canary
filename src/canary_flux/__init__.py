@@ -269,6 +269,8 @@ def allocation_time_limit() -> float:
         p.add_argument("--time-limit", "-t", dest="qtime")
         a, _ = p.parse_known_args(alloc_args)
         if a.qtime:
+            if a.qtime.lower() in ("inf", "infinity"):
+                return 0.0
             try:
                 return float(a.qtime) * 60.0
             except ValueError:

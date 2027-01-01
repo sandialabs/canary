@@ -39,16 +39,14 @@ class WallTimeError(ValueError):
     """Raised when a pinned wall time cannot be parsed or is not positive."""
 
 
-def parse_wall_time(value: str, *, bare_unit: float = 60.0) -> float:
+def parse_wall_time(value: str) -> float:
     """Parse a scheduler wall-time string into seconds.
 
     Accepted forms:
 
     * Slurm: ``MM``, ``MM:SS``, ``HH:MM:SS``, ``D-HH``, ``D-HH:MM``, ``D-HH:MM:SS``.
-    * A bare number is multiplied by *bare_unit*: minutes for Slurm ``--time``
-      (the default), seconds for Flux ``--time-limit`` (Flux standard duration).
-    * Unit-suffixed: ``90s``, ``30m``, ``1.5h``, ``2d`` and compounds such as
-      ``1h30m`` (Flux FSD / Go-style durations).
+    * A bare number: minutes, in Slurm and in Flux.
+    * Unit-suffixed: ``90s``, ``30m``, ``1.5h``, ``2d`` and compounds such as ``1h30m``.
     * ``INFINITE``/``UNLIMITED`` are rejected: canary cannot size a batch from them.
 
     Raises:
@@ -75,7 +73,7 @@ def parse_wall_time(value: str, *, bare_unit: float = 60.0) -> float:
             total += float(num) * _UNIT_SECONDS[unit]
         seconds = total
     if seconds is None and re.fullmatch(_NUM, text):
-        seconds = float(text) * bare_unit
+        seconds = float(text) * 60.0
     if seconds is None:
         seconds = _parse_slurm(text, original)
     if not seconds > 0:
@@ -115,8 +113,8 @@ def _parse_slurm(text: str, original: str) -> float:
     return days * 86400.0 + hh * 3600.0 + mm * 60.0 + ss
 
 
-def find_wall_time_arg(submit_args: Sequence[str] | None) -> tuple[str, str] | None:
-    """Return ``(flag, value)`` for the *last* wall-time flag in *submit_args*, if any.
+def find_wall_time_arg(submit_args: Sequence[str] | None) -> str | None:
+    """Return the value of the *last* wall-time flag in *submit_args*, if any.
 
     The last occurrence wins so that command-line options (appended after
     per-batch options) take precedence, matching scheduler behaviour.
@@ -132,21 +130,21 @@ def find_wall_time_arg(submit_args: Sequence[str] | None) -> tuple[str, str] | N
                 tokens.append(arg)
         else:
             tokens.append(str(arg))
-    found: tuple[str, str] | None = None
+    found: str | None = None
     i = 0
     while i < len(tokens):
         tok = tokens[i]
         for key in WALL_TIME_FLAGS:
             if tok == key:
                 if i + 1 < len(tokens):
-                    found = (key, tokens[i + 1])
+                    found = tokens[i + 1]
                     i += 1
                 break
             if tok.startswith(key + "="):
-                found = (key, tok.split("=", 1)[1])
+                found = tok.split("=", 1)[1]
                 break
             if key == "-t" and tok.startswith("-t") and not tok.startswith("--") and len(tok) > 2:
-                found = (key, tok[2:])  # -t30:00
+                found = tok[2:]  # -t30:00
                 break
         i += 1
     return found
@@ -159,11 +157,10 @@ def pinned_wall_seconds(submit_args: Sequence[str] | None) -> float | None:
         WallTimeError: If a wall-time flag is present but its value is invalid.
             A pinned value is never silently ignored or misread.
     """
-    found = find_wall_time_arg(submit_args)
-    if found is None:
+    value = find_wall_time_arg(submit_args)
+    if value is None:
         return None
-    flag, value = found
     try:
-        return parse_wall_time(value, bare_unit=1.0 if flag == "--time-limit" else 60.0)
+        return parse_wall_time(value)
     except WallTimeError as e:
         raise WallTimeError(f"Invalid scheduler wall time in submit arguments: {e}") from None

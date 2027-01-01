@@ -33,6 +33,11 @@ command line since 26.12.2:
   `skipped`, so a run that had not run them all could exit 0.
 - **`cancelled` and `interrupted` jobs are failures in JUnit reports (#424).**  They were written as
   a bare `<testcase>`, which is a pass.
+- **`canary hpc run` reads a `--submit-arg=--time-limit=90` as 90 minutes, as Flux does (#430).**  It
+  sized and timed the batch for 90 seconds.
+- **`canary flux run --alloc-arg=--time-limit=inf` asks for no limit (#429).**  It crashed.
+- **`canary junit` writes `time="0.0"` for a job that did not start (#432).**  If it was cancelled or
+  interrupted, that was `-1.0`.
 - **`--timeout allocation=T` wins over a `--time-limit` in `--alloc-arg`**, as documented (#424).  Flux
   was given the other one last.
 - **Resource counts and timeouts that are too small are errors (#408).**

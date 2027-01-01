@@ -119,7 +119,7 @@ class JunitDocument(xdom.Document):
         testcase = self.create_element("testcase")
         xmlsafe.set_attribute(testcase, "name", job.display_name())
         xmlsafe.set_attribute(testcase, "classname", get_classname(job))
-        testcase.setAttribute("time", str(job.timekeeper.running()))
+        testcase.setAttribute("time", str(max(0.0, job.timekeeper.running())))
         xmlsafe.set_attribute(testcase, "file", getattr(job, "relpath", str(job.spec.file_path)))
 
         if job.status.is_failure() or job.status.is_cancelled():
