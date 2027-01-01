@@ -557,13 +557,6 @@ def test_a_ctest_test_added_by_a_script_loads(tmp_path):
     assert {name for _, name in jobs} == {"found", "normal"}, cp.stderr
 
 
-@pytest.mark.parametrize("ext", ["pyt"])
-def test_jobs_that_all_have_no_time_do_not_stop_the_session(tmp_path, ext):
-    (tmp_path / f"a.{ext}").write_text("import canary_pyt\ncanary_pyt.directives.timeout(0)\n")
-    cp = run_canary(tmp_path, "run", ".")
-    assert "ZeroDivisionError" not in cp.stderr and cp.returncode != 16
-
-
 @pytest.mark.parametrize(
     "outer,inner,when,expected",
     [

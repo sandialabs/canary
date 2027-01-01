@@ -58,6 +58,12 @@ def flatten_unique(xss: list[list[str]]) -> list[str]:
     return unique(reducer.concat(xss))
 
 
+def check_resource_count(name: str, value: float) -> None:
+    minimum = 0 if name == "gpus" else 1
+    if value < minimum:
+        raise ValueError(f"{name} must be >= {minimum}, got {value}")
+
+
 @dataclass(frozen=True, slots=True)
 class ModuleSpec:
     name: str
@@ -366,9 +372,7 @@ class PYTModel:
     ) -> None:
         if isinstance(value, bool) or not isinstance(value, int):
             raise TypeError(f"{name} must be an integer, got {type(value).__name__}")
-        minimum = 0 if name == "gpus" else 1
-        if value < minimum:
-            raise ValueError(f"{name} must be >= {minimum}, got {value}")
+        check_resource_count(name, value)
         self.set_meta_parameters(when=when, **{name: value})
 
     # ----------------------------- getters -----------------------------
@@ -666,7 +670,10 @@ class PYTAdapter:
         self.m.add_owner(arg)
 
     def f_timeout(self, arg: str | float | int, *, when: WhenType | None = None) -> None:
-        self.m.add_timeout(arg, when=when)
+        seconds = time_in_seconds(arg)
+        if seconds <= 0:
+            raise ValueError(f"timeout must be > 0, got {arg}")
+        self.m.add_timeout(seconds, when=when)
 
     def f_parameterize(
         self,
@@ -691,6 +698,10 @@ class PYTAdapter:
             )
         else:
             pset = ParameterSet.list_parameter_space(names, values, file=self.m.file.as_posix())
+        for row in pset:
+            for name, value in row:
+                if name in ("cpus", "gpus", "nodes") and isinstance(value, (int, float)):
+                    check_resource_count(name, value)
         self.m.add_parameter_set(pset, when=when)
 
     def f_cpus(self, arg: int, *, when: WhenType | None = None) -> None:

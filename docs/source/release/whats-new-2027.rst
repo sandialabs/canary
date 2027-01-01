@@ -14,9 +14,9 @@ What's new in 2027
   ``JOB@SESSION`` for a job's run in one session.
 - ``canary install-skills`` teaches a coding agent to use Canary.
 
-Existing test files need no changes, and ``canary run PATH`` works as before.  Workspaces made by
-26.x cannot be opened: start a new one with ``canary run -w PATH``, which deletes the old one, or
-move ``.canary`` aside first to keep it.
+Existing test files need no changes, unless one sets a timeout or a CPU count of zero or less, and
+``canary run PATH`` works as before.  Workspaces made by 26.x cannot be opened: start a new one
+with ``canary run -w PATH``, which deletes the old one, or move ``.canary`` aside first to keep it.
 
 Command line changes
 --------------------
@@ -52,6 +52,8 @@ or are gone:
      - ``canary info SESSION``, ``canary log BATCH_ID``
    * - ``canary hpc exec``, ``canary dist exec``, ``canary flux exec``
      - ``submit.sh`` in the batch's directory (:ref:`hpc-rerun-batch`)
+   * - ``--timeout KEY=T`` with ``T`` zero or negative, ``-r cpus=0``
+     - An error, except ``--timeout session=-1`` (no limit)
    * - Exit code 2 for a usage error or Ctrl-C
      - 5 for a usage error, 130 for Ctrl-C (:doc:`/reference/exit-codes`)
 

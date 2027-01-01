@@ -361,3 +361,20 @@ def test_aggregate_rejects_an_invalid_requires_at_load_time(tmpdir, requires):
         )
         with pytest.raises(TypeError, match=r"aggregate\(requires=\.\.\.\)"):
             lock_file("a.pyt")
+
+
+@pytest.mark.parametrize(
+    "directive,message",
+    [
+        ("parameterize('cpus', [1, 0])", "cpus must be >= 1, got 0"),
+        ("parameterize('a,nodes', [(1, -4)])", "nodes must be >= 1, got -4"),
+        ("parameterize('gpus', [-1])", "gpus must be >= 0, got -1"),
+        ("timeout(0)", "timeout must be > 0, got 0"),
+        ("timeout('-1')", "timeout must be > 0, got -1"),
+    ],
+)
+def test_a_count_or_timeout_that_is_too_small_is_an_error(tmpdir, directive, message):
+    with working_dir(tmpdir.strpath, create=True):
+        write("a.pyt", f"import canary_pyt\ncanary_pyt.directives.{directive}\n")
+        with pytest.raises(ValueError, match=message):
+            lock_file("a.pyt")

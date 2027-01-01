@@ -1768,7 +1768,7 @@ def timeout(arg: str | float | int, *, when: WhenType | None = None) -> None:
 
     * ``arg``: The time in seconds.  Natural language forms such as "20m", "1h
       20m", and HH:MM:SS such as "2:30:00" are also allowed and converted to
-      seconds.
+      seconds.  In a ``.pyt`` file it must be greater than 0.
     * ``when``: Restrict processing of the directive to this condition
 
     The ``when`` expression is limited to the following conditions:

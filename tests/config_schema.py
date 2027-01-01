@@ -18,6 +18,9 @@ from _canary.util.schema import validate
     [
         ({"cache": {"dirr": "/tmp"}}, "cache: Additional properties are not allowed ('dirr'"),
         ({"timeout": {"fast": "abc"}}, "timeout:fast: 'abc' is not a duration"),
+        ({"timeout": {"fast": 0}}, "timeout: fast must be > 0, got 0"),
+        ({"timeout": {"multiplier": -1}}, "timeout: multiplier must be > 0, got -1"),
+        ({"timeout": {"session": 0}}, "timeout: session must be > 0, got 0"),
         ({"debug": "maybe"}, "debug: 'maybe' is not a boolean"),
         ({"log_level": "loud"}, "log_level: 'loud' is not a log level"),
         ({"workspace": {"view": {"mode": "bogus"}}}, "workspace:view:mode: 'bogus' is not one of"),

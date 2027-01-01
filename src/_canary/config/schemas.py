@@ -113,6 +113,14 @@ def _console_style(value: dict[str, Any]) -> dict[str, Any]:
     return value
 
 
+def _timeout(value: dict[str, Any]) -> dict[str, float]:
+    timeouts = {key: duration(t) for key, t in value.items()}
+    for key, t in timeouts.items():
+        if t <= 0 and not (key == "session" and t == -1):
+            raise ValueError(f"{key} must be > 0, got {value[key]}")
+    return timeouts
+
+
 sections: dict[str, Section] = {
     "debug": Section(BOOLEAN, boolean),
     "log_level": Section(LOG_LEVEL, log_level),
@@ -120,10 +128,7 @@ sections: dict[str, Section] = {
     "workspace": Section(WORKSPACE, _workspace),
     "plugins": Section(PLUGINS),
     "environment": Section(ENVIRONMENT),
-    "timeout": Section(
-        {"type": "object", "additionalProperties": DURATION},
-        lambda value: {key: duration(t) for key, t in value.items()},
-    ),
+    "timeout": Section({"type": "object", "additionalProperties": DURATION}, _timeout),
     "cache": Section(strict_object({"dir": {"type": ["string", "null"]}})),
     "console_style": Section(CONSOLE_STYLE, _console_style),
     "copy_all_resources": Section(BOOLEAN, boolean),
