@@ -38,6 +38,7 @@ from ..execution.runtest import canary_runtests
 from ..persistence.journal_index import JournalIndex
 from ..stop import StopExecution
 from ..util import logging
+from ..util import procutil
 from ..util.misc import paused_gc
 from ..util.returncode import compute_returncode
 from ..util.string import pluralize
@@ -352,6 +353,7 @@ class Engine:
         return s
 
     @_in_use
+    @procutil.single_interrupt()
     def execute(
         self,
         session: Session,

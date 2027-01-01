@@ -288,6 +288,7 @@ class _MainWorker:
         self._stopping = True
         raise ParentGone(f"worker {self.worker_id} received signal {signum}")
 
+    @procutil.single_interrupt()  # a terminal sends Ctrl-C to the workers too
     def __call__(self) -> None:
         self._worker_pid = os.getpid()
         procutil.install_termination_handlers(procutil.termination_signals(), self._on_terminate)
@@ -737,6 +738,8 @@ class ResourceQueueExecutor:
                     reason = None
                     if isinstance(e, SessionTerminated):
                         reason = f"Session terminated by {e.signame}"
+                    else:
+                        logger.info("Stopping the jobs; Ctrl-C is ignored until this is done")
                     self._interrupt_all(reason)
                     self._check_for_leaks()
                     raise

@@ -93,6 +93,14 @@ def _run_scenario(tmp_path: Path, action: str, extra_args=(), extra="") -> tuple
         )
         if action == "SIGINT":
             os.killpg(proc.pid, signal.SIGINT)  # like Ctrl-C on the terminal
+        elif action == "repeated SIGINT":
+            for _ in range(4):
+                proc.send_signal(signal.SIGINT)
+                time.sleep(0.1)
+        elif action == "repeated Ctrl-C":
+            for _ in range(2):
+                os.killpg(proc.pid, signal.SIGINT)
+                time.sleep(0.1)
         elif action in ("SIGTERM", "SIGKILL"):
             os.kill(proc.pid, getattr(signal, action))
         elif action == "kill-file":
@@ -120,6 +128,21 @@ def test_sigint_reaps_test_processes(tmp_path):
     rc, root = _run_scenario(tmp_path, "SIGINT")
     assert rc == 128 + signal.SIGINT
     assert _job_status(root)["status"]["category"] == "ABORTED"
+
+
+def test_repeated_sigints_leave_a_session_that_verifies(tmp_path):
+    rc, root = _run_scenario(tmp_path, "repeated SIGINT")
+    assert rc == 128 + signal.SIGINT
+    verify = subprocess.run([sys.executable, "-m", "canary", "verify"], cwd=root)
+    assert verify.returncode == 0
+
+
+def test_a_second_ctrl_c_reaps_test_processes_that_ignore_sigterm(tmp_path):
+    ignore_sigterm = """pass
+else:
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)"""
+    _run_scenario(tmp_path, "repeated Ctrl-C", extra=ignore_sigterm)
 
 
 def test_sigterm_reaps_test_processes(tmp_path):
