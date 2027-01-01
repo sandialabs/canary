@@ -86,7 +86,7 @@ def canary_select_report(selector: "Selector") -> None:
         for key in reversed(keys):
             reason = key if key is None else key.lstrip()
             table.add_row(markup(str(reason)), str(len(reasons[key])))
-        console = Console(file=sys.stderr)
+        console = Console(file=sys.stderr, emoji=False)
         console.print(table)
         if show_excluded_tests:
             for key in reversed(keys):
@@ -121,7 +121,7 @@ def canary_rtselect_report(selector: "RuntimeSelector") -> None:
         for key in reversed(keys):
             reason = "Unspecified" if key is None else key.lstrip()
             table.add_row(markup(str(reason)), str(len(reasons[key])))
-        console = Console(file=sys.stderr)
+        console = Console(file=sys.stderr, emoji=False)
         console.print(table)
 
 

@@ -84,7 +84,7 @@ def test_an_edit_notes_what_it_changed(workspace):
 
 def test_an_epic_is_not_a_job(workspace, study):
     assert len(workspace.db.load_specs()) == 6
-    assert "not a valid test identifier" in canary_cmd("run", study[0], returns=3).stderr
+    assert "no such file, job or tag" in canary_cmd("run", study[0], returns=3).stderr
 
 
 def test_a_job_held_twice_comes_once(workspace, study):

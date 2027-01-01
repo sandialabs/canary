@@ -4,6 +4,7 @@
 """Rendering messages that mix Rich markup with bracketed data."""
 
 import logging
+import sys
 
 import pytest
 
@@ -21,6 +22,8 @@ from _canary.util.rich import colorize
         ("[/]", "[/]"),
         ("[bold blue]3 total[/bold blue]: ok", "3 total: ok"),
         ("a \\[literal] b", "a [literal] b"),
+        ("./a:b: no such file", "./a:b: no such file"),
+        ("[bold]./a:b:[/] no such file", "./a:b: no such file"),
     ],
 )
 def test_bracketed_data_is_kept_and_styles_still_apply(message, plain):
@@ -35,3 +38,15 @@ def test_a_log_message_with_bracketed_data_is_emitted():
     record = logging.LogRecord("canary", logging.INFO, __file__, 1, "failed [/tmp/x.log]", (), None)
     formatter = canary_logging.Formatter(color=False)
     assert formatter.format(record).endswith("failed [/tmp/x.log]")
+
+
+def test_a_traceback_is_not_markup():
+    try:
+        raise ValueError("x[i]")
+    except ValueError:
+        record = logging.LogRecord(
+            "canary", logging.ERROR, __file__, 1, "[bold]failed[/]", (), sys.exc_info()
+        )
+    text = canary_logging.Formatter(color=False).format(record)
+    assert text.startswith("[error] failed\n")
+    assert text.endswith("ValueError: x[i]")

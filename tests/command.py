@@ -2177,3 +2177,21 @@ def test_sorted_profile_profiles_and_sorts_to_stderr(tmp_path):
         assert cp.returncode == 0, cp.stdout + cp.stderr
         assert "Ordered by: internal time" in cp.stderr
         assert "function calls" not in cp.stdout
+
+
+def test_names_and_reasons_are_shown_as_they_are(tmp_path, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.delenv("GITLAB_CI", raising=False)  # if set, errors are re-raised
+    (tmp_path / "a.pyt").write_text("raise ValueError('x[i] :b: [red]')\n")
+    (tmp_path / "b.pyt").write_text(
+        "if __name__ == '__main__':\n    raise ValueError('x[i] :b: [red]')\n"
+    )
+    with working_dir(tmp_path):
+        load = CanaryCommand("run")("a.pyt", capture_output=True, text=True)
+        run = CanaryCommand("run")("--show-capture=oe", "b.pyt", capture_output=True, text=True)
+        typed = CanaryCommand("run")("no:b:", capture_output=True, text=True)
+    assert load.stderr.count("x[i] :b: [red]") == 2  # the source line and the exception
+    assert "reason=ValueError: x[i] :b: [red]" in run.stdout + run.stderr
+    assert "│ ValueError: x[i] :b: [red]" in run.stdout
+    assert "  ValueError: x[i] :b: [red]" in run.stdout  # the captured output
+    assert "no:b:: no such file" in typed.stderr

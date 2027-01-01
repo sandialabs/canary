@@ -130,8 +130,12 @@ class Formatter(builtin_logging.Formatter):
             extra["prefix"] = prefix
 
         record.__dict__.update(extra)
-        result = super().format(record)
-        return colorize(result, color=self.color)
+        return super().format(record)
+
+    def formatMessage(self, record):
+        """The prefix and message, rendered as markup.  ``format`` adds any traceback after
+        this, so it stays as written."""
+        return colorize(super().formatMessage(record), color=self.color)
 
 
 class JsonFormatter(builtin_logging.Formatter):

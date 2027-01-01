@@ -195,7 +195,7 @@ def _log_batch_summary(batch_specs: "list[BatchSpec]") -> None:
             _fmt_min(r["wall_s"]),
         )
 
-    console = Console(file=sys.stderr)
+    console = Console(file=sys.stderr, emoji=False)
     console.print(table)
 
 

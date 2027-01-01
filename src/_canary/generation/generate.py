@@ -238,7 +238,7 @@ def canary_generate_report(generator: Generator) -> None:
         for key in reversed(keys):
             reason = key if key is None else key.lstrip()
             table.add_row(markup(reason or ""), str(len(reasons[key])))
-        console = Console(file=sys.stderr)
+        console = Console(file=sys.stderr, emoji=False)
         console.print(table)
 
 

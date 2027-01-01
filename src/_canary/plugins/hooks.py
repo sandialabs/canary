@@ -274,6 +274,7 @@ def _show_failed_captures(session: "Session", what: str) -> None:
 
 
 def _show_capture(job: "Job", what="oe") -> None:
+    from rich.console import Console
     from rich.markup import escape
 
     _, width = terminal_size()
@@ -301,7 +302,7 @@ def _show_capture(job: "Job", what="oe") -> None:
                 fp.write(escape(indent(stderr, "  ")) + "\n")
     text = fp.getvalue()
     if text.strip():
-        rich.print(text)
+        Console(emoji=False).print(text)
 
 
 def get_canary_prefix() -> Path | None:

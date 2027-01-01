@@ -134,7 +134,7 @@ class Info(CanarySubcommand):
         table = rich.table.Table("No.", "ID", "Name")
         for i, spec in enumerate(specs):
             table.add_row(str(i), spec.short_id, spec.display_name(resolve=True, style="rich"))
-        console = rich.console.Console()
+        console = rich.console.Console(emoji=False)
         # Text, not str: the tag's metadata is data, not rich markup to parse or highlight.
         groups = rich.console.Group(rich.text.Text(fh.getvalue()), table)
         from .. import config

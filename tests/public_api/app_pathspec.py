@@ -51,7 +51,7 @@ def test_unresolvable_item_without_workspace_is_reported(tmp_path, monkeypatch):
         builder = app.classify_pathspec(["deadbeef"])
 
     assert builder.kind is None
-    assert builder.errors == ["Spec IDs require an active workspace"]
+    assert builder.errors == ["deadbeef: no such file, job or tag"]
 
 
 def test_unknown_spec_id_in_workspace_is_reported(tmp_path, monkeypatch):
@@ -62,7 +62,7 @@ def test_unknown_spec_id_in_workspace_is_reported(tmp_path, monkeypatch):
         app.run(app.RunOptions(pathspec=[str(tmp_path)]))
         builder = app.classify_pathspec(["deadbeef"])
 
-    assert any("not a valid test identifier" in e for e in builder.errors)
+    assert any("no such file, job or tag" in e for e in builder.errors)
 
 
 def test_existing_tag_classifies_as_tag(tmp_path, monkeypatch):
@@ -178,4 +178,4 @@ def test_missing_absolute_path_is_reported_as_a_path(tmp_path, monkeypatch):
         builder = app.classify_pathspec([missing])
 
     assert builder.errors and builder.errors[0].startswith(f"{missing}: no such file or directory")
-    assert not any("not a valid test identifier" in e for e in builder.errors)
+    assert not any("no such file, job or tag" in e for e in builder.errors)

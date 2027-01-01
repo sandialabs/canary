@@ -403,6 +403,11 @@ Command line and output:
 - **A second Ctrl-C no longer cuts short the cleanup of `canary run`.**  After one, tests that
   ignore SIGTERM could be left running, and `canary verify` could report from then on that the
   session's jobs changed (#406).
+- **Names, failure reasons and tracebacks are shown as they are (#409).**  Parts of them were read as
+  styles and emoji codes: `x[i]` in a traceback was shown as `x`, and `canary run ./a:b` named
+  `./a🅱`.
+- **`canary run NAME` says `no such file, job or tag` when it finds none.**  It said `not a valid test
+  identifier`, or `Spec IDs require an active workspace` where there is no workspace.
 - **`canary run --show-capture` shows logs as written.**  A `[/path]` in one stopped it there.
 - **The tables of excluded tests show their reasons styled**, not with `[bold]` in them.
 - **`canary run > FILE` from a terminal writes no escape codes to the file**,

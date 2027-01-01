@@ -48,6 +48,8 @@ SpecIdPayload = list[str]  # full spec ids
 
 logger = logging.get_logger(__name__)
 
+UNKNOWN_ITEM = "no such file, job or tag"
+
 
 @dataclass(frozen=True, slots=True)
 class RequestNode:
@@ -366,7 +368,7 @@ def _classify_specs(items: list[str], workspace: Workspace | None, builder: Requ
     if not items:
         return
     if workspace is None:
-        builder.errors.append("Spec IDs require an active workspace")
+        builder.errors.extend(f"{item}: {UNKNOWN_ITEM}" for item in items)
         return
     possible_specs = list(items)
     if not possible_specs:
@@ -378,6 +380,6 @@ def _classify_specs(items: list[str], workspace: Workspace | None, builder: Requ
         return
     for item, found in zip(possible_specs, found_ids):
         if found is None:
-            builder.errors.append(f"{item}: not a valid test identifier")
+            builder.errors.append(f"{item}: {UNKNOWN_ITEM}")
         else:
             builder.add(SpecIdsRequest(value=[found]), item)
