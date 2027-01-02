@@ -40,6 +40,8 @@ Processes
   plugins once, and forks a process for each job. A job's process shares that memory, so each
   running job costs little. Canary cannot fork safely itself, because it has threads; the broker
   has none.
+  It starts processes, watches them and stops them, and nothing else: it knows nothing of
+  resources, dependencies or results.
 * **A job process** runs ``JobExecutor``, the per-job hooks ``canary_runtest_start``,
   ``canary_runtest`` and ``canary_runtest_finish``, journals the job, and exits. The launcher
   runs the test's command in its own process group, so that Canary can kill the whole tree.
