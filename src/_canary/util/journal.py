@@ -16,7 +16,7 @@ so that a reader lists one directory per month rather than one per session, and 
 month whose directory has not changed without listing it.  Each process writes only to
 files it created with ``O_EXCL`` and never reopens one, so lines from different writers
 never interleave and a file needs no locking.  A writer moves its file to ``completed/``
-when it closes; a reader keys what it has read by session and writer name
+when it closes, unless told to leave it; a reader keys what it has read by session and writer name
 (:func:`key`), which the move keeps.  Readers keep a byte offset per file and read only complete lines: a final line
 without its newline is either still being written or was torn by a crash, and is never
 returned.
@@ -24,7 +24,8 @@ returned.
 A process that one job runs, its test or a tool the test starts, names its files with the
 job's tag (``<host>~<pid>~<start_ns>~<tag>.jsonl``) and leaves them in ``inflight/`` when it
 closes: the job's runner reads them there when the job ends, which is cheap because
-``inflight/`` holds only what is being written, and then moves them (:func:`job_files`).
+``inflight/`` holds only what is being written (:func:`job_files`).  The runner leaves its own
+too, and the session's canary moves them all when it has exited.
 """
 
 import dataclasses

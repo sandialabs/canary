@@ -96,10 +96,7 @@ class RunOptions(AddOptions):
         "always: live)\n\n"
         "• name=NAME[TestResults]: the view's directory",
     )
-    workers: int | None = field(
-        default=None,
-        description="Execute the test session asynchronously using a pool of at most N workers",
-    )
+    workers: int | None = field(default=None, description="Run at most N jobs at once")
     timeout: dict[str, float] = field(default_factory=dict, description=TIMEOUT_HELP)
     console_style: dict[str, Any] = field(
         default_factory=dict,

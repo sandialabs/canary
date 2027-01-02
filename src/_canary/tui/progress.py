@@ -67,7 +67,7 @@ class RunProgressView:
 
 
 #: Event names that mark a job as terminal (no longer running).
-_TERMINAL_EVENTS = frozenset({"job_finished", "job_timeout", "job_died", "job_cancelled"})
+_TERMINAL_EVENTS = frozenset({"job_finished", "job_cancelled"})
 #: Event name that marks a job as actively running.
 _START_EVENT = "job_started"
 

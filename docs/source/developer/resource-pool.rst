@@ -64,7 +64,7 @@ lazily, on first use, with ``make_resource_pool``:
 their plugins read; they are not configuration. ``ResourcePool.getstate`` saves
 each run of identical consecutive nodes as one entry listing their ids.
 
-Child processes do not probe again. Workers get the manager's state in their
+Child processes do not probe again. The broker gets the manager's state in their
 configuration snapshot (``snapshot`` and ``load_snapshot``). The session's
 ``config.json`` holds the built pool as its ``resource_pool``, so a process that
 loads it (a job's nested ``canary``, a batch) builds the same pool from the
@@ -97,7 +97,8 @@ The queue
 
 ``default_runtests`` puts every runnable job of the session into a
 ``ResourceQueue``. The queue is a heap of ``HeapSlot`` entries ordered by
-``cost``. The executor calls ``get()`` whenever a worker is idle:
+``cost``. The executor calls ``get()`` whenever fewer than
+``max_workers`` jobs run:
 
 * Each entry is popped in cost order. An entry is *deferred* (pushed back
   after the call) in these cases:

@@ -316,9 +316,9 @@ class BaseJob(ABC):
         return False
 
     def watchdog_timeout(self) -> float | None:
-        """Worst-case seconds this job may legitimately occupy a worker, or ``None``.
+        """Worst-case seconds this job may legitimately run, or ``None``.
 
-        The worker watchdog is a last-resort backstop for jobs whose own timeout
+        The watchdog is a last-resort backstop for jobs whose own timeout
         enforcement failed.  By default it uses ``timeout_multiplier * timeout``.
         Jobs whose lifetime includes time not covered by :attr:`timeout` -- e.g.
         HPC batches waiting in a scheduler queue before their wall clock starts
@@ -1118,45 +1118,6 @@ class Job(BaseJob):
             self.save()
         return
 
-    def getstate(self) -> dict[str, Any]:
-        return {
-            "state": self.state,
-            "status": self.status,
-            "timekeeper": self.timekeeper,
-            "measurements": self.measurements,
-            "variables": self.variables,
-            "rparameters": self.rparameters,
-            "mask": self._mask,
-            "script_args": self.script_args,
-        }
-
-    def setstate(self, data: dict[str, Any]) -> None:
-        """The companion of getstate, save results from the test ran in a child process in the
-        parent process"""
-        if status := data.get("status"):
-            self.status.set(
-                category=status.category,
-                outcome=status.outcome,
-                reason=status.reason,
-                code=status.code,
-            )
-        if timekeeper := data.get("timekeeper"):
-            self.timekeeper.sync(timekeeper)
-        if measurements := data.get("measurements"):
-            self.measurements.update(measurements.data)
-        if variables := data.get("variables"):
-            self.variables = dict(variables)
-        if "rparameters" in data:
-            self.rparameters = dict(data["rparameters"])
-        if "mask" in data:
-            self._mask = data["mask"]
-        if "script_args" in data:
-            self.script_args = list(data["script_args"])
-        if st := data.get("state"):
-            self.state.phase = st.phase
-        elif not self.status.is_unset():
-            self.state.phase = JobPhase.DONE
-
     def do_baseline(self) -> None:
         """Apply this case's declared baseline actions.
 
@@ -1266,6 +1227,9 @@ class Job(BaseJob):
             obj = cast(Job, json.safeload(str(self.workspace.joinpath("testcase.lock"))))
         except (json.JSONDecodeError, FileNotFoundError, json.FailedToLoadError):
             return
+        attempt = jobjournal.attempt_of(self.timekeeper._submitted)
+        if attempt and attempt != jobjournal.attempt_of(obj.timekeeper._submitted):
+            return  # the lock of an earlier run in the same directory
         self.measurements.update(obj.measurements)
         self.variables = obj.variables
         self.status = Status(

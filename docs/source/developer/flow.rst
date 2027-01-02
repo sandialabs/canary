@@ -43,7 +43,7 @@ describes the packages named here.
              execution.runtest.canary_runtests(Runner)
                canary_runtests_start
                canary_runtests           first backend to answer wins; each ends in
-                 default_runtests        ResourceQueue + ResourceQueueExecutor (worker pool):
+                 default_runtests        ResourceQueue + ResourceQueueExecutor:
                                          canary_dist with the pool server as the pool,
                                          canary_flux inside a Flux allocation
                    JobExecutor per job:  canary_runtest_start -> canary_runtest -> canary_runtest_finish
@@ -60,7 +60,7 @@ describes the packages named here.
 Points to know
 --------------
 
-* **Every process journals; readers fold.** Workers and the sessions batches
+* **Every process journals; readers fold.** Job processes and the sessions batches
   launch append what changed in their jobs to the journal, and every
   read of job state catches the index up from it first
   (:doc:`/developer/journal`). The parent journals the final in-memory state of
@@ -78,7 +78,7 @@ Points to know
   ``app.run_batch(spec_ids, workspace, parent=...)``, which runs the batch's
   specs with ``only="all"`` in a new session whose ``parent`` is the batch, its
   upstreams masked and read from the index and their locks.  The batch's job, in
-  the worker of the session that submitted it, loads the jobs from the workspace
+  its process in the session that submitted it, loads the jobs from the workspace
   into that session, gives a status to those the batch left unfinished, and packs
   the session once the scheduler reports the batch ended.
 * **The API and TUI run the same way.** ``/canary/run`` is a ``work``

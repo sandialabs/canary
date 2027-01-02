@@ -300,9 +300,9 @@
     },
     "execution": {
       "local": {
-        "summary": "Local execution uses a ResourceQueue and ResourceQueueExecutor to run jobs in worker processes while respecting dependencies and resource capacity.",
+        "summary": "Local execution uses a ResourceQueue and ResourceQueueExecutor to run each job in a process of its own while respecting dependencies and resource capacity.",
         "primary_command": "canary run PATH_OR_TAG",
-        "workers": "The --workers option controls the maximum process pool size, but resource availability may further limit concurrency.",
+        "workers": "The --workers option limits how many jobs run at once, but resource availability may further limit concurrency.",
         "launcher": "The default launcher runs the job command as a subprocess in the job workspace."
       },
       "timeouts": {

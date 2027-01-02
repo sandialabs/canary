@@ -184,16 +184,15 @@ A job's runner, and every process the job starts (``CANARY_JOB_ID`` set), name t
 with the job's tag (``<host>~<pid>~<start_ns>~<tag>.jsonl``).  The job's processes leave
 theirs in ``inflight/`` when they close.  When the job ends its runner folds those files
 into the job (``jobjournal.merge_job``: a measurement keeps the fold's value, with a
-warning when it was not the runner's), renders the lock, sends the final state to the
-session's parent with ``job_finished``, and moves the files to ``completed/``
-(``complete_job``): the job's processes are gone once its launcher returned.  Reading only
+warning when it was not the runner's) and renders the lock.  It leaves its own file in
+``inflight/`` too.  When its process has exited, the session's canary reads the files
+(``Job.refresh()``) and moves them to ``completed/`` (``complete_job``).  Reading only
 ``inflight/`` keeps this cheap: ``completed/`` of a running session gains a file per job.
 A writer on another node is taken as gone too, since no pid check reaches it.  NFS caches
 directory listings (``acdirmax``, 60 s by default), so a file a rank on another node created
 late in the run may not be listed yet: its records miss the rendered lock, and the file
 stays in ``inflight/``, where catch-up still reads it into the index.
-The parent reads files only when a runner died or timed out (``Job.refresh()``), and
-otherwise takes the state it is sent, already journaled.  A session clears
+A session clears
 ``CANARY_JOB_ID`` for itself, so a canary run inside a job writes as its own.
 
 ``session.lock`` is rendered from a session's two records by
@@ -234,7 +233,7 @@ name: a scheduler that requeues a batch starts a second session, and a job's lat
 wins.  ``job_latest_results`` and ``results`` leave a launching job (``JobSpec.launches``, journaled
 in ``job.created`` and kept as the ``launches`` column of ``job_runs``) out.
 
-The batch's job, in the worker that waits on the scheduler, loads the batch's jobs from the
+The batch's job, in the process that waits on the scheduler, loads the batch's jobs from the
 workspace into the launched session and, when the batch ends, refreshes them and gives the
 jobs it left unfinished the reason it knows.  It does not know when the session submitted
 them, so ``Job.refresh()`` folds the latest run each has in the session's files in

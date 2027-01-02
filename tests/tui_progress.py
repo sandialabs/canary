@@ -63,13 +63,13 @@ def test_progress_terminal_events_are_idempotent():
     assert s.by_status == {"FAIL": 1}
 
 
-def test_progress_timeout_and_died_count_as_finished():
+def test_progress_timed_out_and_failed_count_as_finished():
     p = RunProgress()
     p.begin(total=2)
     p.on_event(_ev("job_started", "a", qsize=2))
     p.on_event(_ev("job_started", "b", qsize=2))
-    p.on_event(_ev("job_timeout", "a", qsize=2, status="TIMEOUT"))
-    p.on_event(_ev("job_died", "b", qsize=2, status="FAIL"))
+    p.on_event(_ev("job_finished", "a", qsize=2, status="TIMEOUT"))
+    p.on_event(_ev("job_finished", "b", qsize=2, status="FAIL"))
     s = p.snapshot()
     assert s.finished == 2
     assert s.running == 0

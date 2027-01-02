@@ -17,8 +17,10 @@ import dataclasses
 import gc
 import os
 import pickle  # nosec B403
+import queue
 import select
 import signal
+import threading
 import time
 from multiprocessing.connection import Connection
 from multiprocessing.connection import Pipe
@@ -45,28 +47,37 @@ class Broker:
     def __init__(self, executor: Callable, logging_queue: Any, config_snapshot: dict[str, Any]):
         self.events, events = Pipe(duplex=False)
         requests, self._requests = Pipe(duplex=False)
-        self.process = mp.get_context("spawn").Process(  # type: ignore[attr-defined]
+        spawn: Any = mp.get_context("spawn")
+        self.process = spawn.Process(
             target=_serve,
             args=(requests, events, executor, logging_queue, config_snapshot, os.getpid()),
         )
         self.process.start()
         requests.close()
         events.close()
+        # Sent from a thread: if the broker waited for canary to read its events while canary
+        # waited to send it a job, neither would go on.
+        self._unsent: queue.SimpleQueue = queue.SimpleQueue()
+        threading.Thread(target=self._send, daemon=True).start()
 
-    def start_job(self, job: BaseJob, kwargs: dict[str, Any], *, kill_after: float) -> None:
-        """Start *job*, to be killed if its process is still there after *kill_after* seconds."""
-        with contextlib.suppress(BrokenPipeError):  # it died, which the executor will see
-            self._requests.send((job.id, kill_after, pickle.dumps((job, kwargs))))
+    def _send(self) -> None:
+        with self._requests, contextlib.suppress(OSError):  # the executor will see that it died
+            while request := self._unsent.get():
+                self._requests.send(request)
+
+    def start_job(self, job: BaseJob, kwargs: dict[str, Any], *, stop_after: float) -> None:
+        """Start *job*; its process is stopped if it still runs after *stop_after* seconds."""
+        self._unsent.put((job.id, stop_after, pickle.dumps((job, kwargs))))
 
     def stop(self) -> None:
         """Stop the running jobs and the broker."""
-        self._requests.close()
+        self._unsent.put(None)
         deadline = time.monotonic() + 2 * procutil.kill_grace_period() + 10.0
         while self.process.is_alive() and time.monotonic() < deadline:
             wait([self.events, self.process.sentinel], timeout=1.0)
             self._discard_events()
         if self.process.is_alive():
-            procutil.kill_process_tree(self.process.pid, sig=signal.SIGKILL, grace=0.5)
+            _kill(self.process)
         self.process.join()
         self.events.close()
 
@@ -79,7 +90,7 @@ class Broker:
 
 
 class JobEvents:
-    """The queue a job's process reports on."""
+    """Sends a job's events to canary, from its process and from the broker."""
 
     def __init__(self, conn: Connection, job_id: str) -> None:
         self.conn = conn
@@ -87,7 +98,8 @@ class JobEvents:
 
     def put(self, event: dict[str, Any]) -> None:
         data = pickle.dumps({**event, "job_id": self.job_id})
-        # Writes up to PIPE_BUF bytes, with the 4 of the length, do not mix with others'.
+        # Several processes write to this pipe.  A write of up to PIPE_BUF bytes, 4 of them the
+        # length, is atomic.
         if len(data) + 4 > select.PIPE_BUF:
             logger.warning(f"Event {event.get('event')!r} is too large to report")
             return
@@ -112,45 +124,72 @@ def _serve(
     config_snapshot: dict[str, Any],
     canary_pid: int,
 ) -> None:
-    # Canary stops the broker by closing its end of *requests*, as its death does.
-    signals = [signal.SIGINT, *procutil.termination_signals()]
-    procutil.install_termination_handlers(signals, lambda *_: None)
+    # The broker stops when canary closes *requests* or dies, not by a signal.
+    procutil.install_termination_handlers(_stop_signals(), lambda *_: None)
     config.load_snapshot(config_snapshot)
     import psutil  # noqa: F401 - slow to import, and each job uses it
 
     gc.freeze()  # a collection in a job's process would copy the memory it shares
-    fork = mp.get_context("fork")
     running: list[_Running] = []
-    while True:
-        wait([requests, *(r.proc.sentinel for r in running)], timeout=1.0)
-        for r in [r for r in running if not r.proc.is_alive()]:
-            running.remove(r)
-            exited = {"event": "job_exited", "timestamp": time.time()}
-            r.events.put({**exited, "exitcode": r.proc.exitcode, "overdue": r.overdue})
-            r.proc.close()
-        for r in [r for r in running if time.monotonic() > r.deadline]:
-            if not r.overdue:
-                r.proc.terminate()  # it stops its test and records that it did
-            elif r.proc.pid is not None:
-                procutil.kill_process_tree(r.proc.pid, sig=signal.SIGKILL, grace=0.5)
-            r.overdue, r.deadline = True, time.monotonic() + 30.0
-        if requests.poll():
-            try:
-                job_id, kill_after, payload = requests.recv()
-            except EOFError:
-                break
-            job_events = JobEvents(events, job_id)
-            proc = fork.Process(  # type: ignore[attr-defined]
-                target=_run_job, args=(executor, payload, job_events, logging_queue, os.getpid())
-            )
-            proc.start()
-            running.append(_Running(proc, job_events, payload, time.monotonic() + kill_after))
-    _stop_jobs([r.proc for r in running])
-    if os.getppid() != canary_pid:  # no one is left to read the journals of these jobs
+    try:
+        while True:
+            wait([requests, *(r.proc.sentinel for r in running)], timeout=1.0)
+            _check_jobs(running)
+            if requests.poll():
+                job_id, stop_after, payload = requests.recv()
+                job_events = JobEvents(events, job_id)
+                try:
+                    proc = _fork(executor, payload, job_events, logging_queue)
+                except OSError as e:  # out of files, processes or memory
+                    job_events.put({"event": "job_exited", "error": f"Could not start: {e}"})
+                else:
+                    deadline = time.monotonic() + stop_after
+                    running.append(_Running(proc, job_events, payload, deadline))
+    except (EOFError, OSError):
+        pass  # canary closed *requests*, or died, perhaps while it wrote one
+    finally:
+        _stop_jobs([r.proc for r in running])
+    if os.getppid() != canary_pid:  # canary died, so their journal files are moved here
         for r in running:
             job, _ = pickle.loads(r.payload)  # nosec B301
             if isinstance(job, Job):
                 jobjournal.complete_job(job)
+
+
+def _check_jobs(running: list[_Running]) -> None:
+    """Report the jobs of *running* whose processes exited, and stop those that are overdue."""
+    for r in [r for r in running if not r.proc.is_alive()]:
+        running.remove(r)
+        r.events.put({"event": "job_exited", "exitcode": r.proc.exitcode, "overdue": r.overdue})
+        r.proc.close()
+    for r in [r for r in running if time.monotonic() > r.deadline]:
+        if r.overdue:
+            _kill(r.proc)
+        else:
+            r.proc.terminate()  # it stops its test, and a batch cancels its scheduler job
+        r.overdue, r.deadline = True, time.monotonic() + 30.0
+
+
+def _fork(executor: Callable, payload: bytes, events: JobEvents, logging_queue: Any) -> BaseProcess:
+    fork: Any = mp.get_context("fork")
+    proc = fork.Process(
+        target=_run_job, args=(executor, payload, events, logging_queue, os.getpid())
+    )
+    # A signal to the job waits until it has its handlers.
+    unblocked = signal.pthread_sigmask(signal.SIG_BLOCK, _stop_signals())
+    try:
+        proc.start()
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, unblocked)
+    return proc
+
+
+def _kill(proc: BaseProcess) -> None:
+    """Kill *proc* and the processes it started."""
+    if proc.pid is not None:
+        # Not *proc* itself: psutil would reap it, and multiprocessing not see that it ended.
+        procutil.kill_process_tree(proc.pid, sig=signal.SIGKILL, grace=0.5, include_parent=False)
+        proc.kill()
 
 
 def _stop_jobs(procs: list[BaseProcess]) -> None:
@@ -162,17 +201,15 @@ def _stop_jobs(procs: list[BaseProcess]) -> None:
     while (alive := [p for p in procs if p.is_alive()]) and time.monotonic() < deadline:
         wait([p.sentinel for p in alive], timeout=deadline - time.monotonic())
     for proc in alive:
-        if proc.pid is not None:
-            procutil.kill_process_tree(proc.pid, sig=signal.SIGKILL, grace=0.5)
+        _kill(proc)
 
 
 def _run_job(
     executor: Callable, payload: bytes, events: JobEvents, logging_queue: Any, broker_pid: int
 ) -> None:
     """Run one job, in a process of its own."""
-    procutil.install_termination_handlers(
-        [signal.SIGINT, *procutil.termination_signals()], _interrupt_once
-    )
+    procutil.install_termination_handlers(_stop_signals(), _interrupt_once)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, _stop_signals())
     procutil.set_parent_death_signal(signal.SIGTERM)
     if os.getppid() != broker_pid:
         raise SystemExit(1)
@@ -194,13 +231,18 @@ def _run_job(
         events.put({"event": "job_finished", "timestamp": time.time()})
         logging.clear_handlers()
         handler.close()
-        # A thread the job's hooks left would keep the process, and its resources.
+        # A thread left by a hook would keep the process, and the job's resources: end it in 5 s.
         signal.signal(signal.SIGALRM, signal.SIG_DFL)
         signal.alarm(5)
 
 
+def _stop_signals() -> list[int]:
+    """The signals that end a job, without SIGINT where the shell had it ignored."""
+    ignored = signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+    return [*procutil.termination_signals(), *([] if ignored else [signal.SIGINT])]
+
+
 def _interrupt_once(signum: int, frame: Any) -> None:
     # A second signal would cut short the cleanup that kills the test.
-    signals = [signal.SIGINT, *procutil.termination_signals()]
-    procutil.install_termination_handlers(signals, lambda *_: None)
+    procutil.install_termination_handlers(_stop_signals(), lambda *_: None)
     raise KeyboardInterrupt(f"Received signal {signum}")

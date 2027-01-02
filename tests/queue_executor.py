@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import time
+from types import SimpleNamespace
 from typing import Any
 from typing import cast
 
@@ -508,3 +509,26 @@ with ResourceQueueExecutor(cast(Any, None), executor=print, max_workers=1) as ex
 """
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_a_result_that_cannot_be_read_fails_only_its_job() -> None:
+    executor = make_executor(DummyQueue())
+    job = DummyJob()
+    job.refresh = lambda: (_ for _ in ()).throw(OSError("stale file handle"))  # type: ignore[method-assign]
+    executor.running[job.id] = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
+    executor._handle_event({"job_id": job.id, "event": "job_finished", "timestamp": time.time()})
+    executor._handle_event({"job_id": job.id, "event": "job_exited", "exitcode": 0})
+    assert job.status.outcome.name == "ERROR"
+    assert "stale file handle" in (job.status.reason or "")
+    assert job.id in executor.finished
+
+
+def test_the_watchdog_waits_for_the_lifetime_a_job_declares(monkeypatch) -> None:
+    """A batch may wait in the scheduler's queue for longer than its timeout."""
+    from _canary.execution.queue_executor import watchdog_limits
+
+    monkeypatch.setenv("CANARY_WORKER_WATCHDOG_GRACE", "3")
+    job = cast(Any, SimpleNamespace(id="a", timeout=10.0, watchdog_timeout=lambda: None))
+    assert watchdog_limits(job) == (10.0, 3.0)
+    job.watchdog_timeout = lambda: 500.0
+    assert watchdog_limits(job) == (500.0, 3.0)

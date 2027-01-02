@@ -29,7 +29,7 @@ Processes
 
    canary                     ResourceQueueExecutor: queue, pool, listeners
      |  requests (job) -->    one pipe
-     |  <-- events            one pipe, written by every process below
+     |  <-- events            one pipe, written by the broker and the job processes
      +-- broker               Broker: loads canary once, started with spawn
            +-- job process    one per running job, forked
                  +-- test     the job's command, in its own process group
@@ -44,8 +44,8 @@ Processes
   ``canary_runtest`` and ``canary_runtest_finish``, journals the job, and exits. The launcher
   runs the test's command in its own process group, so that Canary can kill the whole tree.
 
-``--workers``, or ``CANARY_MAX_WORKERS``, limits how many jobs run at once, and so does the
-resource pool.
+``--workers`` limits how many jobs run at once (``CANARY_MAX_WORKERS`` caps its default), and
+so does the resource pool.
 
 The main loop
 -------------
@@ -53,7 +53,7 @@ The main loop
 ``_run`` repeats these steps until the queue is empty and every job has finished:
 
 #. Read the events waiting on the pipe (``_check_finished_processes``).
-#. If as many jobs run as may, wait for an event.
+#. If ``max_workers`` jobs are running, wait for an event.
 #. Call ``queue.get()`` and send the job to the broker.
 
 ``queue.get()`` can raise ``Busy``, meaning nothing can start yet. The loop then waits for an
@@ -69,7 +69,8 @@ Events
 ------
 
 An event says that something happened; the journal says what. Each is one write of at most
-``PIPE_BUF`` bytes, so those of different processes do not mix. Canary applies each event to the
+``PIPE_BUF`` bytes, so those of different processes do not mix; a larger one is
+dropped, with a warning. Canary applies each event to the
 job's ``ExecutionSlot`` and passes it to the listeners:
 
 .. list-table::
@@ -84,12 +85,12 @@ job's ``ExecutionSlot`` and passes it to the listeners:
    * - ``job_updated``
      - Copy the attributes the job process changed onto the parent's job.
    * - ``job_finished``
-     - Note that the job's process is done with it.
+     - Record when the job ended. Its resources stay taken until the process exits.
    * - ``job_exited``
      - From the broker. Read the job's final state from its journal (``Job.refresh``),
        then ``queue.done(job)`` frees its resources. Without a ``job_finished`` before it, the
        process died, and the job ends as ``ERROR``; or as ``TIMEOUT``, if the broker's
-       watchdog stopped it.
+       watchdog stopped it. Listeners then get ``job_finished``.
 
 Listeners are ``record_job_event``, which calls ``ExecutionContext.record``
 to journal the job and update the live view, and the event bus
@@ -107,10 +108,10 @@ Timeouts and failures
   5-30 minutes. A job may declare a longer lifetime with
   ``watchdog_timeout()``; HPC batches do, to cover time waiting in the
   scheduler queue.
-* **Dead broker.** Its job processes end with it, so every running job ends as ``ERROR``. The
-  next job starts another broker.
-* **Dead canary.** The broker sees the request pipe close, interrupts its jobs, and exits. Job
-  processes also ask the kernel for SIGTERM if the broker dies (``set_parent_death_signal``).
+* **Dead broker.** Every running job ends as ``ERROR``, and the next job starts another broker. On
+  Linux the kernel ends the job processes with the broker (``set_parent_death_signal``);
+  elsewhere they run on.
+* **Dead canary.** The broker sees the request pipe close, interrupts its jobs, and exits.
 * **Consistency check.** ``_check_for_leaks`` raises ``StuckQueueError`` if
   the queue's busy jobs and the executor's in-flight slots ever disagree.
 

@@ -19,9 +19,9 @@ The feature is implemented entirely with hooks:
 ``canary_runtests_start``
     Redirects each job's :class:`~_canary.core.execspace.ExecutionSpace` so
     that ``job.workspace.dir`` resolves below the prefix.  The redirect happens
-    in the process that drives execution, before worker processes are started,
-    so workers and the executor (which records results for jobs that time out or
-    whose worker dies) agree on where each job lives.  Job setup then links or
+    in the process that drives execution, before job processes are started,
+    so they and the executor (which records results for jobs that time out or
+    whose process dies) agree on where each job lives.  Job setup then links or
     copies test assets into the prefix as usual.
 
 ``canary_runtests_finish``

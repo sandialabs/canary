@@ -91,9 +91,6 @@ class FakeJob:
     def save(self) -> None:
         pass
 
-    def setstate(self, data: dict[str, Any]) -> None:
-        pass
-
 
 def make_batch(tmp_path: Path, jobs: list[FakeJob]) -> HPCBatch:
     spec = BatchSpec(layout="flat", jobs=jobs)  # type: ignore[arg-type]

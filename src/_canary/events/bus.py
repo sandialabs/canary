@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 logger = logging.get_logger(__name__)
 
-# ``job_submitted`` .. ``job_died`` are the names the execution layer emits
+# ``job_submitted`` .. ``job_finished`` are the names the execution layer emits
 # today (see the ``queue.put({"event": ...})`` sites in ``queue_executor`` and
 # ``runtest`` and the HPC backend).  ``job_blocked`` / ``job_cancelled``
 # correspond to real state transitions (``Job.blocked_by_dependency``,
@@ -36,8 +36,6 @@ EventName = Literal[
     "job_stopped",
     "job_updated",
     "job_finished",
-    "job_timeout",
-    "job_died",
     "job_blocked",
     "job_cancelled",
 ]
@@ -92,12 +90,11 @@ class JobEvent(TypedDict):
     duration: float
     qrank: int
     qsize: int
-    worker_id: int
     at: float
 
 
 def project_job_event(
-    job: "BaseJob", *, qrank: int = -1, qsize: int = -1, worker_id: int = -1, at: float = 0.0
+    job: "BaseJob", *, qrank: int = -1, qsize: int = -1, at: float = 0.0
 ) -> JobEvent:
     """Project a runtime :class:`~_canary.core.job.BaseJob` into a :class:`JobEvent`.
 
@@ -129,7 +126,6 @@ def project_job_event(
         duration=duration,
         qrank=qrank,
         qsize=qsize,
-        worker_id=worker_id,
         at=at,
     )
 

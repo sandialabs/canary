@@ -191,16 +191,6 @@ def set_parent_death_signal(signum: int = signal.SIGTERM) -> None:
         logger.debug("prctl(PR_SET_PDEATHSIG) failed: %s", e)
 
 
-class ParentWatcher:
-    """Detect that the process which started us has gone away (portable fallback)."""
-
-    def __init__(self) -> None:
-        self.ppid = os.getppid()
-
-    def parent_alive(self) -> bool:
-        return os.getppid() == self.ppid
-
-
 def install_termination_handlers(signums: Iterable[int], handler: Any) -> dict[int, Any]:
     """Install *handler* for each available signal in *signums*; return the previous handlers.
 

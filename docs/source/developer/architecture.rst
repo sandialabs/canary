@@ -198,7 +198,7 @@ backends. Three pages describe the core that runs the jobs:
 * :doc:`/developer/plugin-system` covers how plugins load and the order of the hooks in a run.
 * :doc:`/developer/resource-pool` covers the resource pool, the queue and its
   largest-job-first order.
-* :doc:`/developer/executor` covers the worker processes that run each job.
+* :doc:`/developer/executor` covers the processes that run each job.
 
 Plugins
 -------

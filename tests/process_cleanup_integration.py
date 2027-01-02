@@ -131,7 +131,7 @@ def test_sigint_reaps_test_processes(tmp_path):
 
 
 def test_repeated_sigints_leave_a_session_that_verifies(tmp_path):
-    rc, root = _run_scenario(tmp_path, "repeated SIGINT")
+    rc, root = _run_scenario(tmp_path, "repeated SIGINT", extra=IGNORE_SIGTERM)
     assert rc == 128 + signal.SIGINT
     verify = subprocess.run([sys.executable, "-m", "canary", "verify"], cwd=root)
     assert verify.returncode == 0

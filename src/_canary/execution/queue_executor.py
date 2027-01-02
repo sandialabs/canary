@@ -63,7 +63,7 @@ class ExecutionSlot:
     job: BaseJob
     qrank: int
     qsize: int
-    #: When the job's process said it was done; it is finished once the process exits.
+    #: When the job's process sent ``job_finished``; the slot is finished when the process exits.
     reported_at: float | None = None
 
     def on_submit(self, at: float | None = None) -> None:
@@ -200,7 +200,7 @@ class ResourceQueueExecutor:
         # -d is active.  The listener runs in the parent process in a daemon
         # thread that is *not* under LiveReporter's Rich console, so any
         # sub-INFO records it emits would write raw text directly to stderr
-        # and corrupt the live table.  DEBUG records from worker processes
+        # and corrupt the live table.  DEBUG records from job processes
         # are therefore routed only to the JSON log file (below), which is
         # the correct durable destination for per-job debug output.  -q still raises it.
         self._store["stream_level"] = level = logging.get_level()
@@ -366,11 +366,11 @@ class ResourceQueueExecutor:
             self.broker = Broker(
                 self.executor, self._store["logging_queue"], self._store["config_snapshot"]
             )
-        self.broker.start_job(job, kwargs, kill_after=sum(watchdog_limits(job)))
+        self.broker.start_job(job, kwargs, stop_after=sum(watchdog_limits(job)))
 
     def _wait_for_event(self) -> None:
-        """Wait for a job's process to report or exit, but not long: the session's timeout, its
-        display and ``canary.kill`` are looked at in between."""
+        """Wait up to 0.1 s for an event, so that the session timeout, the display and
+        ``canary.kill`` are still checked."""
         if self.broker is not None:
             wait([self.broker.events, self.broker.process.sentinel], timeout=0.1)
 
@@ -383,18 +383,20 @@ class ResourceQueueExecutor:
 
         if (broker := self.broker) is None:
             return
-        alive = broker.process.is_alive()  # before reading what it sent
-        try:
-            while broker.events.poll():
-                self._handle_event(broker.events.recv())
-        except (EOFError, OSError):
-            alive = False
+        alive = broker.process.is_alive()  # checked first, so that all it sent is read
+        while True:
+            try:
+                event = broker.events.recv() if broker.events.poll() else None
+            except (EOFError, OSError):
+                event, alive = None, False
+            if event is None:
+                break
+            self._handle_event(event)
         if not alive:
             self._handle_dead_broker(broker)
 
     def _handle_dead_broker(self, broker: Broker) -> None:
-        """End the running jobs, whose processes die with the broker; the next job starts
-        another."""
+        """End the running jobs; the next job starts another broker."""
         logger.critical(f"The process that starts jobs died (exit code {broker.process.exitcode})")
         self.broker = None
         for job_id in list(self.inflight):
@@ -477,13 +479,18 @@ class ResourceQueueExecutor:
             reason = f"Job timed out after {budget:.1f} s (watchdog)."
             self._finish_abnormal_slot(slot, outcome="TIMEOUT", reason=reason)
         elif slot.reported_at is None:
-            reason = "The job's process died unexpectedly"
+            reason = exited.get("error") or "The job's process died unexpectedly"
             if isinstance(code, int):
                 reason += f" (signal {-code})" if code < 0 else f" (exitcode {code})"
             code = code if isinstance(code, int) else -1
             self._finish_abnormal_slot(slot, outcome="ERROR", reason=reason, code=code)
         else:
-            slot.job.refresh()
+            try:
+                slot.job.refresh()
+            except Exception as e:
+                logger.exception(f"Could not read the result of {slot.job}")
+                slot.job.set_status(outcome="ERROR", reason=f"Could not read its result: {e!r}")
+                slot.job.save()
             slot.on_finish(slot.reported_at)
         if isinstance(slot.job, Job):
             jobjournal.complete_job(slot.job)
@@ -491,12 +498,7 @@ class ResourceQueueExecutor:
     def _finish_abnormal_slot(
         self, slot: ExecutionSlot, *, outcome: str, reason: str, code: int = -1
     ) -> None:
-        """Finish a slot whose process did not say that its job finished.
-
-        If we never observed a start event, treat the job as
-        having started at submit/spawn time so the timer has a meaningful Running
-        phase instead of a zero-duration finish.
-        """
+        """Finish a slot whose process did not say that its job finished."""
         now = time.time()
         try:
             slot.job.refresh()
