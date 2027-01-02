@@ -377,6 +377,9 @@ CTest:
 - **A test is `broken` if its `WORKING_DIRECTORY` does not exist (#439).**  It failed when the shell
   could not enter the directory, and `WILL_FAIL`, `PASS_REGULAR_EXPRESSION`, `SKIP_REGULAR_EXPRESSION`
   and `SKIP_RETURN_CODE` could turn that into a pass or a skip.
+- **A skipped or disabled test no longer stops the tests that depend on it, as in CTest (#444).**
+  A test that requires a fixture was blocked if the fixture's setup was skipped, and every test that
+  depends on a disabled one was left out.
 - **These tests no longer pass, as in CTest (#442)**: one killed by a signal, with `WILL_FAIL` or a
   `PASS_REGULAR_EXPRESSION` that matches; one whose `RESOURCE_GROUPS` ask for a type that the resource
   spec file does not have; one with an unknown operation in `ENVIRONMENT_MODIFICATION`; and one with

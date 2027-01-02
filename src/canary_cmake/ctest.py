@@ -91,6 +91,7 @@ class CTestTestGenerator(AbstractTestGenerator):
 
         resolved = self.resolve_inter_dependencies(irs)
         self.resolve_fixtures(resolved)
+        self.bypass_disabled(resolved)
         return resolved  # type: ignore
 
     def describe(self, on_options: list[str] | None = None) -> str:
@@ -152,14 +153,16 @@ class CTestTestGenerator(AbstractTestGenerator):
             else:
                 edge.when = when
 
-        # ctest skips a test whose fixture setup failed, and runs a fixture's cleanup tests
+        # ctest does not run a test whose fixture setup failed, and runs a fixture's cleanup tests
         # after its setup and requiring tests whether or not those pass.
         required_by: dict[str, list[canary.JobSpec]] = {}
         for spec in specs:
+            if spec.mask:  # ctest ignores the fixtures that a disabled test requires
+                continue
             for fixture_name in spec.attributes["fixtures"]["required"]:
                 required_by.setdefault(fixture_name, []).append(spec)
                 for fixture in setup_fixtures.get(fixture_name, []):
-                    depend(spec, fixture, "on_success")
+                    depend(spec, fixture, "pass or skipped")
 
         for fixture_name, cleanups in cleanup_fixtures.items():
             upstream = setup_fixtures.get(fixture_name, []) + required_by.get(fixture_name, [])
@@ -167,6 +170,22 @@ class CTestTestGenerator(AbstractTestGenerator):
                 for spec in upstream:
                     if spec is not cleanup:
                         depend(cleanup, spec, "always")
+
+    def bypass_disabled(self, specs: list["canary.JobSpec"]) -> None:
+        """Replace each dependency on a disabled test with what that test depends on: canary
+        would leave out its dependents, and ctest runs them in that order."""
+        from _canary.core.jobspec import SpecDependency
+
+        for spec in specs:
+            for edge in spec.dependencies:  # grows as disabled tests are passed over
+                if edge.spec.mask:
+                    known = [d.spec for d in spec.dependencies]
+                    spec.dependencies.extend(
+                        SpecDependency(spec=d.spec, when="always", labels=edge.labels)
+                        for d in edge.spec.dependencies
+                        if d.spec not in known
+                    )
+            spec.dependencies = [d for d in spec.dependencies if not d.spec.mask]
 
     def resolve_inter_dependencies(self, irs: list["canary.JobSpecIR"]) -> list["canary.JobSpec"]:
         from _canary.generation.generate import resolve

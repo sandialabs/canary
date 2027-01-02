@@ -291,6 +291,54 @@ def test_a_resource_type_the_spec_file_does_not_have(tmp_path):
 
 
 @pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+@pytest.mark.parametrize("prop", ["SKIP_RETURN_CODE 1", "DISABLED TRUE"])
+def test_a_skipped_or_disabled_setup_does_not_stop_the_fixture(tmp_path, prop):
+    outcomes = run_ctest_suite(
+        tmp_path,
+        f"""\
+add_test(setup "false")
+set_tests_properties(setup PROPERTIES FIXTURES_SETUP f {prop})
+add_test(use "true")
+set_tests_properties(use PROPERTIES FIXTURES_REQUIRED f)
+add_test(use_disabled "true")
+set_tests_properties(use_disabled PROPERTIES FIXTURES_REQUIRED f DISABLED TRUE)
+add_test(cleanup "true")
+set_tests_properties(cleanup PROPERTIES FIXTURES_CLEANUP f)
+""",
+    )
+    assert outcomes["use"] == outcomes["cleanup"] == "SUCCESS"
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_the_fixtures_a_disabled_test_requires_are_ignored(tmp_path):
+    outcomes = run_ctest_suite(
+        tmp_path,
+        """\
+add_test(a "true")
+set_tests_properties(a PROPERTIES FIXTURES_REQUIRED f FIXTURES_SETUP g)
+add_test(b "true")
+set_tests_properties(b PROPERTIES FIXTURES_SETUP f FIXTURES_REQUIRED g DISABLED TRUE)
+""",
+    )
+    assert outcomes == {"a": "SUCCESS"}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_test_runs_after_what_its_disabled_dependency_depends_on(tmp_path):
+    outcomes = run_ctest_suite(
+        tmp_path,
+        """\
+add_test(last "test" "-e" "made")
+set_tests_properties(last PROPERTIES DEPENDS middle)
+add_test(middle "true")
+set_tests_properties(middle PROPERTIES DEPENDS first DISABLED TRUE)
+add_test(first "sh" "-c" "sleep 1; touch made; exit 1")
+""",
+    )
+    assert outcomes == {"first": "FAILED", "last": "SUCCESS"}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
 def test_a_skip_expression_wins_over_a_fail_expression(tmp_path):
     suite = """\
 add_test(a "echo" "skip bad")
@@ -419,7 +467,7 @@ set_tests_properties(dbOnly dbWithFoo createDB setupUsers cleanupDB PROPERTIES R
             assert len(ids) == len(set(ids)), f"{spec.name} has duplicate dependencies"
         for cleanup in (tests_done, cleanup_db, cleanup_foo):
             assert {_.when for _ in cleanup.dependencies} == {"always"}, cleanup.name
-        assert {_.when for _ in db_only.dependencies} == {"on_success"}
+        assert {_.when for _ in db_only.dependencies} == {"pass or skipped"}
 
 
 @pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
