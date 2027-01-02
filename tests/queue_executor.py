@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import time
+from types import SimpleNamespace
 from typing import Any
 from typing import cast
 
@@ -152,13 +153,12 @@ def test_handle_job_timeout_closes_slot_and_marks_timeout() -> None:
     events = add_listener(executor)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
 
     executor.slots_by_id[job.id] = slot
     executor.running[job.id] = slot
-    executor.busy_workers[0] = job.id
 
-    executor._handle_worker_payload({"job_id": job.id, "worker_id": 0, "event": "job_timeout"})
+    executor._handle_event({"job_id": job.id, "event": "job_exited", "overdue": True})
 
     assert job.state.is_done()
     assert job.status.outcome.name == "TIMEOUT"
@@ -182,25 +182,22 @@ def test_listener_exception_does_not_abort_terminal_cleanup() -> None:
 
     def after(event: ExecutionEvent) -> None:
         seen.append(event.name)
-        assert 0 not in executor.busy_workers
-        assert 0 in executor.idle_workers
+        assert job.id not in executor.inflight
 
     executor.add_listener(boom)
     executor.add_listener(after)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
 
     executor.slots_by_id[job.id] = slot
     executor.running[job.id] = slot
-    executor.busy_workers[0] = job.id
 
-    executor._handle_worker_payload({"job_id": job.id, "worker_id": 0, "event": "job_timeout"})
+    executor._handle_event({"job_id": job.id, "event": "job_exited", "overdue": True})
 
     assert seen == ["job_finished"]
     assert queue.done_jobs == [job]
-    assert 0 not in executor.busy_workers
-    assert 0 in executor.idle_workers
+    assert job.id not in executor.inflight
 
 
 def test_event_bus_subscriber_exception_does_not_abort_later_delivery() -> None:
@@ -219,13 +216,12 @@ def test_event_bus_subscriber_exception_does_not_abort_later_delivery() -> None:
     executor.event_bus.subscribe(lambda event: seen.append(event.name), name="job_finished")
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
 
     executor.slots_by_id[job.id] = slot
     executor.running[job.id] = slot
-    executor.busy_workers[0] = job.id
 
-    executor._handle_worker_payload({"job_id": job.id, "worker_id": 0, "event": "job_timeout"})
+    executor._handle_event({"job_id": job.id, "event": "job_exited", "overdue": True})
 
     assert seen == ["job_finished"]
 
@@ -236,15 +232,12 @@ def test_handle_job_died_with_signal_marks_error() -> None:
     events = add_listener(executor)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
 
     executor.slots_by_id[job.id] = slot
     executor.running[job.id] = slot
-    executor.busy_workers[0] = job.id
 
-    executor._handle_worker_payload(
-        {"job_id": job.id, "worker_id": 0, "event": "job_died", "exitcode": -9}
-    )
+    executor._handle_event({"job_id": job.id, "event": "job_exited", "exitcode": -9})
 
     assert job.state.is_done()
     assert job.status.outcome.name == "ERROR"
@@ -262,15 +255,12 @@ def test_handle_job_died_with_exitcode_marks_error() -> None:
     executor = make_executor(queue)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
 
     executor.slots_by_id[job.id] = slot
     executor.submitted[job.id] = slot
-    executor.busy_workers[0] = job.id
 
-    executor._handle_worker_payload(
-        {"job_id": job.id, "worker_id": 0, "event": "job_died", "exitcode": 17}
-    )
+    executor._handle_event({"job_id": job.id, "event": "job_exited", "exitcode": 17})
 
     assert job.status.outcome.name == "ERROR"
     assert "exitcode 17" in (job.status.reason or "")
@@ -286,12 +276,12 @@ def test_interrupt_all_marks_inflight_jobs_interrupted() -> None:
     events = add_listener(executor)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
 
     executor.running[job.id] = slot
 
-    # Avoid interacting with real worker processes.
-    executor._shutdown_workers = lambda: None  # type: ignore[method-assign]
+    # There is no broker to stop.
+    executor._stop_broker = lambda: None  # type: ignore[method-assign]
 
     executor._interrupt_all()
 
@@ -315,10 +305,10 @@ def test_session_timeout_times_out_running_jobs_and_cancels_queued_ones() -> Non
     executor = make_executor(queue)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
 
     executor.submitted[job.id] = slot
-    executor._shutdown_workers = lambda: None  # type: ignore[method-assign]
+    executor._stop_broker = lambda: None  # type: ignore[method-assign]
     executor._check_for_leaks = lambda: None  # type: ignore[method-assign]
 
     with pytest.raises(TimeoutError, match="exceeded time out of 7.0 s"):
@@ -334,17 +324,17 @@ def test_session_timeout_times_out_running_jobs_and_cancels_queued_ones() -> Non
     assert job.timekeeper._finished > 0
 
 
-def test_stopping_shuts_the_workers_down_before_closing_their_jobs() -> None:
-    """A terminated worker saves its job as interrupted on its way out, so the executor's
-    status must be saved after the worker is gone."""
+def test_stopping_ends_the_processes_before_closing_their_jobs() -> None:
+    """An interrupted job saves itself as interrupted, so the executor's status must be saved
+    after its process is gone."""
     queue = DummyQueue()
     executor = make_executor(queue)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
     executor.running[job.id] = slot
     done_at_shutdown = []
-    executor._shutdown_workers = lambda: done_at_shutdown.append(job.state.is_done())  # type: ignore[method-assign]
+    executor._stop_broker = lambda: done_at_shutdown.append(job.state.is_done())  # type: ignore[method-assign]
 
     executor._interrupt_all()
 
@@ -415,7 +405,7 @@ def test_progress_snapshot_uses_job_identity_label() -> None:
     executor = make_executor(queue)
 
     job = DummyJob()
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
     executor.slots_by_id[job.id] = slot
     executor.submitted[job.id] = slot
 
@@ -470,7 +460,6 @@ def test_executor_marks_pending_jobs_blocked_when_busy_with_no_inflight() -> Non
     blocked = DummyJob(id="b" * 64)
     queue = BusyQueue([cast(BaseJob, blocked)])
     executor = make_executor(queue)
-    executor.idle_workers = [0]
 
     class DummyReporter:
         def __enter__(self):
@@ -502,10 +491,10 @@ def test_executor_marks_pending_jobs_blocked_when_busy_with_no_inflight() -> Non
     assert "could not be scheduled" in (blocked.status.reason or "")
 
 
-def test_workers_start_when_default_start_method_is_fork() -> None:
+def test_the_broker_starts_when_default_start_method_is_fork() -> None:
     # Python's default start method is fork on Linux before 3.14.  The server's work
     # process once ran with it, and every queued job was cancelled because the spawned
-    # workers could not receive their fork-context queues.
+    # process could not receive its fork-context queue.
     import subprocess
     import sys
 
@@ -515,54 +504,31 @@ from typing import Any, cast
 from _canary.execution.queue_executor import ResourceQueueExecutor
 multiprocessing.set_start_method("fork", force=True)
 with ResourceQueueExecutor(cast(Any, None), executor=print, max_workers=1) as ex:
-    ex._start_worker()
+    from _canary.execution.broker import Broker
+    ex.broker = Broker(ex.executor, ex._store["logging_queue"], ex._store["config_snapshot"])
 """
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
 
 
-def _worker() -> Any:
-    import os
-    from multiprocessing import Pipe
-
-    from _canary.execution.queue_executor import _MainWorker
-
-    _, child = Pipe(duplex=False)
-    worker = _MainWorker(
-        worker_id=0,
-        task_q=cast(Any, None),
-        event_conn=child,
-        logging_queue=cast(Any, None),
-        config_snapshot={},
-        executor=print,
-        common_kwargs={},
-    )
-    worker._worker_pid = os.getpid()
-    return worker
+def test_a_result_that_cannot_be_read_fails_only_its_job() -> None:
+    executor = make_executor(DummyQueue())
+    job = DummyJob()
+    job.refresh = lambda: (_ for _ in ()).throw(OSError("stale file handle"))  # type: ignore[method-assign]
+    executor.running[job.id] = ExecutionSlot(job=cast(BaseJob, job), qrank=1, qsize=1)
+    executor._handle_event({"job_id": job.id, "event": "job_finished", "timestamp": time.time()})
+    executor._handle_event({"job_id": job.id, "event": "job_exited", "exitcode": 0})
+    assert job.status.outcome.name == "ERROR"
+    assert "stale file handle" in (job.status.reason or "")
+    assert job.id in executor.finished
 
 
-def test_a_second_termination_signal_does_not_interrupt_the_workers_cleanup() -> None:
-    import signal
+def test_the_watchdog_waits_for_the_lifetime_a_job_declares(monkeypatch) -> None:
+    """A batch may wait in the scheduler's queue for longer than its timeout."""
+    from _canary.execution.queue_executor import watchdog_limits
 
-    import pytest
-
-    from _canary.execution.queue_executor import ParentGone
-
-    worker = _worker()
-    with pytest.raises(ParentGone):
-        worker._on_terminate(signal.SIGTERM, None)
-    worker._on_terminate(signal.SIGTERM, None)  # stopping: no second interrupt
-
-
-def test_a_broken_pipe_marks_the_worker_stopping() -> None:
-    import signal
-
-    import pytest
-
-    from _canary.execution.queue_executor import ParentGone
-
-    worker = _worker()
-    worker.event_conn.close()
-    with pytest.raises(ParentGone):
-        worker.send({"event": "x"})
-    worker._on_terminate(signal.SIGTERM, None)  # the parent-death signal that follows
+    monkeypatch.setenv("CANARY_WORKER_WATCHDOG_GRACE", "3")
+    job = cast(Any, SimpleNamespace(id="a", timeout=10.0, watchdog_timeout=lambda: None))
+    assert watchdog_limits(job) == (10.0, 3.0)
+    job.watchdog_timeout = lambda: 500.0
+    assert watchdog_limits(job) == (500.0, 3.0)

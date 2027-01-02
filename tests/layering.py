@@ -224,6 +224,12 @@ def test_locator_imports_only_util():
     assert all(_package(target) == "util" for target in imported), imported
 
 
+def test_the_broker_knows_nothing_of_scheduling():
+    """It starts, watches and stops processes; the queue, the pool and the results are canary's."""
+    imported = {target for target, _ in _imports(ROOT / "execution" / "broker.py")}
+    assert {_package(target) for target in imported} <= {"config", "core", "util"}, imported
+
+
 # ---- INTERFACES
 
 #: The interfaces each interface may import.  The CLI's commands start the others

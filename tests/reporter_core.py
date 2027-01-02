@@ -132,7 +132,7 @@ class DummyExecutor:
 
 def make_slot() -> ExecutionSlot:
     job = DummyJob(name="myjob")
-    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=2, qsize=5, worker_id=0)
+    slot = ExecutionSlot(job=cast(BaseJob, job), qrank=2, qsize=5)
 
     slot.on_submit(at=10.0)
     slot.on_stage(at=11.0)
@@ -218,7 +218,6 @@ def test_event_reporter_renders_event_line() -> None:
     assert "submitted" in rendered
     assert slot.job.short_id in rendered
     assert f"rank={slot.qrank}/{slot.qsize}" in rendered
-    assert f"worker={slot.worker_id}" in rendered
 
 
 def test_event_reporter_renders_finished_event_line() -> None:

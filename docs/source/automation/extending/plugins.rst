@@ -78,12 +78,12 @@ Prefix a name with ``no:`` to keep a plugin from loading:
    canary -p no:mysite.hooks run .
    CANARY_PLUGINS=no:mysite.hooks canary run .
 
-Plugins in worker processes
----------------------------
+Plugins in job processes
+------------------------
 
 Canary saves the configuration, including the list of loaded plugins, with each
-session, and every worker process and scheduler batch restores it and loads the same
-plugins.  A plugin loaded as a module must be importable there too, so keep its directory on
+session, and the process that starts the jobs, and every scheduler batch, restores it and loads
+the same plugins.  A plugin loaded as a module must be importable there too, so keep its directory on
 ``PYTHONPATH``.  If a plugin fails to load in a batch, Canary logs a warning and runs the
 batch without it.  :ref:`plugins-in-batches` says how to find out why a hook does not run
 under a scheduler.

@@ -13,9 +13,10 @@ measurements it has not written yet.
 
 The job's runner, the process forked to run one job, writes with authority ``RUNNER``;
 every other process (the session's parent, a tool) with ``OBSERVER``.  The runner and the
-processes its job starts (``CANARY_JOB_ID`` set) name their files with the job's tag; those
-the job starts leave theirs in ``inflight/``, where the runner folds them into the job when
-it ends (:func:`merge_job`) and then moves those whose writers have exited (:func:`running`).
+processes its job starts (``CANARY_JOB_ID`` set) name their files with the job's tag and leave
+them in ``inflight/``.  When the job ends, the runner folds those of its processes into it
+(:func:`merge_job`); once the runner exits, the session's canary reads them all and moves them
+(:func:`complete_job`).
 Writing the journal never fails a job: an error is logged and the job goes on.
 """
 
@@ -66,8 +67,8 @@ def current_operation(journal_dir: Path) -> str | None:
 
 
 _authority: int | None = None
-#: The job this process runs, if it is a job's runner.
-_runner_of: str | None = None
+#: The id and session of the job this process runs, if it is a job's runner.
+_runner_of: tuple[str, str] | None = None
 _writer: JournalWriter | None = None
 _written: dict[tuple[Path, str, int], dict[str, Any]] = {}
 #: Guards the writer and the memo, which every thread of a process shares.
@@ -96,14 +97,14 @@ def authority() -> int:
 @contextlib.contextmanager
 def running(job: "Job") -> Generator[None, None, None]:
     """Run *job* in this process as its runner: its files are named with the job's tag, and
-    when the block ends they are closed and moved, with those the job's processes left."""
+    closed when the block ends.  Those of the job's own session stay in ``inflight/`` for that
+    session's canary; those of a session the job launched are moved here."""
     global _runner_of
-    _runner_of = job.id
+    _runner_of = (job.id, job.workspace.session or "")
     try:
         yield
     finally:
         close()
-        complete_job(job)
         _runner_of = None
 
 
@@ -119,8 +120,9 @@ def writer(directory: str | os.PathLike | None = None) -> JournalWriter | None:
     directory = str(directory) if directory is not None else os.getenv(JOURNAL_ENV)
     if not directory:
         return None
+    leave: bool | str
     if _runner_of is not None:
-        tag, leave = job_tag(_runner_of), False
+        tag, leave = job_tag(_runner_of[0]), _runner_of[1]
     elif job := os.getenv(JOB_ID_ENV):
         tag, leave = job_tag(job), True
     else:
@@ -389,7 +391,7 @@ def record_overruled(job: "Job", name: str, value: Any) -> None:
 
 def job_fold(job: "Job") -> jobrecords.Fold | None:
     """The fold of what the processes of *job*'s run wrote that they left in ``inflight/``
-    (its runner's too, if it died), or ``None`` if the job has no journal.
+    (its runner's too, once it has closed them), or ``None`` if the job has no journal.
 
     A job not submitted by this process (a batch's, which the batch's session submits)
     takes the latest run journaled in its session: its lock may be the one rendered at
@@ -408,7 +410,7 @@ def job_records(directory: str | os.PathLike, session: str, job_id: str) -> list
         try:
             records.extend(r for r in journal.read_segment(path).records if r.get("job") == job_id)
         except FileNotFoundError:
-            continue  # moved by the job's runner since it was listed; it has it
+            continue  # moved since it was listed
     return records
 
 
@@ -535,6 +537,8 @@ def _merge(job: "Job", folded: jobrecords.Fold, *, state: bool) -> None:
     if runs := folded.rows(jobrecords.RUNS):
         created = rawjson.loads(dict(zip(jobrecords.RUNS.columns, runs[-1]))["payload"])
         job.variables = created.get("variables") or {}
+        job.rparameters = created.get("rparameters") or job.rparameters
+        job.script_args = created.get("script_args") or job.script_args
     if latest := folded.rows(jobrecords.LATEST):
         fields = dict(zip(jobrecords.LATEST.columns, latest[-1]))
         job.status = Status.from_dict(
@@ -559,21 +563,6 @@ def _mark_sent(job: "Job", folded: jobrecords.Fold) -> None:
     for row in folded.rows(jobrecords.MEASUREMENTS):
         m = dict(zip(jobrecords.MEASUREMENTS.columns, row))
         sent["measurements"][m["name"]] = _digest(rawjson.loads(m["value"]))
-
-
-def journaled(job: "Job", state: dict[str, Any]) -> None:
-    """Take the measurements of *state*, which *job*'s runner journaled and sent
-    (``Job.getstate``), as written by this process."""
-    try:
-        with _lock:
-            if (out := writer(journal_dir(job))) is None:
-                return
-            sent = _sent(job, attempt_of(job.timekeeper._submitted), out.directory)
-            if measurements := state.get("measurements"):
-                for name, value in measurements.data.items():
-                    sent["measurements"][name] = _digest(plain(value))
-    except Exception:
-        logger.debug("Failed to note what %s journaled", job.display_name(), exc_info=True)
 
 
 def complete_job(job: "Job") -> None:

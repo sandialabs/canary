@@ -43,25 +43,26 @@ so that they can add subcommands (``config.get_bootstrap_plugin_specs``):
 Plugins listed under ``plugins`` in persisted configuration are loaded when
 that configuration loads (``Config._load_plugins_from_data``). Such
 configuration includes the workspace ``config.json`` and the configuration
-snapshot a child process receives. Workers, HPC batches and server workers
+snapshot a child process receives. The broker, HPC batches and server workers
 therefore run with the same plugins as the process that started them.
 
 A ``canaryconf.py`` (:ref:`user-canaryconf`) is registered as
 ``canaryconf:<path>`` by :func:`_canary.plugins.canaryconf.load_for_spec` when a job
-under it is built (``Job.__init__``) or starts in a worker (``JobExecutor``).  It is not
+under it is built (``Job.__init__``) or starts in its process (``JobExecutor``).  It is not
 in the snapshot: each process finds it from the job's path.  Its hookimpls that take
 ``case`` are wrapped to do nothing for jobs outside its directory.
 
 ``user_hook_modules()`` in :mod:`_canary.execution.runtest` lists the
 user-supplied modules a run loaded, and what canary logged for the session (``canary log SESSION``) lists them.
 
-Plugins in worker processes and batches
----------------------------------------
+Plugins in job processes and batches
+------------------------------------
 
 Plugins loaded by any source reach every execution context: the parent process, the
-worker processes of ``canary run``, and the batches of ``canary hpc run``.  Canary
+job processes of ``canary run``, and the batches of ``canary hpc run``.  Canary
 serializes its configuration, including the list of loaded plugins, to a JSON snapshot:
-once per session in the session's ``config.json``, and in memory for each worker.  Jobs
+once per session in the session's ``config.json``, and in memory for the broker, from
+which each job's process is forked.  Jobs
 receive the file's path in ``CANARYCFGFILE``.  A batch (``python3 -m canary_hpc.exec
 BATCH_DIR``) loads the snapshot in its directory, which is a layer over the session's.
 It restores the configuration, including the options of the command that started the
@@ -94,7 +95,7 @@ If a hook such as ``canary_runtest_finish`` does not seem to run in a batch job:
    the batch launched);
    it has debug records such as ``canary_runtest_start: begin``.
 
-``logger.debug`` calls in hooks run in worker processes during ``canary run``.  They go
+``logger.debug`` calls in hooks run in job processes during ``canary run``.  They go
 to the JSON log, not the terminal, so they do not corrupt the live progress table.
 ``canary log SESSION`` prints them.
 
@@ -189,7 +190,7 @@ checkin, and the batch runs ``python3 -m canary_dist.exec``.  The Flux plugin's
 its ``canary_runtest_launcher`` gives each job a ``SubprocessLauncher`` whose ``command``
 wraps the job's in ``flux run`` and whose ``stop`` sends SIGTERM to that client alone, so
 it can cancel the Flux job before its group is killed: the job is set up, journaled and
-finished in the worker as under ``canary run``.
+finished in the job's process as under ``canary run``.
 
 See also
 --------

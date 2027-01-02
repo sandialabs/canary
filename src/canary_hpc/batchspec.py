@@ -22,7 +22,6 @@ from _canary.core.job import JobPhase
 from _canary.core.job import JobState
 from _canary.core.jobspec import short_id
 from _canary.core.status import Outcome
-from _canary.core.status import Status
 from _canary.core.status import worst_status
 from _canary.execution.launcher import Launcher
 from _canary.history import estimate_runtime
@@ -701,44 +700,6 @@ class BatchJob(BaseJob):
             if ended and self.child_session:
                 jobjournal.close(self.child_session)
                 pack_session(self)
-
-    def getstate(self) -> dict[str, Any]:
-        data: dict[str, Any] = {}
-        data[self.id] = {
-            "status": self.status.base,
-            "timekeeper": self.timekeeper,
-            "state": self.state,
-        }
-        for job in self.jobs:
-            if job.state.is_pending():
-                job.status = Status.BROKEN(reason=f"{job.state=} after execution of batch")
-            elif job.state.is_running():
-                job.status = Status.CANCELLED(reason=f"{job.state=} after execution of batch")
-            elif job.state.is_finishing():
-                job.status = Status.CANCELLED(reason=f"{job.state=} after execution of batch")
-            data[job.id] = {"status": job.status, "timekeeper": job.timekeeper, "state": job.state}
-        return data
-
-    def setstate(self, data: dict[str, Any]):
-        """Update my state.
-
-        Called by the resource queue executor with the results put into the multiprocessing queue
-        after a run
-
-        """
-        if mydata := data.pop(self.id, None):
-            if stat := mydata.get("status"):
-                self.status.set_base(
-                    category=stat.category, outcome=stat.outcome, reason=stat.reason, code=stat.code
-                )
-            if st := mydata.get("state"):
-                self.state.phase = st.phase
-            if timekeeper := mydata.get("timekeeper"):
-                self.timekeeper.sync(timekeeper)
-        for job in self.jobs:
-            if d := data.get(job.id):
-                job.setstate(d)
-        self.save()
 
     def fail_preflight(self, reason: str, *, child_reasons: dict[str, str] | None = None) -> None:
         now = time.time()

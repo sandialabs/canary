@@ -143,7 +143,7 @@ See :doc:`/running/runhook` for selecting which jobs to replay.  What a hook log
 jobs run goes to the JSON log, which ``canary log SESSION`` prints.
 
 Plugins loaded with ``-p``, from the configuration, or from an installed package also
-load in the worker processes that run the jobs, and in the batches of scheduler runs, so a
+load in the processes that run the jobs, and in the batches of scheduler runs, so a
 hook behaves the same wherever the job runs.
 
 See also

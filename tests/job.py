@@ -649,3 +649,23 @@ def test_a_job_loaded_without_its_submission_takes_its_latest_run_in_the_session
     jobjournal.close()
     assert job.state.phase == JobPhase.RUNNING
     assert (job.timekeeper._submitted, job.timekeeper._started) == (100.0, 101.0)
+
+
+def test_the_lock_of_an_earlier_run_is_not_read_as_this_ones(spec: JobSpec, tmp_path):
+    """A rerun in place that could write neither its journal nor its lock."""
+    from _canary.core.execspace import ExecutionSpace
+
+    space = ExecutionSpace(root=tmp_path, path=Path("w1"), session="s1")
+    job = Job(spec=spec, workspace=space)
+    job.workspace.create()
+    job.timekeeper.open(at=100.0)
+    job.set_status(outcome="SUCCESS")
+    job.state.phase = JobPhase.DONE
+    job.save()
+    rerun = Job(spec=spec, workspace=space)
+    rerun.timekeeper.open(at=200.0)
+    rerun.refresh()
+    assert rerun.status.is_unset()
+    rerun.timekeeper = job.timekeeper
+    rerun.refresh()
+    assert rerun.status.outcome.name == "SUCCESS"

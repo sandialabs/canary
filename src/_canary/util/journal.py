@@ -16,7 +16,7 @@ so that a reader lists one directory per month rather than one per session, and 
 month whose directory has not changed without listing it.  Each process writes only to
 files it created with ``O_EXCL`` and never reopens one, so lines from different writers
 never interleave and a file needs no locking.  A writer moves its file to ``completed/``
-when it closes; a reader keys what it has read by session and writer name
+when it closes, unless told to leave it; a reader keys what it has read by session and writer name
 (:func:`key`), which the move keeps.  Readers keep a byte offset per file and read only complete lines: a final line
 without its newline is either still being written or was torn by a crash, and is never
 returned.
@@ -24,7 +24,8 @@ returned.
 A process that one job runs, its test or a tool the test starts, names its files with the
 job's tag (``<host>~<pid>~<start_ns>~<tag>.jsonl``) and leaves them in ``inflight/`` when it
 closes: the job's runner reads them there when the job ends, which is cheap because
-``inflight/`` holds only what is being written, and then moves them (:func:`job_files`).
+``inflight/`` holds only what is being written (:func:`job_files`).  The runner leaves its own
+too, and the session's canary moves them all when it has exited.
 """
 
 import dataclasses
@@ -186,10 +187,10 @@ class JournalWriter:
         *,
         fsync_every: int = 10,
         tag: str | None = None,
-        leave: bool = False,
+        leave: bool | str = False,
     ) -> None:
         """With *tag*, files are named with it; with *leave*, they stay in ``inflight/``
-        when closed, for another process to move."""
+        when closed, for another process to move: all, or those of the session it names."""
         if tag is not None and not (tag.isalnum() and tag.isascii()):
             raise ValueError(f"a journal tag must be letters and digits, not {tag!r}")
         self.directory = Path(directory)
@@ -270,7 +271,7 @@ class JournalWriter:
                         os.fsync(entry.fd)
                 finally:
                     os.close(entry.fd)
-                if not self.leave:
+                if self.leave not in (True, session):
                     _move_to_completed(self.directory, session, entry.path.name)
             except Exception:
                 logger.warning("Failed to close journal file %s", entry.path, exc_info=True)

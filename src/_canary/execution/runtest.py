@@ -282,7 +282,7 @@ def default_runtests(runner: Runner, rpool: "ResourcePool | None" = None) -> boo
         raise
     executor = JobExecutor()
     max_workers = runner.workers or -1
-    logger.trace(f"default_runtests: local process pool, max_workers={max_workers}")
+    logger.trace(f"default_runtests: max_workers={max_workers}")
     with ResourceQueueExecutor(
         queue,
         executor,
@@ -316,7 +316,7 @@ class JobExecutor:
     """Class for running ``AbstractJob``."""
 
     def __call__(self, job: "Job", queue, **kwargs: Any) -> None:
-        # A job pickled to a worker skips Job.__init__, where canaryconf.py files load.
+        # A job pickled to its process skips Job.__init__, where canaryconf.py files load.
         canaryconf_errors = canaryconf.load_for_spec(config.pluginmanager, job.spec, warn=False)
         pm = config.pluginmanager.hook
 

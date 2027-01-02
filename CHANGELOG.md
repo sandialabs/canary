@@ -173,10 +173,10 @@ Other changes:
 - **The skills and the epics page show how to lay out a study**: one workspace, job files in one flat
   directory named for what they compute, the code revision as a build dependency, and an epic for
   each question, made before its jobs and run through.  A side finding gets its epic when found.
-- **The experimental fork-server executor is removed.**  It ran no faster than the default
-  executor on 1,000-job runs, and canary keeps one execution model.  `CANARY_EXECUTOR=forkserver`
-  has no effect: jobs run on the default executor, as they did where the fork-server start method
-  was missing.
+- **Each job runs in a process forked from one broker process**, not from a pool of long-lived workers.
+  The broker loads canary and its plugins once, and the jobs share that memory: 32 running tests take
+  0.4 GB, not 1.4 GB.  `CANARY_INNER_START_METHOD` is gone, and the event lines of `canary run` no
+  longer show `worker=N`.  The experimental `CANARY_EXECUTOR=forkserver` is removed and has no effect.
 - **`canary query` finds a key with dots in it**, as in `measurements.solver.iterations`.  It needed quotes,
   which still work.
 - **The `--hpc-*` options of `canary run` are deprecated: use `-b KEY=VALUE`**, as in `canary run -b backend=slurm

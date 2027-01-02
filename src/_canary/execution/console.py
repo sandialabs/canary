@@ -605,7 +605,7 @@ class EventReporter(Reporter):
     def render_event_line(
         self, slot: "ExecutionSlot", event: str, *, result: str = "", reason: str = ""
     ) -> Text:
-        fields = [f"rank={slot.qrank}/{slot.qsize}", f"worker={slot.worker_id}"]
+        fields = [f"rank={slot.qrank}/{slot.qsize}"]
 
         if event == "finished":
             fields.append(f"duration={fmt_secs(slot.job.timekeeper.total(live=True))}")
