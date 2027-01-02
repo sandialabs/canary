@@ -280,9 +280,11 @@ def create_ir(
     attributes["binary_dir"] = os.path.dirname(str(ctestfile))
 
     sh = canary.filesystem.which("sh", required=True)
-    exec_dir = attributes["binary_dir"] if working_directory is None else working_directory
-    # A relative one starts from the directory ctest is run in.
-    exec_dir = os.path.abspath(os.path.join(file_root, os.path.dirname(file_path), exec_dir))
+    exec_dir = ""  # ctest gives every test a directory, unless WORKING_DIRECTORY is set to "".
+    if working_directory:
+        # A relative one starts from the directory ctest is run in.
+        top = os.path.join(file_root, os.path.dirname(file_path))
+        exec_dir = os.path.abspath(os.path.join(top, working_directory))
     if command is None:
         message = shlex.quote(f"Unable to find executable for ctest test {family!r}")
         kwargs["command"] = [sh, "-c", f"echo {message} >&2; exit 1"]
@@ -354,6 +356,12 @@ def create_ir(
     attributes["fail_regular_expression"] = fail_regular_expression
     attributes["skip_regular_expression"] = skip_regular_expression
     attributes["skip_return_code"] = skip_return_code
+    for patterns in (pass_regular_expression, fail_regular_expression, skip_regular_expression):
+        for pattern in patterns or []:
+            try:
+                cmake_regex(pattern)
+            except re.error as e:
+                logger.warning(f"ctest test {family!r}: {pattern!r} never matches: {e}")
 
     fixtures: dict[str, list] = attributes.setdefault("fixtures", {})
     cleanup_fixtures = fixtures.setdefault("cleanup", [])
@@ -449,7 +457,7 @@ def apply_env_mods(
 def setup_ctest(job: canary.Job):
     exec_dir = job.spec.attributes["ctest_exec_dir"]
     if not os.path.isdir(exec_dir):
-        raise NotADirectoryError(f"{exec_dir}: working directory not found")
+        raise NotADirectoryError(f"{exec_dir!r}: working directory not found")
     command = job.spec.attributes["ctest_command"]
     if command is not None and not os.access(command[0], os.X_OK):
         raise PermissionError(f"{command[0]}: not found or not executable")
@@ -515,20 +523,69 @@ def resource_groups_vars(job: canary.Job) -> dict[str, str]:
     return variables
 
 
-def read_test_output(job: "canary.Job") -> str:
-    """The job's log after the lines Canary writes before the test starts, if it started."""
-    _, _, output = job.read_output().partition(f"] {BEGIN_EXECUTING} {job.spec.fullname}\n")
+def read_test_output(job: "canary.Job") -> bytes:
+    """The job's log after the lines Canary writes before the test starts."""
+    log = job.workspace.joinpath(job.stdout).read_bytes()
+    _, _, output = log.partition(f"] {BEGIN_EXECUTING} {job.spec.fullname}\n".encode())
     return output
+
+
+def cmake_regex(pattern: str) -> re.Pattern[bytes]:
+    """Compile a CMake regular expression as the Python one that matches the same bytes.
+
+    CMake's special characters are ``^ $ . [] * + ? | ()`` and ``\\``.  ``^`` and ``$`` match only
+    at the start and end of the text, ``.`` matches any byte, and a backslash makes the next
+    character literal, except in ``[]``, where it is itself literal.  Raises ``re.error`` if
+    *pattern* does not compile.
+    """
+    translated, previous, i = "", "", 0
+    while i < len(pattern):
+        token = pattern[i]
+        if token == "\\":
+            token = pattern[i : i + 2]
+            translated += re.escape(token[1:]) or token
+        elif token == "[":
+            start = i + 2 if pattern[i + 1 : i + 2] == "^" else i + 1
+            end = pattern.find("]", start + 1)  # a "]" that comes first is literal
+            if end < 0:
+                raise re.error("unmatched [")
+            token = pattern[i : end + 1]
+            # The end of a range can start another: a-c-e is a-c and c-e.
+            members = re.sub(r"(?s)-(.)(?=-.)", r"-\1\1", pattern[start:end])
+            members = re.escape(members).replace(r"\-", "-")
+            translated += f"{pattern[i:start]}{members}]"
+        elif token in "*+?":
+            if previous in ("(", "*", "+", "?"):  # Python gives these a meaning of their own
+                raise re.error(f"{token} follows nothing it can repeat")
+            translated += token
+        elif token in "^$":
+            translated += r"\A" if token == "^" else r"\Z"
+        else:
+            translated += token if token in ".|()" else re.escape(token)
+        previous = token
+        i += len(token)
+    return re.compile(translated.encode(), re.DOTALL)
+
+
+def matches(pattern: str, output: bytes) -> bool:
+    """Whether ctest would find the CMake regular expression *pattern* in *output*.
+
+    A pattern that does not compile is never found.  As in ctest, a missing final newline is added.
+    """
+    text = output.replace(b"\r\n", b"\n")
+    if text and not text.endswith(b"\n"):
+        text += b"\n"
+    try:
+        return cmake_regex(pattern).search(text) is not None
+    except re.error:
+        return False
 
 
 def finish_ctest(job: "canary.Job") -> None:
     if job.exit_code:
-        # To ctest any nonzero code is a failure; canary took 80 for a skip, and read_output()
-        # does not return the log of a skipped job.
+        # To ctest any nonzero code is a failure; canary took 80 for a skip.
         reason = job.reason_from_log(None) or f"Test exited with exit code = {job.exit_code}"
         job.status = Status.FAILED(reason=reason, code=job.exit_code)
-
-    output = read_test_output(job)
 
     if job.status.is_skipped() or job.status.is_cancelled():
         return
@@ -550,6 +607,8 @@ def finish_ctest(job: "canary.Job") -> None:
         # Killed by a signal: a failure whatever the properties say, as in ctest.
         return
 
+    output = read_test_output(job)
+
     # ctest checks the skip code before any regular expression or WILL_FAIL.
     skip_return_code = job.spec.attributes.get("skip_return_code")
     if skip_return_code is not None and job.status.has_code(skip_return_code):
@@ -558,7 +617,7 @@ def finish_ctest(job: "canary.Job") -> None:
 
     if pass_regular_expression := job.spec.attributes.get("pass_regular_expression"):
         for regex in pass_regular_expression:
-            if re.search(regex, output, re.MULTILINE):
+            if matches(regex, output):
                 job.status = Status.SUCCESS()
                 break
         else:
@@ -569,7 +628,7 @@ def finish_ctest(job: "canary.Job") -> None:
 
     if skip_regular_expression := job.attributes.get("skip_regular_expression"):
         for regex in skip_regular_expression:
-            if re.search(regex, output, re.MULTILINE):
+            if matches(regex, output):
                 job.status = Status.SKIPPED(
                     reason=f"Regular expression {regex!r} found in {job.stdout}"
                 )
@@ -577,7 +636,7 @@ def finish_ctest(job: "canary.Job") -> None:
 
     if fail_regular_expression := job.spec.attributes.get("fail_regular_expression"):
         for regex in fail_regular_expression:
-            if re.search(regex, output, re.MULTILINE):
+            if matches(regex, output):
                 job.status = Status.FAILED(
                     reason=f"Regular expression {regex!r} found in {job.stdout}"
                 )
@@ -684,7 +743,8 @@ def load(file: str) -> dict[str, Any]:
             if ctest_config := canary.config.getoption("canary_cmake_ctest_config"):
                 args.extend(["-C", ctest_config])
             out = subprocess.check_output(args, env=env)
-            payload = json.loads(out)
+            # ctest prints regular expression errors to stdout, before the JSON.
+            payload = json.loads(out[out.index(b"{") :])
             # The JSON leaves out the tests whose command is NOT_AVAILABLE; the plain list does not.
             args[args.index("--show-only=json-v1")] = "--show-only=human"
             listing = subprocess.check_output(args, env=env, text=True, stderr=subprocess.DEVNULL)
@@ -703,7 +763,7 @@ def load(file: str) -> dict[str, Any]:
                 n += 1
                 key = f"{test['name']} ({n})"
             t = tests[key] = {"name": test["name"]}
-            t["properties"] = test["properties"]
+            t["properties"] = test.get("properties", [])
             # CMake leaves the command out when it could not find the executable at
             # configure time; ctest reports such a test as "Not Run".
             t["command"] = test.get("command")
