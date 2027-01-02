@@ -88,25 +88,25 @@ def test_apply_env_mods_string_append_unset_var(monkeypatch):
 def test_apply_env_mods_path_list_append():
     mods = [{"op": "path_list_append", "name": "MY_PATH", "value": "/usr/local"}]
     result = apply_env_mods(mods)
-    assert result["MY_PATH"] == "$MY_PATH:/usr/local"
+    assert result["MY_PATH"] == "$MY_PATH${MY_PATH:+:}/usr/local"
 
 
 def test_apply_env_mods_path_list_prepend():
     mods = [{"op": "path_list_prepend", "name": "MY_PATH", "value": "/usr/local"}]
     result = apply_env_mods(mods)
-    assert result["MY_PATH"] == "/usr/local:$MY_PATH"
+    assert result["MY_PATH"] == "/usr/local${MY_PATH:+:}$MY_PATH"
 
 
 def test_apply_env_mods_cmake_list_append():
     mods = [{"op": "cmake_list_append", "name": "MY_LIST", "value": "item"}]
     result = apply_env_mods(mods)
-    assert result["MY_LIST"] == "$MY_LIST;item"
+    assert result["MY_LIST"] == "$MY_LIST${MY_LIST:+;}item"
 
 
 def test_apply_env_mods_cmake_list_prepend():
     mods = [{"op": "cmake_list_prepend", "name": "MY_LIST", "value": "item"}]
     result = apply_env_mods(mods)
-    assert result["MY_LIST"] == "item;$MY_LIST"
+    assert result["MY_LIST"] == "item${MY_LIST:+;}$MY_LIST"
 
 
 def test_apply_env_mods_multiple_ops():

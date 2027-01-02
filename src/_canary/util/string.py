@@ -148,6 +148,8 @@ def truncate_middle(text: str, max_length: int = 254, sep: str = "...") -> str:
 class SimpleTemplate:
     """Minimal ``$var`` / ``${var}`` string template with a custom ``substitute`` method.
 
+    ``${var:+text}`` gives *text* if ``var`` is set and not empty, else nothing, as in the shell.
+
     Attributes:
         string: The raw template string.
         pattern: Compiled regex matching ``$name`` and ``${name}`` placeholders.
@@ -171,6 +173,9 @@ class SimpleTemplate:
 
         def repl(m: re.Match) -> str:
             key = m.group(1) or m.group(2)
+            key, op, text = key.partition(":+")
+            if op:
+                return text if mapping.get(key) else ""
             if key in mapping:
                 return mapping[key]
             elif missing is None:

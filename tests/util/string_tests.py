@@ -4,6 +4,7 @@
 
 import pytest
 
+from _canary.util.string import SimpleTemplate
 from _canary.util.string import csvsplit
 from _canary.util.string import strip_quotes
 from _canary.util.string import truncate_middle
@@ -48,3 +49,8 @@ def test_truncate_middle_max_length_less_than_len_sep() -> None:
 def test_truncate_middle_raises_on_empty_sep() -> None:
     with pytest.raises(ValueError, match="sep must be a non-empty string"):
         truncate_middle("abc", max_length=2, sep="")
+
+
+@pytest.mark.parametrize("value,expected", [({}, "/x"), ({"A": ""}, "/x"), ({"A": "b"}, "b:/x")])
+def test_template_text_used_only_if_a_variable_is_not_empty(value, expected):
+    assert SimpleTemplate("$A${A:+:}/x").substitute(value, missing="") == expected

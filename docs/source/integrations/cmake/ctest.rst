@@ -250,6 +250,10 @@ The operations are ``set``, ``unset``, ``reset``, ``string_append``,
 ``cmake_list_append``, and ``cmake_list_prepend`` (``;`` separated).  A test with any
 other operation is not run and is ``broken``.
 
+Unlike CTest, Canary replaces ``$NAME`` in these values when the test starts (with nothing
+if ``NAME`` is not set).  An ``ENVIRONMENT`` entry without ``=``, which unsets the variable
+in CTest, is ignored with a warning.
+
 Status from output and return code
 ----------------------------------
 
