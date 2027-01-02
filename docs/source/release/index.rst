@@ -36,3 +36,4 @@ Release notes
     /release/2026.10.01
     /release/2026.11.01
     /release/2026.12.02
+    /release/2027.01.01
