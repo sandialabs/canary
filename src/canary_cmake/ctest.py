@@ -490,11 +490,7 @@ def resource_groups_vars(job: canary.Job) -> dict[str, str]:
         return variables
     avail: dict[str, Any] = {}
     for type, items in job.resources.items():
-        slots_per_id: dict[str, Any] = {}
-        for item in items:
-            slots_per_id[item["id"]] = slots_per_id.get(item["id"], 0) + item["slots"]
-        instances = [{"id": key, "slots": val} for key, val in slots_per_id.items()]
-        avail[type] = sorted(instances, key=lambda x: x["slots"])
+        avail[type] = sorted((dict(item) for item in items), key=lambda x: x["slots"])
     for i, group in enumerate(resource_groups):
         types = sorted(set([_["type"] for _ in group]))
         variables[f"CTEST_RESOURCE_GROUP_{i}"] = ",".join(types)

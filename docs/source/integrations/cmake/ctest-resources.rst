@@ -31,7 +31,9 @@ count that repeats the group:
 This asks for three groups: two that each need 2 slots of a GPU, and one that needs 4
 slots of a GPU and 1 slot of a crypto chip.  See the `CTest documentation
 <https://cmake.org/cmake/help/latest/prop_test/RESOURCE_GROUPS.html>`_ for the
-property itself.  The job does not start until the pool can supply all the groups.
+property itself.  The job starts when the pool can supply every group,
+each entry from a single resource.  A test the pool could never supply is left out of the
+run, with a message.
 
 Variables set for the test
 --------------------------
@@ -115,5 +117,3 @@ Run the example with a resource specification file that provides GPUs:
 .. code-block:: console
 
    canary run --ctest-resource-spec-file gpus.json ./examples/ctest
-
-A job whose groups ask for more of a resource than the pool holds does not run.

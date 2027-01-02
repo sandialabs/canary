@@ -392,6 +392,10 @@ CTest:
   written for Python's rules: their tests can change result.
 - **One bad test no longer stops the others from loading (#443)**: an expression that does not compile
   never matches, and a test whose `WORKING_DIRECTORY` is empty is `broken`.
+- **The slots that a `RESOURCE_GROUPS` entry asks for come from one resource (#445).**  Canary took them
+  one by one, so a test with `gpus:3` could get slots of two GPUs and be `broken`, as when another test
+  was using one of them.  A test that asks for more slots than any one GPU has is now
+  left out of the run, with a message; it was `broken`.
 - **List operations of `ENVIRONMENT_MODIFICATION` (`path_list_append`, ...) no longer add an empty entry
   to an unset or empty variable (#445).**  Appending `/x` to an unset `LD_LIBRARY_PATH` gave `:/x`, which
   also searches the current directory.
