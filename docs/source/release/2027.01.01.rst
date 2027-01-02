@@ -1,0 +1,217 @@
+.. Copyright NTESS. See COPYRIGHT file for details.
+
+   SPDX-License-Identifier: MIT
+
+canary 2027.01.01 release notes
+===============================
+
+.. contents::
+
+* This release covers commits from 2026-12-03 through 2027-01-01.
+* It settles the command line, the workspace layout and the exit codes for 2027, keeps every
+  result in a journal, makes HPC batches ordinary jobs, and runs CTest suites as CTest does.
+  **It has many breaking changes, and cannot open a workspace made by 26.x**; read
+  `Breaking changes`_ and :ref:`whats-new-2027` before upgrading.  ``CHANGELOG.md`` in the
+  repository lists every change by version.
+
+Authors
+-------
+
+* Tim Fuller (416)
+* Claude (134)
+* goncharom (2)
+* Balaharish S (1)
+* Yashraj Gaikwad (1)
+
+A total of 5 authors contributed 554 commits to this release.
+
+Highlights
+----------
+
+* **One way to name things.**  ``canary log``, ``status``, ``info``, ``query`` and others take a
+  job, a session such as ``LATEST``, or ``JOB@SESSION`` for a job's run in one session.
+* **Add, tag, run.**  ``canary add`` puts tests in the workspace, ``canary tag`` names a set of
+  them, and ``canary run`` takes tags and outcomes together: ``canary run nightly and FAILED``.
+* **Results are journaled.**  Runs, notes, tags and sessions are kept in an append-only journal.
+  ``canary reindex`` rebuilds the database from it, and ``canary verify`` checks both.
+* **Notes and epics.**  :ref:`Notes <notes>` say in plain text what a reader should know about a
+  job, session or epic; :ref:`epics <epics>` (experimental) group the jobs of a longer study.
+* **CTest suites run as in CTest**: regular expressions, fixtures, skipped and disabled tests,
+  working directories, resource groups and exit codes were compared with CTest's own results.
+* **HPC batches are jobs.**  ``canary status``, ``info`` and ``log`` show a batch as they show any
+  job, and its ``submit.sh`` can be run again by hand.
+* **Faster**: collecting 10,886 files on NFS (18.5 s to 5.5 s), a session of 1,000 short jobs (93 s
+  to 22 s), and the time a ``.pyt`` test spends in Canary (370 ms to 115 ms).
+
+Breaking changes
+----------------
+
+Workspaces and files
+~~~~~~~~~~~~~~~~~~~~
+
+* A workspace made by 26.x is refused.  Start a new one with ``canary run -w PATH``, which deletes
+  the old one, or move ``.canary`` aside first.  From this release on, a newer Canary brings an
+  older workspace up to date.
+* The files of ``.canary`` moved: configuration is in ``etc``, the journal and database in
+  ``var/lib``, the cache in ``var/cache`` and logs in ``var/log``.  The workspace configuration is
+  ``config.json``, not ``config.yaml``.
+* Some job IDs differ: those of jobs outside any checkout, and of jobs in a checkout nested in
+  another.  See :ref:`spec-id-anchor`.
+* ``testcase.lock`` is written when a job is set up and when it ends, and holds only the jobs it
+  depends on directly.
+* In lock files and JSON output, times are ISO 8601 with a UTC offset, a job's ``status`` has
+  ``exit_code`` instead of ``code``, and ``timekeeper`` keys have no leading underscore.
+
+Command line
+~~~~~~~~~~~~
+
+:ref:`whats-new-2027` has a table of what changed and what to use now.  Among the changes:
+
+* ``canary run JOB`` and ``canary run TAG`` run only what they name; ``--include-downstream`` adds
+  the jobs that depend on it.
+* ``canary run`` exits 0, not 7, when every job selected has already passed, 5 for a usage error and
+  130 for Ctrl-C.  See :ref:`exit-codes`.
+* ``canary rm`` needs a path or a session.
+* ``canary query`` prints one job or session and has no subcommands.  Its SQL, ``--where`` and
+  ``compare`` are gone.
+* ``canary exec``, ``canary tree`` and ``canary hpc log`` are removed.
+* Deprecated commands, options and hooks warn, and work until January 2028.
+
+Running jobs
+~~~~~~~~~~~~
+
+* The jobs of a ``canaryconf.py`` that does not load are ``broken`` and do not run.
+* Timeouts must be greater than 0, ``cpus`` and ``nodes`` at least 1, and ``gpus`` at least 0.
+  A timeout may be ``inf``.
+* What a ``canaryconf.py`` changes in the environment, the working directory or ``sys.path`` when
+  it is imported is undone.  Make such changes in a hook.
+* ``canary flux run`` asks for one hour unless told otherwise, and jobs that had not started when
+  the allocation ended are ``cancelled``, not ``skipped``.
+* ``cancelled`` and ``interrupted`` jobs are failures in JUnit reports.
+
+CTest
+~~~~~
+
+Some tests that passed in Canary and fail in CTest now fail, and some results change:
+
+* ``PASS_``, ``FAIL_`` and ``SKIP_REGULAR_EXPRESSION`` are CMake regular expressions, not
+  Python's.  ``^`` and ``$`` match only at the ends of the whole output, not of each line.
+* A test that exits with 80 fails; to skip it, set ``SKIP_RETURN_CODE 80``.
+* ``WILL_FAIL`` and ``PASS_REGULAR_EXPRESSION`` no longer pass a test that was killed by a signal
+  or could not be run.
+* A test whose ``REQUIRED_FILES`` or ``WORKING_DIRECTORY`` do not exist is ``broken``, and one that
+  CTest lists as not available is ``invalid``.
+* A test that asks for more slots of a resource than any one of them has is left out of the run,
+  with a message.
+
+Plugins, settings and the Python API
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* ``canary.app`` is removed.  Read results with ``canary.Workspace.load().load_jobs()`` or from the
+  JSON that commands print.
+* Notes replace records: ``case.add_note(TEXT)`` instead of ``add_record``, which is deprecated.
+  The ``canary_git`` plugin is removed.
+* Configuration sections are validated with JSON Schema, and ``config.add_section`` takes one.
+  ``canary.schema`` is gone, and an unknown key in a section is an error.
+* The ``resource_pool`` section describes a pool, as ``--resource-pool-file`` does.  ``-r TYPE=N``
+  asks for a pool of one local node.
+* A ``-p`` plugin given as a path can no longer import modules beside it.
+* A multi-node job's ``CANARY_<TYPE>_IDS`` are grouped by node (``0,1:0,1``), and
+  ``CANARY_NODE_IDS`` names its nodes.
+* Set ``CANARY_SMTP_HOSTS`` to name mail servers; Sandia's are no longer built in.
+
+Detailed changes
+----------------
+
+Selecting and running
+~~~~~~~~~~~~~~~~~~~~~
+
+* ``canary run --dry-run`` lists what a run would run.  ``canary run -`` reads job IDs from
+  standard input.
+* ``canary status`` marks a job stale if a job it depends on ran again after it, and
+  ``canary run STALE`` runs the stale ones.
+* ``canary run`` with a job or tag first runs the jobs it depends on that have no result.
+* ``canary find --testpaths`` writes the jobs it finds to a file for ``canary run -f``.
+* Jobs generated with ``-o`` options have directories of their own, so variants run side by side.
+* ``parsing_policy`` is a setting: ``permissive`` keeps going past a file that does not parse.
+* A job cannot run itself: ``canary run .`` in a job's own directory started an endless chain.
+
+Results, notes and epics
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+* ``canary annotate`` adds and lists notes, and ``canary measurement`` stores measurements.  A note
+  can refer to jobs, sessions, epics and other notes, and each lists the notes that mention it.
+* ``canary status --outcome`` chooses the outcomes to list; ``--group`` groups failures by cause.
+* ``canary info`` shows a session with its jobs, or a job with its runs.
+* ``canary rm SESSION`` removes a session from view and can be undone; ``--hard`` deletes it.
+* ``canary gc`` removes the files of all but each job's latest run.
+* A failed job's log is scanned once, when the job ends, and the cause kept as its ``failure``
+  measurement.
+
+HPC and Flux
+~~~~~~~~~~~~
+
+* A batch runs its jobs in a session of its own, and takes everything it needs from its directory.
+  The same jobs batched again are another run of the same batch.
+* Plugin options of a run reach the jobs in its batches.
+* Wall limits include ``--timeout multiplier``, and batches over several nodes ask for enough time.
+* A batch that Canary stops at twice its wall limit keeps the results of the jobs that finished.
+* ``canary flux run`` starts each command with ``flux run`` inside the allocation, and no longer
+  needs Flux's Python bindings.
+* On nodes that differ, ``canary flux run`` takes each to have the fewest CPUs and GPUs of any, and
+  warns.
+
+CTest and CDash
+~~~~~~~~~~~~~~~
+
+* Projects that use ``gtest_discover_tests`` or cleanup fixtures load, and tests that share a name
+  are all run.
+* One test with a bad regular expression no longer stops the others from loading.
+* ``DEPENDS`` only orders tests, and a skipped or disabled test no longer stops those that depend
+  on it.
+* The slots of a ``RESOURCE_GROUPS`` entry come from one resource.  Tests that shared GPUs could
+  be ``broken``.
+* List operations of ``ENVIRONMENT_MODIFICATION`` add no empty entry to an unset variable.
+* CTest's own resource specification files are accepted.
+* ``canary cdash create`` and ``post`` read the site, build name, server and project of a CTest
+  suite from its build directory.
+
+Robustness
+~~~~~~~~~~
+
+* Interrupting a run ends its tests, including those that ignore SIGTERM, and a second Ctrl-C no
+  longer cuts the cleanup short.
+* A session whose Canary was killed is closed by the next ``canary run``; ``canary reindex --close``
+  does so for one on another host.
+* Several ``canary run`` commands can start at once in a directory with no workspace.
+* A corrupt database is replaced by ``canary reindex``.
+* ``sys.exit()`` in a hook or a ``canaryconf.py`` is an error, and no longer ends Canary with its
+  exit code.
+* Test output, names and reasons are shown as written, not read as styles; output that is not UTF-8
+  is accepted.
+* Collection works on Python builds that enforce FIPS.
+
+vvtest
+~~~~~~
+
+* ``script_util`` is included, ``--vvtest-config`` names configuration directories, and
+  ``vvtest_util`` has ``RESOURCE_TOTAL_np`` and ``RESOURCE_TOTAL_ndevice``.
+* ``DEPDIRMAP`` maps each ``depends on`` pattern to the directories it matched, as in vvtest.
+* ``skip_exit_status`` is 80, Canary's skip code.
+
+Plugins
+~~~~~~~
+
+* Hooks for the start and end of a phase are named ``canary_PHASE_start`` and
+  ``canary_PHASE_finish``, as in ``canary_session_finish``.  The former names still work.
+* ``canary_resolve_pathspec`` lets a plugin say what an argument of ``canary run`` names.
+* ``canary_runtest_finish`` also runs for a job whose setup or run raised an error.
+* ``config.add_section(env=...)`` maps environment variables to a plugin's settings.
+
+Documentation and agents
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+* The manual is reorganized, with new pages for exit codes, timeouts, testpaths files and
+  environment variables, and guides for moving from CTest and vvtest.
+* The packaged examples are grouped by topic, and the tutorial teaches analysis with hooks.
+* ``canary install-skills`` replaces ``canary agent bootstrap``.
