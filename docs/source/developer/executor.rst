@@ -27,57 +27,50 @@ Processes
 
 .. code-block:: text
 
-   parent (canary)            ResourceQueueExecutor: queue, pool, listeners
-     |  task_q (job) -->      one per worker
-     |  <-- event pipe        job_* events
-     +-- worker 0..N-1        _MainWorker, long-lived, started with spawn
-           +-- job process    JobFunctor: one per job, forked (CANARY_INNER_START_METHOD)
-                 +-- test     the job's command, launched in its own process group
+   canary                     ResourceQueueExecutor: queue, pool, listeners
+     |  requests (job) -->    one pipe
+     |  <-- events            one pipe, written by every process below
+     +-- broker               Broker: loads canary once, started with spawn
+           +-- job process    one per running job, forked
+                 +-- test     the job's command, in its own process group
 
-* **The parent** owns the queue and the pool, so only the parent checks
-  resources out and in. It also owns the listeners and ends the session
-  (:doc:`/developer/flow`).
-* **Workers** are long-lived ``spawn`` processes, ``max_workers`` of them.
-  ``--workers`` sets the count, and ``CANARY_MAX_WORKERS`` caps the default.
-  Each worker loads the parent's configuration snapshot once, then takes one
-  job at a time from its ``task_q``.
-* **A job process** is forked from the worker for each job, which is cheap
-  for many small tests. It runs ``JobExecutor``, the per-job hooks
-  ``canary_runtest_start``, ``canary_runtest`` and ``canary_runtest_finish``.
-  The launcher runs the test's command in its own process group, so that
-  Canary can kill the whole tree.
+* **Canary** owns the queue and the pool, so only it checks resources out and in. It also
+  owns the listeners and ends the session (:doc:`/developer/flow`).
+* **The broker** (:mod:`_canary.execution.broker`) loads the session's configuration and
+  plugins once, and forks a process for each job. A job's process shares that memory, so each
+  running job costs little. Canary cannot fork safely itself, because it has threads; the broker
+  has none.
+* **A job process** runs ``JobExecutor``, the per-job hooks ``canary_runtest_start``,
+  ``canary_runtest`` and ``canary_runtest_finish``, journals the job, and exits. The launcher
+  runs the test's command in its own process group, so that Canary can kill the whole tree.
 
-The number of workers limits concurrency, and so does the resource pool. A
-job starts only when a worker is idle *and* its resources are free.
+``--workers``, or ``CANARY_MAX_WORKERS``, limits how many jobs run at once, and so does the
+resource pool.
 
 The main loop
 -------------
 
-``_run`` repeats these steps until the queue is empty and every job has
-finished:
+``_run`` repeats these steps until the queue is empty and every job has finished:
 
-#. Read the events waiting on the worker pipes
-   (``_check_finished_processes``).
-#. Wait for an idle worker.
-#. Call ``queue.get()`` and send the job to the worker's ``task_q``.
+#. Read the events waiting on the pipe (``_check_finished_processes``).
+#. If as many jobs run as may, wait for an event.
+#. Call ``queue.get()`` and send the job to the broker.
 
-``queue.get()`` can raise ``Busy``, meaning nothing can start yet. The loop
-then sleeps ``busy_wait_time`` and tries again. If nothing is in flight
-either, the remaining jobs can never run, and they are marked ``BLOCKED``.
-``Empty`` switches the loop to draining: it waits for the jobs in flight, then
-returns.
+``queue.get()`` can raise ``Busy``, meaning nothing can start yet. The loop then waits for an
+event and tries again. If nothing is in flight either, the remaining jobs can never run, and
+they are marked ``BLOCKED``. ``Empty`` switches the loop to draining: it waits for the jobs in
+flight, then returns.
 
-The session timeout (``timeout:session``) is checked on every pass.
-Exceeding it terminates all jobs and raises ``TimeoutError``. A
-``canary.kill`` file in the session directory stops the run in the same way.
-SIGTERM and SIGHUP raise ``SessionTerminated``.
+The session timeout (``timeout:session``) is checked on every pass. Exceeding it terminates all
+jobs and raises ``TimeoutError``. A ``canary.kill`` file in the session directory stops the run
+in the same way. SIGTERM and SIGHUP raise ``SessionTerminated``.
 
 Events
 ------
 
-The job process reports its progress as dicts on a local queue. The worker
-forwards them on its pipe, adding the job and worker IDs. The parent applies
-each event to the job's ``ExecutionSlot`` and passes it to the listeners:
+An event says that something happened; the journal says what. Each is one write of at most
+``PIPE_BUF`` bytes, so those of different processes do not mix. Canary applies each event to the
+job's ``ExecutionSlot`` and passes it to the listeners:
 
 .. list-table::
    :header-rows: 1
@@ -91,15 +84,12 @@ each event to the job's ``ExecutionSlot`` and passes it to the listeners:
    * - ``job_updated``
      - Copy the attributes the job process changed onto the parent's job.
    * - ``job_finished``
-     - The event carries the job's final state, with what its processes journaled
-       (``Job.setstate``).  Then ``queue.done(job)`` frees its resources and the
-       worker becomes idle.
-   * - ``job_timeout``
-     - The worker's watchdog killed the job. It finishes as ``TIMEOUT``, with what
-       its processes had journaled (``job.refresh()``).
-   * - ``job_died``
-     - The job process exited without finishing. It finishes as ``ERROR``, as for a
-       timeout.
+     - Note that the job's process is done with it.
+   * - ``job_exited``
+     - From the broker. Read the job's final state from its journal (``Job.refresh``),
+       then ``queue.done(job)`` frees its resources. Without a ``job_finished`` before it, the
+       process died, and the job ends as ``ERROR``; or as ``TIMEOUT``, if the broker's
+       watchdog stopped it.
 
 Listeners are ``record_job_event``, which calls ``ExecutionContext.record``
 to journal the job and update the live view, and the event bus
@@ -111,17 +101,16 @@ Timeouts and failures
 
 * **Job timeout.** The launcher enforces the job's timeout, times
   ``config.timeout_multiplier()``, and the job ends as ``TIMEOUT``.
-* **Watchdog.** As a backstop, the worker kills the job's process tree if it
+* **Watchdog.** As a backstop, the broker stops a job's process if it
   outlives that limit plus a grace period. The grace is
   ``CANARY_WORKER_WATCHDOG_GRACE``, by default 10% of the limit, clamped to
   5-30 minutes. A job may declare a longer lifetime with
   ``watchdog_timeout()``; HPC batches do, to cover time waiting in the
   scheduler queue.
-* **Crashed worker.** A closed pipe means the worker died. Its job finishes
-  as ``job_died``, and ``_retire_and_restart_worker`` replaces the worker.
-* **Lost parent.** Workers and job processes ask the kernel to send them
-  SIGTERM if their parent dies (``set_parent_death_signal``), and they also
-  poll for it. An orphaned test therefore does not keep running.
+* **Dead broker.** Its job processes end with it, so every running job ends as ``ERROR``. The
+  next job starts another broker.
+* **Dead canary.** The broker sees the request pipe close, interrupts its jobs, and exits. Job
+  processes also ask the kernel for SIGTERM if the broker dies (``set_parent_death_signal``).
 * **Consistency check.** ``_check_for_leaks`` raises ``StuckQueueError`` if
   the queue's busy jobs and the executor's in-flight slots ever disagree.
 

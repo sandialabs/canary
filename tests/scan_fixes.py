@@ -259,47 +259,6 @@ def test_statuses_and_captured_output(tmp_path):
     assert "keyword expression 'nope' did not match" in excluded
 
 
-def test_a_job_that_reported_before_it_exited_did_not_die(monkeypatch):
-    """The worker may be descheduled between reading the queue and finding the job gone."""
-    from queue import Empty
-
-    from _canary.execution import queue_executor
-
-    class Process:
-        exitcode = 0
-
-        def __init__(self):
-            self.alive = True
-
-        def is_alive(self):
-            return self.alive
-
-    class Queue:
-        def __init__(self, process):
-            self.process, self.items, self.read = process, [], False
-
-        def get(self, timeout=None):
-            if not self.read:
-                self.read, self.process.alive = True, False
-                self.items.append({"event": "job_finished", "timestamp": 1.0})
-                raise Empty
-            if not self.items:
-                raise Empty
-            return self.items.pop(0)
-
-    class AJob:
-        id = "x"
-
-    monkeypatch.setattr(queue_executor, "watchdog_limits", lambda job: (100.0, 100.0))
-    worker = object.__new__(queue_executor._MainWorker)
-    worker.worker_id, worker.poll_sleep, worker._proc = 0, 0, Process()
-    worker.local_q = Queue(worker._proc)
-    sent = []
-    worker.send = sent.append
-    worker.monitor_job(AJob())
-    assert [payload["event"] for payload in sent] == ["job_finished"]
-
-
 # ---- mail and environment variables
 
 

@@ -66,8 +66,8 @@ def current_operation(journal_dir: Path) -> str | None:
 
 
 _authority: int | None = None
-#: The job this process runs, if it is a job's runner.
-_runner_of: str | None = None
+#: The id and session of the job this process runs, if it is a job's runner.
+_runner_of: tuple[str, str] | None = None
 _writer: JournalWriter | None = None
 _written: dict[tuple[Path, str, int], dict[str, Any]] = {}
 #: Guards the writer and the memo, which every thread of a process shares.
@@ -96,14 +96,14 @@ def authority() -> int:
 @contextlib.contextmanager
 def running(job: "Job") -> Generator[None, None, None]:
     """Run *job* in this process as its runner: its files are named with the job's tag, and
-    when the block ends they are closed and moved, with those the job's processes left."""
+    closed when the block ends.  The canary of the job's session reads and moves that session's;
+    those of a session the job launched are moved here."""
     global _runner_of
-    _runner_of = job.id
+    _runner_of = (job.id, job.workspace.session or "")
     try:
         yield
     finally:
         close()
-        complete_job(job)
         _runner_of = None
 
 
@@ -119,8 +119,9 @@ def writer(directory: str | os.PathLike | None = None) -> JournalWriter | None:
     directory = str(directory) if directory is not None else os.getenv(JOURNAL_ENV)
     if not directory:
         return None
+    leave: bool | str
     if _runner_of is not None:
-        tag, leave = job_tag(_runner_of), False
+        tag, leave = job_tag(_runner_of[0]), _runner_of[1]
     elif job := os.getenv(JOB_ID_ENV):
         tag, leave = job_tag(job), True
     else:
@@ -535,6 +536,8 @@ def _merge(job: "Job", folded: jobrecords.Fold, *, state: bool) -> None:
     if runs := folded.rows(jobrecords.RUNS):
         created = rawjson.loads(dict(zip(jobrecords.RUNS.columns, runs[-1]))["payload"])
         job.variables = created.get("variables") or {}
+        job.rparameters = created.get("rparameters") or job.rparameters
+        job.script_args = created.get("script_args") or job.script_args
     if latest := folded.rows(jobrecords.LATEST):
         fields = dict(zip(jobrecords.LATEST.columns, latest[-1]))
         job.status = Status.from_dict(

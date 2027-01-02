@@ -170,12 +170,8 @@ These tune or expose how Canary works.  They can change in any release.
 ``CANARY_START_METHOD``
    How Canary starts processes: ``fork``, ``forkserver`` or ``spawn``.
 
-``CANARY_INNER_START_METHOD``
-   The same for the process that runs one job, ``fork`` by default; also ``inherit``, for
-   ``CANARY_START_METHOD``'s.
-
 ``CANARY_WORKER_WATCHDOG_GRACE``
-   Seconds past its limit at which a job is stopped by its worker, if its own timeout did not
+   Seconds past its limit at which a job's process is stopped, if its own timeout did not
    stop it (:doc:`/developer/executor`).
 
 ``CANARY_TESTING_CPUS``, ``CANARY_TESTING_GPUS``

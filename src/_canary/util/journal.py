@@ -186,10 +186,10 @@ class JournalWriter:
         *,
         fsync_every: int = 10,
         tag: str | None = None,
-        leave: bool = False,
+        leave: bool | str = False,
     ) -> None:
         """With *tag*, files are named with it; with *leave*, they stay in ``inflight/``
-        when closed, for another process to move."""
+        when closed, for another process to move: all, or those of the session it names."""
         if tag is not None and not (tag.isalnum() and tag.isascii()):
             raise ValueError(f"a journal tag must be letters and digits, not {tag!r}")
         self.directory = Path(directory)
@@ -270,7 +270,7 @@ class JournalWriter:
                         os.fsync(entry.fd)
                 finally:
                     os.close(entry.fd)
-                if not self.leave:
+                if self.leave not in (True, session):
                     _move_to_completed(self.directory, session, entry.path.name)
             except Exception:
                 logger.warning("Failed to close journal file %s", entry.path, exc_info=True)
