@@ -386,6 +386,12 @@ CTest:
   `WILL_FAIL` whose program is not executable.
 - **A test that CTest lists as not available is `invalid` (#442)**, as are all those of a
   multi-configuration build run without `--ctest-config`.  It was left out without a word.
+- **`PASS_`, `FAIL_` and `SKIP_REGULAR_EXPRESSION` are read as CMake's regular expressions, not
+  Python's (#443).**  `^` and `$` match only at the start and end of the whole output, not of each
+  line; `.` also matches a newline; `\d` is the letter `d`; and `{3}` is literal text.  Check expressions
+  written for Python's rules: their tests can change result.
+- **One bad test no longer stops the others from loading (#443)**: an expression that does not compile
+  never matches, and a test whose `WORKING_DIRECTORY` is empty is `broken`.
 - **`SKIP_REGULAR_EXPRESSION` wins over `FAIL_REGULAR_EXPRESSION`**, as in CTest (#442).
 - **A relative `WORKING_DIRECTORY` is taken from the top directory of the tests**, as CTest takes it,
   not from the directory canary is run from.

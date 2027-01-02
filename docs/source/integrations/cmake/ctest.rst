@@ -270,10 +270,13 @@ failures here, as in CTest.  Canary then checks, in this order:
    ``success``.
 
 Because the fail expressions are checked after the pass expressions, a test whose output
-matches both ``PASS_REGULAR_EXPRESSION`` and ``FAIL_REGULAR_EXPRESSION`` fails.  Canary
-searches the log with Python's ``re`` module in multiline mode, so ``^`` and ``$`` match
-at line boundaries.  The lines Canary writes before the test starts are not searched.  A
-job that ends in ``timeout``, ``error`` or ``broken`` keeps that status, and one killed by a
+matches both ``PASS_REGULAR_EXPRESSION`` and ``FAIL_REGULAR_EXPRESSION`` fails.
+
+The expressions are CMake's, not Python's, and match as in CTest: ``^`` and ``$`` match
+only at the start and end of the whole output, ``.`` also matches a newline, and ``\d``
+is the letter ``d``. An expression that does not compile never matches, and Canary warns
+about it. The lines Canary writes before the test starts are not searched. A job that
+ends in ``timeout``, ``error`` or ``broken`` keeps that status, and one killed by a
 signal is ``failed`` whatever its properties.
 
 Limitations

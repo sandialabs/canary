@@ -21,6 +21,7 @@ from _canary.util.filesystem import which
 from _canary.util.filesystem import working_dir
 from _canary.workspace.workspace import Workspace
 from canary_cmake.ctest import CTestTestGenerator
+from canary_cmake.ctest import matches
 from canary_cmake.ctest import setup_ctest
 
 
@@ -115,7 +116,7 @@ def test_fail_regular_expression(tmpdir):
             fh.write(
                 """\
 add_test(test1 "echo" "This test should fail")
-set_tests_properties(test1 PROPERTIES  FAIL_REGULAR_EXPRESSION "^This test should fail$")
+set_tests_properties(test1 PROPERTIES  FAIL_REGULAR_EXPRESSION "^This test should fail")
 """
             )
         file = CTestTestGenerator(os.getcwd(), "CTestTestfile.cmake")
@@ -140,7 +141,7 @@ def test_skip_regular_expression(tmpdir):
             fh.write(
                 """\
 add_test(test1 "./script.sh")
-set_tests_properties(test1 PROPERTIES  SKIP_REGULAR_EXPRESSION "^This test should be skipped$")
+set_tests_properties(test1 PROPERTIES  SKIP_REGULAR_EXPRESSION "^This test should be skipped")
 """
             )
         file = CTestTestGenerator(os.getcwd(), "CTestTestfile.cmake")
@@ -164,7 +165,7 @@ def test_pass_regular_expression(tmpdir):
             fh.write(
                 """\
 add_test(test1 "./script.sh")
-set_tests_properties(test1 PROPERTIES  PASS_REGULAR_EXPRESSION "^This test should pass$")
+set_tests_properties(test1 PROPERTIES  PASS_REGULAR_EXPRESSION "^This test should pass")
 """
             )
         file = CTestTestGenerator(os.getcwd(), "CTestTestfile.cmake")
@@ -637,3 +638,63 @@ set_tests_properties(after_fails PROPERTIES DEPENDS fails)
         "fails": "FAILED",
         "after_fails": "SUCCESS",
     }
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_test_ctest_cannot_read_does_not_stop_the_others(tmp_path):
+    outcomes = run_ctest_suite(
+        tmp_path,
+        """\
+add_test(pass "true")
+set_tests_properties(pass PROPERTIES PASS_REGULAR_EXPRESSION "(unclosed")
+add_test(fail "true")
+set_tests_properties(fail PROPERTIES FAIL_REGULAR_EXPRESSION "a**")
+add_test(skip "true")
+set_tests_properties(skip PROPERTIES SKIP_REGULAR_EXPRESSION "[z-a]")
+add_test(no_directory "true")
+set_tests_properties(no_directory PROPERTIES WORKING_DIRECTORY "")
+add_test(other "true")
+""",
+    )
+    assert outcomes == {
+        "pass": "FAILED",
+        "fail": "SUCCESS",
+        "skip": "SUCCESS",
+        "no_directory": "BROKEN",
+        "other": "SUCCESS",
+    }
+
+
+@pytest.mark.parametrize(
+    "pattern,output,expected",
+    [
+        ("^b", "a\nb\n", False),
+        ("a$", "a\nb\n", False),
+        ("^a\nb\n$", "a\nb", True),
+        ("a.b", "a\nb", True),
+        ("^..\n$", "\xc3\xa9", True),
+        ("A.B", "A\xffB", True),
+        ("a\rb\n", "a\rb\r\n", True),
+        ("[a-c-e]", "d", True),
+        ("[a-z-_]", "a", False),
+        (r"\d", "5", False),
+        (r"\d", "d", True),
+        (r"1\.5", "1x5", False),
+        ("a{3}", "aaa", False),
+        ("a{3}", "a{3}", True),
+        (r"[\]", "\\", True),
+        ("[]a]", "]", True),
+        ("[^]a]", "]a", True),
+        ("[a-c]+[.]", "xbc.", True),
+        ("(a|b)?c", "c", True),
+        ("x*", "", True),
+        ("*", "*", False),
+        ("a+?", "a", False),
+        ("^*", "a", False),
+        ("(", "(", False),
+        ("[", "[", False),
+        ("a\\", "a\\", False),
+    ],
+)
+def test_regular_expressions_match_as_in_ctest(pattern, output, expected):
+    assert matches(pattern, output.encode("latin-1")) is expected
