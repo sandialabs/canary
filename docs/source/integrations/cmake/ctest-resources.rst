@@ -82,6 +82,9 @@ instead of discovering the machine's resources:
 
    canary run --ctest-resource-spec-file gpus.json CMAKE_BINARY_DIR
 
+A test that asks for a type the file does not have is not run and is ``broken``.  Without a
+file, such a type is ignored.
+
 ``slots`` defaults to 1.  If the file lists no ``cpus``, Canary adds the machine's CPUs.
 Files written for earlier versions of Canary, in which ``local`` is a single
 ``{"<type>": [...]}`` object and there is no ``version``, are still read.

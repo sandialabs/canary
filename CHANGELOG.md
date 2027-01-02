@@ -377,6 +377,13 @@ CTest:
 - **A test is `broken` if its `WORKING_DIRECTORY` does not exist (#439).**  It failed when the shell
   could not enter the directory, and `WILL_FAIL`, `PASS_REGULAR_EXPRESSION`, `SKIP_REGULAR_EXPRESSION`
   and `SKIP_RETURN_CODE` could turn that into a pass or a skip.
+- **These tests no longer pass, as in CTest (#442)**: one killed by a signal, with `WILL_FAIL` or a
+  `PASS_REGULAR_EXPRESSION` that matches; one whose `RESOURCE_GROUPS` ask for a type that the resource
+  spec file does not have; one with an unknown operation in `ENVIRONMENT_MODIFICATION`; and one with
+  `WILL_FAIL` whose program is not executable.
+- **A test that CTest lists as not available is `invalid` (#442)**, as are all those of a
+  multi-configuration build run without `--ctest-config`.  It was left out without a word.
+- **`SKIP_REGULAR_EXPRESSION` wins over `FAIL_REGULAR_EXPRESSION`**, as in CTest (#442).
 - **A relative `WORKING_DIRECTORY` is taken from the top directory of the tests**, as CTest takes it,
   not from the directory canary is run from.
 - **`TIMEOUT 0` is a week, not 0 seconds.**  CTest takes it for no limit.

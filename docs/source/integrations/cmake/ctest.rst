@@ -246,8 +246,8 @@ is applied after it, with its operations applied in order:
 
 The operations are ``set``, ``unset``, ``reset``, ``string_append``,
 ``string_prepend``, ``path_list_append``, ``path_list_prepend`` (``:`` separated),
-``cmake_list_append``, and ``cmake_list_prepend`` (``;`` separated).  An unknown
-operation is ignored with a warning.
+``cmake_list_append``, and ``cmake_list_prepend`` (``;`` separated).  A test with any
+other operation is not run and is ``broken``.
 
 Status from output and return code
 ----------------------------------
@@ -262,21 +262,24 @@ failures here, as in CTest.  Canary then checks, in this order:
    expression matches the output and ``failed`` otherwise.  The return code no longer
    matters.
 3. If ``SKIP_REGULAR_EXPRESSION`` is set and any expression matches, the status is
-   ``skipped``.
+   ``skipped`` and nothing below is checked.
 4. If ``FAIL_REGULAR_EXPRESSION`` is set and any expression matches, the status is
    ``failed``.
 5. If ``WILL_FAIL`` is true, ``success`` becomes ``failed`` and ``failed`` becomes
-   ``success``.  A ``skipped`` job is unchanged.
+   ``success``.
 
 Because the fail expressions are checked after the pass expressions, a test whose output
 matches both ``PASS_REGULAR_EXPRESSION`` and ``FAIL_REGULAR_EXPRESSION`` fails.  Canary
 searches the log with Python's ``re`` module in multiline mode, so ``^`` and ``$`` match
 at line boundaries.  The lines Canary writes before the test starts are not searched.  A
-job that ends in ``timeout``, ``error`` or ``broken`` keeps that status.
+job that ends in ``timeout``, ``error`` or ``broken`` keeps that status, and one killed by a
+signal is ``failed`` whatever its properties.
 
 Limitations
 -----------
 
-- A test whose executable CMake could not locate is given the status ``invalid``, with
-  the reason "CMake could not find the test's executable".
+- A test whose executable CMake could not locate is given the status ``invalid``.  So is
+  every test of a multi-configuration build that is run without ``--ctest-config``, or with a
+  configuration the build does not have.  A test limited to other ``CONFIGURATIONS`` is left
+  out, as in CTest.
 - The unsupported properties above are ignored.

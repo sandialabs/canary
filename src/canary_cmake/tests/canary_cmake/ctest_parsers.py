@@ -177,11 +177,10 @@ def test_parse_environment_modification_empty():
     assert parse_environment_modification([]) == []
 
 
-def test_parse_environment_modification_skips_non_matching():
-    # item without the op:value pattern is silently skipped
-    items = ["INVALID_ITEM"]
-    result = parse_environment_modification(items)
-    assert result == []
+@pytest.mark.parametrize("item", ["A=bogus:1", "A=SET:b", "A=B=set:1", "A=set", "A"])
+def test_an_environment_modification_that_is_not_valid_is_an_error(item):
+    with pytest.raises(ValueError, match="unknown operation"):
+        apply_env_mods(parse_environment_modification([item]))
 
 
 # ---------------------------------------------------------------------------
