@@ -7,10 +7,6 @@
 Epics
 =====
 
-.. note::
-
-   Epics are experimental and may change.
-
 An *epic* collects the jobs that bear on a question.  It has a title, a description and
 notes, and its members are jobs and other epics.  An epic does not run.  It reports how many of its
 jobs ran and with which outcomes.

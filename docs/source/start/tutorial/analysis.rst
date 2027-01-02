@@ -107,7 +107,7 @@ whoever reads them later.
 
 The study runs on a cluster unchanged: ``canary hpc run --backend slurm ./analysis`` calls the same hooks
 for each job, and ``canary_session_finish`` once, after the last batch.  A study that takes several rounds
-can collect its jobs in an :doc:`epic </concepts/epics>`, which is experimental.
+can collect its jobs in an :doc:`epic </concepts/epics>`.
 
 See also
 --------

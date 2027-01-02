@@ -4,22 +4,86 @@
 [![Docs](https://readthedocs.org/projects/canary-wm/badge/?version=latest)](https://canary-wm.readthedocs.io)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sandialabs/canary/blob/main/LICENSE)
 
-**Run tests, simulations and analysis on a laptop or a cluster, and keep every
-result where you, or an AI agent, can query it.**
+**A workspace for long-running computational studies.** Agents come and go. The questions,
+jobs, measurements and conclusions stay.
 
-Write a job as an ordinary script. `canary` works out what depends on what and which
-CPUs, GPUs and nodes each job needs, runs them side by side or through Slurm,
-Flux or PBS, and saves their status, output, measurements and provenance.
+![A question splits into epics, jobs and measurements, which come back together as an answer](https://raw.githubusercontent.com/sandialabs/canary/main/docs/source/static/workspace-short.gif)
+
+An *epic* is a question and the jobs that bear on it, or smaller epics under it. A person
+or an AI agent opens one, runs its jobs on a laptop or a cluster, and writes down what they
+showed. The next one to open the workspace starts from there. The study above is invented; the
+commands are real. [The whole animation](https://canary-wm.readthedocs.io/en/latest/) is in the
+documentation.
 
 ```console
 python3 -m pip install canary-wm
 ```
 
-Documentation: https://canary-wm.readthedocs.io
+## Three scripts, nine jobs
 
-## Try it
+The bundled `refinement` example makes a mesh, solves on it at four resolutions, and checks the order
+of convergence:
 
-Save this as `quadrature.pyt`. It is one job file that runs three times, once for each `n`:
+```console
+$ canary fetch examples && cd examples
+$ canary find -g ./refinement
+└── convergence
+    ├── poisson.n=8
+    │   └── mesh.n=8
+    ├── poisson.n=16
+    │   └── mesh.n=16
+    ├── poisson.n=32
+    │   └── mesh.n=32
+    └── poisson.n=64
+        └── mesh.n=64
+$ canary run ./refinement
+$ canary query convergence measurements.fem1d.order_l2
+1.9997754848651372
+```
+
+Linear elements should converge at second order, and they do. The number stays in the workspace
+with the version of the code that produced it.
+
+## The same files on a cluster
+
+```console
+$ canary hpc run --backend slurm --batch-spec atomic ./refinement
+```
+
+Thousands of short jobs should not wait in the queue thousands of times. `canary` packs them into
+batches, submits the batches to Slurm, Flux or PBS, and runs the jobs of a batch side by side on the
+CPUs and GPUs it was given. With `atomic`, jobs that depend on each other share a batch and wait once.
+
+## Ask a question
+
+```console
+$ canary epic create 'Does the error fall at second order?'
+e-5ec2e08
+$ canary epic add e-5ec2e08 convergence poisson.n=32 poisson.n=64
+$ canary annotate e-5ec2e08 'Yes: 2.00 in L2 between n=32 and n=64'
+$ canary epic show e-5ec2e08
+Does the error fall at second order? (e-5ec2e08)
+3/3  3 success
+
+KIND  MEMBER                  RUN  STATUS
+job   convergence (0cb8c08)   yes  success
+job   poisson.n=32 (ceb43d0)  yes  success
+job   poisson.n=64 (0237267)  yes  success
+
+2027-01-02 09:09:33  ann  Yes: 2.00 in L2 between n=32 and n=64
+```
+
+These jobs had already run. An epic can also come first, and
+`canary epic jobs e-5ec2e08 | canary run --only not_pass -` runs the jobs in it that have not passed.
+
+`canary install-skills` teaches a coding agent to work this way, and every result is available as JSON.
+See [Epics](https://canary-wm.readthedocs.io/en/latest/concepts/epics.html) and
+[Working with coding agents](https://canary-wm.readthedocs.io/en/latest/automation/agents.html).
+
+## Write a job
+
+A job is an ordinary script that passes if it exits `0`. Save this one as `quadrature.pyt`. It runs three
+times, once for each `n`:
 
 ```python
 import math
@@ -53,153 +117,16 @@ $ canary query quadrature.n=10 measurements.error
 0.008248407907974542
 ```
 
-On a cluster, the same file runs in batches with `canary hpc run --backend slurm quadrature.pyt`.
+## Regression testing
 
-## What people use it for
-
-- **Regression testing** of large simulation codes: thousands of tests packed onto
-  the resources there are, failures grouped by cause, and results sent to CDash or GitLab.
-  It runs existing CTest and [vvtest](https://github.com/sandialabs/vvtest) suites as they are.
-- **Developing simulation codes**: mesh, solve, post-process and compare at several
-  resolutions, each a job that waits for the ones it needs, on a laptop or a cluster.
-- **Studying results**: each job keeps what it ran with and what it measured, and hooks
-  judge the results and draw conclusions without running the jobs again.
-- **Work driven by AI agents**: the agent writes and runs the jobs, and reads
-  results as JSON instead of scraping logs. `canary install-skills` teaches it how.
-  See [Working with coding agents](https://canary-wm.readthedocs.io/en/latest/automation/agents.html).
-
-## What it does
-
-Point `canary` at a directory and it will:
-
-1. **Discover** test and job definitions by walking the filesystem.
-2. **Generate** concrete jobs from those definitions, expanding parameterized
-   tests into the full set of cases.
-3. **Resolve** dependencies into an execution graph and match each job against
-   the resources it asks for (CPUs, GPUs, nodes).
-4. **Schedule and run** the graph with hierarchical parallelism, so independent
-   work runs concurrently and dependent work waits only for what it needs. Jobs run
-   on the machine you are on, in batches through Slurm, Flux or PBS, or across a pool
-   of machines.
-5. **Record** everything to a results database that outlives the run, and write JUnit,
-   JSON, HTML and Markdown reports.
-
-The database answers questions after the run, such as why jobs failed and which ran
-longer than a minute:
-
-```console
-canary status --group
-canary status --json --outcome all | jq '.[] | select(.timings.running > 60) | .name'
-canary query JOB status
-```
-
-`canary` is built on [pluggy](https://pluggy.readthedocs.io), and a plugin can add
-commands, reports, schedulers and test-file formats. The bundled ones are plugins too.
-
-## A quick tour
-
-```console
-canary run ./tests                 # discover and run everything under ./tests
-canary run -k fast ./tests         # only tests tagged "fast"
-canary status                      # summarize the most recent run
-canary log <job-id>                # show a job's output
-canary hpc run --backend slurm ./tests   # submit as Slurm batches
-canary fetch examples && canary run ./examples   # grab the bundled examples
-```
-
-See the [user's guide](https://canary-wm.readthedocs.io/en/latest/) for the
-full command reference, the directive catalog, resource configuration, and the
-plugin API.
-
-## Heritage
-
-`canary` grows out of [vvtest](https://github.com/sandialabs/vvtest), the test
-harness that Sandia teams have relied on for years to test large scientific
-codes. vvtest proved out the ideas that matter most: tests are ordinary
-scripts, a passing test is one that exits `0`, and a test harness has to
-understand real HPC resources instead of pretending every machine is a single
-box.
-
-`canary` keeps those ideas and rebuilds around them. It reads vvtest's `.vvt`
-files directly, so existing test suites keep working, and it adds a native
-Python test format (`.pyt`), a plugin system, a persistent results database,
-and first class support for batch schedulers. If you are coming from vvtest, the
-mental model is the same and your tests come along with you.
+`canary` began as a test runner for large simulation codes and still is one. It runs existing CTest and
+[vvtest](https://github.com/sandialabs/vvtest) suites as they are, groups failures by cause with
+`canary status --group`, and reports to CDash, GitLab, JUnit, HTML and Markdown.
 
 ## Requirements
 
-Python 3.11 or newer, on Linux or macOS.
-
-## Install
-
-Latest release from PyPI:
-
-```console
-python3 -m pip install canary-wm
-```
-
-Latest development version from git:
-
-```console
-python3 -m pip install "canary-wm@git+https://github.com/sandialabs/canary"
-```
-
-Note that the development branch may depend on unreleased versions of its own
-dependencies. For reproducible installs, use a published release.
-
-## Developing
-
-Install in editable mode with the development extras:
-
-```console
-git clone git@github.com:sandialabs/canary
-cd canary
-python3 -m pip install --editable .[dev]
-```
-
-Before committing, run the internal checks:
-
-```console
-canary pre-commit
-```
-
-`canary pre-commit` adds any missing license headers, formats and lints the tree,
-type-checks, runs bandit, runs Semgrep, runs Vulture, runs Deptry, runs Codespell, runs the test suite, and, if everything passes,
-stamps `src/_canary/version.py` with today's date-based version (`YY.M.D`).
-
-For documentation changes, run the same docs build that CI uses:
-
-```console
-bin/check-docs
-```
-
-To preview the eventual strict gate, run:
-
-```console
-bin/check-docs-strict
-```
-
-### Cutting a release
-
-`main` always depends on `hpc-connect` from git, because `canary` and
-`hpc-connect` are developed together. A PyPI release instead pins a published
-`hpc-connect` version. `bin/release` prepares a release without touching `main`:
-
-```console
-bin/release --hpc-connect 26.9.11
-```
-
-It creates a throwaway `releases/<date>` branch, stamps the date-based version,
-pins `hpc-connect==<version>`, then validates by running the tests, building the
-wheel, installing it into a fresh virtual environment, and running the fetched
-examples. On success it commits on the branch and tags `release/<date>`, leaving
-`main` untouched. Review, then publish:
-
-```console
-git push origin releases/<date> release/<date>
-```
-
-Pushing the `release/*` tag triggers the GitHub workflow that uploads to PyPI.
+Python 3.11 or newer, on Linux or macOS. To work on `canary` itself, see
+[CONTRIBUTING.md](https://github.com/sandialabs/canary/blob/main/CONTRIBUTING.md).
 
 ## Citing
 
