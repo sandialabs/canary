@@ -282,4 +282,6 @@ Limitations
   every test of a multi-configuration build that is run without ``--ctest-config``, or with a
   configuration the build does not have.  A test limited to other ``CONFIGURATIONS`` is left
   out, as in CTest.
+- A test's program must exist when Canary starts.  One that an earlier test builds makes the
+  test ``invalid``, though ``ctest`` would run it: build it first.
 - The unsupported properties above are ignored.
