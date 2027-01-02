@@ -7,13 +7,19 @@
 Canary
 ======
 
-Define the work. Canary handles the execution
----------------------------------------------
+A workspace for long-running computational studies
+--------------------------------------------------
 
-Canary runs tests, simulations, parameter sweeps, and analysis jobs. It tracks
-dependencies, schedules work around available CPUs, GPUs, and nodes, and keeps
-the results. The same tool runs a few jobs on your laptop or thousands across
-an HPC allocation.
+Agents come and go.  The questions, jobs, measurements and conclusions stay.
+
+.. image:: /static/workspace.gif
+   :alt: A question splits into epics, jobs and measurements, which come back together as an answer
+   :align: center
+
+An :doc:`epic </concepts/epics>` is a question and the jobs that bear on it, or smaller epics under it.  A
+person or an AI agent opens one, runs its jobs on a laptop or a cluster, and writes down what they
+showed.  The next one to open the workspace starts from there.  The study above is invented; the
+commands are real.
 
 .. button-ref:: /start/getting-started
    :color: primary
@@ -26,34 +32,45 @@ an HPC allocation.
 
    Follow the tutorial
 
-One script. Three runs.
------------------------
+Three scripts, nine jobs
+------------------------
 
-A job is an ordinary script. This test runs three times, on one, two, and four
-CPUs. Canary schedules each run when the CPUs it needs are available.
-
-.. code-block:: python
-
-   import canary
-
-   canary.directives.parameterize("cpus", [1, 2, 4])
-
-
-   def test():
-       ...  # run your code and check the answer; raise or exit nonzero to fail
-
-
-   if __name__ == "__main__":
-       test()
-
-Install Canary and try the examples:
+The ``refinement`` example makes a mesh, solves on it at four resolutions, and checks the order of
+convergence:
 
 .. code-block:: console
 
    $ python3 -m pip install canary-wm
-   $ canary fetch examples
-   $ canary run ./examples
-   $ canary status
+   $ canary fetch examples && cd examples
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}]
+   :script: [{"args": "canary find -g ./refinement", "cwd": "examples"}]
+
+Run it, then ask for the observed order:
+
+.. code-block:: console
+
+   $ canary run ./refinement
+
+.. doc-run::
+   :before_script: [{"args": "cp -R $examples ."}, {"args": "canary run ./refinement", "cwd": "examples"}]
+   :script: [{"args": "canary query convergence measurements.fem1d.order_l2", "cwd": "examples"}]
+
+Linear elements should converge at second order, and they do.  :doc:`/start/tutorial/refinement` builds
+this example step by step.
+
+The same files on a cluster
+---------------------------
+
+.. code-block:: console
+
+   $ canary hpc run --backend slurm --batch-spec atomic ./refinement
+
+Thousands of short jobs should not wait in the queue thousands of times.  Canary packs them into batches,
+submits the batches to Slurm, Flux or PBS, and runs the jobs of a batch side by side on the CPUs and GPUs
+it was given.  With ``atomic``, jobs that depend on each other share a batch and wait once.  See
+:doc:`/running/hpc/index`.
 
 .. toctree::
    :maxdepth: 2
@@ -72,12 +89,12 @@ What people use it for
 .. grid:: 1 1 3 3
    :gutter: 2
 
-   .. grid-item-card:: Regression testing
-      :link: /integrations/cmake/ctest
+   .. grid-item-card:: Studies with an agent
+      :link: /automation/agents
       :link-type: doc
 
-      Run a CTest or vvtest suite as it is, on a laptop or in CI. Rerun what
-      failed, group failures by cause, and post to CDash.
+      The agent opens an epic, runs its jobs and notes what they showed, and
+      reads results as JSON. ``canary install-skills`` teaches it how.
 
    .. grid-item-card:: Developing a simulation code
       :link: /start/tutorial/refinement
@@ -86,56 +103,14 @@ What people use it for
       Mesh, solve and post-process at several resolutions, each step a job
       that waits for the ones it needs, locally or through Slurm, PBS or Flux.
 
-   .. grid-item-card:: Studying results
-      :link: /start/tutorial/analysis
+   .. grid-item-card:: Regression testing
+      :link: /integrations/cmake/ctest
       :link-type: doc
 
-      Record what each job ran with and what it measured, judge it, and draw
-      a conclusion across jobs, without running them again.
+      Run a CTest or vvtest suite as it is, on a laptop or in CI. Rerun what
+      failed, group failures by cause, and post to CDash or GitLab.
 
 Already use Canary?  See :doc:`/release/whats-new-2027`.
-
-Why Canary
-----------
-
-.. grid:: 1 2 3 3
-   :gutter: 2
-
-   .. grid-item-card:: Start with a script
-
-      A ``.pyt`` file is a Python script with a few directives at the top.
-      Setup, execution, and analysis use whatever Python you already know.
-      Existing ``.vvt`` and CTest suites run unchanged.
-
-   .. grid-item-card:: Built for HPC
-
-      Tell Canary what each job needs, and it fits the work onto available
-      CPUs, GPUs, and nodes. Run directly, submit batches through Slurm, PBS,
-      or Flux, or spread work over a pool of machines.
-
-   .. grid-item-card:: Sweeps and pipelines
-
-      Expand one script into a parameter study. Connect simulations, checks,
-      and post-processing through dependencies so each job waits for the
-      work it needs.
-
-   .. grid-item-card:: Results that last
-
-      Every run is kept in a workspace with a results database. Ask what
-      failed last time, which jobs got slower, or what a solver reported,
-      and rerun only what didn't pass.
-
-   .. grid-item-card:: Built for testing, too
-
-      Canary began as a test runner. Run CTest suites from CMake builds,
-      post results to CDash and GitLab merge requests, and write JUnit,
-      HTML, Markdown, or JSON reports for CI.
-
-   .. grid-item-card:: Ready for agents
-
-      Every command has structured output, and a workspace can serve requests
-      from other programs. Use ``canary install-skills`` to set up coding
-      agents to work with Canary.
 
 Find your way
 -------------

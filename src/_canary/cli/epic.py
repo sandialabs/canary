@@ -31,7 +31,7 @@ def canary_addcommand(parser: "Parser") -> None:
 class EpicCommand(CanarySubcommand):
     name = "epic"
     group = "results"
-    description = "Collect the jobs that bear on a question, or list the epics (experimental)"
+    description = "Collect the jobs that bear on a question, or list the epics"
     epilog = """\
 examples:
 
