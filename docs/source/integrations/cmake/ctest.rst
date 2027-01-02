@@ -207,13 +207,14 @@ Dependencies and fixtures
 
 As in CTest, ``DEPENDS`` only orders tests.  A test runs after the tests it names
 whether or not they pass.  An entry that names a test that does not exist is ignored
-with a warning.  A listed test that is disabled or not selected for the run still
-masks the test that depends on it, which CTest does not do.
+with a warning.  A disabled test is passed over: a test that names it runs after the tests that
+the disabled one depends on.  A listed test that is not selected for the run still masks the
+test that depends on it, which CTest does not do.
 
 Fixtures carry result semantics:
 
 - A test with ``FIXTURES_REQUIRED`` runs after the tests that set up the fixture and
-  does not run if one of them fails.
+  does not run if one of them fails.  A setup test that is skipped or disabled does not stop it.
 - A test with ``FIXTURES_CLEANUP`` runs after the fixture's setup tests and the tests
   that require it, whatever their results.
 
