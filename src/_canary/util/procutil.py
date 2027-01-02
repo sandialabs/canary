@@ -172,25 +172,6 @@ def _is_zombie(pid: int) -> bool:
         return False
 
 
-def set_parent_death_signal(signum: int = signal.SIGTERM) -> None:
-    """Ask the kernel to send *signum* to this process when its parent exits (Linux only).
-
-    Must be called from the child.  Note that the signal is delivered when the
-    *thread* that created this process exits, so the parent must spawn children
-    from a long-lived thread (canary spawns from the main thread).
-    """
-    if not sys.platform.startswith("linux"):
-        return
-    try:
-        import ctypes
-
-        PR_SET_PDEATHSIG = 1
-        libc = ctypes.CDLL(None, use_errno=True)
-        libc.prctl(PR_SET_PDEATHSIG, int(signum), 0, 0, 0)
-    except Exception as e:  # pragma: no cover - best effort
-        logger.debug("prctl(PR_SET_PDEATHSIG) failed: %s", e)
-
-
 def install_termination_handlers(signums: Iterable[int], handler: Any) -> dict[int, Any]:
     """Install *handler* for each available signal in *signums*; return the previous handlers.
 

@@ -130,6 +130,9 @@ def _serve(
     import psutil  # noqa: F401 - slow to import, and each job uses it
 
     gc.freeze()  # a collection in a job's process would copy the memory it shares
+    # Nothing is written to this pipe.  Only the broker keeps its write end, so a job's process
+    # that reads it learns when the broker is gone.
+    lifeline = Pipe(duplex=False)
     running: list[_Running] = []
     try:
         while True:
@@ -139,7 +142,7 @@ def _serve(
                 job_id, stop_after, payload = requests.recv()
                 job_events = JobEvents(events, job_id)
                 try:
-                    proc = _fork(executor, payload, job_events, logging_queue)
+                    proc = _fork(executor, payload, job_events, logging_queue, lifeline)
                 except OSError as e:  # out of files, processes or memory
                     job_events.put({"event": "job_exited", "error": f"Could not start: {e}"})
                 else:
@@ -170,11 +173,10 @@ def _check_jobs(running: list[_Running]) -> None:
         r.overdue, r.deadline = True, time.monotonic() + 30.0
 
 
-def _fork(executor: Callable, payload: bytes, events: JobEvents, logging_queue: Any) -> BaseProcess:
+def _fork(*args: Any) -> BaseProcess:
+    """Start a process that runs ``_run_job(*args)``."""
     fork: Any = mp.get_context("fork")
-    proc = fork.Process(
-        target=_run_job, args=(executor, payload, events, logging_queue, os.getpid())
-    )
+    proc = fork.Process(target=_run_job, args=args)
     # A signal to the job waits until it has its handlers.
     unblocked = signal.pthread_sigmask(signal.SIG_BLOCK, _stop_signals())
     try:
@@ -205,14 +207,18 @@ def _stop_jobs(procs: list[BaseProcess]) -> None:
 
 
 def _run_job(
-    executor: Callable, payload: bytes, events: JobEvents, logging_queue: Any, broker_pid: int
+    executor: Callable,
+    payload: bytes,
+    events: JobEvents,
+    logging_queue: Any,
+    lifeline: tuple[Connection, Connection],
 ) -> None:
     """Run one job, in a process of its own."""
     procutil.install_termination_handlers(_stop_signals(), _interrupt_once)
     signal.pthread_sigmask(signal.SIG_UNBLOCK, _stop_signals())
-    procutil.set_parent_death_signal(signal.SIGTERM)
-    if os.getppid() != broker_pid:
-        raise SystemExit(1)
+    broker_gone, held_by_broker = lifeline
+    held_by_broker.close()
+    threading.Thread(target=_end_with_broker, args=(broker_gone,), daemon=True).start()
     jobjournal.set_authority(jobrecords.RUNNER)
     logging.clear_handlers()
     handler = logging.QueueHandler(logging_queue)
@@ -234,6 +240,11 @@ def _run_job(
         # A thread left by a hook would keep the process, and the job's resources: end it in 5 s.
         signal.signal(signal.SIGALRM, signal.SIG_DFL)
         signal.alarm(5)
+
+
+def _end_with_broker(broker_gone: Connection) -> None:
+    wait([broker_gone])
+    os.kill(os.getpid(), signal.SIGTERM)
 
 
 def _stop_signals() -> list[int]:

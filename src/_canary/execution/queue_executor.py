@@ -396,9 +396,16 @@ class ResourceQueueExecutor:
             self._handle_dead_broker(broker)
 
     def _handle_dead_broker(self, broker: Broker) -> None:
-        """End the running jobs; the next job starts another broker."""
+        """Finish the running jobs, which end with the broker; the next job starts another."""
         logger.critical(f"The process that starts jobs died (exit code {broker.process.exitcode})")
         self.broker = None
+        # The jobs' processes hold the pipe open until each has stopped its test and journaled.
+        deadline = time.monotonic() + procutil.kill_grace_period() + 5.0
+        while wait([broker.events], timeout=max(0.0, deadline - time.monotonic())):
+            try:
+                self._handle_event(broker.events.recv())
+            except (EOFError, OSError):
+                break
         for job_id in list(self.inflight):
             self._handle_event({"event": "job_exited", "job_id": job_id})
         broker.stop()

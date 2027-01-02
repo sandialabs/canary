@@ -133,7 +133,9 @@ def test_jobs_can_be_sent_while_their_events_wait_to_be_read(start):
     broker = start(chatter)
     for i in range(300):
         broker.start_job(cast(Any, _Job(str(i))), {"padding": "x" * 20000}, stop_after=60.0)
-    events_until_exit(broker, 300)
+    events = events_until_exit(broker, 300)
+    # Each is whole, though the jobs wrote them at the same time.
+    assert sum(e["event"] == "job_updated" and e["detail"] == "x" * 100 for e in events) == 1200
 
 
 def test_the_broker_ends_if_canary_dies_while_sending(start):

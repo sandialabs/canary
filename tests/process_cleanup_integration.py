@@ -163,10 +163,38 @@ def test_sigterm_reaps_test_processes(tmp_path):
 
 @pytest.mark.skipif(os.getenv("CI") is not None, reason="Fails in CI container")
 def test_sigkill_of_canary_reaps_test_processes(tmp_path):
-    if not sys.platform.startswith("linux"):
-        pytest.skip("relies on PR_SET_PDEATHSIG")
     rc, _ = _run_scenario(tmp_path, "SIGKILL")
     assert rc == -signal.SIGKILL.value
+
+
+def test_a_killed_broker_takes_its_job_with_it_and_the_next_job_gets_another(tmp_path):
+    marker = f"canarymark{uuid.uuid4().hex}"
+    _write_test(tmp_path, marker)
+    first = tmp_path / "tests" / "t.pyt"
+    for name in ("t2.pyt", "t3.pyt"):
+        first.with_name(name).write_text(first.read_text())
+    args = [sys.executable, "-m", "canary", "run", "--workers=1", "tests"]
+    proc = subprocess.Popen(args, cwd=tmp_path, start_new_session=True)
+    brokers = set()
+    try:
+        for _ in range(3):
+            assert _wait_until(lambda: len(_marked(marker)) >= 2, 60), "test never started"
+            (broker,) = [p for p in psutil.Process(proc.pid).children() if p.children()]
+            brokers.add(broker.pid)
+            tests = _marked(marker)
+            broker.kill()
+            assert _wait_until(lambda: not any(p in tests for p in _marked(marker)), 15)
+        proc.wait(timeout=60)
+    finally:
+        proc.kill()
+        _reap(marker)
+    assert len(brokers) == 3
+    locks = [
+        json.loads(p.read_text()) for p in tmp_path.glob(".canary/sessions/*/**/testcase.lock")
+    ]
+    assert [lock["status"]["outcome"] for lock in locks] == ["INTERRUPTED"] * 3
+    verify = subprocess.run([sys.executable, "-m", "canary", "verify"], cwd=tmp_path)
+    assert verify.returncode == 0
 
 
 def test_kill_file_reaps_test_processes(tmp_path):

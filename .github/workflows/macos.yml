@@ -22,6 +22,6 @@ jobs:
       - name: Pytest on macOS
         run: |
           pip install .[dev]
-          pytest -n auto tests/fail_fast.py tests/job_lock_writes.py \
+          pytest -n auto tests/broker.py tests/fail_fast.py tests/job_lock_writes.py \
             tests/process_cleanup_integration.py tests/repeat_hooks.py tests/runtest_finish.py \
             tests/runtime_deps_integration.py tests/session_config.py

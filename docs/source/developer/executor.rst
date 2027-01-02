@@ -108,9 +108,10 @@ Timeouts and failures
   5-30 minutes. A job may declare a longer lifetime with
   ``watchdog_timeout()``; HPC batches do, to cover time waiting in the
   scheduler queue.
-* **Dead broker.** Every running job ends as ``ERROR``, and the next job starts another broker. On
-  Linux the kernel ends the job processes with the broker (``set_parent_death_signal``);
-  elsewhere they run on.
+* **Dead broker.** Its jobs are interrupted, and the next job starts another broker. Each job
+  process reads a pipe whose write end only the broker holds: when it closes, the process stops
+  its test, journals the job and exits. Canary finishes those jobs once the event pipe, which
+  the job processes hold open, has closed too.
 * **Dead canary.** The broker sees the request pipe close, interrupts its jobs, and exits.
 * **Consistency check.** ``_check_for_leaks`` raises ``StuckQueueError`` if
   the queue's busy jobs and the executor's in-flight slots ever disagree.
