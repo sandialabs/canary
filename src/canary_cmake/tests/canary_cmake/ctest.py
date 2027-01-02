@@ -232,6 +232,73 @@ def test_a_test_without_its_working_directory_is_not_run(tmp_path):
     assert outcomes == {**dict.fromkeys(properties, "BROKEN"), "needs_fixture": "BLOCKED"}
 
 
+def run_ctest_suite(directory: Path, text: str, *options: str) -> dict[str, str]:
+    """The outcome of each test of a CTestTestfile.cmake with this *text*."""
+    (directory / "CTestTestfile.cmake").write_text(text)
+    with working_dir(directory):
+        CanaryCommand("run")(*options, ".")
+        jobs = Workspace.load(directory).load_jobs()
+    return {job.spec.attributes["ctest_name"]: job.status.outcome.name for job in jobs}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_test_killed_by_a_signal_fails_whatever_its_properties(tmp_path):
+    properties = {
+        "will_fail": "WILL_FAIL TRUE",
+        "pass": "PASS_REGULAR_EXPRESSION seen",
+        "skip": "SKIP_REGULAR_EXPRESSION seen",
+    }
+    lines = [
+        f'add_test({name} "sh" "-c" "echo seen; kill -SEGV $$")\n'
+        f"set_tests_properties({name} PROPERTIES {prop})\n"
+        for name, prop in properties.items()
+    ]
+    assert run_ctest_suite(tmp_path, "".join(lines)) == dict.fromkeys(properties, "FAILED")
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_test_ctest_does_not_run_is_not_run(tmp_path):
+    (tmp_path / "data.txt").touch()
+    outcomes = run_ctest_suite(
+        tmp_path,
+        """\
+add_test(not_executable "./data.txt")
+set_tests_properties(not_executable PROPERTIES WILL_FAIL TRUE)
+add_test(bad_operation "true")
+set_tests_properties(bad_operation PROPERTIES ENVIRONMENT_MODIFICATION "A=bogus:1")
+add_test(not_available NOT_AVAILABLE)
+add_test(disabled "true")
+set_tests_properties(disabled PROPERTIES DISABLED TRUE)
+add_test(disabled_not_available NOT_AVAILABLE)
+set_tests_properties(disabled_not_available PROPERTIES DISABLED TRUE)
+add_test(good "true")
+""",
+    )
+    assert outcomes == {
+        "not_executable": "BROKEN",
+        "bad_operation": "BROKEN",
+        "not_available": "INVALID",
+        "good": "SUCCESS",
+    }
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_resource_type_the_spec_file_does_not_have(tmp_path):
+    (tmp_path / "spec.json").write_text('{"local": [{"gpus": [{"id": "0"}]}]}')
+    suite = 'add_test(a "true")\nset_tests_properties(a PROPERTIES RESOURCE_GROUPS "fpgas:1")\n'
+    options = ("--ctest-resource-spec-file", "spec.json")
+    assert run_ctest_suite(tmp_path, suite, *options) == {"a": "BROKEN"}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_a_skip_expression_wins_over_a_fail_expression(tmp_path):
+    suite = """\
+add_test(a "echo" "skip bad")
+set_tests_properties(a PROPERTIES SKIP_REGULAR_EXPRESSION skip FAIL_REGULAR_EXPRESSION bad)
+"""
+    assert run_ctest_suite(tmp_path, suite) == {"a": "SKIPPED"}
+
+
 @pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
 def test_a_relative_working_directory_is_from_the_top_directory(tmp_path):
     """As in ctest, whatever directory the test is added in and canary is run from."""

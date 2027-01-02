@@ -11,6 +11,7 @@ import os
 import re
 import shlex
 import subprocess
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -288,9 +289,12 @@ def create_ir(
         # ``$NAME``; they are expanded against the job's runtime environment
         # (see Job.get_environ_from_spec), so path_list_* etc. compose with the
         # environment the test actually runs in.
-        kwargs.setdefault("environment", {}).update(
-            apply_env_mods(environment_modification, base=kwargs.get("environment"))
-        )
+        try:
+            kwargs.setdefault("environment", {}).update(
+                apply_env_mods(environment_modification, base=kwargs.get("environment"))
+            )
+        except ValueError as e:
+            attributes["setup_error"] = str(e)
     if disabled:
         kwargs["mask"] = canary.Mask.masked(f"Explicitly disabled in {file_root}/{file_path}")
 
@@ -419,7 +423,7 @@ def apply_env_mods(
             case "cmake_list_prepend":
                 variables[name] = list_op(name, value, ";", append=False)
             case _:
-                logger.warning(f"Unsupported ENVIRONMENT_MODIFICATION operation {op!r} for {name}")
+                raise ValueError(f"ENVIRONMENT_MODIFICATION: unknown operation {op!r} for {name!r}")
     return variables
 
 
@@ -427,6 +431,11 @@ def setup_ctest(job: canary.Job):
     exec_dir = job.spec.attributes["ctest_exec_dir"]
     if not os.path.isdir(exec_dir):
         raise NotADirectoryError(f"{exec_dir}: working directory not found")
+    command = job.spec.attributes["ctest_command"]
+    if command is not None and not os.access(command[0], os.X_OK):
+        raise PermissionError(f"{command[0]}: not found or not executable")
+    if error := job.spec.attributes.get("setup_error"):
+        raise ValueError(error)
     for file in job.spec.attributes.get("required_files") or []:
         if not os.path.exists(os.path.join(exec_dir, file)):
             raise FileNotFoundError(f"{file}: required file not found")
@@ -465,6 +474,8 @@ def resource_groups_vars(job: canary.Job) -> dict[str, str]:
         for item in group:
             type = item["type"]
             if type not in avail:
+                if canary.config.getoption("canary_cmake_resource_spec_file"):
+                    raise ValueError(f"the resource spec file has no {type}")
                 continue
             spec = specs.setdefault(type, [])
             slots = item["slots"]
@@ -506,11 +517,18 @@ def finish_ctest(job: "canary.Job") -> None:
         return
 
     if job.spec.attributes.get("ctest_command") is None:
-        job.set_status(outcome="INVALID", reason="CMake could not find the test's executable")
+        job.set_status(
+            outcome="INVALID",
+            reason="CMake could not find the test's executable, or the test needs --ctest-config",
+        )
         return
 
     if job.status.outcome in (Outcome.ERROR, Outcome.BROKEN):
         # Canary could not run the test, so there is no result to match or invert.
+        return
+
+    if job.exit_code is not None and job.exit_code < 0:
+        # Killed by a signal: a failure whatever the properties say, as in ctest.
         return
 
     # ctest checks the skip code before any regular expression or WILL_FAIL.
@@ -536,7 +554,7 @@ def finish_ctest(job: "canary.Job") -> None:
                 job.status = Status.SKIPPED(
                     reason=f"Regular expression {regex!r} found in {job.stdout}"
                 )
-                break
+                return
 
     if fail_regular_expression := job.spec.attributes.get("fail_regular_expression"):
         for regex in fail_regular_expression:
@@ -550,7 +568,7 @@ def finish_ctest(job: "canary.Job") -> None:
     if job.spec.attributes.get("will_fail"):
         if job.status.is_success():
             job.status = Status.FAILED(reason="Test job marked will_fail but succeeded")
-        elif not job.status.is_skipped():
+        else:
             job.status = Status.SUCCESS()
 
 
@@ -648,6 +666,13 @@ def load(file: str) -> dict[str, Any]:
                 args.extend(["-C", ctest_config])
             out = subprocess.check_output(args, env=env)
             payload = json.loads(out)
+            # The JSON leaves out the tests whose command is NOT_AVAILABLE; the plain list does not.
+            args[args.index("--show-only=json-v1")] = "--show-only=human"
+            listing = subprocess.check_output(args, env=env, text=True, stderr=subprocess.DEVNULL)
+            names = re.findall(r"(?m)^ +Test +#\d+: (.*)$", listing)
+            listed = Counter(name for name in names if not name.endswith(" (Disabled)"))
+            listed.subtract(test["name"] for test in payload["tests"])
+            payload["tests"].extend({"name": name, "properties": []} for name in listed.elements())
         finally:
             canary.filesystem.force_remove(".ctest-json-v1.json")
 
@@ -666,7 +691,8 @@ def load(file: str) -> dict[str, Any]:
             if t["command"] is None:
                 logger.warning(
                     f"ctest test {test['name']!r} has no command: CMake could not find its "
-                    "executable.  It is reported as INVALID, as ctest reports it Not Run"
+                    "executable, or it needs --ctest-config.  It is reported as INVALID, as ctest "
+                    "reports it Not Run"
                 )
             t["file"] = os.path.abspath(file)
 
@@ -781,9 +807,11 @@ def parse_environment_modification(environment_modification: list[str]) -> list[
     """
     envmod: list[dict[str, str]] = []
     for item in environment_modification:
-        if match := re.search("([^=]+)=([a-z_]+):(.*)", item):
+        if match := re.match("([^=]+)=([^:]*):(.*)", item):
             name, op, value = match.group(1), match.group(2), match.group(3)
             envmod.append({"name": name, "op": op, "value": value})
+        else:
+            envmod.append({"name": item, "op": "", "value": ""})
     return envmod
 
 
