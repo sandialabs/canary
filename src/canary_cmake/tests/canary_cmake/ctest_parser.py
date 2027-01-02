@@ -315,7 +315,7 @@ def test_apply_env_mods_operations():
         {"op": "reset", "name": "R", "value": ""},
     ]
     out = ctg.apply_env_mods(mods, base={"L": "a;b", "LD": "/a"})
-    assert out["PATH"] == "/opt/x/bin:$PATH"
+    assert out["PATH"] == "/opt/x/bin${PATH:+:}$PATH"
     assert out["LD"] == "/a:/b"
     assert out["A"] == "012"
     assert out["L"] == "a;b;z"

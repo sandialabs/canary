@@ -420,6 +420,7 @@ def apply_env_mods(
         found, cur = known(name)
         if not found:
             cur = f"${name}"
+            sep = f"${{{name}:+{sep}}}"  # no separator if the variable is unset or empty
         if not cur:
             return value
         return f"{cur}{sep}{value}" if append else f"{value}{sep}{cur}"

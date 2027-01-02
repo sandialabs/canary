@@ -392,6 +392,9 @@ CTest:
   written for Python's rules: their tests can change result.
 - **One bad test no longer stops the others from loading (#443)**: an expression that does not compile
   never matches, and a test whose `WORKING_DIRECTORY` is empty is `broken`.
+- **List operations of `ENVIRONMENT_MODIFICATION` (`path_list_append`, ...) no longer add an empty entry
+  to an unset or empty variable (#445).**  Appending `/x` to an unset `LD_LIBRARY_PATH` gave `:/x`, which
+  also searches the current directory.
 - **`SKIP_REGULAR_EXPRESSION` wins over `FAIL_REGULAR_EXPRESSION`**, as in CTest (#442).
 - **A relative `WORKING_DIRECTORY` is taken from the top directory of the tests**, as CTest takes it,
   not from the directory canary is run from.

@@ -698,3 +698,30 @@ add_test(other "true")
 )
 def test_regular_expressions_match_as_in_ctest(pattern, output, expected):
     assert matches(pattern, output.encode("latin-1")) is expected
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_list_operations_add_no_empty_entry(tmp_path, monkeypatch):
+    """An empty entry in PATH or LD_LIBRARY_PATH is the current directory."""
+    monkeypatch.delenv("UNSET", raising=False)
+    monkeypatch.setenv("EMPTY", "")
+    monkeypatch.setenv("FULL", "x")
+    cases = {
+        "UNSET": ("/a:/b", "/b:/a", "a;b"),
+        "EMPTY": ("/a:/b", "/b:/a", "a;b"),
+        "FULL": ("x:/a:/b", "/b:/a:x", "x;a;b"),
+    }
+    lines = []
+    for name, expected in cases.items():
+        operations = (
+            f"{name}=path_list_append:/a;{name}=path_list_append:/b",
+            f"{name}=path_list_prepend:/a;{name}=path_list_prepend:/b",
+            f"{name}=cmake_list_append:a;{name}=cmake_list_append:b",
+        )
+        for i, (mods, value) in enumerate(zip(operations, expected)):
+            lines.append(
+                f'add_test({name}_{i} "sh" "-c" [==[test "${name}" = "{value}"]==])\n'
+                f'set_tests_properties({name}_{i} PROPERTIES ENVIRONMENT_MODIFICATION "{mods}")\n'
+            )
+    outcomes = run_ctest_suite(tmp_path, "".join(lines))
+    assert len(outcomes) == 9 and set(outcomes.values()) == {"SUCCESS"}
