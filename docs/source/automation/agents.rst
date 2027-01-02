@@ -57,6 +57,19 @@ The guidance tells the agent to ask Canary rather than read its files:
 * ``canary status --group`` first when a session has failures, since it groups the
   failed jobs by failure signature.
 
+Work on a question
+------------------
+
+An agent's context ends with its session; the workspace does not.  The agent keeps a study in
+:doc:`epics </concepts/epics>`: it creates one for the question, adds the jobs that bear on it, runs them,
+and adds a note of what they showed.  The next agent reads the list and carries on:
+
+.. code-block:: console
+
+   $ canary epic
+   $ canary epic show e-5ec2e08
+   $ canary epic jobs e-5ec2e08 | canary run --only not_pass -
+
 An agent working in a workspace on a machine without Canary can use the workspace's
 request server instead; see :doc:`/automation/server/index`.
 
