@@ -180,7 +180,7 @@ class Node:
 
     def accommodates(self, request: ResourceRequest) -> Outcome:
         """Determine if this node can accommodate a per-node resource request."""
-        slots_needed: Counter[str] = Counter()
+        blocks: dict[str, list[int]] = {}
         missing: set[str] = set()
 
         for member in request:
@@ -192,7 +192,7 @@ class Node:
             except ResourceUnavailable:
                 missing.add(rtype)
                 continue
-            slots_needed[rtype] += int(member["slots"])
+            blocks.setdefault(rtype, []).append(int(member["slots"]))
 
         if missing:
             types = "[bold]%s[/]" % ",".join(sorted(missing))
@@ -200,8 +200,8 @@ class Node:
             return Outcome(False, reason=f"{key} unavailable on node {self.id}: {types}")
 
         wanting: dict[str, tuple[int, int]] = {}
-        for rtype, slots in slots_needed.items():
-            slots_avail = self.slots_available(rtype)
+        for rtype, items in blocks.items():
+            slots, slots_avail = sum(items), self.slots_available(rtype)
             if slots_avail < slots:
                 wanting[rtype] = (slots, slots_avail)
 
@@ -217,7 +217,28 @@ class Node:
                 reason = f"insufficient slots on node {self.id} of {types}"
             return Outcome(False, reason=reason)
 
+        for rtype, items in blocks.items():
+            if not self.fits(rtype, items):
+                return Outcome(
+                    False, reason=f"no single {rtype} on node {self.id} has enough slots"
+                )
+
         return Outcome(True)
+
+    def fits(self, rtype: str, blocks: list[int]) -> bool:
+        """Whether the free slots of *rtype* can supply *blocks*, each from a single resource.
+
+        Places them as :meth:`checkout` does.
+        """
+        if max(blocks) <= 1:
+            return True  # they fit if the total does, which the caller checked
+        free = [int(instance["slots"]) for instance in self.resources.get(rtype, [])]
+        for slots in sorted(blocks, reverse=True):
+            fitting = [n for n in free if n >= slots]
+            if not fitting:
+                return False
+            free[free.index(min(fitting))] -= slots
+        return True
 
     def score(self, request: ResourceRequest) -> float:
         """Score this node after satisfying request.
@@ -253,7 +274,8 @@ class Node:
         allocator = Allocator()
 
         with AllocationTransaction(inventory) as transaction:
-            for item in request:
+            # Largest first, as in fits.
+            for item in sorted(request, key=lambda item: -int(item["slots"])):
                 rtype, slots = item["type"], int(item["slots"])
                 if rtype in ("node", "nodes"):
                     continue
@@ -679,6 +701,12 @@ class ResourcePool:
                     return (
                         f"Cannot accommodate request: a node needs {slots} {rtype}, "
                         f"and the largest in the resource pool has {largest}"
+                    )
+                blocks = [int(r["slots"]) for r in node_request.resources if r["type"] == rtype]
+                if not any(node.fits(rtype, blocks) for node in self.nodes):
+                    return (
+                        "Cannot accommodate request: no single resource in the pool has "
+                        f"enough slots of {rtype}"
                     )
         if len(request) > len(self.nodes):
             return (

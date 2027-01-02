@@ -878,6 +878,7 @@ class Job(BaseJob):
             nodes = 1
 
         requests = [NodeRequest() for _ in range(nodes)]
+        groups = self.spec.attributes.get("resource_groups") or []
 
         for name, value in self.rparameters.items():
             if name == "nodes":
@@ -885,6 +886,14 @@ class Job(BaseJob):
 
             total = int(value)
             if total <= 0:
+                continue
+
+            # Each entry of a CTest resource group must come from one resource.
+            entries = [entry for group in groups for entry in group if entry["type"] == name]
+            blocks = [entry for entry in entries if entry["slots"] > 0]
+            if blocks:
+                for i, block in enumerate(blocks):
+                    requests[i % nodes].resources.append(block)
                 continue
 
             counts = split_count(total, nodes)

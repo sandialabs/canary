@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -725,3 +726,23 @@ def test_list_operations_add_no_empty_entry(tmp_path, monkeypatch):
             )
     outcomes = run_ctest_suite(tmp_path, "".join(lines))
     assert len(outcomes) == 9 and set(outcomes.values()) == {"SUCCESS"}
+
+
+@pytest.mark.skipif(which("cmake") is None, reason="cmake not on PATH")
+def test_the_slots_of_a_resource_group_come_from_one_gpu(tmp_path):
+    spec_file = tmp_path / "gpus.json"
+    gpus = [{"id": "0", "slots": 2}, {"id": "1", "slots": 4}]
+    spec_file.write_text(json.dumps({"local": [{"gpus": gpus}]}))
+    groups = {
+        "three": "gpus:3",
+        "mixed": "2,gpus:1;gpus:4",
+        "two": "3,gpus:2",
+        "none": "gpus:0,gpus:3",
+    }
+    lines = [
+        f'add_test({name} "true")\n'
+        f'set_tests_properties({name} PROPERTIES RESOURCE_GROUPS "{value}")\n'
+        for name, value in groups.items()
+    ]
+    outcomes = run_ctest_suite(tmp_path, "".join(lines), f"--ctest-resource-spec-file={spec_file}")
+    assert outcomes == dict.fromkeys(groups, "SUCCESS")

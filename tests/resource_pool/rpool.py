@@ -199,7 +199,15 @@ def test_single_node_accommodates():
     )
 
     assert rp.accommodates(
-        [node_request([{"type": "cpus", "slots": 2}, {"type": "gpus", "slots": 1}])]
+        [
+            node_request(
+                [
+                    {"type": "cpus", "slots": 1},
+                    {"type": "cpus", "slots": 1},
+                    {"type": "gpus", "slots": 1},
+                ]
+            )
+        ]
     )
 
     assert not rp.accommodates(
@@ -684,3 +692,23 @@ def test_empty_resource_pool_errors():
 
     with pytest.raises(EmptyResourcePoolError):
         rp.checkout([counted_node_request(cpus=1)])
+
+
+def test_a_block_of_slots_comes_from_one_resource():
+    gpus = [{"id": "0", "slots": 4}, {"id": "1", "slots": 4}]
+    rp = ResourcePool({"nodes": [{"id": "local", "resources": {"gpus": gpus}}]})
+
+    def request(*blocks: int):
+        return [node_request([{"type": "gpus", "slots": n} for n in blocks])]
+
+    assert not rp.accommodates(request(5))
+    assert not rp.accommodates(request(3, 3, 2))
+    assert rp.accommodates(request(1, 2, 2, 3))
+    allocation = rp.checkout(request(1, 2, 2, 3))
+    assert sorted(item["slots"] for item in allocation["resources"]["gpus"]) == [1, 2, 2, 3]
+    rp.checkin(allocation)
+
+    rp.checkout(request(2))
+    rp.checkout(request(3))
+    with pytest.raises(ResourceUnavailable):
+        rp.checkout(request(3))  # 2 and 1 slots are free
